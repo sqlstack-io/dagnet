@@ -87,8 +87,8 @@ jobs:
             bin="${RUNNER_TEMP}/wheel-smoke/bin"
           fi
           ls -l dist | tee -a "${GITHUB_STEP_SUMMARY}"
-          # Only the wheel just built, never one from an index.
-          "${bin}/python" -m pip install --no-index --find-links dist dagnet
+          # Install this exact wheel, resolving only its dependencies from the index.
+          "${bin}/python" -m pip install dist/dagnet-*.whl
           "${bin}/python" -I tests/wheel.py
       - uses: actions/upload-artifact@v4
         with:

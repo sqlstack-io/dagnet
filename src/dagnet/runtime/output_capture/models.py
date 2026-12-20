@@ -12,7 +12,7 @@ from dagnet._native import (
     CURRENT_COMMAND_OUTPUT_SCHEMA_VERSION,
     freeze_command_output_record,
 )
-from dagnet.runtime.output_capture.constants import SQLBUILD_COMMAND_OUTPUT_PRODUCER_VERSION
+from dagnet.runtime.output_capture.constants import COMMAND_OUTPUT_PRODUCER_VERSION
 from dagnet.runtime.output_capture.types import CommandOutputStream, OutputRecordPriority
 
 
@@ -33,8 +33,8 @@ class CommandOutputRecord:
     record_type: str = COMMAND_OUTPUT_RECORD_TYPE
     dropped_records: int = 0
     schema_version: int = CURRENT_COMMAND_OUTPUT_SCHEMA_VERSION
-    producer: str = "sqlbuild"
-    producer_version: str = field(default=SQLBUILD_COMMAND_OUTPUT_PRODUCER_VERSION)
+    producer: str = "dagnet"
+    producer_version: str = field(default=COMMAND_OUTPUT_PRODUCER_VERSION)
     data: bytes = b""
 
     def __post_init__(self) -> None:

@@ -11,7 +11,7 @@ from dagnet.provider.exceptions import ProviderInputError
 
 
 class Provider(BaseSettings):
-    """Base class for SQLBuild runtime providers."""
+    """Base class for Dagnet runtime providers."""
 
     provider_name: ClassVar[str | None] = None
 
