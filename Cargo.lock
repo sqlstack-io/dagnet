@@ -795,7 +795,7 @@ dependencies = [
 
 [[package]]
 name = "dagnet-api"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "axum",
  "chrono",
@@ -815,7 +815,7 @@ dependencies = [
 
 [[package]]
 name = "dagnet-auth"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "argon2",
  "chrono",
@@ -833,7 +833,7 @@ dependencies = [
 
 [[package]]
 name = "dagnet-cli"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "blake3",
  "chrono",
@@ -852,7 +852,7 @@ dependencies = [
 
 [[package]]
 name = "dagnet-control"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -868,7 +868,7 @@ dependencies = [
 
 [[package]]
 name = "dagnet-core"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",
@@ -876,14 +876,14 @@ dependencies = [
 
 [[package]]
 name = "dagnet-cursor"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "dagnet-core",
 ]
 
 [[package]]
 name = "dagnet-discovery"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "dagnet-core",
  "junction",
@@ -899,11 +899,11 @@ dependencies = [
 
 [[package]]
 name = "dagnet-engine"
-version = "0.0.1"
+version = "0.0.2"
 
 [[package]]
 name = "dagnet-extension"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "dagnet-python",
  "pyo3",
@@ -911,7 +911,7 @@ dependencies = [
 
 [[package]]
 name = "dagnet-history"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "dagnet-core",
  "dagnet-cursor",
@@ -921,14 +921,14 @@ dependencies = [
 
 [[package]]
 name = "dagnet-planner"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "dagnet-discovery",
 ]
 
 [[package]]
 name = "dagnet-process"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "command-fds",
  "libc",
@@ -940,7 +940,7 @@ dependencies = [
 
 [[package]]
 name = "dagnet-python"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "dagnet-core",
  "pyo3",
@@ -948,11 +948,11 @@ dependencies = [
 
 [[package]]
 name = "dagnet-selector-syntax"
-version = "0.0.1"
+version = "0.0.2"
 
 [[package]]
 name = "dagnet-smoke"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "axum",
  "chrono",
@@ -970,7 +970,7 @@ dependencies = [
 
 [[package]]
 name = "dagnet-store"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "chrono",
  "dagnet-core",
@@ -991,7 +991,7 @@ dependencies = [
 
 [[package]]
 name = "dagnet-worker"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "dagnet-api",
  "reqwest 0.13.5",
