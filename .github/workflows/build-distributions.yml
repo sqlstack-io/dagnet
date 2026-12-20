@@ -1,0 +1,116 @@
+name: Build Distributions
+
+# Builds the dagnet wheels and source distribution, and smoke tests each installed wheel.
+# Publish calls it with a release tag; pull requests that change the packaging run it too, so the
+# wheels are known to build before a release needs them.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Commit, tag or branch to build"
+        required: true
+        type: string
+    outputs:
+      tree:
+        description: "Tree of the commit the distributions were built from"
+        value: ${{ jobs.source.outputs.tree }}
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit, tag or branch to build; empty builds the branch it runs on"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  MATURIN_VERSION: "1.16.0"
+
+jobs:
+  source:
+    name: Resolve the source
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
+      tree: ${{ steps.source.outputs.tree }}
+    steps:
+      # A pull request has no ref input and builds its own merge commit.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || '' }}
+      - name: Record the commit and its tree
+        id: source
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "${GITHUB_OUTPUT}"
+
+  wheels:
+    name: Build wheels (${{ matrix.platform.name }})
+    needs: source
+    runs-on: ${{ matrix.platform.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - { name: linux-x86_64, runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
+          - { name: linux-aarch64, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          - { name: macos-arm64, runner: macos-15, target: aarch64-apple-darwin, macos-target: "11.0" }
+          - { name: windows-x86_64, runner: windows-2025, target: x86_64-pc-windows-msvc }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set the oldest macOS the wheel supports
+        if: matrix.platform.macos-target
+        shell: bash
+        run: echo "MACOSX_DEPLOYMENT_TARGET=${{ matrix.platform.macos-target }}" >> "${GITHUB_ENV}"
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: build
+          args: --release --compression-level 9 --locked --out dist
+          target: ${{ matrix.platform.target }}
+          manylinux: "2_28"
+          maturin-version: ${{ env.MATURIN_VERSION }}
+      - name: Smoke test the installed wheel
+        shell: bash
+        run: |
+          python -m venv "${RUNNER_TEMP}/wheel-smoke"
+          if [[ -x "${RUNNER_TEMP}/wheel-smoke/Scripts/python.exe" ]]; then
+            bin="${RUNNER_TEMP}/wheel-smoke/Scripts"
+          else
+            bin="${RUNNER_TEMP}/wheel-smoke/bin"
+          fi
+          ls -l dist | tee -a "${GITHUB_STEP_SUMMARY}"
+          # Only the wheel just built, never one from an index.
+          "${bin}/python" -m pip install --no-index --find-links dist dagnet
+          "${bin}/python" -I tests/wheel.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-wheel-${{ matrix.platform.name }}
+          path: dist
+          if-no-files-found: error
+
+  sdist:
+    name: Build the source distribution
+    needs: source
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+          maturin-version: ${{ env.MATURIN_VERSION }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-sdist
+          path: dist
+          if-no-files-found: error
