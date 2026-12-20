@@ -44,7 +44,7 @@ def call_with_provider_injection(
                 raise ProviderInjectionError(
                     f"Hook argument '{parameter.name}' conflicts with reserved context "
                     f"parameter '{parameter.name}'. Rename the hook argument; context "
-                    "parameters are injected by SQLBuild."
+                    "parameters are injected by Dagnet."
                 )
             if providers is not None and parameter.name in providers:
                 raise ProviderInjectionError(
@@ -58,7 +58,7 @@ def call_with_provider_injection(
             raise ProviderInjectionError(
                 f"Hook argument '{parameter.name}' conflicts with provider injection for "
                 f"parameter '{parameter.name}'. Rename the hook argument or remove it to let "
-                "SQLBuild inject the provider."
+                "Dagnet inject the provider."
             )
         provider: Provider | None = _provider_for_parameter(
             parameter=parameter,

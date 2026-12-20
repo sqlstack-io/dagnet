@@ -104,11 +104,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.source.outputs.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
       - uses: PyO3/maturin-action@v1
         with:
           command: sdist
           args: --out dist
           maturin-version: ${{ env.MATURIN_VERSION }}
+      - name: Rebuild and exercise the source distribution outside the checkout
+        run: |
+          python -m venv "$RUNNER_TEMP/sdist-smoke"
+          python_bin="$RUNNER_TEMP/sdist-smoke/bin/python"
+          "$python_bin" -m pip install dist/dagnet-*.tar.gz
+          cd "$RUNNER_TEMP"
+          "$python_bin" -I "$GITHUB_WORKSPACE/tests/wheel.py"
       - uses: actions/upload-artifact@v4
         with:
           name: dist-sdist

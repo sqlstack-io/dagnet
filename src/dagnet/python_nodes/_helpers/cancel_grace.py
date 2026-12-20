@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from dagnet._native import PythonNodeDiscoveryError, execution_limit_seconds
+from dagnet.python_nodes.declarations import (
+    PythonNodeDiscoveryError,
+    execution_limit_seconds,
+)
 
 
 def cancel_grace_seconds(cancel_grace: str | None) -> int | None:

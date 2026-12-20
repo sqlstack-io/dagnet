@@ -7,7 +7,7 @@ from contextvars import ContextVar, Token
 from dagnet.runtime.observability.classes.event_dispatcher import EventDispatcher
 
 _CURRENT_EVENT_DISPATCHER: ContextVar[EventDispatcher | None] = ContextVar(
-    "sqlbuild_event_dispatcher", default=None
+    "dagnet_event_dispatcher", default=None
 )
 
 

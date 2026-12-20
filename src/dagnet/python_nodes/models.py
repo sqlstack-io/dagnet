@@ -5,19 +5,19 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
-from dagnet._native import (
-    MeasurementThresholds,
-    SourceColumnEntry,
-    SourceWriteStrategy,
-    retry_policy_exceptions,
-    validate_audit_case,
-)
+from dagnet._native import retry_policy_exceptions
 from dagnet.python_nodes._helpers.loader_normalization import (
     bridged_names,
     bridged_text,
     bridged_write_strategy,
 )
 from dagnet.python_nodes.constants import RELATION_RENDERER
+from dagnet.python_nodes.declarations import (
+    MeasurementThresholds,
+    SourceColumnEntry,
+    SourceWriteStrategy,
+    validate_audit_case,
+)
 from dagnet.python_nodes.types import (
     AuditSeverity,
     NodeSetKind,
@@ -28,7 +28,7 @@ from dagnet.python_nodes.types import (
 
 @dataclass(frozen=True)
 class SqlResourceRef:
-    """Typed dependency reference to a SQLBuild SQL graph resource."""
+    """Typed dependency reference to a Dagnet SQL graph resource."""
 
     kind: SqlResourceRefKind
     name: str
@@ -122,7 +122,7 @@ class LoaderDefinition:
 
     @property
     def write_strategy(self) -> SourceWriteStrategy | None:
-        """The write strategy, `replace` read as SQLBuild's `table`."""
+        """The write strategy, `replace` read as Dagnet's `table`."""
         return bridged_write_strategy(self.settings)
 
     @property
@@ -200,7 +200,7 @@ class HookDefinition:
 
 @dataclass(frozen=True)
 class AssetDefinition:
-    """Metadata attached to a decorated SQLBuild asset function."""
+    """Metadata attached to a decorated Dagnet asset function."""
 
     name: str
     depends_on: tuple[Callable[..., object] | SqlResourceRef | NodeSetRef, ...] = ()
@@ -219,7 +219,7 @@ class AssetDefinition:
 
 @dataclass(frozen=True)
 class CheckDefinition:
-    """Metadata attached to a decorated SQLBuild check function."""
+    """Metadata attached to a decorated Dagnet check function."""
 
     name: str
     depends_on: tuple[Callable[..., object] | SqlResourceRef | NodeSetRef, ...]

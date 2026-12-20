@@ -1,15 +1,17 @@
-"""Apply SQLBuild loader metadata to a Python function."""
+"""Apply Dagnet loader metadata to a Python function."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, cast
 
-from dagnet._native import SourceColumnEntry
 from dagnet.python_nodes._helpers.attachment import attach_definition
 from dagnet.python_nodes._helpers.column_normalization import normalize_columns
-from dagnet.python_nodes._helpers.dependency_normalization import normalize_loader_dependencies
+from dagnet.python_nodes._helpers.dependency_normalization import (
+    normalize_loader_dependencies,
+)
 from dagnet.python_nodes._helpers.description_resolution import resolve_description
+from dagnet.python_nodes.declarations import SourceColumnEntry
 from dagnet.python_nodes.models import LoaderDefinition, NodeSetRef
 from dagnet.python_nodes.types import LoaderColumnSpec
 
@@ -27,7 +29,7 @@ def apply_loader(
     targets: Sequence[str] = (),
     settings: Mapping[str, object] | None = None,
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
-    """Apply SQLBuild loader metadata, with SQLLoad's table options as `settings`, to a function."""
+    """Apply Dagnet loader metadata, with SQLLoad's table options as `settings`, to a function."""
 
     normalized_deps: tuple[Callable[..., object] | NodeSetRef, ...] = normalize_loader_dependencies(
         depends_on

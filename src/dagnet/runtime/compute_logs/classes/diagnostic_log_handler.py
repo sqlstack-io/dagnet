@@ -6,16 +6,19 @@ import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import cache
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import version
 from typing import Any, cast
 
-from dagnet._native import CURRENT_DIAGNOSTIC_LOG_SCHEMA_VERSION, compute_diagnostic_log_fields
+from dagnet._native import (
+    CURRENT_DIAGNOSTIC_LOG_SCHEMA_VERSION,
+    compute_diagnostic_log_fields,
+)
 from dagnet.runtime.compute_logs.types import ComputeLogStorage
 from dagnet.runtime.observability.models import DiagnosticLog
 
 
 class ComputeDiagnosticLogHandler(logging.Handler):
-    """Retain safe structured SQLBuild records without changing existing handlers."""
+    """Retain safe structured Dagnet records without changing existing handlers."""
 
     def __init__(
         self,
@@ -56,7 +59,7 @@ class ComputeDiagnosticLogHandler(logging.Handler):
         try:
             diagnostic: DiagnosticLog = DiagnosticLog(
                 schema_version=CURRENT_DIAGNOSTIC_LOG_SCHEMA_VERSION,
-                producer_version=_sqlbuild_version(),
+                producer_version=_dagnet_version(),
                 occurred_at=datetime.fromtimestamp(record.created, tz=UTC),
                 **cast(dict[str, Any], fields),
             )
@@ -71,8 +74,5 @@ class ComputeDiagnosticLogHandler(logging.Handler):
 
 
 @cache
-def _sqlbuild_version() -> str:
-    try:
-        return version("sqlbuild")
-    except PackageNotFoundError:
-        return "unknown"
+def _dagnet_version() -> str:
+    return version("dagnet")

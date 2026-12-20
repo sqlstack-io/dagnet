@@ -6,7 +6,7 @@ import re
 import time
 from contextlib import ExitStack
 from types import TracebackType
-from typing import TYPE_CHECKING
+from typing import Protocol
 from uuid import uuid4
 
 from dagnet._native import RESOURCE_SKIP_CODES, RESOURCE_SKIP_MODES
@@ -27,8 +27,13 @@ from dagnet.runtime.observability.exceptions import ObservabilityValidationError
 from dagnet.runtime.observability.models import ExecutionIdentity
 from dagnet.runtime.observability.types import JSONValue
 
-if TYPE_CHECKING:
-    from dagnet._native import SkipOrigin
+
+class SkipOrigin(Protocol):
+    root: str
+    failed: bool
+    job_key: str | None
+    because_of: str | None
+
 
 _ERROR_TOKEN_PATTERN: re.Pattern[str] = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 

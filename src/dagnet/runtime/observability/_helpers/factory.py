@@ -7,7 +7,10 @@ from importlib.metadata import version
 from types import MappingProxyType
 from uuid import uuid4
 
-from dagnet._native import CURRENT_LIFECYCLE_EVENT_SCHEMA_VERSION, validate_lifecycle_producer
+from dagnet._native import (
+    CURRENT_LIFECYCLE_EVENT_SCHEMA_VERSION,
+    validate_lifecycle_producer,
+)
 from dagnet.runtime.observability._helpers.identity import (
     current_execution_identity,
     current_invocation_external_context,
@@ -16,7 +19,7 @@ from dagnet.runtime.observability.exceptions import ObservabilityValidationError
 from dagnet.runtime.observability.models import ExecutionIdentity, LifecycleEvent
 from dagnet.runtime.observability.types import JSONValue
 
-_DEFAULT_PRODUCER: str = "sqlbuild"
+_DEFAULT_PRODUCER: str = "dagnet"
 
 
 def create_lifecycle_event(
@@ -39,7 +42,7 @@ def create_lifecycle_event(
         event_type=event_type,
         schema_version=CURRENT_LIFECYCLE_EVENT_SCHEMA_VERSION,
         producer=producer,
-        producer_version=(_sqlbuild_version() if producer_version is None else producer_version),
+        producer_version=(_dagnet_version() if producer_version is None else producer_version),
         occurred_at=datetime.now(UTC) if occurred_at is None else occurred_at,
         invocation_id=identity.invocation_id,
         invocation_sequence=0,
@@ -54,5 +57,5 @@ def create_lifecycle_event(
 
 
 @cache
-def _sqlbuild_version() -> str:
+def _dagnet_version() -> str:
     return version(_DEFAULT_PRODUCER)

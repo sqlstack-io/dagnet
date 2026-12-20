@@ -1,4 +1,4 @@
-"""Apply SQLBuild discover metadata to a Python function."""
+"""Apply Dagnet discover metadata to a Python function."""
 
 from collections.abc import Callable, Sequence
 from typing import Any, cast

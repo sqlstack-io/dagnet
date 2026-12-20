@@ -1,4 +1,4 @@
-"""Read SQLBuild asset metadata from a Python function."""
+"""Read Dagnet asset metadata from a Python function."""
 
 from collections.abc import Callable
 
@@ -7,7 +7,7 @@ from dagnet.python_nodes.models import AssetDefinition
 
 
 def read_asset_definition(function: Callable[..., object]) -> AssetDefinition | None:
-    """Return SQLBuild asset metadata from a decorated function, if present."""
+    """Return Dagnet asset metadata from a decorated function, if present."""
 
     return read_attached_definition(
         function=function,

@@ -12,6 +12,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 dagnet-python.workspace = true
+dagnet-core.workspace = true
 pyo3.workspace = true
 
 [lints]

@@ -13,9 +13,11 @@ pub(crate) fn create_new(path: &Path) -> io::Result<File> {
     OpenOptions::new().write(true).create_new(true).open(path)
 }
 
-/// `os.fsync` of a directory, which Python opens read-only.
-pub(crate) fn sync_directory(path: &Path) -> io::Result<()> {
-    File::open(path)?.sync_all()
+/// Windows can flush the files but has no equivalent directory fsync.
+pub(crate) fn sync_directory(_path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    File::open(_path)?.sync_all()?;
+    Ok(())
 }
 
 /// Write `metadata.json` through a synced temporary file replaced into place.
@@ -62,8 +64,17 @@ pub(crate) fn publish_staged(
             stream.sync_all()?;
         }
         sync_directory(staging)?;
+        // Windows won't move a directory while its children are open.
+        #[cfg(windows)]
+        drop(streams);
         std::fs::rename(staging, directory)?;
         published = true;
+        #[cfg(windows)]
+        let streams = {
+            let reopen = |name: &str| OpenOptions::new().write(true).open(directory.join(name));
+            let [stdout, stderr, diagnostics] = STREAM_FILE_NAMES;
+            [reopen(stdout)?, reopen(stderr)?, reopen(diagnostics)?]
+        };
         if let Some(parent) = directory.parent() {
             sync_directory(parent)?;
         }

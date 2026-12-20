@@ -22,10 +22,9 @@ fn lock_exclusive(file: &File) -> std::io::Result<()> {
     rustix::fs::flock(file, rustix::fs::FlockOperation::LockExclusive).map_err(std::io::Error::from)
 }
 
-/// Captures are never published here, as in Python, whose directory `fsync` fails on Windows.
 #[cfg(not(unix))]
-fn lock_exclusive(_file: &File) -> std::io::Result<()> {
-    Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
+fn lock_exclusive(file: &File) -> std::io::Result<()> {
+    file.lock()
 }
 
 /// Hold the exclusive prune lock, retrying when a releasing holder unlinked the file first.
@@ -50,9 +49,10 @@ fn linked(_file: &File) -> std::io::Result<bool> {
     Ok(true)
 }
 
-/// Release the lock as `filelock` does: unlink the file, then close it.
-pub(crate) fn release_lock(root: &Path, file: File) {
-    let _ = std::fs::remove_file(root.join(PRUNE_LOCK_FILE_NAME));
+/// Windows keeps a single lock file so waiting handles always lock the same file.
+pub(crate) fn release_lock(_root: &Path, file: File) {
+    #[cfg(unix)]
+    let _ = std::fs::remove_file(_root.join(PRUNE_LOCK_FILE_NAME));
     drop(file);
 }
 

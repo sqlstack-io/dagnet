@@ -1,12 +1,12 @@
-"""A discover function's `Discovered` return value as the JSON SQLBuild saves in the snapshot."""
+"""A discover function's `Discovered` return value as the JSON Dagnet saves in the snapshot."""
 
 from __future__ import annotations
 
 import json
 from collections.abc import Callable
 
-from dagnet._native import PythonNodeDiscoveryError
 from dagnet.python_nodes._helpers.discovered_results import checked_items
+from dagnet.python_nodes.declarations import PythonNodeDiscoveryError
 
 
 def discovered_result_json(

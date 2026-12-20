@@ -1,4 +1,4 @@
-"""Read SQLBuild loader metadata from a Python function."""
+"""Read Dagnet loader metadata from a Python function."""
 
 from collections.abc import Callable
 
@@ -7,7 +7,7 @@ from dagnet.python_nodes.models import LoaderDefinition
 
 
 def read_loader_definition(function: Callable[..., object]) -> LoaderDefinition | None:
-    """Return SQLBuild loader metadata from a decorated function, if present."""
+    """Return Dagnet loader metadata from a decorated function, if present."""
 
     return read_attached_definition(
         function=function,

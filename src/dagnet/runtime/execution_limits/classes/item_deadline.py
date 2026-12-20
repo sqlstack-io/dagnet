@@ -219,7 +219,7 @@ class ItemDeadline:
             self._clock_started = True
             self._resume_clock()
             self._watchdog = threading.Thread(
-                target=self._watch, name=f"sqlbuild-deadline-{self.name}", daemon=True
+                target=self._watch, name=f"dagnet-deadline-{self.name}", daemon=True
             )
             self._watchdog.start()
 

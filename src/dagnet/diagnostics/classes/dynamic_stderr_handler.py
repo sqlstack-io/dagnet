@@ -5,14 +5,12 @@ from __future__ import annotations
 import logging
 import sys
 
-from dagnet._native import shared_transient_line_coordinator
-
 
 class DynamicStderrHandler(logging.StreamHandler):
-    """Stream handler that follows the current stderr and keeps clear of live progress lines."""
+    """Stream handler that follows the current stderr."""
 
     def handle(self, record: logging.LogRecord) -> bool:
-        """Emit without the handler lock, which an interrupt can strand; the progress line has its own lock."""
+        """Emit without the handler lock, which an interrupt can strand."""
 
         filtered: logging.LogRecord | bool = self.filter(record)
         if not filtered:
@@ -24,7 +22,8 @@ class DynamicStderrHandler(logging.StreamHandler):
         self.stream = sys.stderr
         try:
             text: str = self.format(record) + self.terminator
-            shared_transient_line_coordinator().write_persistent(stream=self.stream, text=text)
+            self.stream.write(text)
+            self.stream.flush()
         except RecursionError:
             raise
         except Exception:

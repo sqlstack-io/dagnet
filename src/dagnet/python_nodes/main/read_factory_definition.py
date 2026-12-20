@@ -1,4 +1,4 @@
-"""Read SQLBuild factory metadata from a Python function."""
+"""Read Dagnet factory metadata from a Python function."""
 
 from collections.abc import Callable
 
@@ -7,7 +7,7 @@ from dagnet.python_nodes.models import FactoryDefinition
 
 
 def read_factory_definition(function: Callable[..., object]) -> FactoryDefinition | None:
-    """Return SQLBuild factory metadata from a decorated function, if present."""
+    """Return Dagnet factory metadata from a decorated function, if present."""
 
     return read_attached_definition(
         function=function,

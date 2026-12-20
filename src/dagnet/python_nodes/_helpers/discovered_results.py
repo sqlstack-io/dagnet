@@ -5,8 +5,8 @@ from __future__ import annotations
 import inspect
 from collections.abc import Callable, Mapping, Sequence
 
-from dagnet._native import PythonNodeDiscoveryError
 from dagnet.python_nodes.constants import CONTEXT_PARAMETER_NAMES, ITEM_DEPENDENCY_KIND
+from dagnet.python_nodes.declarations import PythonNodeDiscoveryError
 from dagnet.python_nodes.models import (
     Discovered,
     DiscoveredItemRef,

@@ -1,7 +1,7 @@
 //! `metadata.json` encoding, decoding and the storage's metadata validation.
 
-use dagnet_core::json::main::dumps::dumps;
-use dagnet_core::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
+use crate::json::main::dumps::dumps;
+use crate::json::models::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions};
 
 use crate::compute_logs::_helpers::paths::validate_capture_id;
 use crate::compute_logs::_helpers::timestamps::{parse_iso_instant, utc_date};

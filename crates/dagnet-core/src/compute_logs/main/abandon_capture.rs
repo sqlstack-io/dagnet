@@ -3,8 +3,8 @@
 use std::io::{self, Write};
 use std::time::SystemTime;
 
-use dagnet_core::json::main::dumps::dumps;
-use dagnet_core::json::models::{JsonDialect, JsonInteger, JsonValue, OrjsonOptions};
+use crate::json::main::dumps::dumps;
+use crate::json::models::{JsonDialect, JsonInteger, JsonValue, OrjsonOptions};
 
 use crate::compute_logs::_helpers::timestamps::{epoch_microseconds, utc_timestamp};
 use crate::compute_logs::constants::{CAPTURE_FAILURE_MESSAGE, DIAGNOSTIC_SCHEMA_VERSION};

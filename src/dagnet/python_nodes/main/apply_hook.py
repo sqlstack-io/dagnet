@@ -1,11 +1,10 @@
-"""Apply SQLBuild lifecycle-hook metadata to a Python function."""
+"""Apply Dagnet lifecycle-hook metadata to a Python function."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any, cast
 
-from dagnet._native import normalize_hook_reads
 from dagnet.python_nodes._helpers.attachment import attach_definition
 from dagnet.python_nodes._helpers.description_resolution import resolve_description
 from dagnet.python_nodes.models import HookDefinition, SqlResourceRef
@@ -18,9 +17,12 @@ def apply_hook(
     description: str | None = None,
     reads: SqlResourceRef | tuple[SqlResourceRef, ...] | list[SqlResourceRef] = (),
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
-    """Apply SQLBuild lifecycle-hook metadata to a Python function."""
+    """Apply Dagnet lifecycle-hook metadata to a Python function."""
 
-    normalized_reads: tuple[SqlResourceRef, ...] = normalize_hook_reads(reads)
+    references = (reads,) if isinstance(reads, SqlResourceRef) else tuple(reads)
+    if any(not isinstance(item, SqlResourceRef) for item in references):
+        raise ValueError("hook reads must be resource references")
+    normalized_reads = tuple(dict.fromkeys(references))
 
     def decorate(inner: Callable[..., object]) -> Callable[..., object]:
         inner_function: Any = cast(Any, inner)

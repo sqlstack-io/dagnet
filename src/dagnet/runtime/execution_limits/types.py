@@ -14,7 +14,7 @@ class ItemKind(StrEnum):
 
 
 class CancellationOutcome(StrEnum):
-    """What SQLBuild knows about the warehouse work it cancelled at a deadline."""
+    """What Dagnet knows about the warehouse work it cancelled at a deadline."""
 
     CONFIRMED = "confirmed"
     UNKNOWN = "unknown"

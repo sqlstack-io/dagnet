@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from contextvars import ContextVar
 from threading import RLock
 from typing import TYPE_CHECKING
 
@@ -15,6 +16,9 @@ from dagnet.provider.exceptions import (
 
 if TYPE_CHECKING:
     from dagnet.provider.classes.provider import Provider
+
+
+shared_session: ContextVar[ProviderSession | None] = ContextVar("dagnet_providers", default=None)
 
 
 class ProviderSession:
@@ -56,6 +60,8 @@ class ProviderSession:
         return self
 
     def __exit__(self, exc_type: object, exc: object, traceback: object) -> bool:
+        if shared_session.get() is self:
+            return False
         try:
             self.close()
         except ProviderTeardownError as error:
