@@ -1,11 +1,10 @@
-"""Apply SQLBuild asset metadata to a Python function."""
+"""Apply Dagnet asset metadata to a Python function."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, cast
 
-from dagnet._native import PythonNodeDiscoveryError, SourceColumnEntry
 from dagnet.python_nodes._helpers.attachment import attach_definition
 from dagnet.python_nodes._helpers.cancel_grace import cancel_grace_seconds
 from dagnet.python_nodes._helpers.column_normalization import normalize_columns
@@ -14,6 +13,7 @@ from dagnet.python_nodes._helpers.dependency_normalization import (
 )
 from dagnet.python_nodes._helpers.description_resolution import resolve_description
 from dagnet.python_nodes._helpers.lineage_normalization import normalize_column_lineage
+from dagnet.python_nodes.declarations import PythonNodeDiscoveryError, SourceColumnEntry
 from dagnet.python_nodes.main.read_discover_definition import read_discover_definition
 from dagnet.python_nodes.models import (
     AssetDefinition,
@@ -46,7 +46,7 @@ def apply_asset(  # noqa: PLR0913
     targets: Sequence[str] = (),
     cancel_grace: str | None = None,
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
-    """Apply SQLBuild asset metadata to a Python function."""
+    """Apply Dagnet asset metadata to a Python function."""
 
     grace_seconds: int | None = cancel_grace_seconds(cancel_grace)
     discovered_by: str | None = _discover_name(for_each)

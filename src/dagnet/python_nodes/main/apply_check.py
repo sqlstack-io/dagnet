@@ -1,4 +1,4 @@
-"""Apply SQLBuild check metadata to a Python function."""
+"""Apply Dagnet check metadata to a Python function."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def apply_check(
     meta: dict[str, object] | None = None,
     targets: Sequence[str] = (),
 ) -> Callable[[Callable[..., object]], Callable[..., object]]:
-    """Apply SQLBuild check metadata to a Python function."""
+    """Apply Dagnet check metadata to a Python function."""
 
     normalized_deps: tuple[Callable[..., object] | SqlResourceRef | NodeSetRef, ...] = (
         normalize_python_node_dependencies(depends_on)

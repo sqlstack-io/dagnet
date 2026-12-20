@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 
-from dagnet._native import SourceWriteStrategy
+from dagnet.python_nodes.declarations import SourceWriteStrategy
 
 _SQLLOAD_REPLACE: str = "replace"
 

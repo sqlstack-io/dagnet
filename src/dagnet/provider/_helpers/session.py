@@ -2,13 +2,30 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 
-from dagnet._native import DiscoveredProvider
-from dagnet.provider.classes.session import ProviderSession
+from dagnet.provider.classes.provider import Provider
+from dagnet.provider.classes.session import ProviderSession, shared_session
 
-if TYPE_CHECKING:
-    from dagnet._native import EventExporterCommandScope
+
+@dataclass(frozen=True)
+class DiscoveredProvider:
+    name: str
+    provider_class: type[Provider]
+
+
+@contextmanager
+def provider_session_scope(session: ProviderSession) -> Iterator[None]:
+    """Share the caller-owned session with exporters for this invocation."""
+    session.hold_open()
+    token = shared_session.set(session)
+    try:
+        yield
+    finally:
+        shared_session.reset(token)
+        session.release()
 
 
 def build_provider_session(
@@ -19,16 +36,13 @@ def build_provider_session(
 ) -> ProviderSession:
     """Build a runtime provider session that reads each provider's settings on first use."""
 
-    if allow_shared:
-        from dagnet._native import current_event_exporter_command_scope
-
-        scope: EventExporterCommandScope | None = current_event_exporter_command_scope()
-        if scope is not None and scope.provider_session is not None:
-            expected_names: frozenset[str] = frozenset(
-                provider.name for provider in discovered_providers
-            )
-            if frozenset(scope.provider_session.keys()) == expected_names:
-                return scope.provider_session
+    shared = shared_session.get()
+    if (
+        allow_shared
+        and shared is not None
+        and set(shared.keys()) == {p.name for p in discovered_providers}
+    ):
+        return shared
     return ProviderSession(
         {},
         setup_context=setup_context,

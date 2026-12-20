@@ -1,4 +1,4 @@
-"""Authoring helper for SQLBuild-managed Python table functions."""
+"""Authoring helper for Dagnet-managed Python table functions."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Any
 
 
 def table_fn(**kwargs: object) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Mark a Python function as a SQLBuild table function for static project discovery."""
+    """Mark a Python function as a Dagnet table function for static project discovery."""
 
     del kwargs
 

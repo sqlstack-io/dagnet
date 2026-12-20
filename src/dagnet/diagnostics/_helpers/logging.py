@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar, Token
 
 from dagnet._native import debug_event_record_fields, sql_log_record
+
 from dagnet.runtime.observability.main.current_execution_identity import (
     current_execution_identity,
 )
@@ -18,10 +19,10 @@ from dagnet.runtime.observability.models import ExecutionIdentity
 
 _EMPTY_CONTEXT: dict[str, object] = {}
 _DIAGNOSTICS_CONTEXT: ContextVar[dict[str, object] | None] = ContextVar(
-    "sqlbuild_diagnostics_context", default=None
+    "dagnet_diagnostics_context", default=None
 )
 _SQL_DIAGNOSTIC_SINK: ContextVar[Callable[..., None] | None] = ContextVar(
-    "sqlbuild_sql_diagnostic_sink", default=None
+    "dagnet_sql_diagnostic_sink", default=None
 )
 
 

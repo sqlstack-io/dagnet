@@ -1,4 +1,4 @@
-"""Read SQLBuild discover metadata from a Python function."""
+"""Read Dagnet discover metadata from a Python function."""
 
 from collections.abc import Callable
 
@@ -7,7 +7,7 @@ from dagnet.python_nodes.models import DiscoverDefinition
 
 
 def read_discover_definition(function: Callable[..., object]) -> DiscoverDefinition | None:
-    """Return SQLBuild discover metadata from a decorated function, if present."""
+    """Return Dagnet discover metadata from a decorated function, if present."""
 
     return read_attached_definition(
         function=function,

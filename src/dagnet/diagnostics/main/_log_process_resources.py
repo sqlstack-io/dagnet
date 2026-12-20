@@ -13,7 +13,7 @@ def log_process_resources(*, usage: ProcessResourceUsage) -> None:
     max_rss: str = (
         "unavailable" if usage.max_rss_bytes is None else _format_bytes(usage.max_rss_bytes)
     )
-    logging.getLogger("sqlbuild.process").debug(
+    logging.getLogger("dagnet.process").debug(
         "Process resources  wall %.2fs, user CPU %.2fs, system CPU %.2fs, max RSS %s",
         usage.wall_seconds,
         usage.user_cpu_seconds,

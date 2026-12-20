@@ -1,4 +1,4 @@
-"""Runtime provider entrypoints for other SQLBuild domains."""
+"""Runtime provider entrypoints for other Dagnet domains."""
 
 from __future__ import annotations
 

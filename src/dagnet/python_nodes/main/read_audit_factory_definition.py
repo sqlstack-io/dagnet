@@ -1,4 +1,4 @@
-"""Read SQLBuild audit-factory metadata from a Python function."""
+"""Read Dagnet audit-factory metadata from a Python function."""
 
 from collections.abc import Callable
 
@@ -9,7 +9,7 @@ from dagnet.python_nodes.models import AuditFactoryDefinition
 def read_audit_factory_definition(
     function: Callable[..., object],
 ) -> AuditFactoryDefinition | None:
-    """Return SQLBuild audit-factory metadata from a decorated function, if present."""
+    """Return Dagnet audit-factory metadata from a decorated function, if present."""
 
     return read_attached_definition(
         function=function,

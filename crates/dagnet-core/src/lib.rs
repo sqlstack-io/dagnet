@@ -3,8 +3,12 @@
 #![forbid(unsafe_code)]
 
 pub mod command_output;
+pub mod compute_logs;
+pub mod diagnostic_routing;
 pub mod digest;
 pub mod json;
+pub mod lifecycle_events;
 pub mod posix_path;
+pub mod redaction;
 pub mod snapshot;
 pub mod text;

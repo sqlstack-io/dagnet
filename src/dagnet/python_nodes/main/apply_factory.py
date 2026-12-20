@@ -1,4 +1,4 @@
-"""Apply SQLBuild factory metadata to a Python function."""
+"""Apply Dagnet factory metadata to a Python function."""
 
 from collections.abc import Callable
 from typing import Any, cast
@@ -8,7 +8,7 @@ from dagnet.python_nodes.models import FactoryDefinition
 
 
 def apply_factory(function: Callable[..., object]) -> Callable[..., object]:
-    """Apply SQLBuild factory metadata to a Python function."""
+    """Apply Dagnet factory metadata to a Python function."""
 
     factory_function: Any = cast(Any, function)
     return attach_definition(

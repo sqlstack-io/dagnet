@@ -6,14 +6,18 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 
-from dagnet._native import CommandTerminated, termination_requested
 from dagnet.runtime.execution_limits._helpers.context import (
     current_bookkeeping_context,
     current_interrupt_cleanup_context,
     current_invocation_connections_context,
     current_item_deadline_context,
 )
-from dagnet.runtime.execution_limits._helpers.running import running_statements, running_steps
+from dagnet.runtime.execution_limits._helpers.running import (
+    CommandTerminated,
+    running_statements,
+    running_steps,
+    termination,
+)
 from dagnet.runtime.execution_limits.classes.active_connections import ActiveConnections
 from dagnet.runtime.execution_limits.classes.item_deadline import ItemDeadline
 
@@ -40,7 +44,7 @@ def tracked_statement_connection(*, adapter: Any, connection: Any) -> Generator[
             interrupt_cleanup=interrupt_cleanup and registry is running_statements,
         )
     try:
-        if not bookkeeping and termination_requested():
+        if not bookkeeping and termination.is_set():
             running_steps.cancel()
             raise CommandTerminated("terminated by SIGTERM")
         yield

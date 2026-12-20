@@ -7,22 +7,22 @@ from dagnet.runtime.execution_limits.classes.item_deadline import ItemDeadline
 from dagnet.runtime.execution_limits.models import ExecutionDeadline
 
 current_deadline_context: ContextVar[ExecutionDeadline | None] = ContextVar(
-    "sqlbuild_execution_deadline",
+    "dagnet_execution_deadline",
     default=None,
 )
 current_item_deadline_context: ContextVar[ItemDeadline | None] = ContextVar(
-    "sqlbuild_item_deadline",
+    "dagnet_item_deadline",
     default=None,
 )
 current_bookkeeping_context: ContextVar[bool] = ContextVar(
-    "sqlbuild_bookkeeping_statements",
+    "dagnet_bookkeeping_statements",
     default=False,
 )
 current_interrupt_cleanup_context: ContextVar[bool] = ContextVar(
-    "sqlbuild_interrupt_cleanup_statements",
+    "dagnet_interrupt_cleanup_statements",
     default=False,
 )
 current_invocation_connections_context: ContextVar[ActiveConnections | None] = ContextVar(
-    "sqlbuild_invocation_connections",
+    "dagnet_invocation_connections",
     default=None,
 )

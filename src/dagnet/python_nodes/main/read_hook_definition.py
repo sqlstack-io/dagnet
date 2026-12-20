@@ -1,4 +1,4 @@
-"""Read SQLBuild lifecycle-hook metadata from a Python function."""
+"""Read Dagnet lifecycle-hook metadata from a Python function."""
 
 from collections.abc import Callable
 
@@ -7,7 +7,7 @@ from dagnet.python_nodes.models import HookDefinition
 
 
 def read_hook_definition(function: Callable[..., object]) -> HookDefinition | None:
-    """Return SQLBuild hook metadata from a decorated function, if present."""
+    """Return Dagnet hook metadata from a decorated function, if present."""
 
     return read_attached_definition(
         function=function,

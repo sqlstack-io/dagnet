@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from dagnet._native import SourceColumnEntry
+from dagnet.python_nodes.declarations import SourceColumnEntry
 from dagnet.python_nodes.types import LoaderColumnSpec, PythonNodeColumnSpec
 
 

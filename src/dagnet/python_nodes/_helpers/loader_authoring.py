@@ -1,11 +1,11 @@
-"""Public decorator API for SQLBuild source loaders."""
+"""Public decorator API for Dagnet source loaders."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
-from dagnet._native import SourceColumnEntry
-from dagnet._native import SourceWriteStrategy as SourceWriteStrategy
+from dagnet.python_nodes.declarations import SourceColumnEntry
+from dagnet.python_nodes.declarations import SourceWriteStrategy as SourceWriteStrategy
 from dagnet.python_nodes.main._apply_loader import apply_loader
 from dagnet.python_nodes.main.read_loader_definition import read_loader_definition
 from dagnet.python_nodes.models import LoaderDefinition, NodeSetRef
@@ -25,7 +25,7 @@ def loader(
     targets: Sequence[str] = (),
     **settings: object,
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
-    """Mark a function as a SQLBuild source loader; `settings` are SQLLoad's table options."""
+    """Mark a function as a Dagnet source loader; `settings` are SQLLoad's table options."""
 
     return apply_loader(
         function=function,
@@ -41,6 +41,6 @@ def loader(
 
 
 def get_loader_definition(function: Callable[..., object]) -> LoaderDefinition | None:
-    """Return SQLBuild loader metadata from a decorated function, if present."""
+    """Return Dagnet loader metadata from a decorated function, if present."""
 
     return read_loader_definition(function)

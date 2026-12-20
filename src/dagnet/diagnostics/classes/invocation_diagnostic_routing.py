@@ -8,8 +8,11 @@ from contextvars import Token
 from types import TracebackType
 
 from dagnet._native import SQL_PRIVATE_RECORD_FIELD, SQL_TEXT_FIELD
+
 from dagnet.diagnostics._helpers.logging import set_sql_diagnostic_sink
-from dagnet.diagnostics.classes.diagnostics_console_formatter import DiagnosticsConsoleFormatter
+from dagnet.diagnostics.classes.diagnostics_console_formatter import (
+    DiagnosticsConsoleFormatter,
+)
 from dagnet.diagnostics.classes.dynamic_stderr_handler import DynamicStderrHandler
 from dagnet.diagnostics.classes.log_record_route_filter import LogRecordRouteFilter
 from dagnet.diagnostics.constants import SQL_PRIVATE_RECORD_MARKER
@@ -19,7 +22,7 @@ from dagnet.runtime.compute_logs.classes.diagnostic_log_handler import (
 )
 from dagnet.runtime.compute_logs.types import ComputeLogStorage
 
-_ROUTE_OWNER_FIELD: str = "_sqlbuild_diagnostic_route_owner"
+_ROUTE_OWNER_FIELD: str = "_dagnet_diagnostic_route_owner"
 
 
 class InvocationDiagnosticRouting:
@@ -38,7 +41,7 @@ class InvocationDiagnosticRouting:
         self._storage: ComputeLogStorage | None = storage
         self._failure_callback: Callable[[Exception], None] | None = failure_callback
         self._root: logging.Logger = logging.getLogger()
-        self._internal: logging.Logger = logging.getLogger("sqlbuild")
+        self._internal: logging.Logger = logging.getLogger("dagnet")
         self._root_state: tuple[int, bool] | None = None
         self._internal_state: tuple[int, bool] | None = None
         self._handlers: list[logging.Handler] = []

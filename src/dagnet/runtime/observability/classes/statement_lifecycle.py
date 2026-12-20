@@ -13,7 +13,9 @@ from contextvars import ContextVar, Token
 from types import TracebackType
 
 from dagnet.runtime.execution_limits.classes.item_deadline import ItemDeadline
-from dagnet.runtime.execution_limits.main.current_item_deadline import current_item_deadline
+from dagnet.runtime.execution_limits.main.current_item_deadline import (
+    current_item_deadline,
+)
 from dagnet.runtime.observability._helpers.dispatcher import (
     current_event_dispatcher,
     dispatcher_scope,
@@ -44,12 +46,12 @@ _MAX_ERROR_VALUE_LENGTH: int = 128
 _STATEMENT_KIND_PATTERN: re.Pattern[str] = re.compile(r"^([A-Za-z]{1,64})(?![A-Za-z0-9_])")
 _ERROR_CODE_PATTERN: re.Pattern[str] = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 _STATEMENT_LIFECYCLE_OWNER: ContextVar[StatementLifecycle | None] = ContextVar(
-    "sqlbuild_statement_lifecycle_owner", default=None
+    "dagnet_statement_lifecycle_owner", default=None
 )
-_STATEMENT_PURPOSE: ContextVar[str | None] = ContextVar("sqlbuild_statement_purpose", default=None)
-_STATEMENT_RUN_ON: ContextVar[str | None] = ContextVar("sqlbuild_statement_run_on", default=None)
+_STATEMENT_PURPOSE: ContextVar[str | None] = ContextVar("dagnet_statement_purpose", default=None)
+_STATEMENT_RUN_ON: ContextVar[str | None] = ContextVar("dagnet_statement_run_on", default=None)
 _HANDLED_FAILURE: ContextVar[Callable[[BaseException], bool] | None] = ContextVar(
-    "sqlbuild_statement_handled_failure", default=None
+    "dagnet_statement_handled_failure", default=None
 )
 _HANDLED_OUTCOME: str = "handled"
 type _ExecutionOwnerKey = tuple[int, int | None]
@@ -110,7 +112,7 @@ class StatementLifecycle:
     @staticmethod
     @contextmanager
     def purpose_scope(purpose: str) -> Iterator[None]:
-        """Label statements run inside the block with why SQLBuild runs them, such as audit."""
+        """Label statements run inside the block with why Dagnet runs them, such as audit."""
 
         token: Token[str | None] = _STATEMENT_PURPOSE.set(purpose)
         try:

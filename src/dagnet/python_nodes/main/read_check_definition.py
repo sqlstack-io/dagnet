@@ -1,4 +1,4 @@
-"""Read SQLBuild check metadata from a Python function."""
+"""Read Dagnet check metadata from a Python function."""
 
 from collections.abc import Callable
 
@@ -7,7 +7,7 @@ from dagnet.python_nodes.models import CheckDefinition
 
 
 def read_check_definition(function: Callable[..., object]) -> CheckDefinition | None:
-    """Return SQLBuild check metadata from a decorated function, if present."""
+    """Return Dagnet check metadata from a decorated function, if present."""
 
     return read_attached_definition(
         function=function,

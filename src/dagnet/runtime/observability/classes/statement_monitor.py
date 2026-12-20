@@ -7,12 +7,14 @@ import time
 from collections.abc import Callable
 from contextvars import Context, copy_context
 
-from dagnet.runtime.observability.classes.deferred_thread_starts import DeferredThreadStarts
+from dagnet.runtime.observability.classes.deferred_thread_starts import (
+    DeferredThreadStarts,
+)
 from dagnet.runtime.observability.constants import STATEMENT_HEARTBEAT_THRESHOLD_SECONDS
 
 _STATEMENT_QUERY_ID_POLL_SECONDS: float = 0.1
 _DEFERRED_MONITOR_STARTS: DeferredThreadStarts = DeferredThreadStarts(
-    name="sqlbuild-statement-monitor-starter"
+    name="dagnet-statement-monitor-starter"
 )
 
 
@@ -108,7 +110,7 @@ class StatementMonitor:
             thread: threading.Thread = threading.Thread(
                 target=context.run,
                 args=(self._run,),
-                name="sqlbuild-statement-monitor",
+                name="dagnet-statement-monitor",
                 daemon=True,
             )
             thread.start()

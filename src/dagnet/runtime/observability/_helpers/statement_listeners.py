@@ -7,7 +7,7 @@ from contextvars import ContextVar, Token
 from dagnet.runtime.observability.types import StatementListener
 
 _STATEMENT_LISTENERS: ContextVar[tuple[StatementListener, ...]] = ContextVar(
-    "sqlbuild_statement_listeners", default=()
+    "dagnet_statement_listeners", default=()
 )
 
 

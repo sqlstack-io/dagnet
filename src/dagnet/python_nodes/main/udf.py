@@ -1,4 +1,4 @@
-"""Authoring helpers for SQLBuild-managed warehouse functions."""
+"""Authoring helpers for Dagnet-managed warehouse functions."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Any
 
 
 def udf(**kwargs: object) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Mark a Python function as a SQLBuild UDF for static project discovery."""
+    """Mark a Python function as a Dagnet UDF for static project discovery."""
 
     del kwargs
 

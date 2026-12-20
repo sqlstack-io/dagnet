@@ -15,7 +15,7 @@ from dagnet.runtime.execution_limits.main.execution_deadlines_suspended import (
     execution_deadlines_suspended,
 )
 
-_LOGGER: logging.Logger = logging.getLogger("sqlbuild.execution")
+_LOGGER: logging.Logger = logging.getLogger("dagnet.execution")
 
 
 class ConnectionRecovery:

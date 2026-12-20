@@ -36,7 +36,7 @@ from dagnet.runtime.observability.types import (
 )
 
 _REPORTING_FAILURE: ContextVar[bool] = ContextVar(
-    "sqlbuild_observability_reporting_failure", default=False
+    "dagnet_observability_reporting_failure", default=False
 )
 _LIFECYCLE_CHANNEL: Literal["lifecycle"] = "lifecycle"
 _DIAGNOSTIC_CHANNEL: Literal["diagnostic"] = "diagnostic"

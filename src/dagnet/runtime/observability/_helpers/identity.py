@@ -16,7 +16,7 @@ from dagnet.runtime.observability.models import ExecutionIdentity
 from dagnet.runtime.observability.types import JSONValue
 
 _CURRENT_EXECUTION_IDENTITY: ContextVar[ExecutionIdentity | None] = ContextVar(
-    "sqlbuild_execution_identity", default=None
+    "dagnet_execution_identity", default=None
 )
 
 
@@ -24,7 +24,7 @@ _IDENTITY_FIELD_NAMES: tuple[str, ...] = tuple(field.name for field in fields(Ex
 
 
 _CURRENT_INVOCATION_EXTERNAL_CONTEXT: ContextVar[Mapping[str, JSONValue]] = ContextVar(
-    "sqlbuild_invocation_external_context", default=MappingProxyType({})
+    "dagnet_invocation_external_context", default=MappingProxyType({})
 )
 
 

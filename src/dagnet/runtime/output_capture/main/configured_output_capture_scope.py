@@ -9,7 +9,6 @@ from typing import Any
 
 from dagnet._native import (
     OutputCaptureDispatcher,
-    current_output_capture_context,
     invocation_context_from_environment,
 )
 from dagnet.runtime.observability.models import ExecutionIdentity
@@ -26,6 +25,7 @@ def configured_output_capture_scope(
     *,
     exporter_scope: CommandOutputBatchExporter | None,
     identity: ExecutionIdentity,
+    context: OutputCaptureContext | None = None,
     failure_callback: Callable[[BaseException], object] | None = None,
 ) -> Iterator[None]:
     """Tee command streams through the configured command-output provider session."""
@@ -33,7 +33,6 @@ def configured_output_capture_scope(
     if exporter_scope is None:
         yield
         return
-    context: OutputCaptureContext | None = current_output_capture_context()
     try:
         external_context: Mapping[str, object] = (
             invocation_context_from_environment() if context is None else context.external_context

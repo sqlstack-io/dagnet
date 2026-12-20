@@ -1,9 +1,14 @@
-"""Provider session entrypoint for other SQLBuild domains."""
+"""Provider session entrypoint for other Dagnet domains."""
 
 from __future__ import annotations
 
-from dagnet._native import DiscoveredProvider
-from dagnet.provider._helpers.session import build_provider_session as _build_provider_session
+from dagnet.provider._helpers.session import DiscoveredProvider
+from dagnet.provider._helpers.session import (
+    build_provider_session as _build_provider_session,
+)
+from dagnet.provider._helpers.session import (
+    provider_session_scope as provider_session_scope,
+)
 from dagnet.provider.classes.session import ProviderSession
 
 
