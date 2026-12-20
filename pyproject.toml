@@ -6,6 +6,7 @@ build-backend = "maturin"
 name = "dagnet"
 dynamic = ["version"]
 requires-python = ">=3.12"
+dependencies = ["pydantic-settings>=2,<3"]
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 readme = "README.md"
@@ -20,11 +21,18 @@ module-name = "dagnet._native"
 # Embedded hosts supply additional native bindings for these modules.
 exclude = [
     "src/dagnet/diagnostics/**",
-    "src/dagnet/provider/**",
+    "src/dagnet/provider/_helpers/**",
+    "src/dagnet/provider/main/**",
+    "src/dagnet/provider/classes/container.py",
+    "src/dagnet/provider/classes/session.py",
     "src/dagnet/python_nodes/**",
     "src/dagnet/runtime/compute_logs/**",
     "src/dagnet/runtime/observability/**",
-    "src/dagnet/runtime/output_capture/**",
+    "src/dagnet/runtime/output_capture/classes/**",
+    "src/dagnet/runtime/output_capture/main/**",
+    "src/dagnet/runtime/output_capture/models.py",
+    "src/dagnet/runtime/output_capture/types.py",
+    "src/dagnet/runtime/output_capture/exceptions.py",
     "src/dagnet/runtime/execution_limits/main/cancel_running_statements.py",
     "src/dagnet/runtime/execution_limits/main/tracked_statement_connection.py",
 ]
