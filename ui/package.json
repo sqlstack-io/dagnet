@@ -1,0 +1,23 @@
+{
+  "name": "dagnet-workspace",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "vitest run --config packages/dagnet-ui/vitest.config.ts",
+    "generate": "node scripts/generate.mjs",
+    "postinstall": "node scripts/patch-dagre.mjs"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.0.0",
+    "@types/node": "^20.19.43",
+    "openapi-typescript": "7.13.0",
+    "svelte": "^5.55.2",
+    "typescript": "5.9.3",
+    "vite": "^8.0.7",
+    "vitest": "^4.1.12"
+  }
+}

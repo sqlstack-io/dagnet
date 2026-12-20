@@ -1,0 +1,82 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+rust-version = "1.95"
+
+[workspace.dependencies]
+argon2 = "0.5.3"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+getrandom = "0.4"
+junction = { version = "2.1.0", default-features = false }
+keyring = { version = "3.6.3", default-features = false }
+pyo3 = { version = "0.29", features = ["abi3-py312"] }
+blake3 = { version = "1", features = ["rayon"] }
+openidconnect = { version = "4.1", default-features = false, features = ["reqwest", "rustls-tls"] }
+thiserror = "2"
+ctrlc = "3"
+command-fds = "0.3"
+libc = "0.2"
+rayon = "1"
+ruff_python_ast = "=0.0.4"
+ruff_python_parser = "=0.0.4"
+ruff_text_size = "=0.0.4"
+windows-sys = { version = "0.61", default-features = false, features = ["Win32_System_Diagnostics_Debug"] }
+rusqlite = { version = "0.37", features = ["bundled", "column_decltype"] }
+rustix = { version = "1.1.4", default-features = false, features = ["event", "fs", "process", "pty", "std", "stdio", "termios"] }
+saphyr-parser = "0.1"
+reqwest = { version = "0.13", default-features = false, features = ["json", "query", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_path_to_error = "0.1"
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+croner = "=3.0.1"
+flate2 = "1"
+sqlx-core = { version = "=0.8.6", default-features = false, features = ["_rt-tokio", "_tls-rustls-ring-webpki", "chrono", "uuid", "json"] }
+sqlx-postgres = { version = "=0.8.6", default-features = false, features = ["chrono", "uuid", "json"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "signal", "process", "net"] }
+uuid = { version = "=1.18.1", features = ["v5", "v7", "serde"] }
+utoipa = { version = "5", features = ["chrono", "uuid"] }
+dagnet-cli = { path = "crates/dagnet-cli" }
+dagnet-core = { path = "crates/dagnet-core" }
+dagnet-discovery = { path = "crates/dagnet-discovery" }
+dagnet-planner = { path = "crates/dagnet-planner" }
+dagnet-engine = { path = "crates/dagnet-engine" }
+dagnet-python = { path = "crates/dagnet-python" }
+dagnet-history = { path = "crates/dagnet-history" }
+dagnet-store = { path = "crates/dagnet-store" }
+dagnet-auth = { path = "crates/dagnet-auth" }
+dagnet-control = { path = "crates/dagnet-control" }
+dagnet-api = { path = "crates/dagnet-api" }
+dagnet-worker = { path = "crates/dagnet-worker" }
+dagnet-selector-syntax = { path = "crates/dagnet-selector-syntax" }
+dagnet-cursor = { path = "crates/dagnet-cursor" }
+dagnet-process = { path = "crates/dagnet-process" }
+subtle = "2"
+tempfile = "3"
+toml = "0.9"
+toml_edit = { version = "0.25", default-features = false, features = ["parse"] }
+toml_parser = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unreachable_pub = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+await_holding_lock = "deny"
+
+[profile.dev]
+debug = false
+
+[profile.release]
+strip = "symbols"
