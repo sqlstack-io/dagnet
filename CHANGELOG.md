@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/sqlstack-io/dagnet/compare/v0.3.0...v0.4.0) (2026-12-21)
+
+
+### Features
+
+* ship the core control schema and component migrations ([#22](https://github.com/sqlstack-io/dagnet/issues/22)) ([a514da6](https://github.com/sqlstack-io/dagnet/commit/a514da68f5cb57a43e34f0b2a0bfb863e465459b))
+
 ## [0.3.0](https://github.com/sqlstack-io/dagnet/compare/v0.2.1...v0.3.0) (2026-12-21)
 
 
