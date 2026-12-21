@@ -63,6 +63,11 @@ def orders(ctx):
 @asset(resources=Resources(gpu=1))
 def products(ctx):
     return rendezvous("products", "orders")
+
+@asset(depends_on=[orders, products])
+def summary(ctx, orders, products):
+    assert ctx.resources is None
+    return [orders[0], products[0]]
 """)
     project[1] = "build"
     result: dict = json.loads(
@@ -81,5 +86,10 @@ def products(ctx):
         cores.update(affinity)
         peaks.append(peak)
     assert len(cores) == 2 and [2, 1] in peaks
+    summary: Path = tmp_path / "outputs/artifacts/summary" / f"v={result['run_id']}"
+    assert (
+        json.loads((summary / "value.json").read_text())
+        == [test_case.expected_value] * 2
+    )
     with closing(sqlite3.connect(tmp_path / ".dagnet/control.db")) as db:
         assert db.execute("select count(*) from dgn_resource_leases").fetchone() == (0,)

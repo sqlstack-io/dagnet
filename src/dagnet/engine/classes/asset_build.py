@@ -109,7 +109,12 @@ class AssetBuild:
                     local_capacity(
                         name=name, request=plan.after, plugins=self.pool.plugins
                     )
-        limit: int = min(sized, 32) if sized == len(self.order) else 1
+        in_process: dict[str, tuple[str, ...]] = {
+            name: ("local",)
+            for name, plan in self.requests.items()
+            if plan.after is None
+        }
+        limit: int = min(sized + bool(in_process), 32)
         slots: Queue[BlobStore] = Queue()
         for _ in range(limit):
             slots.put(self.store)
@@ -119,7 +124,7 @@ class AssetBuild:
             slots=slots,
             recovery=self,
             graph=EngineGraph(frozenset(self.order), self.successors.__getitem__),
-            limits=EngineLimits(limit, {}, {}),
+            limits=EngineLimits(limit, {"local": 1} if in_process else {}, in_process),
             claims=(None, str),
             failure=ArtifactError,
         )
