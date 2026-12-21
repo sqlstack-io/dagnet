@@ -106,16 +106,18 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - name: Check API types and render the standalone host's job
+      - name: Check API types and render the fixture host's job
         working-directory: ui
         env:
-          DGN_BIN: ${{ github.workspace }}/target/debug/dgn
+          DAGNET_FIXTURE_HOST: ${{ github.workspace }}/target/debug/fixture-host
         run: |
           npm ci
           npm run generate -- --check
           npm test
       - name: Test the installed Python package
         run: make test
+      - name: Check readiness with the installed dgn only
+        run: make readiness
 
   consumer:
     name: SQLBuild DuckDB compatibility

@@ -1,4 +1,4 @@
-// Generated from dgn --openapi. Run npm run generate; do not edit.
+// Generated from fixture-host --openapi. Run npm run generate; do not edit.
 export type paths = Record<string, never>;
 export type webhooks = Record<string, never>;
 export interface components {
