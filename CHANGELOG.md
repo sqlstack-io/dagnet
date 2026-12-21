@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/sqlstack-io/dagnet/compare/v0.1.3...v0.2.0) (2026-12-21)
+
+
+### Features
+
+* store versioned asset outputs and reuse matching results before dispatch ([#14](https://github.com/sqlstack-io/dagnet/issues/14)) ([c232c68](https://github.com/sqlstack-io/dagnet/commit/c232c68f1589e45a179ea38d5b93bd2b138b6ae2))
+
 ## [0.1.3](https://github.com/sqlstack-io/dagnet/compare/v0.1.2...v0.1.3) (2026-12-21)
 
 
