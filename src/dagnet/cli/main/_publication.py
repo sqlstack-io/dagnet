@@ -101,6 +101,10 @@ def _compile_next(
     source: dict = json.loads(work["source"])
     bundle: Bundle = Bundle(source["code_hash"], source["env_hash"], source["size"])
     try:
+        if not bundles.check(bundle=bundle, etag=source["etag"]):
+            raise SnapshotError(
+                "Snapshot bundle is no longer available. Retry publication."
+            )
         plan: dict = compile_generation(
             bundles=bundles,
             location=location,

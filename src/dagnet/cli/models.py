@@ -17,4 +17,5 @@ class ServerConfig(BaseModel):
     model_config: ConfigDict = ConfigDict(extra="forbid")
     listen: str = "127.0.0.1:8080"
     database: str
+    snapshot_retention_days: int = Field(default=30, strict=True, gt=0, le=4294967295)
     targets: dict[str, ServerTarget] = Field(min_length=1)

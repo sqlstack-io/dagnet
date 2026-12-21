@@ -9,15 +9,21 @@ use dagnet_api::api::main::{
 };
 use dagnet_api::api::models::{PublicationAccess, PublicationRole, ResourcePrincipal};
 use dagnet_api::api::types::BundleStorage;
+use dagnet_control::publication::main::{
+    drain_cleanup::drain_cleanup, retire_snapshots::retire_snapshots,
+};
 use dagnet_control::publication::models::Target;
 use dagnet_control::resources::constants::LOCAL_HOST;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::open_store_with::open_store_with;
+use dagnet_store::store::models::ControlStore;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{Py, PyAny, PyResult, Python, pyfunction};
 use pyo3::types::PyBytes;
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::runtime::Builder;
 
@@ -25,10 +31,11 @@ use tokio::runtime::Builder;
 pub(crate) fn serve(
     py: Python<'_>,
     endpoint: (String, String, Py<PyAny>),
-    resources: &str,
+    settings: (&str, NonZeroU32),
     targets: Vec<(String, String, Py<PyAny>)>,
 ) -> PyResult<()> {
     let (address, database, ready) = endpoint;
+    let (resources, retention) = settings;
     let workers: BTreeMap<String, ResourcePrincipal> =
         serde_json::from_str(resources).map_err(invalid)?;
     let runtime = Builder::new_multi_thread().enable_all().build()?;
@@ -57,9 +64,11 @@ pub(crate) fn serve(
                     "/api/v1/locations/{}/targets/{}/snapshots",
                     target.location_id, target.target
                 );
-                let routes = publication_routes(&store, objects(storage))
+                let receiver = Python::attach(|py| storage.getattr(py, "receive"))?;
+                let routes = publication_routes(&store, objects(receiver))
                     .await
                     .map_err(invalid)?;
+                tokio::spawn(cleanup(store.clone(), target.clone(), retention, storage));
                 router = router.nest(&prefix, authorized(routes, target, grants));
             }
             let listener = TcpListener::bind(address).await?;
@@ -69,6 +78,42 @@ pub(crate) fn serve(
             Ok(())
         })
     })
+}
+
+async fn cleanup(store: ControlStore, target: Target, days: NonZeroU32, storage: Py<PyAny>) {
+    loop {
+        let result = async {
+            retire_snapshots(&store, &target, days).await?;
+            drain_cleanup(&store, &target, |source| {
+                tokio::task::block_in_place(|| {
+                    Python::attach(|py| {
+                        storage
+                            .call_method1(
+                                py,
+                                "retire",
+                                ((source.uri, source.code_hash, source.size, source.etag),),
+                            )
+                            .map(|_| ())
+                            .map_err(|_| {
+                                ControlError::Invalid("Could not delete retired bundle".into())
+                            })
+                    })
+                })
+            })
+            .await
+        }
+        .await;
+        if let Err(error) = result {
+            Python::attach(|py| {
+                invalid(format!(
+                    "Snapshot retirement failed for {}: {error}",
+                    target.target
+                ))
+                .write_unraisable(py, None);
+            });
+        }
+        tokio::time::sleep(Duration::from_secs(3600)).await;
+    }
 }
 
 fn authorized(routes: Router, target: Target, grants: BTreeMap<String, PublicationRole>) -> Router {

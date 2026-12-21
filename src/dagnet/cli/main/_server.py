@@ -42,8 +42,12 @@ def start_server(*, config: Path) -> None:
             "location_id": str(target.location_id),
             "allow_named_snapshots": target.allow_named_snapshots,
         }
-        targets.append((json.dumps(scope), json.dumps(grants), bundles.receive))
-    serve((settings.listen, settings.database, _ready), "{}", targets)
+        targets.append((json.dumps(scope), json.dumps(grants), bundles))
+    serve(
+        (settings.listen, settings.database, _ready),
+        ("{}", settings.snapshot_retention_days),
+        targets,
+    )
 
 
 def _ready(address: str) -> None:

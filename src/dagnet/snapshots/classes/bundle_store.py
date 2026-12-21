@@ -69,6 +69,14 @@ class BundleStore:
             payload=Payload(_key(bundle).split("/")[1], bundle.size, bundle.code_hash),
         )
 
+    def retire(self, object_ref: tuple[str, str, int, str]) -> None:
+        uri, digest, size, etag = object_ref
+        bundle: Bundle = Bundle(digest, "", size)
+        if uri != f"{self.store.uri}/{_key(bundle)}":
+            raise SnapshotError("Retired bundle belongs to a different store")
+        if self.check(bundle=bundle, etag=etag):
+            obstore.delete(self.backend, _key(bundle))
+
     def receive(self, upload: tuple[str, int, bytes | None]) -> tuple[str, str] | None:
         digest, size, body = upload
         bundle: Bundle = Bundle(digest, "", size)

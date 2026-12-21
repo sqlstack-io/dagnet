@@ -18,9 +18,14 @@ pub async fn request_publication(
     args.push(Parameter::Text(
         serde_json::to_string(source).map_err(|e| ControlError::Invalid(e.to_string()))?,
     ));
+    args.push(Parameter::Text(source.uri.clone()));
     write(store, |tx| async move {
         args.push(Parameter::Integer(tx.now.timestamp_millis()));
-        let (tx,_) = query(tx,"INSERT INTO {prefix}publications(location_id,target,name,snapshot_id,source,requested_ms) VALUES($1,$2,$3,$4,$5,$6)",args).await?;
+        let (tx,rows) = query(tx,"INSERT INTO {prefix}publications(location_id,target,name,snapshot_id,source,bundle_uri,requested_ms) \
+            SELECT $1,$2,$3,$4,$5,$6,$7 WHERE NOT EXISTS (SELECT 1 FROM {prefix}bundle_cleanup WHERE bundle_uri=$6) RETURNING snapshot_id",args).await?;
+        if rows.is_empty() {
+            return Err(ControlError::Invalid("Snapshot bundle is retiring. Retry publication.".into()));
+        }
         Ok((tx,id))
     }).await
 }

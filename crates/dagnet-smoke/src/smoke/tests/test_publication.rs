@@ -3,11 +3,14 @@ use dagnet_control::publication::main::{
     complete_publication::complete_publication, current_generation::current_generation,
     install_publications::install_publications, pending_publication::pending_publication,
     publication_status::publication_status, request_publication::request_publication,
+    retire_snapshots::retire_snapshots,
 };
 use dagnet_control::publication::models::{Source, Target};
 use dagnet_control::resources::constants::LOCAL_HOST;
 use dagnet_store::store::main::open_store_with::open_store_with;
+use dagnet_store::store::main::{query::query, read_records::read_records, write::write};
 use serde_json::json;
+use std::num::NonZeroU32;
 use uuid::Uuid;
 
 #[test]
@@ -119,6 +122,48 @@ fn given_named_snapshots_when_compile_fails_then_keep_each_previous_generation()
                     1
                 );
             }
+            let days = NonZeroU32::new(30).ok_or("retention")?;
+            write(&store, |tx| async move {
+                let (tx, _) =
+                    query(tx, "UPDATE {prefix}publications SET completed_ms=0", vec![]).await?;
+                Ok((tx, ()))
+            })
+            .await?;
+            // A recent run protects old code, even if nobody has republished it.
+            assert!(retire_snapshots(&store, &target, days).await?.is_empty());
+            write(&store, |tx| async move {
+                let (tx, _) = query(
+                    tx,
+                    "UPDATE {prefix}current_snapshots SET last_used_ms=0",
+                    vec![],
+                )
+                .await?;
+                Ok((tx, ()))
+            })
+            .await?;
+            let retired = retire_snapshots(&store, &target, days).await?;
+            assert_eq!(retired.len(), 1);
+            assert_eq!(retired[0]["name"], "orders_fix");
+            assert!(
+                current_generation(&store, &target, "orders_fix")
+                    .await?
+                    .is_none()
+            );
+            assert!(
+                current_generation(&store, &target, "default")
+                    .await?
+                    .is_some()
+            );
+            assert!(
+                read_records::<serde_json::Value>(
+                    &store,
+                    "SELECT bundle_uri FROM {prefix}bundle_cleanup",
+                    vec![]
+                )
+                .await?
+                .is_empty()
+            );
+            assert!(retire_snapshots(&store, &target, days).await?.is_empty());
             Ok(())
         })
 }

@@ -3,8 +3,10 @@
 import json
 import os
 import secrets
+import sqlite3
 import subprocess
 import sys
+import time
 from contextlib import ExitStack
 from pathlib import Path
 from uuid import uuid4
@@ -114,3 +116,30 @@ def test_given_two_snapshots_when_compilation_fails_then_keep_both_generations(
             assert ("roles" in json.loads(row["compiled"])["declarations"]) == (
                 name == "default"
             )
+    assert len(list((shared / "bundles").iterdir())) == 2
+    with sqlite3.connect(tmp_path / "control.db") as db:
+        db.execute("UPDATE dgn_publications SET completed_ms=0")
+        db.execute("UPDATE dgn_current_snapshots SET last_used_ms=0")
+    with ExitStack() as cleanup:
+        restarted: subprocess.Popen = cleanup.enter_context(
+            subprocess.Popen(
+                [cli, "server"],
+                cwd=tmp_path,
+                env={**os.environ, **keys},
+                stdout=subprocess.PIPE,
+                text=True,
+            )
+        )
+        cleanup.callback(restarted.kill)
+        assert restarted.stdout.readline().startswith("Listening on ")
+        deadline: float = time.monotonic() + 5
+        while (
+            len(list((shared / "bundles").iterdir())) > 1
+            and time.monotonic() < deadline
+        ):
+            time.sleep(0.05)
+        assert list((shared / "bundles").iterdir()) == [bundle]
+        with sqlite3.connect(tmp_path / "control.db") as db:
+            assert db.execute("SELECT name FROM dgn_current_snapshots").fetchall() == [
+                ("default",)
+            ]
