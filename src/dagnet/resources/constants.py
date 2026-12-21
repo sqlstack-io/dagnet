@@ -1,6 +1,7 @@
 """Resource request vocabulary."""
 
 CPU: str = "cpu"
+EXCLUSIVE: str = "exclusive"
 GPU: str = "gpu"
 MEMORY: str = "memory"
 GPU_MEMORY: str = "gpu_memory"

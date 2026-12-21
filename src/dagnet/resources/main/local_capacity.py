@@ -8,14 +8,20 @@ import psutil
 
 from dagnet._native import LocalWorker
 from dagnet.resources._helpers.cgroup import current_group
+from dagnet.resources._helpers.mps import mps_shares
 from dagnet.resources.constants import CPU, GPU, SIZE_UNITS, UNLIMITED, WHOLE
 from dagnet.resources.exceptions import ResourceError
 from dagnet.resources.models import Resources
 
 
-def local_capacity(*, name: str, request: Resources) -> tuple[str, str]:
+def local_capacity(*, name: str, request: Resources, project: Path) -> tuple[str, str]:
     cores, memory = _cpu_capacity()
-    return _inventory(name=name, request=request, cores=cores, memory=memory)
+    shares: int | None = (
+        mps_shares(project.with_name("worker.toml")) if request.gpu else None
+    )
+    return _inventory(
+        name=name, request=request, cores=cores, memory=memory, shares=shares
+    )
 
 
 def _cpu_capacity() -> tuple[int, int]:
@@ -43,7 +49,7 @@ def _cpu_capacity() -> tuple[int, int]:
 
 
 def _inventory(
-    *, name: str, request: Resources, cores: int, memory: int
+    *, name: str, request: Resources, cores: int, memory: int, shares: int | None
 ) -> tuple[str, str]:
     if (request.cpu or 1) > cores or request.memory_bytes() > memory:
         raise ResourceError(
@@ -94,7 +100,7 @@ def _inventory(
     encoded: str = json.dumps(payload)
     try:
         return LocalWorker.inventory(
-            json.dumps(units), encoded, request.gpu is not None
+            json.dumps(units), encoded, request.gpu is not None, shares
         ), encoded
     except OSError as error:
         raise ResourceError(

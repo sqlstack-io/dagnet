@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, Field, StrictInt, model_validator
 
@@ -10,6 +10,11 @@ from dagnet.artifacts.models import ArtifactVersion
 from dagnet.resources.constants import CPU, GPU, GPU_MEMORY, MEMORY, SIZE_UNITS
 from dagnet.resources.exceptions import ResourceError
 from dagnet.resources.types import Amount, Name, Size
+
+
+class NvidiaSettings(BaseModel, frozen=True, extra="forbid"):
+    sharing: Literal["exclusive", "mps"] = "exclusive"
+    max_shares_per_gpu: Annotated[StrictInt, Field(ge=2, le=100)] = 4
 
 
 class Resources(BaseModel, frozen=True, extra="forbid"):

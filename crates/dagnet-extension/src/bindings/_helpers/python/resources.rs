@@ -30,11 +30,16 @@ pub(crate) struct LocalWorker {
 #[pymethods]
 impl LocalWorker {
     #[staticmethod]
-    fn inventory(units: &str, request: &str, gpu: bool) -> PyResult<String> {
+    fn inventory(
+        units: &str,
+        request: &str,
+        gpu: bool,
+        mps_shares: Option<u32>,
+    ) -> PyResult<String> {
         let mut devices: Vec<ResourceUnit> = serde_json::from_str(units).map_err(invalid)?;
         let task: TaskRequest = serde_json::from_str(request).map_err(invalid)?;
         if gpu {
-            devices.extend(NvidiaGpuProbe { mps_shares: None }.probe()?);
+            devices.extend(NvidiaGpuProbe { mps_shares }.probe()?);
         }
         if !task.fits(&devices) {
             return Err(invalid(format!(

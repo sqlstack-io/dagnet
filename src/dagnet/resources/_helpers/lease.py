@@ -15,7 +15,9 @@ def local_lease(
     *, task: AssetTask, hard: bool
 ) -> Iterator[tuple[LocalWorker, dict[str, str]]]:
     with FileLock(task.database.with_suffix(".worker.lock")):
-        units, request = local_capacity(name=task.version.asset, request=task.resources)
+        units, request = local_capacity(
+            name=task.version.asset, request=task.resources, project=task.project
+        )
         worker: LocalWorker = LocalWorker(str(task.database), units, hard)
         environment: dict[str, str] = worker.reserve(request)
         succeeded: bool = False

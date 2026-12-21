@@ -99,7 +99,7 @@ class AssetBuild:
     def build(self) -> None:
         for name, plan in self.requests.items():
             if plan.after is not None:
-                local_capacity(name=name, request=plan.after)
+                local_capacity(name=name, request=plan.after, project=self.project)
         slots: Queue[BlobStore] = Queue()
         slots.put(self.store)
         self.engine = DagEngine(
