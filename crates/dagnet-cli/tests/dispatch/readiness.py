@@ -270,7 +270,7 @@ trusted_peers = ["127.0.0.1"]
         worker, _ = start("worker", *scope)
         (run_id,) = wait_for(
             lambda: db.execute(
-                "SELECT run_id FROM dgn_runs WHERE snapshot_id=? AND job_key='orders_job' AND origin='schedule' AND status='success' AND claimed_at IS NOT NULL AND worker_instance IS NOT NULL",
+                "SELECT run_id FROM dgn_runs WHERE snapshot_id=? AND job_key='orders_job' AND origin='schedule' AND status='success' AND started_at IS NOT NULL AND ended_at IS NOT NULL AND worker_instance IS NULL",
                 (snapshot,),
             ).fetchone(),
             worker,
