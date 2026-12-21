@@ -68,3 +68,13 @@ pub(crate) struct ClientTestCase {
     pub(crate) path: &'static str,
     pub(crate) expected_status: reqwest::StatusCode,
 }
+pub(crate) struct KeyedRoleTestCase {
+    pub(crate) description: &'static str,
+    /// The role of the service account whose key makes the change.
+    pub(crate) role: dagnet_auth::access::models::BuiltinRole,
+    /// The route, with `{target}`, `{key}`, `{person}` and `{sole_admin}` filled in.
+    pub(crate) path: &'static str,
+    pub(crate) body: &'static str,
+    pub(crate) expected_status: reqwest::StatusCode,
+    pub(crate) expected_denials: usize,
+}
