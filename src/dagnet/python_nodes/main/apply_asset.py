@@ -45,6 +45,7 @@ def apply_asset(  # noqa: PLR0913
     for_each: Callable[..., object] | None = None,
     targets: Sequence[str] = (),
     cancel_grace: str | None = None,
+    retention: str = "keep",
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
     """Apply Dagnet asset metadata to a Python function."""
 
@@ -71,6 +72,7 @@ def apply_asset(  # noqa: PLR0913
             targets=declared,
             cancel_grace=cancel_grace,
             cancel_grace_seconds=grace_seconds,
+            retention=retention,
         )
         return attach_definition(
             function=inner,
