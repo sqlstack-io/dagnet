@@ -1001,6 +1001,7 @@ name = "dagnet-worker"
 version = "0.1.2"
 dependencies = [
  "dagnet-api",
+ "dagnet-control",
  "reqwest 0.13.5",
  "thiserror 2.0.21",
  "uuid",
