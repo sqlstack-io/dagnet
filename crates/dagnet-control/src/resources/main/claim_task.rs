@@ -89,6 +89,7 @@ pub async fn claim_task(
                 lease_id,
                 worker_id,
                 node: tasks[index].node.clone(),
+                invocation: tasks[index].invocation.clone(),
                 grants,
             }),
         ))

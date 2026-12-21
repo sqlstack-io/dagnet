@@ -34,12 +34,26 @@ pub struct Grant {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct TaskRequest {
     pub node: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invocation: Option<serde_json::Value>,
     pub resources: BTreeMap<String, Demand>,
 }
 
 impl TaskRequest {
     pub fn fits(&self, units: &[ResourceUnit]) -> bool {
         crate::resources::_helpers::placement::place(units, &[], self, true).is_some()
+    }
+
+    pub fn matches_grants(&self, units: &[ResourceUnit], grants: &[Grant]) -> bool {
+        let Some(mut expected) =
+            crate::resources::_helpers::placement::place(units, &[], self, true)
+        else {
+            return false;
+        };
+        let mut actual = grants.to_vec();
+        expected.sort_by(|a, b| a.unit_id.cmp(&b.unit_id));
+        actual.sort_by(|a, b| a.unit_id.cmp(&b.unit_id));
+        expected == actual
     }
 }
 
@@ -73,6 +87,8 @@ pub struct ClaimedTask {
     pub lease_id: Uuid,
     pub worker_id: Uuid,
     pub node: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invocation: Option<serde_json::Value>,
     pub grants: Vec<Grant>,
 }
 

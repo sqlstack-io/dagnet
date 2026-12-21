@@ -10,21 +10,24 @@ from dagnet._native import LocalWorker
 from dagnet.resources._helpers.cgroup import current_group
 from dagnet.resources._helpers.mps import mps_shares
 from dagnet.resources.classes.worker_plugins import WorkerPlugins
-from dagnet.resources.constants import CPU, GPU, SIZE_UNITS, UNLIMITED, WHOLE
+from dagnet.resources.constants import CPU, UNLIMITED, WHOLE
 from dagnet.resources.exceptions import ResourceError
+from dagnet.resources.main._task_request import task_request
 from dagnet.resources.models import Resources
 
 
 def local_capacity(
-    *, name: str, request: Resources, plugins: WorkerPlugins
+    *, name: str, request: Resources, plugins: WorkerPlugins, probe_gpu: bool = False
 ) -> tuple[str, str]:
     cores, memory = _cpu_capacity()
-    shares: int | None = mps_shares(plugins.settings.nvidia) if request.gpu else None
+    gpu: bool = probe_gpu or request.gpu is not None
+    shares: int | None = mps_shares(plugins.settings.nvidia) if gpu else None
     return _inventory(
         name=name,
         request=request,
         cores=cores,
         memory=memory,
+        gpu=gpu,
         shares=shares,
         plugins=plugins,
     )
@@ -60,6 +63,7 @@ def _inventory(
     request: Resources,
     cores: int,
     memory: int,
+    gpu: bool,
     shares: int | None,
     plugins: WorkerPlugins,
 ) -> tuple[str, str]:
@@ -78,43 +82,9 @@ def _inventory(
         },
         *plugins.probe(),
     ]
-    payload: dict = {
-        "node": name,
-        "resources": {
-            CPU: {
-                "amount_micros": (request.cpu or 1) * WHOLE,
-                "memory_bytes": request.memory_bytes(),
-                "attributes": {},
-            }
-        },
-    }
-    amounts: dict[str, float] = dict(request.extra)
-    if request.gpu is not None:
-        amounts[GPU] = request.gpu
-    for kind, amount_requested in amounts.items():
-        micros: int = round(amount_requested * WHOLE)
-        if micros <= 0 or micros / WHOLE != amount_requested:
-            raise ResourceError(
-                f"Cannot represent {kind} amount for {name}: {amount_requested}"
-            )
-        payload["resources"][kind] = {
-            "amount_micros": micros,
-            "memory_bytes": 0,
-            "attributes": {},
-        }
-    if request.gpu_memory:
-        size: str = request.gpu_memory
-        payload["resources"][GPU]["memory_bytes"] = (
-            int(size[:-2]) * SIZE_UNITS[size[-2:]]
-        )
-    for key, values in request.selector.items():
-        device, _, attribute = key.partition(".")
-        payload["resources"][device]["attributes"][attribute] = values
-    encoded: str = json.dumps(payload)
+    encoded: str = json.dumps(task_request(name=name, request=request))
     try:
-        return LocalWorker.inventory(
-            json.dumps(units), encoded, request.gpu is not None, shares
-        ), encoded
+        return LocalWorker.inventory(json.dumps(units), encoded, gpu, shares), encoded
     except OSError as error:
         raise ResourceError(
             f"Cannot probe local devices for {name}: {error}"

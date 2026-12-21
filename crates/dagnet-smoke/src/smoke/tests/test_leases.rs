@@ -61,6 +61,7 @@ fn given_a_busy_worker_when_claims_compete_then_capacity_and_incarnations_are_fe
                     placement_timeout_ms: 120_000,
                     request: TaskRequest {
                         node: "orders".into(),
+                        invocation: None,
                         resources: [(
                             "gpu".into(),
                             Demand {

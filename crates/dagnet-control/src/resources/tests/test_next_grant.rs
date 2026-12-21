@@ -52,6 +52,7 @@ fn given_a_busy_gpu_when_claiming_then_respect_capacity_memory_and_queue_order()
             .iter()
             .map(|&(model, amount_micros, memory_bytes)| TaskRequest {
                 node: "orders".into(),
+                invocation: None,
                 resources: [(
                     "gpu".into(),
                     Demand {

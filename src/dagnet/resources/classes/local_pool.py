@@ -1,7 +1,7 @@
 """Share one worker and one set of CPU IDs across the graph's isolated processes."""
 
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Condition, Event, Lock
@@ -22,12 +22,13 @@ class LocalPool:
         self.admission: Lock = Lock()
         self.capacity: Condition = Condition()
         self.active: set[int] = set()
+        self.reservations: int = 0
         self.worker: LocalWorker | None = None
 
     @contextmanager
     def lease(
         self, *, task: AssetTask, hard: bool
-    ) -> Iterator[tuple[LocalWorker, dict[str, str], list[int]]]:
+    ) -> Iterator[tuple[Callable[[], None], dict[str, str], list[int]]]:
         name: str = task.version.asset
         with self.admission, self.capacity:
             if self.cancelled.is_set():
@@ -35,7 +36,7 @@ class LocalPool:
             units, request = local_capacity(
                 name=name, request=task.resources, plugins=self.plugins
             )
-            if not self.active:
+            if not self.reservations:
                 self.worker = LocalWorker(str(task.database))
             worker: LocalWorker = self.worker
             worker.enqueue(request, units, hard)
@@ -49,6 +50,25 @@ class LocalPool:
                         name=name, request=task.resources, plugins=self.plugins
                     )
                     worker.renew(units)
+            self.reservations += 1
+        succeeded: bool = False
+        try:
+            with self.bind(
+                task=task, units=units, grants=worker.grants(name), binding=binding
+            ) as (environment, cpus):
+                yield worker.renew, environment, cpus
+            succeeded = True
+        finally:
+            with self.capacity:
+                worker.finish(name, succeeded)
+                self.reservations -= 1
+                self.capacity.notify_all()
+
+    @contextmanager
+    def bind(
+        self, *, task: AssetTask, units: str, grants: str, binding: dict[str, str]
+    ) -> Iterator[tuple[dict[str, str], list[int]]]:
+        with self.capacity:
             process: psutil.Process = psutil.Process()
             allowed: list[int] = (
                 process.cpu_affinity()
@@ -59,17 +79,13 @@ class LocalPool:
                 : task.resources.cpu or 1
             ]
             self.active.update(cpus)
-        succeeded: bool = False
         try:
             if self.cancelled.is_set() or len(cpus) != (task.resources.cpu or 1):
-                raise ResourceError(f"Placement stopped for {name}")
+                raise ResourceError(f"Placement stopped for {task.version.asset}")
             with self.plugins.bind(
-                units=units, grants=worker.grants(name), environment=binding
+                units=units, grants=grants, environment=binding
             ) as environment:
-                yield worker, environment, cpus
-            succeeded = True
+                yield environment, cpus
         finally:
             with self.capacity:
                 self.active.difference_update(cpus)
-                worker.finish(name, succeeded)
-                self.capacity.notify_all()

@@ -5,14 +5,14 @@ import signal
 import subprocess
 import sys
 import time
-from contextlib import suppress
+from collections.abc import Callable
+from contextlib import nullcontext, suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import psutil
 from pydantic import TypeAdapter
 
-from dagnet._native import LocalWorker
 from dagnet.artifacts.models import ArtifactVersion
 from dagnet.resources._helpers.cgroup import task_group
 from dagnet.resources.classes.local_pool import LocalPool
@@ -21,7 +21,12 @@ from dagnet.resources.exceptions import ResourceError
 from dagnet.resources.models import AssetTask
 
 
-def launch_task(*, task: AssetTask, pool: LocalPool) -> ArtifactVersion:
+def launch_task(
+    *,
+    task: AssetTask,
+    pool: LocalPool,
+    bound: tuple[dict[str, str], list[int]] | None = None,
+) -> ArtifactVersion:
     cores: str = str(task.resources.cpu or 1)
     env: dict[str, str] = dict(
         os.environ,
@@ -33,12 +38,18 @@ def launch_task(*, task: AssetTask, pool: LocalPool) -> ArtifactVersion:
     with (
         TemporaryDirectory() as root,
         task_group(task.resources) as group,
-        pool.lease(task=task, hard=group is not None or psutil.WINDOWS) as (
-            worker,
+        (
+            nullcontext((None, *bound))
+            if bound is not None
+            else pool.lease(task=task, hard=group is not None or psutil.WINDOWS)
+        ) as (
+            renew,
             binding,
             cpus,
         ),
     ):
+        if pool.cancelled.is_set():
+            raise ResourceError(f"Cancelled {task.version.asset}")
         env.update(binding)
         payload: Path = Path(root) / "task.json"
         payload.write_bytes(TypeAdapter(AssetTask).dump_json(task))
@@ -56,7 +67,7 @@ def launch_task(*, task: AssetTask, pool: LocalPool) -> ArtifactVersion:
             start_new_session=True,
         ) as child:
             try:
-                _watch(child=child, task=task, worker=worker, pool=pool)
+                _watch(child=child, task=task, renew=renew, pool=pool)
             finally:
                 _stop_tree(child)
         if child.returncode or not payload.with_suffix(".done").exists():
@@ -75,7 +86,11 @@ def _stop_tree(child: subprocess.Popen) -> None:
 
 
 def _watch(
-    *, child: subprocess.Popen, task: AssetTask, worker: LocalWorker, pool: LocalPool
+    *,
+    child: subprocess.Popen,
+    task: AssetTask,
+    renew: Callable[[], None] | None,
+    pool: LocalPool,
 ) -> None:
     limit: int = task.resources.memory_bytes()
     renew_at: float = time.monotonic() + RENEW_SECONDS
@@ -85,8 +100,8 @@ def _watch(
         except subprocess.TimeoutExpired:
             if pool.cancelled.is_set():
                 raise ResourceError(f"Cancelled {task.version.asset}")
-            if time.monotonic() >= renew_at:
-                worker.renew()
+            if renew is not None and time.monotonic() >= renew_at:
+                renew()
                 renew_at = time.monotonic() + RENEW_SECONDS
             if not limit:
                 continue

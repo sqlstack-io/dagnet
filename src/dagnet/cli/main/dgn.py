@@ -10,10 +10,11 @@ from pathlib import Path
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.open_artifact_store import open_artifact_store
-from dagnet.cli.constants import APPROVAL, BUILD, PLAN
+from dagnet.cli.constants import APPROVAL, BUILD, PLAN, WORKER
 from dagnet.cli.main._build import build_assets
 from dagnet.janitor.main.run_janitor import run_janitor
 from dagnet.janitor.models import Candidate, JanitorJob, Policy
+from dagnet.resources.main.run_worker import run_worker
 
 
 def dgn() -> int:
@@ -31,6 +32,10 @@ def dgn() -> int:
         build.add_argument("--no-cache", action="store_true")
         build.add_argument("--params", default="{}")
         build.add_argument("--json", action="store_true")
+    worker: argparse.ArgumentParser = commands.add_parser(WORKER)
+    worker.add_argument("--project", type=Path, default=Path("dagnet.toml"))
+    worker.add_argument("--target", required=True)
+    worker.add_argument("--idle-shutdown")
     command: argparse.ArgumentParser = commands.add_parser("janitor")
     command.add_argument("--project", type=Path, default=Path("dagnet.toml"))
     target: argparse._MutuallyExclusiveGroup = command.add_mutually_exclusive_group(
@@ -45,10 +50,17 @@ def dgn() -> int:
     try:
         if args.command in {BUILD, PLAN}:
             return build_assets(args)
+        if args.command == WORKER:
+            run_worker(
+                project=args.project,
+                target=args.target,
+                idle_shutdown=args.idle_shutdown,
+            )
+            return 0
         return _cleanup(args)
     except (OSError, ArtifactError, ValueError) as error:
         label: str = (
-            args.command.title() if args.command in {BUILD, PLAN} else "Cleanup"
+            args.command.title() if args.command in {BUILD, PLAN, WORKER} else "Cleanup"
         )
         print(f"{label} failed: {error}", file=sys.stderr)
         return 1

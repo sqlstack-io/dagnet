@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Literal, Self
+from uuid import UUID
 
 from pydantic import BaseModel, Field, StrictInt, model_validator
 
@@ -117,13 +118,26 @@ class ResourcePlan:
 
 
 @dataclass(frozen=True)
-class AssetTask:
+class Invocation:
+    inputs: dict[str, ArtifactVersion]
+    version: ArtifactVersion
+    parameters: dict[str, object]
+    resources: Resources
+
+
+@dataclass(frozen=True)
+class AssetTask(Invocation):
     project: Path
     uri: str
     database: Path
     cache: Path
-    inputs: dict[str, ArtifactVersion]
-    version: ArtifactVersion
-    parameters: dict[str, object]
     key: str | None
-    resources: Resources
+
+
+class WorkerSettings(BaseModel, frozen=True, extra="forbid"):
+    server: str
+    pool: Name
+    identity: UUID
+    token_env: Name = "DGN_WORKER_TOKEN"
+    idle_shutdown: str = "0s"
+    launcher: Literal["subprocess"] = "subprocess"

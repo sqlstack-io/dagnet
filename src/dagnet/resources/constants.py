@@ -16,3 +16,4 @@ SIZE_UNITS: dict[str, int] = {"Ki": 1024, "Mi": 1024**2, "Gi": 1024**3}
 UNLIMITED: str = "max"
 WHOLE: int = 1_000_000
 RENEW_SECONDS: int = 10
+MAX_PROCESSES: int = 32

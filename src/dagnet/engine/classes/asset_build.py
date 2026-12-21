@@ -20,6 +20,7 @@ from dagnet.engine.models import EngineGraph, EngineLimits, NodeCompletion
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition
 from dagnet.resources.classes.local_pool import LocalPool
+from dagnet.resources.constants import MAX_PROCESSES
 from dagnet.resources.main.local_capacity import local_capacity
 from dagnet.resources.main.plan_resources import plan_resources
 from dagnet.resources.models import ResourcePlan, Resources
@@ -114,7 +115,7 @@ class AssetBuild:
             for name, plan in self.requests.items()
             if plan.after is None
         }
-        limit: int = min(sized + bool(in_process), 32)
+        limit: int = min(sized + bool(in_process), MAX_PROCESSES)
         slots: Queue[BlobStore] = Queue()
         for _ in range(limit):
             slots.put(self.store)

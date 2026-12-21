@@ -6,7 +6,7 @@ use dagnet_control::resources::main::{
     heartbeat::heartbeat, install_resources::install_resources,
 };
 use dagnet_control::resources::models::{
-    ClaimedTask, Enforcement, Heartbeat, QueuedTask, ResourceUnit, TaskOutcome, TaskRequest,
+    ClaimedTask, Enforcement, Grant, Heartbeat, QueuedTask, ResourceUnit, TaskOutcome, TaskRequest,
 };
 use dagnet_store::store::main::open_store_with::open_store_with;
 use dagnet_store::store::models::ControlStore;
@@ -122,26 +122,41 @@ impl LocalWorker {
         if claim.node != node || self.claims.contains_key(node) {
             return Err(invalid("Unexpected local lease"));
         }
-        let units = &self.report.units;
-        let gpus: Vec<_> = units
-            .iter()
-            .filter(|unit| unit.kind == GPU)
-            .map(|unit| &unit.unit_id)
-            .collect();
-        let grants: Vec<_> = claim
-            .grants
-            .iter()
-            .filter(|g| gpus.contains(&&g.unit_id))
-            .cloned()
-            .collect();
+        let binding = bind_devices(&self.report.units, &claim.grants);
         self.claims.insert(node.to_owned(), claim);
-        match (NvidiaLeaseBinder { units }).bind(&grants) {
-            Ok(bound) => Ok(Some(bound.env_vars)),
+        match binding {
+            Ok(environment) => Ok(Some(environment)),
             Err(error) => {
                 self.finish(node, false)?;
                 Err(error.into())
             }
         }
+    }
+
+    #[staticmethod]
+    fn bind_claim(units: &str, request: &str, grants: &str) -> PyResult<BTreeMap<String, String>> {
+        let units: Vec<ResourceUnit> = serde_json::from_str(units).map_err(invalid)?;
+        let task: TaskRequest = serde_json::from_str(request).map_err(invalid)?;
+        let grants: Vec<Grant> = serde_json::from_str(grants).map_err(invalid)?;
+        let mut available: BTreeMap<_, _> =
+            units.into_iter().map(|u| (u.unit_id.clone(), u)).collect();
+        let mut leased: Vec<ResourceUnit> = Vec::new();
+        for grant in &grants {
+            let Some(mut unit) = available.remove(&grant.unit_id) else {
+                return Err(invalid("Unknown or duplicate leased unit"));
+            };
+            if grant.amount_micros > unit.capacity_micros || grant.memory_bytes > unit.memory_bytes
+            {
+                return Err(invalid("Lease exceeds worker capacity"));
+            }
+            unit.capacity_micros = grant.amount_micros;
+            unit.memory_bytes = grant.memory_bytes;
+            leased.push(unit);
+        }
+        if !task.matches_grants(&leased, &grants) {
+            return Err(invalid("Lease does not cover the task request"));
+        }
+        Ok(bind_devices(&leased, &grants)?)
     }
 
     fn grants(&self, node: &str) -> PyResult<String> {
@@ -171,6 +186,23 @@ impl LocalWorker {
         self.claims.remove(node);
         Ok(())
     }
+}
+
+fn bind_devices(
+    units: &[ResourceUnit],
+    grants: &[Grant],
+) -> std::io::Result<BTreeMap<String, String>> {
+    let devices: Vec<_> = units
+        .iter()
+        .filter(|unit| unit.kind == GPU)
+        .map(|unit| &unit.unit_id)
+        .collect();
+    let gpu: Vec<_> = grants
+        .iter()
+        .filter(|grant| devices.contains(&&grant.unit_id))
+        .cloned()
+        .collect();
+    Ok((NvidiaLeaseBinder { units }).bind(&gpu)?.env_vars)
 }
 
 fn invalid(error: impl std::fmt::Display) -> PyErr {
