@@ -1,20 +1,13 @@
 import subprocess
-import tomllib
-from pathlib import Path
 
 import psutil
+
 from dagnet.resources.constants import EXCLUSIVE
 from dagnet.resources.exceptions import ResourceError
 from dagnet.resources.models import NvidiaSettings
 
 
-def mps_shares(path: Path) -> int | None:
-    if not path.exists():
-        return None
-    with path.open("rb") as stream:
-        settings: NvidiaSettings = NvidiaSettings.model_validate(
-            tomllib.load(stream).get("resources", {}).get("nvidia", {})
-        )
+def mps_shares(settings: NvidiaSettings) -> int | None:
     if settings.sharing == EXCLUSIVE:
         return None
     if not psutil.LINUX:

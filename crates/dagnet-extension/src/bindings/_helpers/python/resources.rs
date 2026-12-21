@@ -144,6 +144,14 @@ impl LocalWorker {
         }
     }
 
+    fn grants(&self, node: &str) -> PyResult<String> {
+        let claim = self
+            .claims
+            .get(node)
+            .ok_or_else(|| invalid("Missing local lease"))?;
+        serde_json::to_string(&claim.grants).map_err(invalid)
+    }
+
     fn finish(&mut self, node: &str, success: bool) -> PyResult<()> {
         let claim = self
             .claims

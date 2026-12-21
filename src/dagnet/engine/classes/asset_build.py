@@ -101,12 +101,14 @@ class AssetBuild:
         return self.requests
 
     def build(self) -> None:
-        self.pool = LocalPool()
-        sized: int = 0
-        for name, plan in self.requests.items():
-            if plan.after is not None:
-                local_capacity(name=name, request=plan.after, project=self.project)
-                sized += 1
+        sized: int = sum(plan.after is not None for plan in self.requests.values())
+        if sized:
+            self.pool = LocalPool(self.project)
+            for name, plan in self.requests.items():
+                if plan.after is not None:
+                    local_capacity(
+                        name=name, request=plan.after, plugins=self.pool.plugins
+                    )
         limit: int = min(sized, 32) if sized == len(self.order) else 1
         slots: Queue[BlobStore] = Queue()
         for _ in range(limit):

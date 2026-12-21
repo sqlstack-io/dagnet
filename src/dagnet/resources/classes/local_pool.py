@@ -3,18 +3,21 @@
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from threading import Condition, Event, Lock
 
 import psutil
 
 from dagnet._native import LocalWorker
+from dagnet.resources.classes.worker_plugins import WorkerPlugins
 from dagnet.resources.exceptions import ResourceError
 from dagnet.resources.main.local_capacity import local_capacity
 from dagnet.resources.models import AssetTask
 
 
 class LocalPool:
-    def __init__(self) -> None:
+    def __init__(self, project: Path) -> None:
+        self.plugins = WorkerPlugins(project.with_name("worker.toml"))
         self.cancelled: Event = Event()
         self.admission: Lock = Lock()
         self.capacity: Condition = Condition()
@@ -30,7 +33,7 @@ class LocalPool:
             if self.cancelled.is_set():
                 raise ResourceError(f"Cancelled {name}")
             units, request = local_capacity(
-                name=name, request=task.resources, project=task.project
+                name=name, request=task.resources, plugins=self.plugins
             )
             if not self.active:
                 self.worker = LocalWorker(str(task.database))
@@ -41,9 +44,9 @@ class LocalPool:
                 if self.cancelled.is_set() or time.monotonic() >= deadline:
                     raise ResourceError(f"Placement stopped for {name}")
                 self.capacity.wait(timeout=0.5)
-                if task.resources.gpu:
+                if task.resources.devices():
                     units, _ = local_capacity(
-                        name=name, request=task.resources, project=task.project
+                        name=name, request=task.resources, plugins=self.plugins
                     )
                     worker.renew(units)
             process: psutil.Process = psutil.Process()
@@ -60,7 +63,10 @@ class LocalPool:
         try:
             if self.cancelled.is_set() or len(cpus) != (task.resources.cpu or 1):
                 raise ResourceError(f"Placement stopped for {name}")
-            yield worker, binding, cpus
+            with self.plugins.bind(
+                units=units, grants=worker.grants(name), environment=binding
+            ) as environment:
+                yield worker, environment, cpus
             succeeded = True
         finally:
             with self.capacity:

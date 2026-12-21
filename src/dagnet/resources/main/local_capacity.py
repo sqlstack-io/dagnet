@@ -9,18 +9,24 @@ import psutil
 from dagnet._native import LocalWorker
 from dagnet.resources._helpers.cgroup import current_group
 from dagnet.resources._helpers.mps import mps_shares
+from dagnet.resources.classes.worker_plugins import WorkerPlugins
 from dagnet.resources.constants import CPU, GPU, SIZE_UNITS, UNLIMITED, WHOLE
 from dagnet.resources.exceptions import ResourceError
 from dagnet.resources.models import Resources
 
 
-def local_capacity(*, name: str, request: Resources, project: Path) -> tuple[str, str]:
+def local_capacity(
+    *, name: str, request: Resources, plugins: WorkerPlugins
+) -> tuple[str, str]:
     cores, memory = _cpu_capacity()
-    shares: int | None = (
-        mps_shares(project.with_name("worker.toml")) if request.gpu else None
-    )
+    shares: int | None = mps_shares(plugins.settings.nvidia) if request.gpu else None
     return _inventory(
-        name=name, request=request, cores=cores, memory=memory, shares=shares
+        name=name,
+        request=request,
+        cores=cores,
+        memory=memory,
+        shares=shares,
+        plugins=plugins,
     )
 
 
@@ -49,7 +55,13 @@ def _cpu_capacity() -> tuple[int, int]:
 
 
 def _inventory(
-    *, name: str, request: Resources, cores: int, memory: int, shares: int | None
+    *,
+    name: str,
+    request: Resources,
+    cores: int,
+    memory: int,
+    shares: int | None,
+    plugins: WorkerPlugins,
 ) -> tuple[str, str]:
     if (request.cpu or 1) > cores or request.memory_bytes() > memory:
         raise ResourceError(
@@ -62,8 +74,9 @@ def _inventory(
             "capacity_micros": cores * WHOLE,
             "divisible": False,
             "memory_bytes": memory,
-            "attributes": {},
-        }
+            "attributes": plugins.settings.labels,
+        },
+        *plugins.probe(),
     ]
     payload: dict = {
         "node": name,

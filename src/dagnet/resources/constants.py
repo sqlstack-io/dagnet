@@ -1,6 +1,9 @@
 """Resource request vocabulary."""
 
 CPU: str = "cpu"
+AUTO: str = "auto"
+PROBES: str = "dagnet.probes"
+BINDERS: str = "dagnet.binders"
 EXCLUSIVE: str = "exclusive"
 GPU: str = "gpu"
 MEMORY: str = "memory"

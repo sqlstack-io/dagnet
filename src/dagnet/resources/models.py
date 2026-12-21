@@ -7,7 +7,15 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, Field, StrictInt, model_validator
 
 from dagnet.artifacts.models import ArtifactVersion
-from dagnet.resources.constants import CPU, GPU, GPU_MEMORY, MEMORY, SIZE_UNITS
+from dagnet.resources.constants import (
+    AUTO,
+    CPU,
+    GPU,
+    GPU_MEMORY,
+    MEMORY,
+    SIZE_UNITS,
+    WHOLE,
+)
 from dagnet.resources.exceptions import ResourceError
 from dagnet.resources.types import Amount, Name, Size
 
@@ -15,6 +23,37 @@ from dagnet.resources.types import Amount, Name, Size
 class NvidiaSettings(BaseModel, frozen=True, extra="forbid"):
     sharing: Literal["exclusive", "mps"] = "exclusive"
     max_shares_per_gpu: Annotated[StrictInt, Field(ge=2, le=100)] = 4
+
+
+class WorkerResources(BaseModel, frozen=True, extra="forbid"):
+    paths: list[Path] = []
+    probes: list[Name] = [AUTO]
+    binders: list[Name] = [AUTO]
+    nvidia: NvidiaSettings = NvidiaSettings()
+    labels: dict[str, str] = {}
+
+
+class ResourceUnit(BaseModel, frozen=True, extra="forbid"):
+    unit_id: Annotated[str, Field(min_length=1)]
+    kind: Name
+    total_capacity: Amount = 1
+    divisible: bool = False
+    attributes: dict[str, str] = {}
+    memory_bytes: Annotated[StrictInt, Field(ge=0)] = 0
+    live_free_bytes: Annotated[StrictInt, Field(ge=0)] | None = None
+
+    def wire(self) -> dict:
+        micros: int = round(self.total_capacity * WHOLE)
+        if not micros or micros / WHOLE != self.total_capacity:
+            raise ResourceError(f"Invalid capacity for {self.unit_id}")
+        return self.model_dump(exclude={"total_capacity"}) | {"capacity_micros": micros}
+
+
+@dataclass(frozen=True)
+class GrantedLease:
+    unit_id: str
+    amount: float
+    memory_bytes: int
 
 
 class Resources(BaseModel, frozen=True, extra="forbid"):
