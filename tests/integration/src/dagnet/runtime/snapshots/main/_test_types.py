@@ -15,3 +15,10 @@ class PublicationCase:
     description: str
     status: dict | None
     expected_result: AbstractContextManager
+
+
+@dataclass(frozen=True)
+class IgnoreCase:
+    description: str
+    pattern: str
+    expected_files: list[str]

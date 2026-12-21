@@ -56,10 +56,11 @@ def project_files(root: Path) -> list[Path]:
 def _walk(*, root: Path, rules: list[tuple[Path, GitIgnoreSpec]]) -> Iterator[Path]:
     ignore: Path = root / ".gitignore"
     if ignore.is_file() and not ignore.is_symlink():
-        rules = [
-            *rules,
-            (root, GitIgnoreSpec.from_lines(ignore.read_text().splitlines())),
-        ]
+        patterns: GitIgnoreSpec = GitIgnoreSpec.from_lines(
+            "\\" + line if line[:1].isspace() and line.strip() else line
+            for line in ignore.read_text().splitlines()
+        )
+        rules = [*rules, (root, patterns)]
     for path in root.iterdir():
         if path.name in EXCLUDED:
             continue

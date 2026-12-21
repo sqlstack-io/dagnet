@@ -12,7 +12,10 @@ from dagnet.snapshots.exceptions import SnapshotError
 from dagnet.snapshots.main.pack_bundle import pack_bundle
 from dagnet.snapshots.main.read_checkout import read_checkout
 from dagnet.snapshots.models import Bundle, Checkout
-from tests.integration.src.dagnet.runtime.snapshots.main._test_types import CheckoutCase
+from tests.integration.src.dagnet.runtime.snapshots.main._test_types import (
+    CheckoutCase,
+    IgnoreCase,
+)
 
 
 @pytest.mark.parametrize(
@@ -119,3 +122,43 @@ def test_given_a_dirty_checkout_when_packaged_then_hash_only_published_files(
         (root / "orders").symlink_to(tmp_path, target_is_directory=True)
         with pytest.raises(SnapshotError, match="orders"):
             pack_bundle(root=root, output=tmp_path / "fourth")
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        IgnoreCase("leading space", " !orders.log", []),
+        IgnoreCase("leading tab", "\t!orders.log", []),
+        IgnoreCase("negation", "!orders.log", ["orders.log"]),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_no_git_repository_when_packaging_then_only_an_initial_bang_negates(
+    tmp_path: Path, test_case: IgnoreCase
+) -> None:
+    root: Path = tmp_path / "project"
+    root.mkdir()
+    for name in (
+        "dagnet.toml",
+        "pyproject.toml",
+        "project.py",
+        "uv.lock",
+        "orders.log",
+    ):
+        (root / name).write_text("example")
+    (root / ".gitignore").write_text(f"*.log\n{test_case.pattern}\n")
+    output: Path = tmp_path / "code.tar.zst"
+    pack_bundle(root=root, output=output)
+    with (
+        output.open("rb") as stream,
+        zstandard.ZstdDecompressor().stream_reader(stream) as reader,
+        tarfile.open(fileobj=reader, mode="r|") as archive,
+    ):
+        assert archive.getnames() == [
+            ".gitignore",
+            "dagnet.toml",
+            *test_case.expected_files,
+            "project.py",
+            "pyproject.toml",
+            "uv.lock",
+        ]
