@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/sqlstack-io/dagnet/compare/v0.1.0...v0.1.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* preserve Dagnet imports during host upgrades ([#6](https://github.com/sqlstack-io/dagnet/issues/6)) ([f7a7755](https://github.com/sqlstack-io/dagnet/commit/f7a7755d36c68a02fa288aba36b2e84b3df9e3a2))
+
 ## [0.1.0](https://github.com/sqlstack-io/dagnet/compare/v0.0.2...v0.1.0) (2026-12-20)
 
 
