@@ -54,9 +54,18 @@ impl ResourceProbe for NvidiaGpuProbe {
         }
         let text = std::str::from_utf8(&output.stdout)
             .map_err(|e| Error::new(ErrorKind::InvalidData, e))?;
-        text.lines()
+        let mut units: Vec<ResourceUnit> = text
+            .lines()
             .map(|line| parse_device(self.mps_shares, line))
-            .collect()
+            .collect::<io::Result<_>>()?;
+        if let Some(mask) = std::env::var_os(VISIBLE) {
+            let mask = mask
+                .to_str()
+                .ok_or_else(|| Error::other("Invalid device mask"))?;
+            let allowed: BTreeSet<_> = mask.split(',').map(str::trim).collect();
+            units.retain(|unit| allowed.contains(unit.unit_id.as_str()));
+        }
+        Ok(units)
     }
 }
 

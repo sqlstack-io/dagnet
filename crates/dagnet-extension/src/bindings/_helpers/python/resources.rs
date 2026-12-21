@@ -6,7 +6,7 @@ use dagnet_control::resources::main::{
     heartbeat::heartbeat, install_resources::install_resources,
 };
 use dagnet_control::resources::models::{
-    ClaimedTask, Enforcement, Heartbeat, QueuedTask, TaskOutcome, TaskRequest,
+    ClaimedTask, Enforcement, Heartbeat, QueuedTask, ResourceUnit, TaskOutcome, TaskRequest,
 };
 use dagnet_store::store::main::open_store_with::open_store_with;
 use dagnet_store::store::models::ControlStore;
@@ -29,8 +29,24 @@ pub(crate) struct LocalWorker {
 
 #[pymethods]
 impl LocalWorker {
+    #[staticmethod]
+    fn inventory(units: &str, request: &str, gpu: bool) -> PyResult<String> {
+        let mut devices: Vec<ResourceUnit> = serde_json::from_str(units).map_err(invalid)?;
+        let task: TaskRequest = serde_json::from_str(request).map_err(invalid)?;
+        if gpu {
+            devices.extend(NvidiaGpuProbe { mps_shares: None }.probe()?);
+        }
+        if !task.fits(&devices) {
+            return Err(invalid(format!(
+                "Cannot place {} on local devices",
+                task.node
+            )));
+        }
+        serde_json::to_string(&devices).map_err(invalid)
+    }
+
     #[new]
-    fn new(database: &str, units: &str, hard: bool, gpu: bool) -> PyResult<Self> {
+    fn new(database: &str, units: &str, hard: bool) -> PyResult<Self> {
         let runtime = Builder::new_current_thread().enable_all().build()?;
         let store = runtime
             .block_on(open_store_with(database, LOCAL_HOST))
@@ -39,7 +55,7 @@ impl LocalWorker {
             .block_on(install_resources(&store))
             .map_err(invalid)?;
         let worker_id = Uuid::now_v7();
-        let mut report = Heartbeat {
+        let report = Heartbeat {
             worker_id,
             pool: worker_id.to_string(),
             units: serde_json::from_str(units).map_err(invalid)?,
@@ -49,11 +65,6 @@ impl LocalWorker {
                 Enforcement::Watchdog
             },
         };
-        if gpu {
-            report
-                .units
-                .extend(NvidiaGpuProbe { mps_shares: None }.probe()?);
-        }
         Ok(Self {
             runtime,
             store,

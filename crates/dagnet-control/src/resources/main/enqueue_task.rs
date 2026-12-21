@@ -1,9 +1,6 @@
 //! Reject impossible requests against advertised capacity before assigning a position.
 
-use crate::resources::_helpers::{
-    placement::place,
-    records::{decode, encode},
-};
+use crate::resources::_helpers::records::{decode, encode};
 use crate::resources::models::{QueuedTask, ResourceUnit};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::{query::query, write::write};
@@ -22,7 +19,7 @@ pub async fn enqueue_task(store: &ControlStore, task: &QueuedTask) -> Result<(),
         .await?;
         for row in rows {
             let units: Vec<ResourceUnit> = decode(&row["units"])?;
-            if place(&units, &[], &task.request, true).is_none() {
+            if !task.request.fits(&units) {
                 continue;
             }
             let (tx, _) = query(

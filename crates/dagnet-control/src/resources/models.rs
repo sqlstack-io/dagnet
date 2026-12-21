@@ -37,6 +37,12 @@ pub struct TaskRequest {
     pub resources: BTreeMap<String, Demand>,
 }
 
+impl TaskRequest {
+    pub fn fits(&self, units: &[ResourceUnit]) -> bool {
+        crate::resources::_helpers::placement::place(units, &[], self, true).is_some()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Enforcement {
