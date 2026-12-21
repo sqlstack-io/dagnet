@@ -52,6 +52,7 @@ pub(crate) fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     )?;
     module.add_class::<compute_logs::storage::LocalFilesystemComputeLogStorage>()?;
     module.add_class::<crate::bindings::_helpers::python::resources::LocalWorker>()?;
+    module.add_class::<crate::bindings::_helpers::python::remote_worker::RemoteWorker>()?;
     module.add("COMMAND_OUTPUT_RECORD_TYPE", COMMAND_OUTPUT_RECORD_TYPE)?;
     module.add(
         "CURRENT_COMMAND_OUTPUT_SCHEMA_VERSION",

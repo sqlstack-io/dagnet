@@ -83,7 +83,7 @@ pub enum TaskOutcome {
     Failed,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct Completion {
     pub claim: ClaimedTask,
     pub outcome: TaskOutcome,
