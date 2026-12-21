@@ -10,9 +10,18 @@ from pathlib import Path
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.open_artifact_store import open_artifact_store
-from dagnet.cli.constants import APPROVAL, BUILD, LOCATION, PLAN, PUBLISH, WORKER
+from dagnet.cli.constants import (
+    APPROVAL,
+    BUILD,
+    LOCATION,
+    PLAN,
+    PUBLISH,
+    SERVER,
+    WORKER,
+)
 from dagnet.cli.main._build import build_assets
 from dagnet.cli.main._publication import publication
+from dagnet.cli.main._server import start_server
 from dagnet.janitor.main.run_janitor import run_janitor
 from dagnet.janitor.models import Candidate, JanitorJob, Policy
 from dagnet.resources.main.run_worker import run_worker
@@ -26,6 +35,9 @@ def dgn() -> int:
     _commands(commands)
     args: argparse.Namespace = parser.parse_args()
     try:
+        if args.command == SERVER:
+            start_server(config=args.config)
+            return 0
         if args.command in {PUBLISH, LOCATION}:
             return publication(args)
         if args.command in {BUILD, PLAN}:
@@ -41,7 +53,7 @@ def dgn() -> int:
     except (OSError, ArtifactError, ValueError) as error:
         label: str = (
             args.command.title()
-            if args.command in {BUILD, PLAN, WORKER, PUBLISH, LOCATION}
+            if args.command in {BUILD, PLAN, WORKER, PUBLISH, LOCATION, SERVER}
             else "Cleanup"
         )
         print(f"{label} failed: {error}", file=sys.stderr)
@@ -118,6 +130,8 @@ def _commands(commands: argparse._SubParsersAction) -> None:
     publish.add_argument("--snapshot")
     publish.add_argument("--project", type=Path, default=Path("dagnet.toml"))
     publish.add_argument("--target")
+    server: argparse.ArgumentParser = commands.add_parser(SERVER)
+    server.add_argument("--config", type=Path, default=Path("server.toml"))
     location: argparse.ArgumentParser = commands.add_parser(LOCATION)
     location.add_argument("--config", type=Path, default=Path("location.toml"))
     location.add_argument("--target", required=True)
