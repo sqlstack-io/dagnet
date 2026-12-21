@@ -1,0 +1,7 @@
+{
+  "name": "@sqlstack/dagnet-cli-actions",
+  "version": "0.0.1",
+  "private": true,
+  "files": ["shared.json"],
+  "exports": "./shared.json"
+}

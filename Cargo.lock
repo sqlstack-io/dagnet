@@ -909,8 +909,12 @@ version = "0.2.0"
 name = "dagnet-extension"
 version = "0.2.0"
 dependencies = [
+ "dagnet-cli",
  "dagnet-core",
+ "dagnet-discovery",
+ "dagnet-planner",
  "dagnet-python",
+ "dagnet-selector-syntax",
  "pyo3",
 ]
 

@@ -33,9 +33,28 @@ def summary(ctx, orders: ArtifactDir):
 
 Use `ArtifactFile.from_path()` for a single file. Return JSON values directly. Install the corresponding libraries on both workers to share Polars, pandas or PyArrow tables as Parquet. For pandas, also install PyArrow.
 
+## Select assets to build
+
+Save the example as `project.py` beside `dagnet.toml`. Preview the execution order without running any assets, then build `orders` and its downstream assets:
+
+```sh
+dgn plan orders+ --target dev
+dgn build orders+ --target dev
+```
+
+Without a selector, both commands include every asset. Include all inputs when building. For example, `+summary` selects `summary` and its upstream assets.
+
+| Selection | Effect |
+| --- | --- |
+| `orders` or `--select orders` (`-s orders`) | Combine named assets with other selections. |
+| `tag:report` | Select assets tagged `report`. |
+| `--select-file assets.txt` | Add one selector per line. Blank lines and lines starting with `#` are ignored. |
+| `--exclude summary` | Remove `summary` after combining selections. |
+| `--job nightly` | Read `select` and `[settings.params]` from `orchestration/jobs/nightly.toml`. Use `--no-job-settings` to keep only the selection. |
+
 ## Reuse an asset result
 
-Save the example as `project.py` beside `dagnet.toml`. Run the first command twice. On the second run, `orders` returns the original directory URI without running the function. `summary` still runs because caching is off by default.
+Run the first command twice. On the second run, `orders` returns the original directory URI without running the function. `summary` still runs because caching is off by default.
 
 ```sh
 dgn build --target dev --json

@@ -1,11 +1,10 @@
 """Run the asset graph and report version bindings."""
 
-import argparse
 import hashlib
 import json
-import runpy
 import sys
 from contextlib import redirect_stdout
+from pathlib import Path
 
 from uuid6 import uuid7
 
@@ -13,30 +12,57 @@ from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.open_artifact_store import open_artifact_store
 from dagnet.artifacts.main.version_prefix import version_prefix
+from dagnet.cli.constants import PLAN
+from dagnet.cli.main._plan import plan_assets
 from dagnet.engine.classes.asset_build import AssetBuild
 
 
-def build_assets(args: argparse.Namespace) -> int:
-    print(f"Building assets for {args.target}...", file=sys.stderr)
-    params: object = json.loads(args.params)
-    if not isinstance(params, dict):
+def build_assets(
+    *,
+    command: str,
+    project: str,
+    selected_target: str,
+    json_output: bool,
+    select: tuple[str, ...],
+    exclude: tuple[str, ...],
+    job: str | None,
+    job_settings: bool,
+    no_cache: bool,
+    params: str,
+) -> int:
+    print(f"Planning assets for {selected_target}...", file=sys.stderr)
+    overrides: object = json.loads(params)
+    if not isinstance(overrides, dict):
         raise ArtifactError("--params must be a JSON object")
-    store: BlobStore = open_artifact_store(project=args.project, target=args.target)
+    config: Path = Path(project)
+    with redirect_stdout(sys.stderr):
+        plan, defaults = plan_assets(
+            project=config,
+            select=select,
+            exclude=exclude,
+            job=job,
+            job_settings=job_settings,
+        )
+    print(f"Plan complete: {len(plan.order)} assets.", file=sys.stderr)
+    if command == PLAN:
+        print(
+            json.dumps({"assets": plan.order}) if json_output else "\n".join(plan.order)
+        )
+        return 0
+    print(f"Building assets for {selected_target}...", file=sys.stderr)
+    store: BlobStore = open_artifact_store(project=config, target=selected_target)
     build: AssetBuild = AssetBuild(
         store=store,
         run_id=uuid7(),
-        params=params,
-        no_cache=args.no_cache,
+        params={**defaults, **overrides},
+        no_cache=no_cache,
         config_fingerprint=hashlib.sha256(
-            args.project.read_bytes() + b"\0" + args.target.encode()
+            config.read_bytes() + b"\0" + selected_target.encode()
         ).hexdigest(),
     )
     with redirect_stdout(sys.stderr):
-        project: dict[str, object] = runpy.run_path(
-            str(args.project.with_name("project.py"))
-        )
-        build.build(value for value in project.values() if callable(value))
-    _report(build=build, as_json=args.json)
+        build.build(plan)
+    _report(build=build, as_json=json_output)
     return 0
 
 

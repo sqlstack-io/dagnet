@@ -20,3 +20,11 @@ class InvalidCase:
     description: str
     item: str
     expected_error: str
+
+
+@dataclass(frozen=True)
+class SelectionCase:
+    description: str
+    args: tuple[str, ...]
+    expected_values: tuple[str, ...]
+    expected_quantity: int = 1

@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub use dagnet_core::compute_logs;
+pub mod argv;
 pub mod dev_screen;
 pub mod dev_session;
 pub mod dev_stop;

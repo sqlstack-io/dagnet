@@ -1,3 +1,5 @@
 pub(crate) mod bridge;
+pub(crate) mod commands;
+pub(crate) mod selection;
 pub(crate) mod text;
 pub(crate) mod text_units;

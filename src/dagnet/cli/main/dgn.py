@@ -1,54 +1,39 @@
 """Build local assets or preview tracked cleanup."""
 
-import argparse
 import json
+import shutil
 import sys
 import tomllib
 from dataclasses import asdict
 from pathlib import Path
+from types import SimpleNamespace
 
+from dagnet._native import launch
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.open_artifact_store import open_artifact_store
-from dagnet.cli.constants import APPROVAL, BUILD
+from dagnet.cli.constants import APPROVAL, BUILD, PLAN
 from dagnet.cli.main._build import build_assets
 from dagnet.janitor.main.run_janitor import run_janitor
 from dagnet.janitor.models import Candidate, JanitorJob, Policy
 
 
 def dgn() -> int:
-    parser: argparse.ArgumentParser = argparse.ArgumentParser(prog="dgn")
-    commands: argparse._SubParsersAction = parser.add_subparsers(
-        required=True, dest="command"
-    )
-    build: argparse.ArgumentParser = commands.add_parser(BUILD)
-    build.add_argument("--project", type=Path, default=Path("dagnet.toml"))
-    build.add_argument("--target", required=True)
-    build.add_argument("--no-cache", action="store_true")
-    build.add_argument("--params", default="{}")
-    build.add_argument("--json", action="store_true")
-    command: argparse.ArgumentParser = commands.add_parser("janitor")
-    command.add_argument("--project", type=Path, default=Path("dagnet.toml"))
-    target: argparse._MutuallyExclusiveGroup = command.add_mutually_exclusive_group(
-        required=True
-    )
-    target.add_argument("--target")
-    target.add_argument("--job")
-    command.add_argument("--auto-approve", action="store_true")
-    command.add_argument("--scan-store", action="store_true")
-    command.add_argument("--json", action="store_true")
-    args: argparse.Namespace = parser.parse_args()
     try:
-        if args.command == BUILD:
-            return build_assets(args)
-        return _cleanup(args)
+        return launch(
+            sys.argv[1:],
+            (shutil.get_terminal_size().columns, sys.stderr.isatty()),
+            {"build_assets": build_assets, "_cleanup": _cleanup},
+        )
     except (OSError, ArtifactError, ValueError) as error:
-        label: str = "Build" if args.command == BUILD else "Cleanup"
+        label: str = sys.argv[1].title() if sys.argv[1] in {BUILD, PLAN} else "Cleanup"
         print(f"{label} failed: {error}", file=sys.stderr)
         return 1
 
 
-def _cleanup(args: argparse.Namespace) -> int:
+def _cleanup(**values: object) -> int:
+    args: SimpleNamespace = SimpleNamespace(**values)
+    args.project = Path(args.project)
     with args.project.open("rb") as stream:
         policy: Policy = Policy.model_validate(tomllib.load(stream).get("janitor", {}))
     if not policy.enabled:
