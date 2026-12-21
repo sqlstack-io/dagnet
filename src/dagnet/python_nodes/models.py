@@ -221,6 +221,8 @@ class AssetDefinition:
     targets: tuple[str, ...] = ()
     cancel_grace: str | None = None
     cancel_grace_seconds: int | None = None
+    retention: str = "keep"
+    cache: bool = False
 
 
 @dataclass(frozen=True)

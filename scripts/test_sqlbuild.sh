@@ -10,7 +10,7 @@ cd "$consumer"
 # distribution too: its SQLite supports LIKE on the binary recall payloads.
 export UV_PROJECT_ENVIRONMENT="$PWD/.venv"
 uv sync --locked --managed-python --inexact --extra dagster --extra rivers --extra bigquery
-uv pip install --python "$UV_PROJECT_ENVIRONMENT/bin/python" --no-deps --reinstall "$wheel"
+uv pip install --python "$UV_PROJECT_ENVIRONMENT/bin/python" --reinstall-package dagnet "$wheel"
 export PATH="$UV_PROJECT_ENVIRONMENT/bin:$PATH" UV_NO_SYNC=1
 python - "$wheel" <<'PY'
 from importlib.metadata import distribution
