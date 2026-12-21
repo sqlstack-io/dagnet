@@ -1,0 +1,86 @@
+"""Check the installed client's upload and compile protocol without a deployed server."""
+
+import hashlib
+import json
+from contextlib import nullcontext
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from dagnet._native import PublicationClient
+
+from dagnet.cli.main._publication import publish_checkout
+from dagnet.snapshots.exceptions import SnapshotError
+from tests.integration.src.dagnet.runtime.snapshots.main._test_types import (
+    PublicationCase,
+)
+from tests.integration.src.dagnet.runtime.snapshots.main.helpers import replies
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PublicationCase("compiled", {"generation": 2, "error": None}, nullcontext()),
+        PublicationCase(
+            "invalid",
+            {"generation": None, "error": "invalid job"},
+            pytest.raises(SnapshotError, match="invalid job"),
+        ),
+        PublicationCase(
+            "retired", None, pytest.raises(SnapshotError, match="no longer exists")
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_repeated_content_when_publishing_then_upload_once_and_wait_for_compilation(
+    tmp_path: Path, test_case: PublicationCase
+) -> None:
+    for name in ("dagnet.toml", "pyproject.toml", "project.py", "uv.lock"):
+        (tmp_path / name).write_bytes(b"# orders\n")
+    location: str = str(uuid4())
+    first, second = str(uuid4()), str(uuid4())
+    with replies(
+        [
+            False,
+            True,
+            first,
+            {"generation": 1, "error": None},
+            True,
+            second,
+            {"generation": None, "error": None},
+            test_case.status,
+        ]
+    ) as (origin, requests):
+        client: PublicationClient = PublicationClient(
+            origin, "example", location, "orders"
+        )
+        assert publish_checkout(root=tmp_path, typed="review", client=client) == 1
+        with test_case.expected_result:
+            assert publish_checkout(root=tmp_path, typed="review", client=client) == 2
+    archive: bytes = requests[1][2]
+    digest: str = hashlib.sha256(archive).hexdigest()
+    base: str = f"/control/api/v1/locations/{location}/targets/orders/snapshots/review"
+    upload: str = f"{base}/bundles/{digest}/{len(archive)}"
+    submit: str = f"{base}/requests"
+    assert [(method, path) for method, path, _ in requests] == [
+        ("GET", upload),
+        ("PUT", upload),
+        ("POST", submit),
+        ("GET", f"{submit}/{first}"),
+        ("GET", upload),
+        ("POST", submit),
+        ("GET", f"{submit}/{second}"),
+        ("GET", f"{submit}/{second}"),
+    ]
+    assert (
+        json.loads(requests[2][2])
+        == json.loads(requests[5][2])
+        == {
+            "code_hash": digest,
+            "env_hash": hashlib.sha256(b"# orders\n").hexdigest(),
+            "size": len(archive),
+            "branch": None,
+            "commit": None,
+            "dirty": False,
+        }
+    )
