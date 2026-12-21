@@ -6,6 +6,21 @@ use crate::api::_helpers::{administrators, person_preferences, service_accounts}
 use crate::api::constants::CSRF_HEADER;
 use dagnet_auth::access::models::BuiltinRole;
 
+/// The host resolves target policy and credentials before dispatching a publication request.
+#[derive(Clone, Debug, Deserialize)]
+pub struct PublicationAccess {
+    pub target: dagnet_control::publication::models::Target,
+    pub role: PublicationRole,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PublicationRole {
+    Session,
+    Deploy,
+    Location,
+}
+
 /// Set only by the host's authentication middleware, never from a request body.
 #[derive(Clone, Debug, Deserialize)]
 pub enum ResourcePrincipal {

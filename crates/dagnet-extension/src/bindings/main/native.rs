@@ -45,6 +45,10 @@ fn selection_json(text: &str) -> String {
 pub(crate) fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     dagnet_python::runtime::main::register::register(module)?;
     module.add_function(wrap_pyfunction!(save_snapshot, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        crate::bindings::_helpers::python::server::serve,
+        module
+    )?)?;
     module.add_function(wrap_pyfunction!(selection_json, module)?)?;
     module.add_function(wrap_pyfunction!(retry_policy_exceptions, module)?)?;
     module.add(
@@ -54,6 +58,7 @@ pub(crate) fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<compute_logs::storage::LocalFilesystemComputeLogStorage>()?;
     module.add_class::<crate::bindings::_helpers::python::resources::LocalWorker>()?;
     module.add_class::<crate::bindings::_helpers::python::remote_worker::RemoteWorker>()?;
+    module.add_class::<crate::bindings::_helpers::python::publication::PublicationClient>()?;
     module.add("COMMAND_OUTPUT_RECORD_TYPE", COMMAND_OUTPUT_RECORD_TYPE)?;
     module.add(
         "CURRENT_COMMAND_OUTPUT_SCHEMA_VERSION",

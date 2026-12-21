@@ -3,6 +3,7 @@
 import hashlib
 import re
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import obstore
 from obstore.exceptions import AlreadyExistsError
@@ -67,6 +68,18 @@ class BundleStore:
             prefix="bundles",
             payload=Payload(_key(bundle).split("/")[1], bundle.size, bundle.code_hash),
         )
+
+    def receive(self, upload: tuple[str, int, bytes | None]) -> tuple[str, str] | None:
+        digest, size, body = upload
+        bundle: Bundle = Bundle(digest, "", size)
+        if body is None:
+            etag: str | None = self.check(bundle=bundle)
+        else:
+            with TemporaryDirectory() as directory:
+                source: Path = Path(directory) / "upload"
+                source.write_bytes(body)
+                etag = self.put(bundle=bundle, source=source)
+        return (f"{self.store.uri}/{_key(bundle)}", etag) if etag else None
 
 
 def _key(bundle: Bundle) -> str:

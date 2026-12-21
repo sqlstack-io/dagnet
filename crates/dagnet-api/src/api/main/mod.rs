@@ -3,5 +3,6 @@ pub mod client_refusal;
 pub mod client_response;
 pub mod connect_client;
 pub mod connect_key_client;
+pub mod publication_routes;
 pub mod request_json;
 pub mod resource_routes;

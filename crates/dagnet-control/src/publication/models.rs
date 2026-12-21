@@ -47,7 +47,9 @@ pub struct Source {
     pub code_hash: String,
     pub env_hash: String,
     pub size: i64,
+    #[serde(default)]
     pub uri: String,
+    #[serde(default)]
     pub etag: String,
     pub branch: Option<String>,
     pub commit: Option<String>,
