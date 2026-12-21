@@ -6,7 +6,11 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::{query::query, write::write};
 use dagnet_store::store::models::{ControlStore, Parameter};
 
-pub async fn enqueue_task(store: &ControlStore, task: &QueuedTask) -> Result<(), ControlError> {
+pub async fn enqueue_task(
+    store: &ControlStore,
+    task: &QueuedTask,
+    templates: &[Vec<ResourceUnit>],
+) -> Result<(), ControlError> {
     write(store, |tx| async move {
         let now = tx.now.timestamp_millis();
         let (tx, rows) = query(
@@ -17,11 +21,15 @@ pub async fn enqueue_task(store: &ControlStore, task: &QueuedTask) -> Result<(),
             vec![Parameter::Text(task.pool.clone()), Parameter::Integer(now)],
         )
         .await?;
+        let mut fits = templates.iter().any(|units| task.request.fits(units));
         for row in rows {
             let units: Vec<ResourceUnit> = decode(&row["units"])?;
-            if !task.request.fits(&units) {
-                continue;
+            if task.request.fits(&units) {
+                fits = true;
+                break;
             }
+        }
+        if fits {
             let (tx, _) = query(
                 tx,
                 "INSERT INTO {prefix}tasks(task_id,pool,position,deadline_ms,request) \

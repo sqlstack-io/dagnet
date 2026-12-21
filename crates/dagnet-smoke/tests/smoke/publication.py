@@ -97,6 +97,10 @@ def exercise_resources(client, worker, dispatcher, identity):
     assert request(demand, dispatcher, 200, method="GET") == {}
     request(f"{base}/deregister", worker, 204)
     request(f"{base}/heartbeat", worker, 409, report)
+    request("tasks", dispatcher, 400, dict(task, task_id=str(uuid4())))
+    task["request"]["resources"]["gpu"]["attributes"]["model"] = ["B"]
+    request("tasks", dispatcher, 202, dict(task, task_id=str(uuid4())))
+    assert request(demand, dispatcher, 200, method="GET") == {"gpu": 1}
 
 
 def publish(root, resources=False):
@@ -110,7 +114,10 @@ def publish(root, resources=False):
         env["DGN_SMOKE_PRINCIPALS"] = json.dumps(
             {
                 worker: {"Worker": {"worker_id": identity, "pool": "compute"}},
-                dispatcher: {"Dispatcher": {"pool": "compute"}},
+                dispatcher: {"Dispatcher": {"pool": "compute", "scale_from_zero": [[{
+                    "kind": "gpu", "unit_id": "gpu:0", "capacity_micros": 1000000,
+                    "divisible": True, "memory_bytes": 16, "attributes": {"model": "B"},
+                }]]}},
             }
         )
     with subprocess.Popen(

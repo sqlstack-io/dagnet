@@ -37,7 +37,7 @@ pub(crate) async fn demand(
     State(store): State<ControlStore>,
     principal: Option<Extension<ResourcePrincipal>>,
 ) -> Result<Json<BTreeMap<String, u64>>, ApiError> {
-    let Some(Extension(ResourcePrincipal::Dispatcher { pool })) = principal else {
+    let Some(Extension(ResourcePrincipal::Dispatcher { pool, .. })) = principal else {
         return Err(denied());
     };
     Ok(Json(pending_demand(&store, &pool).await?))
@@ -100,7 +100,7 @@ pub(crate) async fn status(
     Path(id): Path<Uuid>,
     principal: Option<Extension<ResourcePrincipal>>,
 ) -> Result<Json<String>, ApiError> {
-    let Some(Extension(ResourcePrincipal::Dispatcher { pool })) = principal else {
+    let Some(Extension(ResourcePrincipal::Dispatcher { pool, .. })) = principal else {
         return Err(denied());
     };
     task_status(&store, (id, &pool))
@@ -114,11 +114,17 @@ pub(crate) async fn enqueue(
     principal: Option<Extension<ResourcePrincipal>>,
     Json(body): Json<QueuedTask>,
 ) -> Result<StatusCode, ApiError> {
-    if !matches!(principal, Some(Extension(ResourcePrincipal::Dispatcher{pool})) if pool == body.pool)
-    {
+    let Some(Extension(ResourcePrincipal::Dispatcher {
+        pool,
+        scale_from_zero,
+    })) = principal
+    else {
+        return Err(denied());
+    };
+    if pool != body.pool {
         return Err(denied());
     }
-    enqueue_task(&store, &body).await?;
+    enqueue_task(&store, &body, &scale_from_zero).await?;
     Ok(StatusCode::ACCEPTED)
 }
 

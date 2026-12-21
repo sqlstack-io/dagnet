@@ -104,7 +104,7 @@ impl LocalWorker {
             request,
         };
         self.runtime
-            .block_on(enqueue_task(&self.store, &task))
+            .block_on(enqueue_task(&self.store, &task, &[]))
             .map_err(invalid)
     }
 

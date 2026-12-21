@@ -74,7 +74,7 @@ fn given_a_busy_worker_when_claims_compete_then_capacity_and_incarnations_are_fe
                 };
                 for _ in 0..3 {
                     task.task_id = Uuid::now_v7();
-                    enqueue_task(&store, &task).await?;
+                    enqueue_task(&store, &task, &[]).await?;
                 }
                 let (a, b, c) = tokio::join!(
                     claim_task(&store, (worker.worker_id, &worker.pool)),
