@@ -35,6 +35,17 @@ class ArtifactIndex:
                     performed_at TEXT NOT NULL, job TEXT
                 )
             """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS dgn_asset_results (
+                    base TEXT NOT NULL, requested TEXT NOT NULL, source TEXT NOT NULL,
+                    cache_key TEXT, digest TEXT NOT NULL, cached INTEGER NOT NULL,
+                    PRIMARY KEY (base, requested)
+                )
+            """)
+            db.execute("""
+                CREATE INDEX IF NOT EXISTS dgn_result_lookup
+                ON dgn_asset_results(base, cache_key) WHERE cached=0
+            """)
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
