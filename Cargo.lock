@@ -909,13 +909,22 @@ version = "0.2.0"
 name = "dagnet-extension"
 version = "0.2.0"
 dependencies = [
+ "axum",
+ "dagnet-api",
  "dagnet-cli",
+ "dagnet-control",
  "dagnet-core",
  "dagnet-discovery",
  "dagnet-planner",
+ "dagnet-process",
  "dagnet-python",
  "dagnet-selector-syntax",
+ "dagnet-store",
+ "dagnet-worker",
  "pyo3",
+ "serde_json",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -975,6 +984,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml",
+ "uuid",
 ]
 
 [[package]]
@@ -1003,6 +1013,7 @@ name = "dagnet-worker"
 version = "0.2.0"
 dependencies = [
  "dagnet-api",
+ "dagnet-control",
  "reqwest 0.13.5",
  "thiserror 2.0.21",
  "uuid",

@@ -12,10 +12,13 @@ from dagnet._native import launch
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.open_artifact_store import open_artifact_store
-from dagnet.cli.constants import APPROVAL, BUILD, PLAN
+from dagnet.cli.constants import APPROVAL, JANITOR
 from dagnet.cli.main._build import build_assets
+from dagnet.cli.main._publication import publication
+from dagnet.cli.main._server import start_server
 from dagnet.janitor.main.run_janitor import run_janitor
 from dagnet.janitor.models import Candidate, JanitorJob, Policy
+from dagnet.resources.main.run_worker import run_worker
 
 
 def dgn() -> int:
@@ -23,12 +26,23 @@ def dgn() -> int:
         return launch(
             sys.argv[1:],
             (shutil.get_terminal_size().columns, sys.stderr.isatty()),
-            {"build_assets": build_assets, "_cleanup": _cleanup},
+            {
+                "build_assets": build_assets,
+                "_cleanup": _cleanup,
+                "publication": publication,
+                "start_server": start_server,
+                "run_worker": _worker,
+            },
         )
     except (OSError, ArtifactError, ValueError) as error:
-        label: str = sys.argv[1].title() if sys.argv[1] in {BUILD, PLAN} else "Cleanup"
+        label: str = "Cleanup" if sys.argv[1] == JANITOR else sys.argv[1].title()
         print(f"{label} failed: {error}", file=sys.stderr)
         return 1
+
+
+def _worker(*, project: str, target: str, idle_shutdown: str | None) -> int:
+    run_worker(project=Path(project), target=target, idle_shutdown=idle_shutdown)
+    return 0
 
 
 def _cleanup(**values: object) -> int:

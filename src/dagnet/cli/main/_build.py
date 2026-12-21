@@ -6,6 +6,7 @@ import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 
+from pydantic import TypeAdapter
 from uuid6 import uuid7
 
 from dagnet.artifacts.classes.blob_store import BlobStore
@@ -15,6 +16,19 @@ from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.cli.constants import PLAN
 from dagnet.cli.main._plan import plan_assets
 from dagnet.engine.classes.asset_build import AssetBuild
+from dagnet.engine.classes.asset_plan import AssetPlan
+from dagnet.resources.models import ResourcePlan
+
+
+def _preview(*, plan: AssetPlan, json_output: bool) -> None:
+    requests: dict = TypeAdapter(dict[str, ResourcePlan]).dump_python(
+        plan.requests, mode="json", exclude_none=True
+    )
+    if json_output:
+        print(json.dumps({"assets": plan.order, "resources": requests}))
+    else:
+        for name in plan.order:
+            print(name, json.dumps(requests[name]))
 
 
 def build_assets(
@@ -23,12 +37,9 @@ def build_assets(
     project: str,
     selected_target: str,
     json_output: bool,
-    select: tuple[str, ...],
-    exclude: tuple[str, ...],
-    job: str | None,
-    job_settings: bool,
     no_cache: bool,
     params: str,
+    **selection: object,
 ) -> int:
     print(f"Planning assets for {selected_target}...", file=sys.stderr)
     overrides: object = json.loads(params)
@@ -38,21 +49,17 @@ def build_assets(
     with redirect_stdout(sys.stderr):
         plan, defaults = plan_assets(
             project=config,
-            select=select,
-            exclude=exclude,
-            job=job,
-            job_settings=job_settings,
+            **selection,
         )
     print(f"Plan complete: {len(plan.order)} assets.", file=sys.stderr)
     if command == PLAN:
-        print(
-            json.dumps({"assets": plan.order}) if json_output else "\n".join(plan.order)
-        )
+        _preview(plan=plan, json_output=json_output)
         return 0
     print(f"Building assets for {selected_target}...", file=sys.stderr)
     store: BlobStore = open_artifact_store(project=config, target=selected_target)
     build: AssetBuild = AssetBuild(
         store=store,
+        project=config.with_name("project.py"),
         run_id=uuid7(),
         params={**defaults, **overrides},
         no_cache=no_cache,

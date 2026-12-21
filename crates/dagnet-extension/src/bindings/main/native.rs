@@ -1,7 +1,7 @@
 use crate::bindings::_helpers::{compute_logs, lifecycle_events, output_capture};
 use crate::bindings::_helpers::{
     diagnostics::{log_records, redaction},
-    python::bridge,
+    python::{bridge, snapshot::save_snapshot},
 };
 use dagnet_core::command_output::constants::{COMMAND_OUTPUT_RECORD_TYPE, CURRENT_SCHEMA_VERSION};
 use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult, Python};
@@ -47,12 +47,20 @@ pub(crate) fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
         crate::bindings::_helpers::python::commands::launch,
         module
     )?)?;
+    module.add_function(wrap_pyfunction!(save_snapshot, module)?)?;
+    module.add_function(wrap_pyfunction!(
+        crate::bindings::_helpers::python::server::serve,
+        module
+    )?)?;
     module.add_function(wrap_pyfunction!(retry_policy_exceptions, module)?)?;
     module.add(
         "MAX_READ_BYTES",
         dagnet_core::compute_logs::constants::MAX_READ_BYTES,
     )?;
     module.add_class::<compute_logs::storage::LocalFilesystemComputeLogStorage>()?;
+    module.add_class::<crate::bindings::_helpers::python::resources::LocalWorker>()?;
+    module.add_class::<crate::bindings::_helpers::python::remote_worker::RemoteWorker>()?;
+    module.add_class::<crate::bindings::_helpers::python::publication::PublicationClient>()?;
     module.add("COMMAND_OUTPUT_RECORD_TYPE", COMMAND_OUTPUT_RECORD_TYPE)?;
     module.add(
         "CURRENT_COMMAND_OUTPUT_SCHEMA_VERSION",

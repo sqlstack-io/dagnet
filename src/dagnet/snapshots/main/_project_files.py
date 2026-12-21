@@ -1,0 +1,79 @@
+"""Select checkout files without following links or including worker state."""
+
+import subprocess
+from collections.abc import Iterator
+from pathlib import Path
+
+from pathspec import GitIgnoreSpec
+from pathspec.util import CheckResult
+
+from dagnet.snapshots.constants import EXCLUDED
+from dagnet.snapshots.exceptions import SnapshotError
+
+
+def project_files(root: Path) -> list[Path]:
+    if any((path / ".git").exists() for path in (root, *root.parents)):
+        result: subprocess.CompletedProcess = subprocess.run(
+            [
+                "git",
+                "ls-files",
+                "-z",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+                "--",
+                ".",
+            ],
+            cwd=root,
+            capture_output=True,
+            check=False,
+        )
+        if result.returncode:
+            raise SnapshotError(
+                f"Could not list checkout: {result.stderr.decode().strip()}"
+            )
+        paths: set[Path] = {
+            Path(name.decode()) for name in result.stdout.split(b"\0") if name
+        }
+    else:
+        paths = set(_walk(root=root, rules=[]))
+    files: list[Path] = []
+    for relative in sorted(paths, key=Path.as_posix):
+        if EXCLUDED.intersection(relative.parts):
+            continue
+        path: Path = root / relative
+        if path.resolve() != path or path.is_symlink():
+            raise SnapshotError(f"Snapshot files must not be links: {relative}")
+        if path.is_file():
+            files.append(relative)
+        elif path.exists():
+            raise SnapshotError(f"Expected a regular file: {relative}")
+    return files
+
+
+def _walk(*, root: Path, rules: list[tuple[Path, GitIgnoreSpec]]) -> Iterator[Path]:
+    ignore: Path = root / ".gitignore"
+    if ignore.is_file() and not ignore.is_symlink():
+        rules = [
+            *rules,
+            (root, GitIgnoreSpec.from_lines(ignore.read_text().splitlines())),
+        ]
+    for path in root.iterdir():
+        if path.name in EXCLUDED:
+            continue
+        directory: bool = path.is_dir() and not path.is_symlink()
+        for base, rule in reversed(rules):
+            match: CheckResult | None = rule.check_file(
+                path.relative_to(base).as_posix() + ("/" if directory else "")
+            )
+            if match.include is not None:
+                break
+        else:
+            match = None
+        if match and match.include:
+            continue
+        if directory:
+            for child in _walk(root=path, rules=rules):
+                yield Path(path.name) / child
+        else:
+            yield Path(path.name)

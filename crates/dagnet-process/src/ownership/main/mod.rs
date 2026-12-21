@@ -1,5 +1,7 @@
 //! The safe API: prepare and start an owned worker, then recover, observe and stop it.
 
+#[cfg(windows)]
+pub mod limit_task;
 pub mod prepare_worker;
 pub mod recover_worker;
 pub mod start_worker;

@@ -11,6 +11,7 @@ test: ## Build the native wheel and run the standalone suite without SQLBuild.
 
 test-wheel: ## Run the wheel and runtime tests in a clean environment.
 	cargo build --locked -p dagnet-smoke --bin dgn
+	DGN_WHEEL_DIR="$(abspath $(WHEEL_DIR))" \
 	DGN_BIN="$(abspath $(or $(CARGO_TARGET_DIR),target))/debug/dgn" uv run --isolated --no-project --python $(PYTHON) --with $(WHEEL_DIR)/dagnet-*.whl --with pytest --with pytest-xdist --with pytest-timeout --with duckdb --with "moto[server]>=5,<6" --with pandas --with pyarrow --with polars \
 		bash -ec 'python -I tests/integration/src/dagnet/__root__/test_wheel.py; python -m pytest --import-mode=importlib -n auto --dist loadfile --timeout=150 tests/unit tests/integration/src/dagnet/runtime tests/e2e'
 

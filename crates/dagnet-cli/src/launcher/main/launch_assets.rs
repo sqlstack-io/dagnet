@@ -3,7 +3,7 @@
 use crate::argv::main::{normalize_selection::normalize_selection, read_table::read_table};
 use crate::argv::models::Run;
 use crate::argv::models::{ArgvOutcome, ArgvSettings, Namespace, ParserSpec};
-use crate::launcher::constants::JANITOR;
+use crate::launcher::constants::{JANITOR, LOCATION, PUBLISH, SERVER, WORKER};
 use crate::launcher::models::AssetHost;
 use serde_json::json;
 use std::sync::OnceLock;
@@ -45,14 +45,28 @@ pub fn launch_assets(argv: Vec<String>, settings: ArgvSettings) -> ArgvOutcome {
 fn command_table() -> ParserSpec {
     let groups = json!([{"title":"positional arguments"},{"title":"options"}]);
     let mut commands: Vec<serde_json::Value> = Vec::new();
-    for command in ["build", "plan", JANITOR] {
-        let mut actions = vec![
-            json!({"shared":"help"}),
-            json!({"shared":"json"}),
-            json!({"kind":"store","options":["--project"],"dest":"project","default":"dagnet.toml","group":1}),
-        ];
+    for &(command, _) in crate::dispatch::constants::ASSET_ROUTES {
+        let mut actions = vec![json!({"shared":"help"})];
+        if matches!(command, "build" | "plan" | JANITOR) {
+            actions.push(json!({"shared":"json"}));
+        }
+        if !matches!(command, SERVER | LOCATION) {
+            actions.push(json!({"kind":"store","options":["--project"],"dest":"project","default":"dagnet.toml","group":1}));
+        }
         let mut mutex: Vec<bool> = Vec::new();
-        if command == JANITOR {
+        if command == SERVER {
+            actions.push(json!({"kind":"store","options":["--config"],"dest":"config","default":"server.toml","group":1}));
+        } else if command == LOCATION {
+            actions.push(json!({"kind":"store","options":["--config"],"dest":"project","default":"location.toml","group":1}));
+            actions.push(json!({"shared":"target","required":true}));
+        } else if command == PUBLISH {
+            actions.push(json!({"shared":"target"}));
+            actions
+                .push(json!({"kind":"store","options":["--snapshot"],"dest":"snapshot","group":1}));
+        } else if command == WORKER {
+            actions.push(json!({"shared":"target","required":true}));
+            actions.push(json!({"kind":"store","options":["--idle-shutdown"],"dest":"idle_shutdown","group":1}));
+        } else if command == JANITOR {
             mutex.push(true);
             for name in ["target", "job"] {
                 actions.push(json!({"kind":"store","options":[format!("--{name}")],"dest":name,"mutex_group":0,"group":1}));
@@ -62,6 +76,7 @@ fn command_table() -> ParserSpec {
             }
         } else {
             actions.extend([json!({"shared":"target","required":true}),
+                json!({"kind":"append","options":["--resources"],"dest":"resources","default":[],"group":1}),
                 json!({"kind":"store","options":["--params"],"dest":"params","default":"{}","group":1}),
                 json!({"kind":"store","options":["--job"],"dest":"job","help":"select a job and apply its settings","group":1}),
                 json!({"kind":"store_true","options":["--no-cache"],"dest":"no_cache","nargs":0,"const":true,"default":false,"group":1})]);

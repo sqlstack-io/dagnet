@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 dagnet-api.workspace = true
+dagnet-control.workspace = true
 reqwest.workspace = true
 thiserror.workspace = true
 uuid.workspace = true

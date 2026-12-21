@@ -21,6 +21,7 @@ from dagnet.python_nodes.types import (
     SourceWriteStrategy,
     SqlResourceRefKind,
 )
+from dagnet.resources.models import Resources
 
 
 @dataclass(frozen=True)
@@ -223,6 +224,7 @@ class AssetDefinition:
     cancel_grace_seconds: int | None = None
     retention: str = "keep"
     cache: bool = False
+    resources: Resources | str | None = None
 
 
 @dataclass(frozen=True)

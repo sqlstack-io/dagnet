@@ -3,7 +3,7 @@ pub(crate) const SELECTOR_COMMENT_PREFIX: &str = "#";
 
 use crate::dispatch::_helpers::routes::{route, same};
 use crate::dispatch::models::{Field, Route, Source};
-use crate::launcher::constants::JANITOR;
+use crate::launcher::constants::{JANITOR, LOCATION, PUBLISH, SERVER, WORKER};
 
 pub const SELECT: Field = Field {
     name: "select",
@@ -34,6 +34,10 @@ const ASSET_FIELDS: &[Field] = &[
     JOB_SETTINGS,
     same("no_cache"),
     same("params"),
+    Field {
+        name: "resources",
+        source: Source::TupleOf("resources"),
+    },
 ];
 const CLEANUP_FIELDS: &[Field] = &[
     same("project"),
@@ -45,6 +49,36 @@ const CLEANUP_FIELDS: &[Field] = &[
 ];
 
 pub const ASSET_ROUTES: &[(&str, &Route)] = &[
+    (
+        PUBLISH,
+        &route(
+            PUBLISH,
+            "publication",
+            &[
+                same("command"),
+                same("project"),
+                same("target"),
+                same("snapshot"),
+            ],
+        ),
+    ),
+    (
+        LOCATION,
+        &route(
+            LOCATION,
+            "publication",
+            &[same("command"), same("project"), same("target")],
+        ),
+    ),
+    (SERVER, &route(SERVER, "start_server", &[same("config")])),
+    (
+        WORKER,
+        &route(
+            WORKER,
+            "run_worker",
+            &[same("project"), same("target"), same("idle_shutdown")],
+        ),
+    ),
     ("build", &route("build", "build_assets", ASSET_FIELDS)),
     ("plan", &route("plan", "build_assets", ASSET_FIELDS)),
     (JANITOR, &route(JANITOR, "_cleanup", CLEANUP_FIELDS)),

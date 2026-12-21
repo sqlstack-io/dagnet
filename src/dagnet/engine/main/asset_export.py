@@ -14,6 +14,11 @@ def asset_export(name: str) -> object:
         ),
         "run_asset": ("dagnet.engine.main.run_asset", "run_asset"),
         "asset": ("dagnet.python_nodes.main.apply_asset", "apply_asset"),
+        "LeaseBinder": ("dagnet.resources.classes.lease_binder", "LeaseBinder"),
+        "ResourceProbe": ("dagnet.resources.classes.resource_probe", "ResourceProbe"),
+        "GrantedLease": ("dagnet.resources.models", "GrantedLease"),
+        "ResourceUnit": ("dagnet.resources.models", "ResourceUnit"),
+        "Resources": ("dagnet.resources.models", "Resources"),
     }
     if name not in exports:
         raise AttributeError(f"module 'dagnet' has no attribute {name!r}")
