@@ -20,11 +20,11 @@ from dagnet.runtime.output_capture.constants import COMMAND_OUTPUT_PRODUCER_VERS
 
 assert find_spec("sqlbuild") is None
 assert find_spec("sqlbuild_cli") is None
-source = Path(__file__).resolve().parents[1] / "src" / "_dagnet_runtime" / "dagnet"
+source = Path(__file__).resolve().parents[1] / "src" / "dagnet"
 installed = Path(dagnet.__file__).resolve().parent
 assert source != installed and source.parent not in map(Path, sys.path)
-assert installed.parent.name == "_dagnet_runtime"
-assert not any(path.parts[0] == "dagnet" for path in distribution("dagnet").files)
+assert installed == distribution("dagnet").locate_file("dagnet").resolve()
+assert not any(path.suffix == ".pth" for path in distribution("dagnet").files)
 files = {path.relative_to(source) for path in source.rglob("*.py")}
 assert files and files == {path.relative_to(installed) for path in installed.rglob("*.py")}
 for path in sorted(files):
