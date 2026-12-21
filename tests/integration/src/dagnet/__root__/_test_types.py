@@ -1,0 +1,1 @@
+"""Installed package test types."""

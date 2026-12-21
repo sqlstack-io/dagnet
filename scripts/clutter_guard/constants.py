@@ -37,7 +37,6 @@ TOP_LEVEL_ENTRIES: frozenset[str] = frozenset(
         "NOTICE",
         "README.md",
         "crates",
-        "assets",
         "ui",
         "src",
         "docs",

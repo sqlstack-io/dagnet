@@ -89,7 +89,7 @@ jobs:
           ls -l dist | tee -a "${GITHUB_STEP_SUMMARY}"
           # Install this exact wheel, resolving only its dependencies from the index.
           "${bin}/python" -m pip install dist/dagnet-*.whl
-          "${bin}/python" -I tests/wheel.py
+          "${bin}/python" -I tests/integration/src/dagnet/__root__/test_wheel.py
       - uses: actions/upload-artifact@v4
         with:
           name: dist-wheel-${{ matrix.platform.name }}
@@ -119,7 +119,7 @@ jobs:
           python_bin="$RUNNER_TEMP/sdist-smoke/bin/python"
           "$python_bin" -m pip install dist/dagnet-*.tar.gz
           cd "$RUNNER_TEMP"
-          "$python_bin" -I "$GITHUB_WORKSPACE/tests/wheel.py"
+          "$python_bin" -I "$GITHUB_WORKSPACE/tests/integration/src/dagnet/__root__/test_wheel.py"
       - uses: actions/upload-artifact@v4
         with:
           name: dist-sdist

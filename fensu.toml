@@ -1,0 +1,582 @@
+[targets.python]
+analyzer = "python"
+roots = ["src/dagnet"]
+tests = ["tests"]
+tooling = ["scripts"]
+select = ["FF"]
+
+[targets.python.cache]
+enabled = true
+require_cacheable = true
+
+[targets.python.dead_code]
+enabled = true
+
+[targets.python.thresholds]
+max_positional_args = 1
+
+[[targets.python.rule_exceptions]]
+rule = "FFS120"
+path = "src/dagnet/runtime/user_code/classes/user_code_finder.py"
+symbols = ["UserCodeFinder.find_spec"]
+reason = "importlib calls meta-path finders positionally as find_spec(fullname, path, target)."
+
+[[targets.python.rule_exceptions]]
+rule = "FFS010"
+path = "src/dagnet/python_nodes/main/apply_asset.py"
+symbols = ["apply_asset"]
+reason = "apply_asset takes @asset's public keywords one for one, so both signatures stay readable side by side."
+
+[[targets.python.rule_exceptions]]
+rule = "FFS120"
+path = "src/dagnet/python_nodes/_helpers/loader_authoring.py"
+symbols = ["loader"]
+reason = "Bare @loader is evaluated by Python as loader(function), requiring positional function calling."
+
+[[targets.python.rule_exceptions]]
+rule = "FFL106"
+path = "src/dagnet/engine/types.py"
+reason = "SubworkItem and SubworkOutcome bound DagEngine.run_subwork's type parameters, which the reachability analysis does not follow."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR309"
+path = "src/dagnet/orchestration_declarations/__init__.py"
+reason = "Native bindings own declaration validation, snapshot compilation and sensor evaluation; this package only declares the calendar, sensor and event records they read."
+
+[targets.rust]
+analyzer = "rust"
+roots = ["crates"]
+tests = []
+tooling = []
+rule_packs = ["rust"]
+select = ["FPRS", "FPRSL107"]
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS201"
+path = "crates/dagnet-auth/src/credentials/models.rs"
+symbols = ["ServiceKey"]
+reason = "It implements Debug manually so a debug print never shows the service account key it holds; other models derive it."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS201"
+path = "crates/dagnet-auth/src/credentials/models.rs"
+symbols = ["IssuedToken", "IssuedSession", "StartedLogin"]
+reason = "Issued credentials and handoffs implement Debug manually to redact bearer, CSRF and approval secrets; deriving Debug would expose them."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/dagnet-api/src/api/_helpers/plain_http.rs"
+symbols = ["warn_plain_http"]
+reason = "Locations, workers and remote publication share this client; it warns once per process on stderr, before any request, when a bearer token would travel over plain HTTP to a non-loopback host."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/dagnet-store/src/writer_summary/main/writer_summaries.rs"
+symbols = ["writer_summaries"]
+reason = "The writer summary runs as one of the server's roles with no caller to return to; the server log is where operators reconstruct a minute in which control database writers queued, by operation, after the fact. It logs route templates, counts and milliseconds only."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/dagnet-store/src/store/main/relay_changes.rs"
+symbols = ["relay_changes"]
+reason = "The change relay runs as one of the server's roles with no caller to return to: it never ends the server, so the server log is where operators see that pages are refetching because the listen session went silent or could not listen again."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/dagnet-store/src/store/_helpers/postgres_pool.rs"
+symbols = ["refreshed_url"]
+reason = "A rejected control database login is re-read from the URL file inside whichever request or role met it, which has no caller to tell beyond its own error; the server log is where operators see that a rotated URL was picked up, or why the file couldn't be used. It names the file, never the URL or its password."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/dagnet-store/src/causes/main/log_cause.rs"
+symbols = ["log_cause"]
+reason = "The server log is where operators find a control database failure: the request it failed, the sentence the API returned, and each cause's own message, never a password or stack trace. Requests and the health probe that meet the failure have no caller to return it to beyond the response."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/dagnet-store/src/causes/main/log_read_timeout.rs"
+symbols = ["log_read_timeout"]
+reason = "A read the control database stopped at its statement limit fails only that request, so health stays healthy; the server log is where operators still see which request and what it read. The request has no caller to return it to beyond its 504 response."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/dagnet-store/src/causes/main/log_statement_timeout.rs"
+symbols = ["log_statement_timeout"]
+reason = "Background work the control database stopped at its statement limit is retried rather than failing the server, and health stays as it was until the streak lasts; the server log is where operators see each stop and when the work runs again. It logs the work's name and durations, never SQL."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/dagnet-store/src/writer_summary/main/log_long_writer_hold.rs"
+symbols = ["log_long_writer_hold"]
+reason = "A writer that held the control database's writer lock long has already committed or let go when its turn ends, and every writer queued behind it waited; the server log is where operators see which route or background work held it and for how long. It logs the route template, never a path, query or SQL."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-selector-syntax/src/selector/main/selection_json.rs"
+reason = "The web UI's WebAssembly build of the selector parser (ui/wasm/selector-syntax) imports it; that build is its own Cargo workspace, outside the crates this policy reads."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-selector-syntax/src/selector/main/selector_kinds_json.rs"
+reason = "The web UI's WebAssembly build of the selector parser (ui/wasm/selector-syntax) imports it; that build is its own Cargo workspace, outside the crates this policy reads."
+
+[targets.rust.rule_options.FPRSR311]
+allowed_entries = [
+    "Cargo.toml",
+    "build.rs",
+    "src/",
+    "tests/",
+    "benches/",
+    "examples/",
+    "README*",
+    "LICENSE*",
+    "pyproject.toml",
+]
+
+[targets.rust.rule_options.FPRSL301]
+forbidden_packages = [
+    "sqlbuild-structure-checker",
+    "fensu-structure-checker",
+]
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL302"
+path = "crates/dagnet-process/Cargo.toml"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH012"
+path = "crates/dagnet-process/src/lib.rs"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH002"
+path = "crates/dagnet-process/src/allocator/main/limit_server_arenas.rs"
+reason = "The glibc mallopt call requires a SAFETY comment under the platform crate's undocumented_unsafe_blocks lint."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH013"
+path = "crates/dagnet-process/src/terminal/_helpers/session.rs"
+reason = "The workspace allows unsafe code only in dagnet-process; giving a prompting child its controlling terminal needs a pre-exec hook, with an item-level allow and a SAFETY comment."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH002"
+path = "crates/dagnet-process/src/terminal/_helpers/session.rs"
+reason = "The workspace allows unsafe code only in dagnet-process; giving a prompting child its controlling terminal needs a pre-exec hook, with an item-level allow and a SAFETY comment."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH013"
+path = "crates/dagnet-process/src/ownership/_helpers/macos.rs"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH002"
+path = "crates/dagnet-process/src/ownership/_helpers/macos.rs"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH013"
+path = "crates/dagnet-process/src/cpu_time/main/process_cpu_time.rs"
+reason = "The workspace allows unsafe code only in dagnet-process; Windows reports a process's CPU time only through GetProcessTimes, which control-store tests read to tell waiting from working, with an item-level allow and a SAFETY comment."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH002"
+path = "crates/dagnet-process/src/cpu_time/main/process_cpu_time.rs"
+reason = "The workspace allows unsafe code only in dagnet-process; Windows reports a process's CPU time only through GetProcessTimes, which control-store tests read to tell waiting from working, with an item-level allow and a SAFETY comment."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH013"
+path = "crates/dagnet-process/src/ownership/_helpers/windows.rs"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH002"
+path = "crates/dagnet-process/src/ownership/_helpers/windows.rs"
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+
+[targets.rust.rule_options.FPRSL304]
+crate_names = [
+    "dagnet-core",
+    "dagnet-discovery",
+    "dagnet-cursor",
+    "dagnet-engine",
+    "dagnet-history",
+    "dagnet-planner",
+    "dagnet-cli",
+    "dagnet-process",
+    "dagnet-python",
+    "dagnet-auth",
+    "dagnet-control",
+    "dagnet-api",
+    "dagnet-worker",
+    "dagnet-selector-syntax",
+    "dagnet-smoke",
+    "dagnet-store",
+    "dagnet-extension",
+]
+
+[[targets.python.rule_exceptions]]
+rule = "FFS201"
+path = "src/dagnet/orchestration_declarations/models/sensor_context.py"
+reason = "Only SensorContext lives here: invocation-local ctx.cursor assignment proposes progress, committed solely by native fenced completion. The package regression guards this declaration-only scope; class-symbol exceptions are unsupported."
+
+[[targets.python.dead_code.roots]]
+modules = ["scripts.*"]
+symbols = ["main"]
+reason = "CI runs these commands with python -m."
+
+[[targets.python.dead_code.roots]]
+modules = [
+    "dagnet.*.main.*",
+    "dagnet.diagnostics.classes.diagnostic_record_redactor",
+    "dagnet.engine.classes.dag_engine",
+    "dagnet.orchestration_declarations.models.*",
+    "dagnet.orchestration_declarations.types",
+    "dagnet.python_nodes.models",
+    "dagnet.runtime.*.classes.*",
+    "dagnet.runtime.*.constants",
+    "dagnet.runtime.*.exceptions",
+    "dagnet.runtime.*.models",
+]
+symbols = ["*"]
+reason = "The engine, event records, process controls and native callback types are imported by hosts outside this repository."
+
+[[targets.python.dead_code.roots]]
+modules = [
+    "dagnet.diagnostics._helpers.process_resources",
+    "dagnet.provider._helpers.session",
+    "dagnet.python_nodes._helpers.discovered_results",
+    "dagnet.python_nodes._helpers.loader_authoring",
+    "dagnet.runtime.observability._helpers.statement_listeners",
+]
+symbols = ["read_process_resources", "provider_session_scope", "item_dependency_refs", "loader", "get_loader_definition", "statement_listener_scope"]
+reason = "Native bindings and host context managers look up these callbacks by name."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR307"
+path = "src/dagnet/python_nodes/declarations.py"
+reason = "The public declaration import path re-exports the models, types and errors hosts already import."
+
+[[targets.python.rule_exceptions]]
+rule = "FFR004"
+path = "src/dagnet/runtime/execution_limits/exceptions.py"
+reason = "CommandTerminated derives from KeyboardInterrupt to propagate past handlers that catch Exception."
+
+# Public host imports live outside this workspace. New entry points still need a consumer.
+[[targets.python.rule_ignores]]
+rules = ["FFL105"]
+reason = "The standalone package exports these entry points for host applications."
+paths = [
+    "src/dagnet/diagnostics/main/configure.py",
+    "src/dagnet/diagnostics/main/diagnostic_project_roots.py",
+    "src/dagnet/diagnostics/main/diagnostics_context.py",
+    "src/dagnet/diagnostics/main/log_debug_event.py",
+    "src/dagnet/diagnostics/main/log_sql.py",
+    "src/dagnet/diagnostics/main/process_resource_reporting.py",
+    "src/dagnet/engine/main/stops_build.py",
+    "src/dagnet/provider/main/runtime.py",
+    "src/dagnet/provider/main/session.py",
+    "src/dagnet/python_nodes/main/apply_asset.py",
+    "src/dagnet/python_nodes/main/apply_audit_factory.py",
+    "src/dagnet/python_nodes/main/apply_check.py",
+    "src/dagnet/python_nodes/main/apply_discover.py",
+    "src/dagnet/python_nodes/main/apply_factory.py",
+    "src/dagnet/python_nodes/main/apply_hook.py",
+    "src/dagnet/python_nodes/main/attach_definition.py",
+    "src/dagnet/python_nodes/main/calculate_retry_delay.py",
+    "src/dagnet/python_nodes/main/discovered_result_json.py",
+    "src/dagnet/python_nodes/main/read_asset_definition.py",
+    "src/dagnet/python_nodes/main/read_attached_definition.py",
+    "src/dagnet/python_nodes/main/read_audit_factory_definition.py",
+    "src/dagnet/python_nodes/main/read_check_definition.py",
+    "src/dagnet/python_nodes/main/read_discover_definition.py",
+    "src/dagnet/python_nodes/main/read_factory_definition.py",
+    "src/dagnet/python_nodes/main/read_hook_definition.py",
+    "src/dagnet/python_nodes/main/read_loader_definition.py",
+    "src/dagnet/python_nodes/main/table_fn.py",
+    "src/dagnet/python_nodes/main/udf.py",
+    "src/dagnet/runtime/compute_logs/main/run_with_compute_log_capture.py",
+    "src/dagnet/runtime/execution_limits/main/bookkeeping_statements.py",
+    "src/dagnet/runtime/execution_limits/main/cancel_running_statements.py",
+    "src/dagnet/runtime/execution_limits/main/current_build_deadline.py",
+    "src/dagnet/runtime/execution_limits/main/current_execution_deadline.py",
+    "src/dagnet/runtime/execution_limits/main/current_item_deadline.py",
+    "src/dagnet/runtime/execution_limits/main/execution_deadline_scope.py",
+    "src/dagnet/runtime/execution_limits/main/execution_deadlines_suspended.py",
+    "src/dagnet/runtime/execution_limits/main/interrupt_cleanup_statements.py",
+    "src/dagnet/runtime/execution_limits/main/item_deadline_scope.py",
+    "src/dagnet/runtime/execution_limits/main/running_step.py",
+    "src/dagnet/runtime/execution_limits/main/running_step_scope.py",
+    "src/dagnet/runtime/execution_limits/main/statement_activity.py",
+    "src/dagnet/runtime/execution_limits/main/timeout_report_lines.py",
+    "src/dagnet/runtime/execution_limits/main/tracked_statement_connection.py",
+    "src/dagnet/runtime/observability/main/canonicalize_operation_adapter.py",
+    "src/dagnet/runtime/observability/main/create_lifecycle_event.py",
+    "src/dagnet/runtime/observability/main/current_event_dispatcher.py",
+    "src/dagnet/runtime/observability/main/diagnostic_log_from_json.py",
+    "src/dagnet/runtime/observability/main/diagnostic_log_to_json.py",
+    "src/dagnet/runtime/observability/main/dispatcher_scope.py",
+    "src/dagnet/runtime/observability/main/identity_scope.py",
+    "src/dagnet/runtime/observability/main/invocation_external_context_scope.py",
+    "src/dagnet/runtime/observability/main/invocation_scope.py",
+    "src/dagnet/runtime/observability/main/is_terminal_event.py",
+    "src/dagnet/runtime/observability/main/lifecycle_event_from_json.py",
+    "src/dagnet/runtime/observability/main/lifecycle_event_to_json.py",
+    "src/dagnet/runtime/observability/main/log_stream_scope.py",
+    "src/dagnet/runtime/observability/main/operation_scope.py",
+    "src/dagnet/runtime/observability/main/resource_attempt_scope.py",
+    "src/dagnet/runtime/observability/main/run_scope.py",
+    "src/dagnet/runtime/observability/main/statement_scope.py",
+    "src/dagnet/runtime/observability/main/validate_idempotent_duplicate.py",
+    "src/dagnet/runtime/output_capture/main/configured_output_capture_scope.py",
+    "src/dagnet/runtime/user_code/main/register_user_code_root.py",
+    "src/dagnet/runtime/user_code/main/user_code_spec.py",
+]
+
+# Public host imports live outside this workspace. New entry points still need a consumer.
+[[targets.rust.rule_ignores]]
+rules = ["FPRSL105"]
+reason = "The standalone package exports these entry points for host applications."
+paths = [
+    "crates/dagnet-api/src/api/main/access_routes.rs",
+    "crates/dagnet-api/src/api/main/client_refusal.rs",
+    "crates/dagnet-api/src/api/main/client_response.rs",
+    "crates/dagnet-api/src/api/main/connect_client.rs",
+    "crates/dagnet-api/src/api/main/connect_key_client.rs",
+    "crates/dagnet-api/src/api/main/request_json.rs",
+    "crates/dagnet-api/src/releases/main/release_version.rs",
+    "crates/dagnet-api/src/releases/main/set_release_version.rs",
+    "crates/dagnet-api/src/tls/main/install_crypto_provider.rs",
+    "crates/dagnet-auth/src/access/main/administrators/grant_admin.rs",
+    "crates/dagnet-auth/src/access/main/administrators/person_assigns_roles.rs",
+    "crates/dagnet-auth/src/access/main/administrators/principal_names.rs",
+    "crates/dagnet-auth/src/access/main/decisions/allowed.rs",
+    "crates/dagnet-auth/src/access/main/decisions/authorize_person.rs",
+    "crates/dagnet-auth/src/access/main/decisions/begin_authorized.rs",
+    "crates/dagnet-auth/src/access/main/decisions/builtin_actions.rs",
+    "crates/dagnet-auth/src/access/main/decisions/decide_grant.rs",
+    "crates/dagnet-auth/src/access/main/decisions/decide_person_grants.rs",
+    "crates/dagnet-auth/src/access/main/decisions/decode_grants.rs",
+    "crates/dagnet-auth/src/access/main/decisions/deny_authorization.rs",
+    "crates/dagnet-auth/src/access/main/decisions/person_role_rows.rs",
+    "crates/dagnet-auth/src/access/main/people/bootstrap_user.rs",
+    "crates/dagnet-auth/src/access/main/people/create_password_person.rs",
+    "crates/dagnet-auth/src/access/main/people/resolve_proxy_person.rs",
+    "crates/dagnet-auth/src/access/main/service_accounts/find_service_account.rs",
+    "crates/dagnet-auth/src/credentials/main/audit/prune_audit.rs",
+    "crates/dagnet-auth/src/credentials/main/audit/read_audit_events.rs",
+    "crates/dagnet-auth/src/credentials/main/audit/reserve_authentication_attempt.rs",
+    "crates/dagnet-auth/src/credentials/main/cli_login/approve_login.rs",
+    "crates/dagnet-auth/src/credentials/main/cli_login/claim_login.rs",
+    "crates/dagnet-auth/src/credentials/main/cli_login/start_login.rs",
+    "crates/dagnet-auth/src/credentials/main/identities/create_principal.rs",
+    "crates/dagnet-auth/src/credentials/main/identities/recorded_name.rs",
+    "crates/dagnet-auth/src/credentials/main/locations/create_location.rs",
+    "crates/dagnet-auth/src/credentials/main/locations/development_location.rs",
+    "crates/dagnet-auth/src/credentials/main/locations/location_named.rs",
+    "crates/dagnet-auth/src/credentials/main/service_keys/authenticate_service_key.rs",
+    "crates/dagnet-auth/src/credentials/main/service_keys/record_refused_key.rs",
+    "crates/dagnet-auth/src/credentials/main/service_keys/record_service_key_use.rs",
+    "crates/dagnet-auth/src/credentials/main/sessions/authenticate_bound_person.rs",
+    "crates/dagnet-auth/src/credentials/main/sessions/authenticate_session.rs",
+    "crates/dagnet-auth/src/credentials/main/sessions/claim_oidc_flow.rs",
+    "crates/dagnet-auth/src/credentials/main/sessions/create_oidc_flow.rs",
+    "crates/dagnet-auth/src/credentials/main/sessions/login_password.rs",
+    "crates/dagnet-auth/src/credentials/main/sessions/set_password.rs",
+    "crates/dagnet-auth/src/credentials/main/sessions/verify_password.rs",
+    "crates/dagnet-auth/src/credentials/main/tokens/authenticate_token.rs",
+    "crates/dagnet-auth/src/credentials/main/tokens/issue_token.rs",
+    "crates/dagnet-auth/src/credentials/main/tokens/reissue_run_token.rs",
+    "crates/dagnet-auth/src/credentials/main/tokens/revoke_token.rs",
+    "crates/dagnet-auth/src/credentials/main/tokens/rotate_token.rs",
+    "crates/dagnet-cli/src/dev_screen/main/capture_stderr.rs",
+    "crates/dagnet-cli/src/dev_screen/main/release_stderr.rs",
+    "crates/dagnet-cli/src/dev_screen/main/terminal_size.rs",
+    "crates/dagnet-cli/src/dev_session/main/relay_logs.rs",
+    "crates/dagnet-cli/src/dev_stop/main/watch_signals.rs",
+    "crates/dagnet-cli/src/dispatch/main/closing_status.rs",
+    "crates/dagnet-cli/src/dispatch/main/registered_command.rs",
+    "crates/dagnet-cli/src/dispatch/main/selector_file_selectors.rs",
+    "crates/dagnet-cli/src/dispatch/main/unavailable_handler.rs",
+    "crates/dagnet-cli/src/launcher/main/beside.rs",
+    "crates/dagnet-cli/src/launcher/main/forward.rs",
+    "crates/dagnet-cli/src/launcher/main/hand_off.rs",
+    "crates/dagnet-cli/src/launcher/main/launch_digest.rs",
+    "crates/dagnet-cli/src/launcher/main/process_exit.rs",
+    "crates/dagnet-cli/src/person_login/main/open_browser.rs",
+    "crates/dagnet-cli/src/replay/main/output_file_identities.rs",
+    "crates/dagnet-cli/src/replay/main/replay_output.rs",
+    "crates/dagnet-cli/src/replay/main/tenths_of_seconds.rs",
+    "crates/dagnet-cli/src/replay/main/write_launch_record.rs",
+    "crates/dagnet-cli/src/run_selectors/main/repeats_window.rs",
+    "crates/dagnet-cli/src/run_selectors/main/selected_past_run.rs",
+    "crates/dagnet-cli/src/server_config/main/bytes_setting.rs",
+    "crates/dagnet-cli/src/server_config/main/read_server_config.rs",
+    "crates/dagnet-cli/src/snapshot_files/main/prune_snapshot_files.rs",
+    "crates/dagnet-cli/src/snapshot_files/main/snapshot_copy.rs",
+    "crates/dagnet-cli/src/snapshot_files/main/write_snapshot_files.rs",
+    "crates/dagnet-cli/src/workers/main/exit_code.rs",
+    "crates/dagnet-cli/src/workers/main/exited.rs",
+    "crates/dagnet-cli/src/workers/main/unreported_exit.rs",
+    "crates/dagnet-control/src/preferences/main/read_person_preferences.rs",
+    "crates/dagnet-control/src/scheduler/main/acquire_lease.rs",
+    "crates/dagnet-control/src/scheduler/main/check_lease.rs",
+    "crates/dagnet-control/src/scheduler/main/entering.rs",
+    "crates/dagnet-control/src/scheduler/main/list_ticks.rs",
+    "crates/dagnet-control/src/scheduler/main/parse_cron.rs",
+    "crates/dagnet-control/src/scheduler/main/plan_ticks.rs",
+    "crates/dagnet-control/src/scheduler/main/renew_lease.rs",
+    "crates/dagnet-control/src/scheduler/main/reporting.rs",
+    "crates/dagnet-control/src/scheduler/main/target_ticks_in.rs",
+    "crates/dagnet-control/src/scheduler/main/ticks_in.rs",
+    "crates/dagnet-core/src/command_output/main/ansi_free_text.rs",
+    "crates/dagnet-core/src/command_output/main/short_invocation_id.rs",
+    "crates/dagnet-core/src/compute_logs/main/abandon_capture.rs",
+    "crates/dagnet-core/src/compute_logs/main/finish_capture.rs",
+    "crates/dagnet-core/src/compute_logs/main/start_capture.rs",
+    "crates/dagnet-core/src/compute_logs/main/uuid4_hex.rs",
+    "crates/dagnet-core/src/json/main/python_float_repr.rs",
+    "crates/dagnet-core/src/json/main/with_section.rs",
+    "crates/dagnet-core/src/posix_path/main/posix_abspath.rs",
+    "crates/dagnet-core/src/posix_path/main/posix_name.rs",
+    "crates/dagnet-core/src/posix_path/main/posix_parent.rs",
+    "crates/dagnet-core/src/posix_path/main/posix_suffix.rs",
+    "crates/dagnet-core/src/redaction/main/bounded_warnings.rs",
+    "crates/dagnet-core/src/redaction/main/redact_error_text.rs",
+    "crates/dagnet-core/src/redaction/main/redact_masked_text.rs",
+    "crates/dagnet-core/src/snapshot/main/canonical_bytes.rs",
+    "crates/dagnet-core/src/text/main/cell_len.rs",
+    "crates/dagnet-core/src/text/main/char_cells.rs",
+    "crates/dagnet-core/src/text/main/close_matches.rs",
+    "crates/dagnet-core/src/text/main/glob_match.rs",
+    "crates/dagnet-core/src/text/main/glob_name_match.rs",
+    "crates/dagnet-core/src/text/main/ignorecase_key.rs",
+    "crates/dagnet-core/src/text/main/is_letter.rs",
+    "crates/dagnet-core/src/text/main/is_word_char.rs",
+    "crates/dagnet-core/src/text/main/python_casefold.rs",
+    "crates/dagnet-core/src/text/main/python_cleandoc.rs",
+    "crates/dagnet-core/src/text/main/python_isalnum.rs",
+    "crates/dagnet-core/src/text/main/python_isdigit.rs",
+    "crates/dagnet-core/src/text/main/text_wrap.rs",
+    "crates/dagnet-cursor/src/algebra/main/cap_from_end.rs",
+    "crates/dagnet-cursor/src/algebra/main/cap_from_start.rs",
+    "crates/dagnet-cursor/src/algebra/main/clamp.rs",
+    "crates/dagnet-cursor/src/algebra/main/exclusive_end_from_observed_max.rs",
+    "crates/dagnet-cursor/src/algebra/main/exclusive_to_inclusive.rs",
+    "crates/dagnet-cursor/src/algebra/main/merge.rs",
+    "crates/dagnet-cursor/src/algebra/main/normalize_timestamp_text.rs",
+    "crates/dagnet-cursor/src/algebra/main/parse_duration.rs",
+    "crates/dagnet-cursor/src/algebra/main/parse_integer_text.rs",
+    "crates/dagnet-cursor/src/algebra/main/render.rs",
+    "crates/dagnet-cursor/src/algebra/main/split_into_batches.rs",
+    "crates/dagnet-cursor/src/algebra/main/validate_interval.rs",
+    "crates/dagnet-cursor/src/planner/main/cursor_end_clamp.rs",
+    "crates/dagnet-cursor/src/planner/main/eligible_start.rs",
+    "crates/dagnet-cursor/src/planner/main/empty_inputs.rs",
+    "crates/dagnet-cursor/src/planner/main/exclusive_end_override.rs",
+    "crates/dagnet-cursor/src/planner/main/override_kind.rs",
+    "crates/dagnet-cursor/src/planner/main/raw_bounds.rs",
+    "crates/dagnet-cursor/src/planner/main/replay_start.rs",
+    "crates/dagnet-cursor/src/planner/main/rolling_window.rs",
+    "crates/dagnet-cursor/src/planner/main/safety_horizon.rs",
+    "crates/dagnet-discovery/src/cpython_tree/main/child_nodes.rs",
+    "crates/dagnet-discovery/src/cpython_tree/main/joined_values.rs",
+    "crates/dagnet-discovery/src/definition_locations/main/decorated_functions.rs",
+    "crates/dagnet-discovery/src/definition_locations/main/decorator_location.rs",
+    "crates/dagnet-discovery/src/definition_locations/main/function_lines.rs",
+    "crates/dagnet-discovery/src/graph/main/breadth_first_path.rs",
+    "crates/dagnet-discovery/src/graph/main/depth_first_postorder.rs",
+    "crates/dagnet-discovery/src/graph/main/directed_path_nodes.rs",
+    "crates/dagnet-discovery/src/graph/main/find_cycle.rs",
+    "crates/dagnet-discovery/src/graph/main/kahn_order.rs",
+    "crates/dagnet-discovery/src/node_units/main/deferred_spans.rs",
+    "crates/dagnet-discovery/src/orchestration_modules/main/module_binding_condition.rs",
+    "crates/dagnet-discovery/src/orchestration_modules/main/orchestration_module_declarations.rs",
+    "crates/dagnet-discovery/src/toml/main/load_toml.rs",
+    "crates/dagnet-discovery/src/toml/main/toml_literal.rs",
+    "crates/dagnet-discovery/src/tree/main/children.rs",
+    "crates/dagnet-discovery/src/tree/main/decode_failure.rs",
+    "crates/dagnet-discovery/src/tree/main/directories.rs",
+    "crates/dagnet-discovery/src/tree/main/display_text.rs",
+    "crates/dagnet-discovery/src/tree/main/interrupted_listings.rs",
+    "crates/dagnet-discovery/src/tree/main/path_order.rs",
+    "crates/dagnet-discovery/src/tree/main/read_authored_text.rs",
+    "crates/dagnet-discovery/src/tree/main/read_failure.rs",
+    "crates/dagnet-discovery/src/tree/main/rglob.rs",
+    "crates/dagnet-discovery/src/yaml/main/compose_marks.rs",
+    "crates/dagnet-discovery/src/yaml/main/safe_load.rs",
+    "crates/dagnet-engine/src/execution_graph/main/because_of.rs",
+    "crates/dagnet-engine/src/execution_graph/main/execution_graph.rs",
+    "crates/dagnet-engine/src/execution_graph/main/held_by.rs",
+    "crates/dagnet-engine/src/execution_graph/main/record_outcome.rs",
+    "crates/dagnet-engine/src/execution_graph/main/seed_outcomes.rs",
+    "crates/dagnet-engine/src/execution_graph/main/skip_reason.rs",
+    "crates/dagnet-engine/src/execution_graph/main/unended_upstream.rs",
+    "crates/dagnet-engine/src/execution_graph/main/verdict.rs",
+    "crates/dagnet-history/src/execution_history/main/canonical_event_id.rs",
+    "crates/dagnet-history/src/execution_history/main/decoded_run_cursor.rs",
+    "crates/dagnet-history/src/execution_history/main/event_cursor.rs",
+    "crates/dagnet-history/src/execution_history/main/event_cursor_position.rs",
+    "crates/dagnet-history/src/execution_history/main/event_insert_query.rs",
+    "crates/dagnet-history/src/execution_history/main/event_page_query.rs",
+    "crates/dagnet-history/src/execution_history/main/prepared_events.rs",
+    "crates/dagnet-history/src/execution_history/main/project_runs.rs",
+    "crates/dagnet-history/src/execution_history/main/run_cursor.rs",
+    "crates/dagnet-history/src/execution_history/main/run_insert_query.rs",
+    "crates/dagnet-history/src/execution_history/main/run_page_query.rs",
+    "crates/dagnet-history/src/execution_history/main/schema_migration_needed.rs",
+    "crates/dagnet-history/src/execution_history/main/sqlite_database_path.rs",
+    "crates/dagnet-history/src/execution_history/main/validate_filter.rs",
+    "crates/dagnet-history/src/execution_history/main/validate_page.rs",
+    "crates/dagnet-history/src/execution_history/main/validate_page_limit.rs",
+    "crates/dagnet-history/src/execution_history/main/validate_postgres_settings.rs",
+    "crates/dagnet-history/src/execution_history/main/validate_schema_target.rs",
+    "crates/dagnet-history/src/execution_history/main/validate_stored_content.rs",
+    "crates/dagnet-history/src/execution_history/main/validate_stored_event.rs",
+    "crates/dagnet-planner/src/plan/main/changed_fingerprints.rs",
+    "crates/dagnet-planner/src/plan/main/finalize_waves.rs",
+    "crates/dagnet-planner/src/plan/main/propagate_invalidation.rs",
+    "crates/dagnet-planner/src/plan/main/selector_closure.rs",
+    "crates/dagnet-process/src/allocator/main/limit_server_arenas.rs",
+    "crates/dagnet-process/src/ownership/main/prepare_worker.rs",
+    "crates/dagnet-process/src/ownership/main/recover_worker.rs",
+    "crates/dagnet-process/src/ownership/main/start_worker.rs",
+    "crates/dagnet-process/src/ownership/main/stop_worker.rs",
+    "crates/dagnet-process/src/ownership/main/worker_exited.rs",
+    "crates/dagnet-process/src/terminal/main/controlling_terminal.rs",
+    "crates/dagnet-selector-syntax/src/selector/main/parse_selector.rs",
+    "crates/dagnet-selector-syntax/src/selector/main/token_spans.rs",
+    "crates/dagnet-store/src/causes/main/control_target.rs",
+    "crates/dagnet-store/src/causes/main/log_cause.rs",
+    "crates/dagnet-store/src/causes/main/log_read_timeout.rs",
+    "crates/dagnet-store/src/causes/main/log_statement_timeout.rs",
+    "crates/dagnet-store/src/causes/main/store_target.rs",
+    "crates/dagnet-store/src/migrations/main/migrate.rs",
+    "crates/dagnet-store/src/migrations/main/plan_migration.rs",
+    "crates/dagnet-store/src/snapshots/main/stage_snapshot.rs",
+    "crates/dagnet-store/src/snapshots/main/store_snapshot.rs",
+    "crates/dagnet-store/src/store/main/available_connections.rs",
+    "crates/dagnet-store/src/store/main/compress.rs",
+    "crates/dagnet-store/src/store/main/decompress.rs",
+    "crates/dagnet-store/src/store/main/open_postgres_store.rs",
+    "crates/dagnet-store/src/store/main/pool_full.rs",
+    "crates/dagnet-store/src/store/main/refresh_clock.rs",
+    "crates/dagnet-store/src/store/main/relay_changes.rs",
+    "crates/dagnet-store/src/store/main/sqlite_delivery.rs",
+    "crates/dagnet-store/src/store/main/subscribe_changes.rs",
+    "crates/dagnet-store/src/store_notes/main/return_session_cut_offs.rs",
+    "crates/dagnet-store/src/store_notes/main/take_session_cut_offs.rs",
+    "crates/dagnet-store/src/store_notes/main/within_store_request.rs",
+    "crates/dagnet-store/src/writer_summary/main/log_long_writer_hold.rs",
+    "crates/dagnet-store/src/writer_summary/main/writer_summaries.rs",
+    "crates/dagnet-store/src/writer_summary/main/writer_summary.rs",
+    "crates/dagnet-worker/src/worker/main/retry_through_outage.rs",
+    "crates/dagnet-worker/src/worker/main/send_changes.rs",
+    "crates/dagnet-worker/src/worker/main/spoken.rs",
+]
+
+[[targets.python.rule_exceptions]]
+rule = "FFT401"
+path = "tests/integration/src/dagnet/__root__/test_wheel.py"
+reason = "This isolated wheel check runs with the distribution dependencies alone. It cannot depend on pytest or its parametrization."

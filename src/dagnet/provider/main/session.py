@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dagnet.provider._helpers.session import DiscoveredProvider
+from dagnet.provider.models import DiscoveredProvider
 from dagnet.provider._helpers.session import (
     build_provider_session as _build_provider_session,
 )

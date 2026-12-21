@@ -4,23 +4,17 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from contextvars import Token
 
-from dagnet.provider.classes.provider import Provider
 from dagnet.provider.classes.session import ProviderSession, shared_session
-
-
-@dataclass(frozen=True)
-class DiscoveredProvider:
-    name: str
-    provider_class: type[Provider]
+from dagnet.provider.models import DiscoveredProvider as DiscoveredProvider
 
 
 @contextmanager
 def provider_session_scope(session: ProviderSession) -> Iterator[None]:
     """Share the caller-owned session with exporters for this invocation."""
     session.hold_open()
-    token = shared_session.set(session)
+    token: Token[ProviderSession | None] = shared_session.set(session)
     try:
         yield
     finally:
@@ -36,7 +30,7 @@ def build_provider_session(
 ) -> ProviderSession:
     """Build a runtime provider session that reads each provider's settings on first use."""
 
-    shared = shared_session.get()
+    shared: ProviderSession | None = shared_session.get()
     if (
         allow_shared
         and shared is not None

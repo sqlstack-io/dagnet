@@ -1,7 +1,7 @@
 """Public Python-node authoring type declarations."""
 
 from enum import StrEnum
-from typing import NotRequired, TypedDict
+from typing import NotRequired, Protocol, TypedDict
 
 
 class AuditSeverity(StrEnum):
@@ -58,3 +58,18 @@ class SqlResourceRefKind(StrEnum):
     MODEL = "model"
     SOURCE = "source"
     SEED = "seed"
+
+
+class SourceWriteStrategy(StrEnum):
+    APPEND = "append"
+    DELETE_INSERT = "delete_insert"
+    MERGE = "merge"
+    TABLE = "table"
+
+
+class MeasurementThresholds(Protocol):
+    @property
+    def warn(self) -> object | None: ...
+
+    @property
+    def error(self) -> object | None: ...
