@@ -1,6 +1,6 @@
 """Validate audit declarations and fixed execution limits."""
 
-import json
+import math
 import re
 
 from dagnet.python_nodes.exceptions import PythonNodeDiscoveryError
@@ -26,8 +26,37 @@ def validate_audit_case(
             raise PythonNodeDiscoveryError(f"AuditCase {key} must be a non-negative integer")
     if meta is not None:
         if not isinstance(meta, dict):
-            raise PythonNodeDiscoveryError("AuditCase meta must be a JSON object")
-        json.dumps(meta, allow_nan=False)
+            raise PythonNodeDiscoveryError(
+                f"AuditCase '{name}' meta must be a mapping of JSON values, got {meta!r}"
+            )
+        _validate_meta(value=meta, path="meta", name=name, ancestors=set())
+
+
+def _validate_meta(*, value: object, path: str, name: str, ancestors: set[int]) -> None:
+    if value is None or isinstance(value, (str, int)):
+        return
+    if isinstance(value, float) and math.isfinite(value):
+        return
+    if id(value) in ancestors:
+        raise PythonNodeDiscoveryError(f"AuditCase '{name}' meta contains a cycle at {path}")
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if not isinstance(key, str):
+                raise PythonNodeDiscoveryError(
+                    f"AuditCase '{name}' meta must map string keys to JSON values; key {key!r} in {path} is not a string"
+                )
+            _validate_meta(
+                value=item, path=f"{path}[{key!r}]", name=name, ancestors=ancestors | {id(value)}
+            )
+    elif isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            _validate_meta(
+                value=item, path=f"{path}[{index}]", name=name, ancestors=ancestors | {id(value)}
+            )
+    else:
+        raise PythonNodeDiscoveryError(
+            f"AuditCase '{name}' meta must map string keys to JSON values; {path} is not JSON-serialisable: {value!r}"
+        )
 
 
 def execution_limit_seconds(text: str) -> int | None:
