@@ -10,7 +10,7 @@ from pathlib import Path
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.open_artifact_store import open_artifact_store
-from dagnet.cli.constants import APPROVAL, BUILD
+from dagnet.cli.constants import APPROVAL, BUILD, PLAN
 from dagnet.cli.main._build import build_assets
 from dagnet.janitor.main.run_janitor import run_janitor
 from dagnet.janitor.models import Candidate, JanitorJob, Policy
@@ -21,12 +21,16 @@ def dgn() -> int:
     commands: argparse._SubParsersAction = parser.add_subparsers(
         required=True, dest="command"
     )
-    build: argparse.ArgumentParser = commands.add_parser(BUILD)
-    build.add_argument("--project", type=Path, default=Path("dagnet.toml"))
-    build.add_argument("--target", required=True)
-    build.add_argument("--no-cache", action="store_true")
-    build.add_argument("--params", default="{}")
-    build.add_argument("--json", action="store_true")
+    for name in (BUILD, PLAN):
+        build: argparse.ArgumentParser = commands.add_parser(name)
+        build.add_argument("selection", nargs="*")
+        build.add_argument("--resources", action="append", default=[])
+        build.add_argument("--no-job-settings", action="store_true")
+        build.add_argument("--project", type=Path, default=Path("dagnet.toml"))
+        build.add_argument("--target", required=True)
+        build.add_argument("--no-cache", action="store_true")
+        build.add_argument("--params", default="{}")
+        build.add_argument("--json", action="store_true")
     command: argparse.ArgumentParser = commands.add_parser("janitor")
     command.add_argument("--project", type=Path, default=Path("dagnet.toml"))
     target: argparse._MutuallyExclusiveGroup = command.add_mutually_exclusive_group(
@@ -39,11 +43,13 @@ def dgn() -> int:
     command.add_argument("--json", action="store_true")
     args: argparse.Namespace = parser.parse_args()
     try:
-        if args.command == BUILD:
+        if args.command in {BUILD, PLAN}:
             return build_assets(args)
         return _cleanup(args)
     except (OSError, ArtifactError, ValueError) as error:
-        label: str = "Build" if args.command == BUILD else "Cleanup"
+        label: str = (
+            args.command.title() if args.command in {BUILD, PLAN} else "Cleanup"
+        )
         print(f"{label} failed: {error}", file=sys.stderr)
         return 1
 

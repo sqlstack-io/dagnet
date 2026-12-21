@@ -36,9 +36,15 @@ fn retry_policy_exceptions<'py>(
     )
 }
 
+#[pyfunction]
+fn selection_json(text: &str) -> String {
+    dagnet_selector_syntax::selector::main::selection_json::selection_json(text)
+}
+
 #[pymodule]
 pub(crate) fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     dagnet_python::runtime::main::register::register(module)?;
+    module.add_function(wrap_pyfunction!(selection_json, module)?)?;
     module.add_function(wrap_pyfunction!(retry_policy_exceptions, module)?)?;
     module.add(
         "MAX_READ_BYTES",

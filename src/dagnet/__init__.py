@@ -7,3 +7,4 @@ from dagnet.artifacts.main.open_artifact_store import (
 )
 from dagnet.engine.main.run_asset import run_asset as run_asset
 from dagnet.python_nodes.main.apply_asset import apply_asset as asset
+from dagnet.resources.models import Resources as Resources

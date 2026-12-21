@@ -1,0 +1,65 @@
+"""Plan partial overrides separately from complete asset declarations."""
+
+from dataclasses import dataclass, field
+from typing import Annotated, Self
+
+from pydantic import BaseModel, Field, StrictInt, model_validator
+
+from dagnet.resources.constants import CPU, GPU, GPU_MEMORY, MEMORY
+from dagnet.resources.exceptions import ResourceError
+from dagnet.resources.types import Amount, Name, Size
+
+
+class Resources(BaseModel, frozen=True, extra="forbid"):
+    cpu: Annotated[StrictInt, Field(gt=0)] | None = None
+    memory: Size | None = None
+    gpu: Amount | None = None
+    gpu_memory: Size | None = None
+    selector: dict[str, list[str]] = {}
+    extra: dict[Name, Amount] = {}
+
+    @model_validator(mode="after")
+    def checked_request(self) -> Self:
+        if not self.model_dump(exclude_none=True, exclude_defaults=True):
+            raise ResourceError(
+                "A resource request needs at least one amount or selector"
+            )
+        if self.extra.keys() & {CPU, GPU, MEMORY, GPU_MEMORY}:
+            raise ResourceError(
+                "Use the named CPU, memory and GPU fields instead of extra"
+            )
+        for name, values in self.selector.items():
+            kind, separator, attribute = name.partition(".")
+            if (
+                not separator
+                or not kind
+                or not attribute
+                or not values
+                or not all(values)
+            ):
+                raise ResourceError(
+                    f"Expected a device attribute and values for {name!r}"
+                )
+        return self
+
+    def devices(self) -> set[str]:
+        kinds: set[str] = set(self.extra)
+        if self.gpu is not None:
+            kinds.add(GPU)
+        return kinds
+
+    def required_devices(self) -> set[str]:
+        kinds: set[str] = self.devices()
+        if self.gpu_memory is not None:
+            kinds.add(GPU)
+        kinds.update(key.partition(".")[0] for key in self.selector)
+        kinds.discard(CPU)
+        return kinds
+
+
+@dataclass(frozen=True)
+class ResourcePlan:
+    before: Resources | None
+    after: Resources | None
+    applied: list[str] = field(default_factory=list)
+    skipped: dict[str, str] = field(default_factory=dict)

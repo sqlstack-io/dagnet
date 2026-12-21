@@ -113,11 +113,6 @@ reason = "A writer that held the control database's writer lock long has already
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
-path = "crates/dagnet-selector-syntax/src/selector/main/selection_json.rs"
-reason = "The web UI's WebAssembly build of the selector parser (ui/wasm/selector-syntax) imports it; that build is its own Cargo workspace, outside the crates this policy reads."
-
-[[targets.rust.rule_exceptions]]
-rule = "FPRSL105"
 path = "crates/dagnet-selector-syntax/src/selector/main/selector_kinds_json.rs"
 reason = "The web UI's WebAssembly build of the selector parser (ui/wasm/selector-syntax) imports it; that build is its own Cargo workspace, outside the crates this policy reads."
 

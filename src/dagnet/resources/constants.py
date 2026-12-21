@@ -1,0 +1,10 @@
+"""Resource request vocabulary."""
+
+CPU: str = "cpu"
+GPU: str = "gpu"
+MEMORY: str = "memory"
+GPU_MEMORY: str = "gpu_memory"
+SELECTOR: str = "selector"
+EXTRA: str = "extra"
+ASSIGN: str = "="
+DOT: str = "."
