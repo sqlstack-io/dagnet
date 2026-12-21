@@ -6,6 +6,7 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 
 import pytest
+from moto import mock_aws
 from moto.server import ThreadedMotoServer
 
 
@@ -24,11 +25,9 @@ def bucket(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
         endpoint: str = f"http://127.0.0.1:{server.get_host_and_port()[1]}"
         monkeypatch.setenv("AWS_ENDPOINT", endpoint)
         monkeypatch.setenv("AWS_ALLOW_HTTP", "true")
-        monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
-        monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
         monkeypatch.setenv("AWS_REGION", "us-east-1")
         name: str = f"orders-{uuid4().hex}"
-        with urlopen(Request(f"{endpoint}/{name}", method="PUT"), timeout=5):
+        with mock_aws(), urlopen(Request(f"{endpoint}/{name}", method="PUT"), timeout=5):
             yield f"s3://{name}/outputs"
     finally:
         server.stop()

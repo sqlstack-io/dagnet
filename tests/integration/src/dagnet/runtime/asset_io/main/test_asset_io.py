@@ -1,6 +1,7 @@
 """Exchange results between workers with separate cache directories."""
 
 import operator
+import sqlite3
 from dataclasses import replace
 from pathlib import Path
 from uuid import UUID
@@ -11,7 +12,7 @@ import pyarrow
 import pytest
 from obstore.exceptions import AlreadyExistsError
 
-from dagnet import ArtifactDir, ArtifactFile, asset, run_asset
+from dagnet import ArtifactDir, ArtifactFile, asset, open_artifact_store, run_asset
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.models import ArtifactVersion
@@ -30,6 +31,28 @@ _VERSION: ArtifactVersion = ArtifactVersion(
     partition=(("day", "2026-01-02"),),
     item="blue",
 )
+
+
+@pytest.mark.parametrize(
+    "test_case", [PayloadCase("counts", 43)], ids=lambda case: case.description
+)
+def test_given_two_targets_when_reusing_version_keys_then_stores_are_isolated(
+    tmp_path: Path, bucket: str, test_case: PayloadCase
+) -> None:
+    project: Path = tmp_path / "dagnet.toml"
+    project.write_text(
+        '[targets.local]\nartifact_store = "file://.dagnet/artifacts/"\n'
+        f'[targets.shared]\nartifact_store = "{bucket}"\n'
+    )
+    first: BlobStore = open_artifact_store(project=project, target="local")
+    second: BlobStore = open_artifact_store(project=project, target="shared")
+    assert first.uri == (tmp_path / ".dagnet/artifacts").as_uri()
+    save_output(store=first, version=_VERSION, value=0)
+    save_output(store=second, version=_VERSION, value=test_case.expected_size)
+    assert load_input(store=first, version=_VERSION) == 0
+    assert load_input(store=second, version=_VERSION) == test_case.expected_size
+    with pytest.raises(ArtifactError, match="targets.unknown"):
+        open_artifact_store(project=project, target="unknown")
 
 
 @pytest.mark.parametrize(
@@ -52,18 +75,41 @@ def test_given_two_assets_when_workers_exchange_files_then_scratch_is_disposable
         with export.open("data") as stream:
             return len(stream.read())
 
-    producer: BlobStore = BlobStore(uri=uri, cache=tmp_path / "a")
-    consumer: BlobStore = BlobStore(uri=uri, cache=tmp_path / "b")
+    producer: BlobStore = BlobStore(
+        database=tmp_path / "control.db", uri=uri, cache=tmp_path / "a"
+    )
+    consumer: BlobStore = BlobStore(
+        database=tmp_path / "control.db", uri=uri, cache=tmp_path / "b"
+    )
     source: ArtifactVersion = run_asset(
         store=producer, function=export, run_id=_VERSION.run_id, inputs={}
     )
     assert not scratch[0].exists()
     assert source.retention == "90d"
     result: ArtifactVersion = run_asset(
-        store=consumer, function=count, run_id=_VERSION.run_id, inputs={"export": source}
+        store=consumer,
+        function=count,
+        run_id=_VERSION.run_id,
+        inputs={"export": source},
     )
     assert result.retention == "transient"
     assert load_input(store=producer, version=result) == test_case.expected_size
+    with producer.index.transaction() as db:
+        rows: list[sqlite3.Row] = db.execute(
+            "SELECT * FROM dgn_artifacts ORDER BY prefix"
+        ).fetchall()
+        assert [row["status"] for row in rows] == ["committed", "committed"]
+        assert [row["size"] for row in rows] == [test_case.expected_size, 1]
+        assert all(row["expires_at"] and len(row["digest"]) == 64 for row in rows)
+    recovered: BlobStore = BlobStore(
+        database=tmp_path / "recovered.db", uri=uri, cache=tmp_path / "c"
+    )
+    assert recovered.rebuild_index() == 2
+    with recovered.index.transaction() as db:
+        assert (
+            db.execute("SELECT * FROM dgn_artifacts ORDER BY prefix").fetchall() == rows
+        )
+    assert not recovered.cache.exists()
 
 
 @pytest.mark.parametrize(
@@ -79,8 +125,12 @@ def test_given_two_assets_when_workers_exchange_files_then_scratch_is_disposable
 def test_given_structured_data_when_published_then_workers_share_one_immutable_version(
     tmp_path: Path, uri: str, test_case: CodecCase
 ) -> None:
-    producer: BlobStore = BlobStore(uri=uri, cache=tmp_path / "a")
-    consumer: BlobStore = BlobStore(uri=uri, cache=tmp_path / "b")
+    producer: BlobStore = BlobStore(
+        database=tmp_path / "control.db", uri=uri, cache=tmp_path / "a"
+    )
+    consumer: BlobStore = BlobStore(
+        database=tmp_path / "control.db", uri=uri, cache=tmp_path / "b"
+    )
     value: object = test_case.make({"count": [12, None, 9]})
     path: str = save_output(store=producer, version=_VERSION, value=value)
     assert (
@@ -106,8 +156,12 @@ def test_given_a_directory_when_opening_one_file_then_the_other_files_stay_remot
     weights: Path = source / "weights.bin"
     weights.write_bytes(b"x" * test_case.expected_size)
     (source / "settings.json").write_bytes(b"{}")
-    producer: BlobStore = BlobStore(uri=uri, cache=tmp_path / "a")
-    consumer: BlobStore = BlobStore(uri=uri, cache=tmp_path / "b")
+    producer: BlobStore = BlobStore(
+        database=tmp_path / "control.db", uri=uri, cache=tmp_path / "a"
+    )
+    consumer: BlobStore = BlobStore(
+        database=tmp_path / "control.db", uri=uri, cache=tmp_path / "b"
+    )
     save_output(store=producer, version=_VERSION, value=ArtifactDir.from_path(source))
     handle: object = load_input(store=consumer, version=_VERSION)
     assert isinstance(handle, ArtifactDir)
@@ -134,7 +188,9 @@ def test_given_a_directory_when_opening_one_file_then_the_other_files_stay_remot
 def test_given_an_invalid_key_when_publishing_then_no_artifact_is_written(
     tmp_path: Path, local: str, test_case: InvalidCase
 ) -> None:
-    store: BlobStore = BlobStore(uri=local, cache=tmp_path / "cache")
+    store: BlobStore = BlobStore(
+        database=tmp_path / "control.db", uri=local, cache=tmp_path / "cache"
+    )
     with pytest.raises(ArtifactError, match=test_case.expected_error):
         save_output(
             store=store, version=replace(_VERSION, item=test_case.item), value=True
@@ -148,7 +204,9 @@ def test_given_an_invalid_key_when_publishing_then_no_artifact_is_written(
 def test_given_a_warm_cache_when_reading_then_digest_and_archive_status_still_apply(
     tmp_path: Path, local: str, test_case: PayloadCase
 ) -> None:
-    store: BlobStore = BlobStore(uri=local, cache=tmp_path / "cache")
+    store: BlobStore = BlobStore(
+        database=tmp_path / "control.db", uri=local, cache=tmp_path / "cache"
+    )
     save_output(store=store, version=_VERSION, value=[1])
     payload: Path = next(tmp_path.rglob("value.json"))
     assert payload.stat().st_size == test_case.expected_size

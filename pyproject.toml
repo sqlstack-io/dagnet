@@ -11,6 +11,9 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 readme = "README.md"
 
+[project.scripts]
+dgn = "dagnet.cli.main.dgn:dgn"
+
 [project.urls]
 Repository = "https://github.com/sqlstack-io/dagnet"
 

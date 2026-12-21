@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from dagnet.artifacts.main.component import component
 from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.artifacts.main.component import component
 
 
 def sources(path: Path) -> dict[str, Path]:

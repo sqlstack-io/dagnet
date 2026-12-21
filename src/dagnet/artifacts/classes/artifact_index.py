@@ -1,0 +1,88 @@
+"""Index version metadata separately from the payload store and worker caches."""
+
+import sqlite3
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from datetime import datetime
+from pathlib import Path
+
+from dagnet.artifacts.main.version_prefix import version_prefix
+from dagnet.artifacts.models import Manifest
+
+
+class ArtifactIndex:
+    def __init__(self, *, database: Path, base: str) -> None:
+        self.database = database
+        self.base = base
+        database.parent.mkdir(parents=True, exist_ok=True)
+        with self.transaction() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS dgn_artifacts (
+                    base TEXT NOT NULL, prefix TEXT NOT NULL, status TEXT NOT NULL,
+                    digest TEXT, size INTEGER, format TEXT, committed_at TEXT,
+                    expires_at TEXT, archived_at TEXT, pinned INTEGER NOT NULL DEFAULT 0,
+                    task_status TEXT,
+                    PRIMARY KEY (base, prefix)
+                )
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS dgn_janitor_audit (
+                    base TEXT NOT NULL, prefix TEXT NOT NULL, action TEXT NOT NULL,
+                    performed_at TEXT NOT NULL, job TEXT
+                )
+            """)
+
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN IMMEDIATE")
+            yield db
+
+    def begin(self, prefix: str) -> None:
+        with self.transaction() as db:
+            db.execute(
+                "INSERT INTO dgn_artifacts(base, prefix, status) VALUES (?, ?, 'uploading')",
+                (self.base, prefix),
+            )
+
+    def abandon(self, prefix: str) -> None:
+        with self.transaction() as db:
+            db.execute(
+                "DELETE FROM dgn_artifacts WHERE base=? AND prefix=? AND status='uploading'",
+                (self.base, prefix),
+            )
+
+    def task_ended(self, *, prefix: str, status: str) -> None:
+        with self.transaction() as db:
+            db.execute(
+                "UPDATE dgn_artifacts SET task_status=? WHERE base=? AND prefix=? AND status='uploading'",
+                (status, self.base, prefix),
+            )
+
+    def record(
+        self, *, manifest: Manifest, archived_at: datetime | None = None
+    ) -> None:
+        with self.transaction() as db:
+            db.execute(
+                """
+                INSERT INTO dgn_artifacts (
+                    base, prefix, status, digest, size, format, committed_at, expires_at, archived_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (base, prefix) DO UPDATE SET
+                    status=excluded.status, digest=excluded.digest, size=excluded.size,
+                    format=excluded.format, committed_at=excluded.committed_at,
+                    expires_at=excluded.expires_at, archived_at=excluded.archived_at
+            """,
+                (
+                    self.base,
+                    version_prefix(manifest.version),
+                    "archived" if archived_at else "committed",
+                    manifest.digest,
+                    sum(file.size for file in manifest.files),
+                    manifest.codec,
+                    manifest.committed_at.isoformat(),
+                    manifest.expires_at.isoformat() if manifest.expires_at else None,
+                    archived_at.isoformat() if archived_at else None,
+                ),
+            )

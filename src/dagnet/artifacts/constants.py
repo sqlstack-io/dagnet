@@ -1,5 +1,6 @@
 """Artifact storage protocol."""
 
+KEEP: str = "keep"
 TRANSIENT: str = "transient"
 UUID_VERSION: int = 7
 CHUNK_SIZE: int = 8 * 1024 * 1024

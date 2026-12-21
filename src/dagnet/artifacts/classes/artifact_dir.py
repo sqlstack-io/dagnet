@@ -7,10 +7,10 @@ from pathlib import Path
 from tempfile import mkdtemp
 from typing import BinaryIO
 
-from dagnet.artifacts.main.component import component
 from dagnet.artifacts._helpers.sources import sources
 from dagnet.artifacts.classes.artifact_file import ArtifactFile
 from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.artifacts.main.component import component
 
 
 class ArtifactDir:

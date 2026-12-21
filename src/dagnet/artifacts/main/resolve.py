@@ -1,16 +1,14 @@
 """Resolve a published manifest without downloading file contents."""
 
-import json
-
 import obstore
 
-from dagnet.artifacts.main.component import component
-from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.classes.artifact_dir import ArtifactDir
 from dagnet.artifacts.classes.artifact_file import ArtifactFile
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
-from dagnet.artifacts.models import ArtifactVersion, Payload
+from dagnet.artifacts.main.component import component
+from dagnet.artifacts.main.version_prefix import version_prefix
+from dagnet.artifacts.models import ArtifactVersion, Manifest
 
 
 def resolve(
@@ -23,16 +21,15 @@ def resolve(
         pass
     else:
         raise ArtifactError(f"Archived version: {prefix}")
-    manifest: dict = json.loads(
-        bytes(obstore.get(store.backend, f"{prefix}/_manifest.json").bytes())
-    )
+    manifest: Manifest = store.manifest(prefix)
+    if manifest.version != version:
+        raise ArtifactError(f"Manifest does not match version: {prefix}")
     files: dict[str, ArtifactFile] = {}
-    for record in manifest["files"]:
-        payload: Payload = Payload(**record)
+    for payload in manifest.files:
         if payload.name in files:
             raise ArtifactError(f"Duplicate payload: {payload.name}")
         files[payload.name] = ArtifactFile(source=(store, prefix, payload))
-    if manifest["directory"]:
-        return manifest["codec"], ArtifactDir(uri=f"{store.uri}/{prefix}", files=files)
+    if manifest.directory:
+        return manifest.codec, ArtifactDir(uri=f"{store.uri}/{prefix}", files=files)
     (name,) = files
-    return manifest["codec"], files[component(name)]
+    return manifest.codec, files[component(name)]
