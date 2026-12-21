@@ -909,9 +909,12 @@ version = "0.2.1"
 name = "dagnet-extension"
 version = "0.2.1"
 dependencies = [
+ "dagnet-api",
  "dagnet-core",
  "dagnet-python",
  "pyo3",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

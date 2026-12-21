@@ -11,6 +11,9 @@ name = "_native"
 crate-type = ["cdylib"]
 
 [dependencies]
+dagnet-api.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
 dagnet-python.workspace = true
 dagnet-core.workspace = true
 pyo3.workspace = true
