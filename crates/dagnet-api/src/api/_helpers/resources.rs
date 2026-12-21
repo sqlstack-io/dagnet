@@ -6,12 +6,58 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::{Extension, Json};
 use dagnet_control::resources::main::{
-    claim_task::claim_task, enqueue_task::enqueue_task, finish_task::finish_task,
-    heartbeat::heartbeat, task_status::task_status,
+    claim_task::claim_task, deregister_worker::deregister_worker, enqueue_task::enqueue_task,
+    finish_task::finish_task, heartbeat::heartbeat, pending_demand::pending_demand,
+    task_status::task_status,
 };
 use dagnet_control::resources::models::{ClaimedTask, Completion, Heartbeat, QueuedTask};
 use dagnet_store::store::models::ControlStore;
+use std::collections::BTreeMap;
 use uuid::Uuid;
+
+pub(crate) async fn protocol(
+    Path(id): Path<Uuid>,
+    principal: Option<Extension<ResourcePrincipal>>,
+) -> Result<Json<u32>, ApiError> {
+    worker_pool(principal, id)?;
+    Ok(Json(1))
+}
+
+pub(crate) async fn deregister(
+    State(store): State<ControlStore>,
+    Path(id): Path<Uuid>,
+    principal: Option<Extension<ResourcePrincipal>>,
+) -> Result<StatusCode, ApiError> {
+    let pool = worker_pool(principal, id)?;
+    deregister_worker(&store, (id, &pool)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) async fn demand(
+    State(store): State<ControlStore>,
+    principal: Option<Extension<ResourcePrincipal>>,
+) -> Result<Json<BTreeMap<String, u64>>, ApiError> {
+    let Some(Extension(ResourcePrincipal::Dispatcher { pool })) = principal else {
+        return Err(denied());
+    };
+    Ok(Json(pending_demand(&store, &pool).await?))
+}
+
+pub(crate) async fn metrics(
+    store: State<ControlStore>,
+    principal: Option<Extension<ResourcePrincipal>>,
+) -> Result<String, ApiError> {
+    let Json(counts) = demand(store, principal).await?;
+    let mut output = String::from("# TYPE dgn_pending_tasks gauge\n");
+    for (kind, count) in counts {
+        let label = kind
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('\n', "\\n");
+        output.push_str(&format!("dgn_pending_tasks{{kind=\"{label}\"}} {count}\n"));
+    }
+    Ok(output)
+}
 
 pub(crate) async fn report(
     State(store): State<ControlStore>,

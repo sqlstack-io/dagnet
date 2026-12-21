@@ -21,13 +21,17 @@ def exercise_resources(client, worker, dispatcher, identity):
         headers = {"Content-Type": "application/json"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
-        client.request(method, f"/api/v1/{path}", json.dumps(body), headers)
+        client.request(method, path if path.startswith("/") else f"/api/v1/{path}", json.dumps(body), headers)
         response = client.getresponse()
         data = response.read()
         assert response.status == expected, (response.status, data)
+        if path == "/metrics" and expected == 200:
+            return data.decode()
         return json.loads(data) if data else None
 
     base = f"workers/{identity}"
+    assert request(f"{base}/protocol", worker, 200, method="GET") == 1
+    request(f"{base}/protocol", dispatcher, 403, method="GET")
     report = {
         "worker_id": identity,
         "pool": "compute",
@@ -65,11 +69,18 @@ def exercise_resources(client, worker, dispatcher, identity):
     request("tasks", worker, 403, task)
     request("tasks", dispatcher, 403, dict(task, pool="other"))
     request("tasks", dispatcher, 202, task)
+    demand = "/api/resources/demand"
+    request(demand, worker, 403, method="GET")
+    request("/metrics", None, 403, method="GET")
+    assert request(demand, dispatcher, 200, method="GET") == {"gpu": 1}
+    assert 'dgn_pending_tasks{kind="gpu"} 1\n' in request("/metrics", dispatcher, 200, method="GET")
     path = f"tasks/{task['task_id']}"
     request(path, worker, 403, method="GET")
     assert request(path, dispatcher, 200, method="GET") == "waiting"
     request(f"workers/{uuid4()}/claim", worker, 403)
     claim = request(f"{base}/claim", worker, 200)
+    request(f"{base}/deregister", worker, 409)
+    assert request(demand, dispatcher, 200, method="GET") == {}
     assert claim["task_id"] == task["task_id"]
     assert claim["grants"] == [
         {"unit_id": "gpu:0", "amount_micros": 500000, "memory_bytes": 6}
@@ -83,6 +94,9 @@ def exercise_resources(client, worker, dispatcher, identity):
     request("tasks", dispatcher, 202, expired)
     assert request(f"tasks/{expired['task_id']}", dispatcher, 200, method="GET") == "timed_out"
     assert request(f"{base}/claim", worker, 200) is None
+    assert request(demand, dispatcher, 200, method="GET") == {}
+    request(f"{base}/deregister", worker, 204)
+    request(f"{base}/heartbeat", worker, 409, report)
 
 
 def publish(root, resources=False):
