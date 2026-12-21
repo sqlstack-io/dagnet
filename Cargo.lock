@@ -909,6 +909,7 @@ version = "0.1.2"
 name = "dagnet-extension"
 version = "0.1.2"
 dependencies = [
+ "dagnet-cli",
  "dagnet-control",
  "dagnet-core",
  "dagnet-process",

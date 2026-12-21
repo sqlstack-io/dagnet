@@ -11,6 +11,7 @@ name = "_native"
 crate-type = ["cdylib"]
 
 [dependencies]
+dagnet-cli.workspace = true
 dagnet-control.workspace = true
 dagnet-store.workspace = true
 dagnet-worker.workspace = true
