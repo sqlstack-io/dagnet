@@ -3,6 +3,7 @@
 from collections.abc import Callable, Iterable
 from copy import deepcopy
 from graphlib import TopologicalSorter
+from pathlib import Path
 from queue import Queue
 from uuid import UUID
 
@@ -15,6 +16,7 @@ from dagnet.engine.main._prepare_asset import prepare_asset
 from dagnet.engine.models import EngineGraph, EngineLimits
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition
+from dagnet.resources.main.local_capacity import local_capacity
 from dagnet.resources.main.plan_resources import plan_resources
 from dagnet.resources.models import ResourcePlan, Resources
 
@@ -24,12 +26,14 @@ class AssetBuild:
         self,
         *,
         store: BlobStore,
+        project: Path,
         run_id: UUID,
         params: dict[str, object],
         config_fingerprint: str,
         no_cache: bool,
     ) -> None:
         self.store = store
+        self.project = project
         self.run_id = run_id
         self.params = params
         self.config_fingerprint = config_fingerprint
@@ -93,8 +97,9 @@ class AssetBuild:
         return self.requests
 
     def build(self) -> None:
-        if any(plan.after for plan in self.requests.values()):
-            raise ArtifactError("Sized assets require a resource worker")
+        for name, plan in self.requests.items():
+            if plan.after is not None:
+                local_capacity(name=name, request=plan.after)
         slots: Queue[BlobStore] = Queue()
         slots.put(self.store)
         self.engine = DagEngine(
@@ -118,6 +123,9 @@ class AssetBuild:
         task: ArtifactVersion | Callable[[], ArtifactVersion] = prepare_asset(
             store=self.store,
             function=self.functions[key],
+            worker=(self.project, request)
+            if (request := self.requests[key].after)
+            else None,
             run_id=self.run_id,
             inputs={name: self.results[name] for name in self.parents[key]},
             params=deepcopy(self.params),

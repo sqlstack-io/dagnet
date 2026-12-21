@@ -5,7 +5,7 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, StrictInt, model_validator
 
-from dagnet.resources.constants import CPU, GPU, GPU_MEMORY, MEMORY
+from dagnet.resources.constants import CPU, GPU, GPU_MEMORY, MEMORY, SIZE_UNITS
 from dagnet.resources.exceptions import ResourceError
 from dagnet.resources.types import Amount, Name, Size
 
@@ -41,6 +41,11 @@ class Resources(BaseModel, frozen=True, extra="forbid"):
                     f"Expected a device attribute and values for {name!r}"
                 )
         return self
+
+    def memory_bytes(self) -> int:
+        if self.memory is None:
+            return 0
+        return int(self.memory[:-2]) * SIZE_UNITS[self.memory[-2:]]
 
     def devices(self) -> set[str]:
         kinds: set[str] = set(self.extra)

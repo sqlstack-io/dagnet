@@ -8,3 +8,5 @@ SELECTOR: str = "selector"
 EXTRA: str = "extra"
 ASSIGN: str = "="
 DOT: str = "."
+SIZE_UNITS: dict[str, int] = {"Ki": 1024, "Mi": 1024**2, "Gi": 1024**3}
+UNLIMITED: str = "max"

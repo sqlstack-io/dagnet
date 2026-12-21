@@ -27,6 +27,7 @@ def build_assets(args: argparse.Namespace) -> int:
     store: BlobStore = open_artifact_store(project=args.project, target=args.target)
     build: AssetBuild = AssetBuild(
         store=store,
+        project=args.project.with_name("project.py"),
         run_id=uuid7(),
         params=params,
         no_cache=args.no_cache,

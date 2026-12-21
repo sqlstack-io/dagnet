@@ -4,6 +4,23 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
+
+from dagnet.artifacts.models import ArtifactVersion
+from dagnet.resources.models import Resources
+
+
+@dataclass(frozen=True)
+class AssetTask:
+    project: Path
+    uri: str
+    database: Path
+    cache: Path
+    inputs: dict[str, ArtifactVersion]
+    version: ArtifactVersion
+    parameters: dict[str, object]
+    key: str | None
+    resources: Resources
 
 
 @dataclass(frozen=True)
