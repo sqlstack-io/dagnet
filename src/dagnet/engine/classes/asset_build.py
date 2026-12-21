@@ -3,7 +3,6 @@
 from collections.abc import Callable, Iterable, Set
 from contextlib import nullcontext
 from copy import deepcopy
-from graphlib import TopologicalSorter
 from pathlib import Path
 from queue import Queue
 from uuid import UUID
@@ -13,20 +12,16 @@ from filelock import FileLock
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.models import ArtifactVersion
-from dagnet.engine.classes.asset_selection import AssetSelection
+from dagnet.engine.classes.asset_plan import AssetPlan
 from dagnet.engine.classes.dag_engine import DagEngine
 from dagnet.engine.main._prepare_asset import prepare_asset
 from dagnet.engine.models import EngineGraph, EngineLimits, NodeCompletion
-from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
-from dagnet.python_nodes.models import AssetDefinition
 from dagnet.resources.classes.local_pool import LocalPool
 from dagnet.resources.constants import MAX_PROCESSES
 from dagnet.resources.main.local_capacity import local_capacity
-from dagnet.resources.main.plan_resources import plan_resources
-from dagnet.resources.models import ResourcePlan, Resources
 
 
-class AssetBuild:
+class AssetBuild(AssetPlan):
     def __init__(
         self,
         *,
@@ -37,69 +32,15 @@ class AssetBuild:
         config_fingerprint: str,
         no_cache: bool,
     ) -> None:
+        super().__init__()
         self.store = store
         self.project = project
         self.run_id = run_id
         self.params = params
         self.config_fingerprint = config_fingerprint
         self.no_cache = no_cache
-        self.functions: dict[str, Callable[..., object]] = {}
-        self.parents: dict[str, list[str]] = {}
         self.pending: dict[str, Callable[[], ArtifactVersion]] = {}
         self.results: dict[str, ArtifactVersion] = {}
-
-    def plan(
-        self,
-        *,
-        functions: Iterable[Callable[..., object]],
-        selection: str | None,
-        profiles: dict[str, Resources],
-        overrides: list[str],
-    ) -> dict[str, ResourcePlan]:
-        definitions: dict[str, AssetDefinition] = {}
-        for function in functions:
-            definition: AssetDefinition | None = read_asset_definition(function)
-            if definition is None:
-                continue
-            name: str = definition.name
-            if name in self.functions or definition.for_each or definition.targets:
-                raise ArtifactError(f"Duplicate or non-static asset: {name}")
-            self.functions[name] = function
-            definitions[name] = definition
-            self.parents[name] = []
-            for dependency in definition.depends_on:
-                parent: AssetDefinition | None = (
-                    read_asset_definition(dependency) if callable(dependency) else None
-                )
-                if parent is None:
-                    raise ArtifactError(f"Expected a local asset dependency for {name}")
-                self.parents[name].append(parent.name)
-        if not self.functions:
-            raise ArtifactError("No assets found in project.py")
-        graph: AssetSelection = AssetSelection(
-            definitions=definitions, parents=self.parents
-        )
-        selected: set[str] = (
-            set(definitions) if selection is None else graph.select(selection)
-        )
-        if not selected:
-            raise ArtifactError("Empty asset selection")
-        for key in selected:
-            if not selected.issuperset(self.parents[key]):
-                raise ArtifactError(f"Include upstream dependencies with +{key}")
-        self.order: tuple[str, ...] = tuple(
-            key
-            for key in TopologicalSorter(self.parents).static_order()
-            if key in selected
-        )
-        self.successors = graph.children
-        self.requests = plan_resources(
-            declarations={key: definitions[key].resources for key in self.order},
-            profiles=profiles,
-            overrides=overrides,
-            select=graph.select,
-        )
-        return self.requests
 
     def build(self) -> None:
         sized: int = sum(plan.after is not None for plan in self.requests.values())

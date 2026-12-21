@@ -2,5 +2,6 @@
 #![forbid(unsafe_code)]
 
 pub mod preferences;
+pub mod publication;
 pub mod resources;
 pub mod scheduler;

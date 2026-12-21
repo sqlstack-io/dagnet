@@ -8,13 +8,13 @@ from pathlib import Path
 from pydantic import TypeAdapter
 
 from dagnet.artifacts.main.component import component
-from dagnet.engine.classes.asset_build import AssetBuild
+from dagnet.engine.classes.asset_plan import AssetPlan
 from dagnet.engine.constants import JOB
 from dagnet.resources.exceptions import ResourceError
 from dagnet.resources.models import Resources
 
 
-def plan_assets(*, args: argparse.Namespace, build: AssetBuild) -> None:
+def plan_assets(*, args: argparse.Namespace, build: AssetPlan) -> None:
     with args.project.open("rb") as stream:
         profiles: dict = tomllib.load(stream).get("resources", {}).get("profiles", {})
     selection: list[str] = []
