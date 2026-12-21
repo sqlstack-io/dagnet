@@ -2,10 +2,10 @@ use crate::smoke::constants::HOST;
 use crate::smoke::tests::test_types::LeaseTestCase;
 use dagnet_control::resources::main::{
     claim_task::claim_task, enqueue_task::enqueue_task, finish_task::finish_task,
-    heartbeat::heartbeat, install_resources::install_resources,
+    heartbeat::heartbeat, install_resources::install_resources, task_status::task_status,
 };
 use dagnet_control::resources::models::{
-    Demand, Enforcement, Heartbeat, QueuedTask, ResourceUnit, TaskRequest,
+    Demand, Enforcement, Heartbeat, QueuedTask, ResourceUnit, TaskOutcome, TaskRequest,
 };
 use dagnet_store::store::main::{open_store_with::open_store_with, query::query, write::write};
 use uuid::Uuid;
@@ -88,8 +88,22 @@ fn given_a_busy_worker_when_claims_compete_then_capacity_and_incarnations_are_fe
                     "{}",
                     test_case.description
                 );
-                finish_task(&store, (&claims[0], "compute")).await?;
-                assert!(finish_task(&store, (&claims[0], "compute")).await.is_err());
+                finish_task(&store, (&claims[0], "compute", TaskOutcome::Succeeded)).await?;
+                assert_eq!(
+                    task_status(&store, (claims[0].task_id, "compute"))
+                        .await?
+                        .as_deref(),
+                    Some("succeeded")
+                );
+                assert_eq!(
+                    task_status(&store, (claims[0].task_id, "other")).await?,
+                    None
+                );
+                assert!(
+                    finish_task(&store, (&claims[0], "compute", TaskOutcome::Succeeded))
+                        .await
+                        .is_err()
+                );
                 let last = claim_task(&store, (worker.worker_id, &worker.pool))
                     .await?
                     .ok_or("expected a grant")?;
@@ -98,7 +112,17 @@ fn given_a_busy_worker_when_claims_compete_then_capacity_and_incarnations_are_fe
                 })
                 .await?;
                 assert!(heartbeat(&store, &worker).await.is_err());
-                assert!(finish_task(&store, (&last, "compute")).await.is_err());
+                assert_eq!(
+                    task_status(&store, (last.task_id, "compute"))
+                        .await?
+                        .as_deref(),
+                    Some("waiting")
+                );
+                assert!(
+                    finish_task(&store, (&last, "compute", TaskOutcome::Succeeded))
+                        .await
+                        .is_err()
+                );
                 let replacement = Heartbeat {
                     worker_id: Uuid::now_v7(),
                     ..worker
@@ -109,8 +133,12 @@ fn given_a_busy_worker_when_claims_compete_then_capacity_and_incarnations_are_fe
                     .ok_or("expected a grant")?;
                 assert_ne!(recovered.task_id, claims[0].task_id);
                 assert_ne!(recovered.lease_id, last.lease_id);
-                assert!(finish_task(&store, (&last, "compute")).await.is_err());
-                finish_task(&store, (&recovered, "compute")).await?;
+                assert!(
+                    finish_task(&store, (&last, "compute", TaskOutcome::Succeeded))
+                        .await
+                        .is_err()
+                );
+                finish_task(&store, (&recovered, "compute", TaskOutcome::Succeeded)).await?;
             }
             Ok(())
         })

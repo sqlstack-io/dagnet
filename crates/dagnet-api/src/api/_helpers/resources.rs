@@ -7,9 +7,9 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use dagnet_control::resources::main::{
     claim_task::claim_task, enqueue_task::enqueue_task, finish_task::finish_task,
-    heartbeat::heartbeat,
+    heartbeat::heartbeat, task_status::task_status,
 };
-use dagnet_control::resources::models::{ClaimedTask, Heartbeat, QueuedTask};
+use dagnet_control::resources::models::{ClaimedTask, Completion, Heartbeat, QueuedTask};
 use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;
 
@@ -39,14 +39,28 @@ pub(crate) async fn finish(
     State(store): State<ControlStore>,
     Path(id): Path<Uuid>,
     principal: Option<Extension<ResourcePrincipal>>,
-    Json(body): Json<ClaimedTask>,
+    Json(body): Json<Completion>,
 ) -> Result<StatusCode, ApiError> {
     let pool = worker_pool(principal, id)?;
-    if body.worker_id != id {
+    if body.claim.worker_id != id {
         return Err(denied());
     }
-    finish_task(&store, (&body, &pool)).await?;
+    finish_task(&store, (&body.claim, &pool, body.outcome)).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) async fn status(
+    State(store): State<ControlStore>,
+    Path(id): Path<Uuid>,
+    principal: Option<Extension<ResourcePrincipal>>,
+) -> Result<Json<String>, ApiError> {
+    let Some(Extension(ResourcePrincipal::Dispatcher { pool })) = principal else {
+        return Err(denied());
+    };
+    task_status(&store, (id, &pool))
+        .await?
+        .map(Json)
+        .ok_or_else(denied)
 }
 
 pub(crate) async fn enqueue(

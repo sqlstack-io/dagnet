@@ -69,3 +69,16 @@ pub struct ClaimedTask {
     pub node: String,
     pub grants: Vec<Grant>,
 }
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskOutcome {
+    Succeeded,
+    Failed,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Completion {
+    pub claim: ClaimedTask,
+    pub outcome: TaskOutcome,
+}

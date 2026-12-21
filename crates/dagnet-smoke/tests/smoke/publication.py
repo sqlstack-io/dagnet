@@ -17,11 +17,11 @@ from uuid import uuid4
 
 
 def exercise_resources(client, worker, dispatcher, identity):
-    def post(path, token, expected, body=None):
+    def request(path, token, expected, body=None, method="POST"):
         headers = {"Content-Type": "application/json"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
-        client.request("POST", f"/api/v1/{path}", json.dumps(body), headers)
+        client.request(method, f"/api/v1/{path}", json.dumps(body), headers)
         response = client.getresponse()
         data = response.read()
         assert response.status == expected, (response.status, data)
@@ -43,10 +43,10 @@ def exercise_resources(client, worker, dispatcher, identity):
             }
         ],
     }
-    post(f"{base}/heartbeat", None, 403, report)
-    post(f"{base}/heartbeat", dispatcher, 403, report)
-    post(f"{base}/heartbeat", worker, 403, dict(report, pool="other"))
-    post(f"{base}/heartbeat", worker, 204, report)
+    request(f"{base}/heartbeat", None, 403, report)
+    request(f"{base}/heartbeat", dispatcher, 403, report)
+    request(f"{base}/heartbeat", worker, 403, dict(report, pool="other"))
+    request(f"{base}/heartbeat", worker, 204, report)
     task = {
         "pool": "compute",
         "task_id": str(uuid4()),
@@ -62,18 +62,27 @@ def exercise_resources(client, worker, dispatcher, identity):
             },
         },
     }
-    post("tasks", worker, 403, task)
-    post("tasks", dispatcher, 403, dict(task, pool="other"))
-    post("tasks", dispatcher, 202, task)
-    post(f"workers/{uuid4()}/claim", worker, 403)
-    claim = post(f"{base}/claim", worker, 200)
+    request("tasks", worker, 403, task)
+    request("tasks", dispatcher, 403, dict(task, pool="other"))
+    request("tasks", dispatcher, 202, task)
+    path = f"tasks/{task['task_id']}"
+    request(path, worker, 403, method="GET")
+    assert request(path, dispatcher, 200, method="GET") == "waiting"
+    request(f"workers/{uuid4()}/claim", worker, 403)
+    claim = request(f"{base}/claim", worker, 200)
     assert claim["task_id"] == task["task_id"]
     assert claim["grants"] == [
         {"unit_id": "gpu:0", "amount_micros": 500000, "memory_bytes": 6}
     ]
-    post(f"{base}/finish", worker, 409, dict(claim, lease_id=str(uuid4())))
-    post(f"{base}/finish", worker, 204, claim)
-    assert post(f"{base}/claim", worker, 200) is None
+    stale = dict(claim, lease_id=str(uuid4()))
+    request(f"{base}/finish", worker, 409, dict(claim=stale, outcome="succeeded"))
+    assert request(path, dispatcher, 200, method="GET") == "running"
+    request(f"{base}/finish", worker, 204, dict(claim=claim, outcome="failed"))
+    assert request(path, dispatcher, 200, method="GET") == "failed"
+    expired = dict(task, task_id=str(uuid4()), placement_timeout_ms=0)
+    request("tasks", dispatcher, 202, expired)
+    assert request(f"tasks/{expired['task_id']}", dispatcher, 200, method="GET") == "timed_out"
+    assert request(f"{base}/claim", worker, 200) is None
 
 
 def publish(root, resources=False):

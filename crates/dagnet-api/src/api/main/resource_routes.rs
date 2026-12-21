@@ -2,7 +2,7 @@
 
 use crate::api::_helpers::resources;
 use axum::Router;
-use axum::routing::post;
+use axum::routing::{get, post};
 use dagnet_control::resources::main::install_resources::install_resources;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
@@ -14,5 +14,6 @@ pub async fn resource_routes(store: &ControlStore) -> Result<Router, ControlErro
         .route("/api/v1/workers/{id}/claim", post(resources::claim))
         .route("/api/v1/workers/{id}/finish", post(resources::finish))
         .route("/api/v1/tasks", post(resources::enqueue))
+        .route("/api/v1/tasks/{id}", get(resources::status))
         .with_state(store.clone()))
 }

@@ -1,13 +1,13 @@
 //! Only the current live lease may finish a task and return its capacity.
 
-use crate::resources::models::ClaimedTask;
+use crate::resources::models::{ClaimedTask, TaskOutcome};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::{query::query, write::write};
 use dagnet_store::store::models::{ControlStore, Parameter};
 
 pub async fn finish_task(
     store: &ControlStore,
-    (claim, pool): (&ClaimedTask, &str),
+    (claim, pool, outcome): (&ClaimedTask, &str, TaskOutcome),
 ) -> Result<(), ControlError> {
     write(store, |tx| async move {
         let now = tx.now.timestamp_millis();
@@ -32,11 +32,18 @@ pub async fn finish_task(
         }
         let (tx, _) = query(
             tx,
-            "UPDATE {prefix}tasks SET finished_ms=$1 \
+            "UPDATE {prefix}tasks SET finished_ms=$1,outcome=$3 \
              WHERE task_id=$2",
             vec![
                 Parameter::Integer(now),
                 Parameter::Text(claim.task_id.to_string()),
+                Parameter::Text(
+                    match outcome {
+                        TaskOutcome::Succeeded => "succeeded",
+                        TaskOutcome::Failed => "failed",
+                    }
+                    .into(),
+                ),
             ],
         )
         .await?;
