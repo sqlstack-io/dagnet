@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/sqlstack-io/dagnet/compare/v0.4.0...v0.4.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* resolve snapshot dependencies alongside dbt-core ([#24](https://github.com/sqlstack-io/dagnet/issues/24)) ([a44c2d1](https://github.com/sqlstack-io/dagnet/commit/a44c2d1c23fe1aba97db8efc35f02a24ce78c9c2))
+
 ## [0.4.0](https://github.com/sqlstack-io/dagnet/compare/v0.3.0...v0.4.0) (2026-12-21)
 
 
