@@ -6,7 +6,7 @@ use crate::helpers::{
 use crate::store_helpers::{close_test_store, migrate_store, open_test_store, run};
 use crate::store_test_types::Backend;
 use crate::test_types::{
-    ImportedKeyAcceptedTestCase, ImportedKeyTestCase, PersonImportTestCase,
+    ImportedKeyAcceptedTestCase, ImportedKeyTestCase, KeyedRoleTestCase, PersonImportTestCase,
     ServiceAccountLifecycleTestCase, ServiceAccountPermissionTestCase, ServiceAccountRoleTestCase,
 };
 use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
@@ -17,6 +17,8 @@ use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::models::{NewServiceAccount, ServiceAccountAuthority};
 use dagnet_auth::access::models::{RoleAssignmentRequest, RoleKey};
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
+use dagnet_auth::credentials::main::service_keys::authenticate_service_key::authenticate_service_key;
+use dagnet_auth::credentials::models::ServiceKeyCheck;
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
 use reqwest::StatusCode;
 use serde_json::{Value, json};
@@ -505,6 +507,195 @@ fn given_a_service_account_role_change_when_it_applies_then_the_new_role_replace
                 test_case.description
             );
 
+            close_test_store(fixture).await;
+        });
+    }
+}
+#[test]
+fn given_a_service_account_when_its_key_manages_accounts_or_roles_then_its_role_decides_as_for_a_person()
+ {
+    let test_cases = [
+        KeyedRoleTestCase {
+            description: "an admin key may add a service account",
+            role: BuiltinRole::Admin,
+            path: "/api/admin/service-accounts",
+            body: r#"{"name": "report-export", "role": "admin"}"#,
+            expected_status: StatusCode::OK,
+            expected_denials: 0,
+        },
+        KeyedRoleTestCase {
+            description: "an admin key may rotate a service account's key",
+            role: BuiltinRole::Admin,
+            path: "/api/admin/service-accounts/{target}/keys",
+            body: r#"{"overlap_minutes": 60}"#,
+            expected_status: StatusCode::OK,
+            expected_denials: 0,
+        },
+        KeyedRoleTestCase {
+            description: "an admin key may stop a service account's key",
+            role: BuiltinRole::Admin,
+            path: "/api/admin/service-accounts/{target}/keys/{key}/revoke",
+            body: r#"null"#,
+            expected_status: StatusCode::OK,
+            expected_denials: 0,
+        },
+        KeyedRoleTestCase {
+            description: "an admin key may disable a service account",
+            role: BuiltinRole::Admin,
+            path: "/api/admin/service-accounts/{target}/disabled",
+            body: r#"{"disabled": true}"#,
+            expected_status: StatusCode::OK,
+            expected_denials: 0,
+        },
+        KeyedRoleTestCase {
+            description: "an admin key may change a service account's role",
+            role: BuiltinRole::Admin,
+            path: "/api/admin/service-accounts/{target}/role",
+            body: r#"{"role": "admin"}"#,
+            expected_status: StatusCode::OK,
+            expected_denials: 0,
+        },
+        KeyedRoleTestCase {
+            description: "an admin key may give a person a role",
+            role: BuiltinRole::Admin,
+            path: "/api/admin/roles",
+            body: r#"{"principal_id": "{person}", "role": "developer", "location_id": null, "target": null, "revoke": false}"#,
+            expected_status: StatusCode::OK,
+            expected_denials: 0,
+        },
+        KeyedRoleTestCase {
+            description: "an admin key may make a person an admin",
+            role: BuiltinRole::Admin,
+            path: "/api/admin/people/{person}",
+            body: r#""grant""#,
+            expected_status: StatusCode::OK,
+            expected_denials: 0,
+        },
+        KeyedRoleTestCase {
+            description: "a developer key may not add a service account",
+            role: BuiltinRole::Developer,
+            path: "/api/admin/service-accounts",
+            body: r#"{"name": "report-export", "role": "admin"}"#,
+            expected_status: StatusCode::FORBIDDEN,
+            expected_denials: 1,
+        },
+        KeyedRoleTestCase {
+            description: "a developer key may not rotate a service account's key",
+            role: BuiltinRole::Developer,
+            path: "/api/admin/service-accounts/{target}/keys",
+            body: r#"{"overlap_minutes": 60}"#,
+            expected_status: StatusCode::FORBIDDEN,
+            expected_denials: 1,
+        },
+        KeyedRoleTestCase {
+            description: "a developer key may not stop a service account's key",
+            role: BuiltinRole::Developer,
+            path: "/api/admin/service-accounts/{target}/keys/{key}/revoke",
+            body: r#"null"#,
+            expected_status: StatusCode::FORBIDDEN,
+            expected_denials: 1,
+        },
+        KeyedRoleTestCase {
+            description: "a developer key may not disable a service account",
+            role: BuiltinRole::Developer,
+            path: "/api/admin/service-accounts/{target}/disabled",
+            body: r#"{"disabled": true}"#,
+            expected_status: StatusCode::FORBIDDEN,
+            expected_denials: 1,
+        },
+        KeyedRoleTestCase {
+            description: "a developer key may not change a service account's role",
+            role: BuiltinRole::Developer,
+            path: "/api/admin/service-accounts/{target}/role",
+            body: r#"{"role": "admin"}"#,
+            expected_status: StatusCode::FORBIDDEN,
+            expected_denials: 1,
+        },
+        KeyedRoleTestCase {
+            description: "a developer key may not give a person a role",
+            role: BuiltinRole::Developer,
+            path: "/api/admin/roles",
+            body: r#"{"principal_id": "{person}", "role": "developer", "location_id": null, "target": null, "revoke": false}"#,
+            expected_status: StatusCode::FORBIDDEN,
+            expected_denials: 1,
+        },
+        KeyedRoleTestCase {
+            description: "a developer key may not make a person an admin",
+            role: BuiltinRole::Developer,
+            path: "/api/admin/people/{person}",
+            body: r#""grant""#,
+            expected_status: StatusCode::FORBIDDEN,
+            expected_denials: 1,
+        },
+        KeyedRoleTestCase {
+            description: "an admin key may not revoke the last person admin",
+            role: BuiltinRole::Admin,
+            path: "/api/admin/people/{sole_admin}",
+            body: r#""revoke""#,
+            expected_status: StatusCode::FORBIDDEN,
+            expected_denials: 1,
+        },
+        KeyedRoleTestCase {
+            description: "an admin key may not disable the last person admin",
+            role: BuiltinRole::Admin,
+            path: "/api/admin/people/{sole_admin}",
+            body: r#""disable""#,
+            expected_status: StatusCode::FORBIDDEN,
+            expected_denials: 1,
+        },
+        KeyedRoleTestCase {
+            description: "an admin key may not take the last person admin role away",
+            role: BuiltinRole::Admin,
+            path: "/api/admin/roles",
+            body: r#"{"principal_id": "{sole_admin}", "role": "admin", "location_id": null, "target": null, "revoke": true}"#,
+            expected_status: StatusCode::FORBIDDEN,
+            expected_denials: 1,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(Backend::Sqlite).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let sole_admin = create_principal(store, &owner(), "ada")
+                .await
+                .expect("person");
+            grant_admin(store, &owner(), sole_admin)
+                .await
+                .expect("administrator");
+            let person = create_principal(store, &owner(), "sam")
+                .await
+                .expect("person");
+            let caller = service_account(store, "ops-bot", test_case.role).await;
+            let target = service_account(store, "orders-deploy", BuiltinRole::Viewer).await;
+            let fill = |text: &str| {
+                text.replace("{target}", &target.account.principal_id.to_string())
+                    .replace("{key}", &target.account.keys[0].key_id.to_string())
+                    .replace("{person}", &person.to_string())
+                    .replace("{sole_admin}", &sole_admin.to_string())
+            };
+            let body: Value = serde_json::from_str(&fill(test_case.body)).expect("body");
+            let check = authenticate_service_key(store, &caller.key.0, chrono::Utc::now())
+                .await
+                .expect("authenticate");
+            let ServiceKeyCheck::Accepted(identity) = check else {
+                panic!("valid key rejected")
+            };
+            let (status, text) =
+                post(store, identity.principal_id, &fill(test_case.path), &body).await;
+            let denials = rows(store, "dgn_security_audit")
+                .await
+                .into_iter()
+                .filter(|row| row["action"] == json!("authorization.denied"))
+                .count();
+            assert_eq!(
+                (status, denials),
+                (test_case.expected_status, test_case.expected_denials),
+                "{}: {text}",
+                test_case.description
+            );
             close_test_store(fixture).await;
         });
     }

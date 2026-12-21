@@ -8,14 +8,14 @@ import { render } from 'svelte/server';
 import { expect, it } from 'vitest';
 import JobList from './src/job-list.svelte';
 
-it('renders the job published by the standalone development server', async ({ onTestFinished }) => {
+it('renders the job published by the fixture server', async ({ onTestFinished }) => {
 	const root = mkdtempSync(join(tmpdir(), 'dagnet-'));
 	onTestFinished(() => rmSync(root, { recursive: true, force: true }));
 	for (const file of ['project.py', 'job.toml']) {
 		copyFileSync(join('..', 'crates/dagnet-smoke/tests/smoke', file), join(root, file));
 	}
-	const binary = process.env.DGN_BIN;
-	if (!binary) throw new Error('Set DGN_BIN to the standalone dgn executable');
+	const binary = process.env.DAGNET_FIXTURE_HOST;
+	if (!binary) throw new Error('Set DAGNET_FIXTURE_HOST to the fixture host executable');
 	const server = spawn(binary, ['dev'], { cwd: root, env: {}, stdio: ['ignore', 'pipe', 'inherit'] });
 	await once(server, 'spawn');
 	onTestFinished(async () => {
