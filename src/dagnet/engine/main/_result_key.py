@@ -26,13 +26,15 @@ def result_key(
         if manifest.version != source or store.archive_marker(manifest) is not None:
             raise ArtifactError(f"Unavailable input: {name}")
         digests[name] = manifest.digest
+    module_lines, start = inspect.findsource(inspect.unwrap(function))
     content: bytes = json.dumps(
         [
             version.asset,
             version.partition,
             version.item,
             version.retention,
-            inspect.getsource(function),
+            hashlib.sha256("".join(module_lines).encode()).hexdigest(),
+            start,
             digests,
             params,
             config_fingerprint,

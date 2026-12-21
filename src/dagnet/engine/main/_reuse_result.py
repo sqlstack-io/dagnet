@@ -22,30 +22,35 @@ def reuse_result(
             """,
             (store.uri, cache_key),
         ).fetchall()
-        for row in rows:
-            prefix: str = row["source"]
-            try:
-                manifest: Manifest = store.manifest(prefix)
-                if (
-                    manifest.digest != row["digest"]
-                    or store.archive_marker(manifest) is not None
-                    or (
-                        manifest.expires_at is not None
-                        and manifest.expires_at <= datetime.now(UTC)
-                    )
-                ):
-                    continue
-                if any(
-                    obstore.head(store.backend, f"{prefix}/{file.name}")["size"]
-                    != file.size
-                    for file in manifest.files
-                ):
-                    continue
-            except FileNotFoundError:
+    for row in rows:
+        prefix: str = row["source"]
+        try:
+            manifest: Manifest = store.manifest(prefix)
+            if (
+                manifest.digest != row["digest"]
+                or store.archive_marker(manifest) is not None
+            ):
                 continue
-            db.execute(
-                "INSERT INTO dgn_asset_results(base,requested,source,cache_key,digest,cached) VALUES (?,?,?,?,?,1)",
-                (store.uri, requested, prefix, cache_key, row["digest"]),
-            )
-            return manifest.version
+            if any(
+                obstore.head(store.backend, f"{prefix}/{file.name}")["size"]
+                != file.size
+                for file in manifest.files
+            ):
+                continue
+        except FileNotFoundError:
+            continue
+        with store.index.transaction() as db:
+            if manifest.expires_at is not None and manifest.expires_at <= datetime.now(
+                UTC
+            ):
+                continue
+            if db.execute(
+                """
+                INSERT INTO dgn_asset_results(base,requested,source,cache_key,digest,cached)
+                SELECT base,?,prefix,?,digest,1 FROM dgn_artifacts
+                WHERE base=? AND prefix=? AND digest=? AND status='committed'
+                """,
+                (requested, cache_key, store.uri, prefix, row["digest"]),
+            ).rowcount:
+                return manifest.version
     return None

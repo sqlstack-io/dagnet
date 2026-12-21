@@ -1,4 +1,4 @@
-"""Preview tracked cleanup before requesting confirmation."""
+"""Build local assets or preview tracked cleanup."""
 
 import argparse
 import json
@@ -10,16 +10,24 @@ from pathlib import Path
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.open_artifact_store import open_artifact_store
-from dagnet.cli.constants import APPROVAL
+from dagnet.cli.constants import APPROVAL, BUILD
+from dagnet.cli.main._build import build_assets
 from dagnet.janitor.main.run_janitor import run_janitor
 from dagnet.janitor.models import Candidate, JanitorJob, Policy
 
 
 def dgn() -> int:
     parser: argparse.ArgumentParser = argparse.ArgumentParser(prog="dgn")
-    command: argparse.ArgumentParser = parser.add_subparsers(required=True).add_parser(
-        "janitor"
+    commands: argparse._SubParsersAction = parser.add_subparsers(
+        required=True, dest="command"
     )
+    build: argparse.ArgumentParser = commands.add_parser(BUILD)
+    build.add_argument("--project", type=Path, default=Path("dagnet.toml"))
+    build.add_argument("--target", required=True)
+    build.add_argument("--no-cache", action="store_true")
+    build.add_argument("--params", default="{}")
+    build.add_argument("--json", action="store_true")
+    command: argparse.ArgumentParser = commands.add_parser("janitor")
     command.add_argument("--project", type=Path, default=Path("dagnet.toml"))
     target: argparse._MutuallyExclusiveGroup = command.add_mutually_exclusive_group(
         required=True
@@ -31,9 +39,12 @@ def dgn() -> int:
     command.add_argument("--json", action="store_true")
     args: argparse.Namespace = parser.parse_args()
     try:
+        if args.command == BUILD:
+            return build_assets(args)
         return _cleanup(args)
     except (OSError, ArtifactError, ValueError) as error:
-        print(f"Cleanup failed: {error}", file=sys.stderr)
+        label: str = "Build" if args.command == BUILD else "Cleanup"
+        print(f"{label} failed: {error}", file=sys.stderr)
         return 1
 
 

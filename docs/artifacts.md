@@ -19,19 +19,32 @@ Write files to scratch space and return `ArtifactDir.from_path()` before the tas
 ```python
 from dagnet import ArtifactDir, asset
 
-@asset(retention="90d")
+@asset(cache=True, retention="90d")
 def orders(ctx):
     output = ctx.scratch_dir("orders")
     (output / "count.txt").write_text("12")
     return ArtifactDir.from_path(output)
 
-@asset(retention="transient")
+@asset(depends_on=orders, retention="transient")
 def summary(ctx, orders: ArtifactDir):
     with orders.open("count.txt") as stream:
         return {"count": int(stream.read())}
 ```
 
 Use `ArtifactFile.from_path()` for a single file. Return JSON values directly. Install the corresponding libraries on both workers to share Polars, pandas or PyArrow tables as Parquet. For pandas, also install PyArrow.
+
+## Reuse an asset result
+
+Save the example as `project.py` beside `dagnet.toml`. Run the first command twice. On the second run, `orders` returns the original directory URI without running the function. `summary` still runs because caching is off by default.
+
+```sh
+dgn build --target dev --json
+dgn build --target dev --no-cache
+```
+
+Use `cache=True` only when the asset's output depends on its code, input contents, parameters and configuration. Changes to those inputs, the partition or the mapped item invalidate a match. DagNet skips archived, missing and expired results. `--no-cache` bypasses reuse for the whole run without replacing a cached result. Set `cache=False` to always run a particular asset.
+
+Pass a JSON object with `--params '{"quantity": 3}'` and read it from `ctx.params`. Include a version for external data or imported helpers that affect the result. When calling `run_asset` directly, use `config_fingerprint` to identify those dependencies. Avoid caching assets with side effects or unversioned external inputs.
 
 ## Preview cleanup before deleting anything
 

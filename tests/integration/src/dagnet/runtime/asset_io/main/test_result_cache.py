@@ -1,5 +1,8 @@
 """Return the original artifact version to downstream workers on a hit."""
 
+import json
+import subprocess
+import sys
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,6 +19,81 @@ from dagnet.engine.classes.asset_context import AssetContext
 from dagnet.runtime.asset_io.main.load_input import load_input
 from dagnet.runtime.asset_io.main.save_output import save_output
 from tests.integration.src.dagnet.runtime.asset_io.main._test_types import PayloadCase
+
+
+@pytest.mark.parametrize(
+    "test_case", [PayloadCase("orders", 2)], ids=lambda case: case.description
+)
+def test_given_a_cached_parent_when_building_then_readers_receive_the_original_output(
+    tmp_path: Path, test_case: PayloadCase
+) -> None:
+    project: Path = tmp_path / "dagnet.toml"
+    project.write_text('[targets.dev]\nartifact_store = "file://outputs"\n')
+    project.with_name("project.py").write_text("""
+from contextlib import contextmanager
+from dagnet import asset
+
+@contextmanager
+def session():
+    yield
+
+def quantity(params):
+    return params["quantity"]
+
+@asset(cache=True)
+@session()
+def orders(ctx):
+    print("executing orders")
+    return quantity(ctx.params)
+
+@asset(depends_on=orders, cache=False)
+def summary(ctx, orders):
+    print("read", orders)
+    return orders + 1
+""")
+    command: list[str] = [
+        str(Path(sys.executable).with_name("dgn")),
+        "build",
+        "--project",
+        str(project),
+        "--target",
+        "dev",
+        "--json",
+        "--params",
+        '{"quantity": 7}',
+    ]
+    first: dict = json.loads(subprocess.check_output(command))["assets"]
+    warm: subprocess.CompletedProcess = subprocess.run(
+        command, capture_output=True, check=True
+    )
+    second: dict = json.loads(warm.stdout)["assets"]
+    assert b"executing orders" not in warm.stderr and b"read 7" in warm.stderr
+    assert second["orders"] == {"uri": first["orders"]["uri"], "cached": True}
+    assert second["summary"]["uri"] != first["summary"]["uri"]
+    bypass: dict = json.loads(subprocess.check_output([*command, "--no-cache"]))[
+        "assets"
+    ]
+    assert (
+        not bypass["orders"]["cached"]
+        and bypass["orders"]["uri"] != first["orders"]["uri"]
+    )
+    assert (
+        len(list((tmp_path / "outputs/artifacts/orders").glob("v=*")))
+        == test_case.expected_size
+    )
+    source: Path = project.with_name("project.py")
+    source.write_text(
+        source.read_text().replace(
+            'return params["quantity"]', 'return params["quantity"] * 2'
+        )
+    )
+    changed: subprocess.CompletedProcess = subprocess.run(
+        command, capture_output=True, check=True
+    )
+    assert (
+        b"read 14" in changed.stderr
+        and not json.loads(changed.stdout)["assets"]["orders"]["cached"]
+    )
 
 
 @pytest.mark.parametrize(
