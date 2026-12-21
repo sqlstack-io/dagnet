@@ -37,3 +37,52 @@ pub fn migration_sql(store: &ControlStore, schema: &Schema<'_>, migration: &Migr
 pub fn statements(sql: &str) -> Vec<&str> {
     crate::migrations::_helpers::schema_text::statements(sql).collect()
 }
+/// Each migration number in `directory` whose SQLite and PostgreSQL files don't name exactly the migration `migrations` holds at that version, and each migration with no files, as `NNNN: <files> / <migration>`.
+pub fn migration_file_mismatches(
+    directory: &std::path::Path,
+    baseline: i64,
+    migrations: &[Migration],
+) -> Vec<String> {
+    let mut files: std::collections::BTreeMap<i64, std::collections::BTreeSet<String>> =
+        std::collections::BTreeMap::new();
+    for entry in std::fs::read_dir(directory).expect("migration directory") {
+        let name = entry.expect("migration file").file_name();
+        let name = name.to_string_lossy();
+        let (number, rest) = name.split_once('_').expect("numbered migration file");
+        let migration = rest
+            .strip_suffix(".sqlite.sql")
+            .or_else(|| rest.strip_suffix(".postgres.sql"))
+            .expect("SQLite or PostgreSQL migration file");
+        files
+            .entry(number.parse().expect("migration number"))
+            .or_default()
+            .insert(format!("{migration}.{}", &rest[migration.len() + 1..]));
+    }
+    let versions = (0..migrations.len()).map(|index| baseline + 1 + index as i64);
+    files
+        .keys()
+        .copied()
+        .chain(versions)
+        .collect::<std::collections::BTreeSet<i64>>()
+        .into_iter()
+        .filter_map(|number| {
+            let migration = usize::try_from(number - baseline - 1)
+                .ok()
+                .and_then(|index| migrations.get(index))
+                .map(|migration| migration.name);
+            let found = files.remove(&number).unwrap_or_default();
+            let expected: std::collections::BTreeSet<String> = migration
+                .into_iter()
+                .flat_map(|name| [format!("{name}.postgres.sql"), format!("{name}.sqlite.sql")])
+                .collect();
+            (found != expected).then(|| {
+                let found: Vec<String> = found.into_iter().collect();
+                format!(
+                    "{number:04}: {} / {}",
+                    found.join(" "),
+                    migration.unwrap_or("none")
+                )
+            })
+        })
+        .collect()
+}

@@ -10,6 +10,8 @@ mod store_test_types;
 mod teardown;
 #[path = "migrations/components/test_core.rs"]
 mod test_core;
+#[path = "migrations/components/test_files.rs"]
+mod test_files;
 #[path = "migrations/components/test_foreign_key_indexes.rs"]
 mod test_foreign_key_indexes;
 #[path = "migrations/components/test_migrations.rs"]
