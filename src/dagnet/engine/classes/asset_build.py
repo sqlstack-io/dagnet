@@ -1,11 +1,14 @@
 """Bind immutable versions to graph nodes before requesting worker execution."""
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Set
+from contextlib import nullcontext
 from copy import deepcopy
 from graphlib import TopologicalSorter
 from pathlib import Path
 from queue import Queue
 from uuid import UUID
+
+from filelock import FileLock
 
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
@@ -13,9 +16,10 @@ from dagnet.artifacts.models import ArtifactVersion
 from dagnet.engine.classes.asset_selection import AssetSelection
 from dagnet.engine.classes.dag_engine import DagEngine
 from dagnet.engine.main._prepare_asset import prepare_asset
-from dagnet.engine.models import EngineGraph, EngineLimits
+from dagnet.engine.models import EngineGraph, EngineLimits, NodeCompletion
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition
+from dagnet.resources.classes.local_pool import LocalPool
 from dagnet.resources.main.local_capacity import local_capacity
 from dagnet.resources.main.plan_resources import plan_resources
 from dagnet.resources.models import ResourcePlan, Resources
@@ -97,18 +101,23 @@ class AssetBuild:
         return self.requests
 
     def build(self) -> None:
+        self.pool = LocalPool()
+        sized: int = 0
         for name, plan in self.requests.items():
             if plan.after is not None:
                 local_capacity(name=name, request=plan.after, project=self.project)
+                sized += 1
+        limit: int = min(sized, 32) if sized == len(self.order) else 1
         slots: Queue[BlobStore] = Queue()
-        slots.put(self.store)
+        for _ in range(limit):
+            slots.put(self.store)
         self.engine = DagEngine(
             host=self,
             runners=({"asset": self.execute}, lambda key: "asset"),
             slots=slots,
             recovery=self,
             graph=EngineGraph(frozenset(self.order), self.successors.__getitem__),
-            limits=EngineLimits(1, {}, {}),
+            limits=EngineLimits(limit, {}, {}),
             claims=(None, str),
             failure=ArtifactError,
         )
@@ -117,13 +126,37 @@ class AssetBuild:
             pass_through=frozenset(),
         )
         self.engine.seed(self.order)
-        self.engine.run_serial()
+        with (
+            FileLock(self.store.index.database.with_suffix(".worker.lock"))
+            if sized
+            else nullcontext()
+        ):
+            if limit == 1:
+                self.engine.run_serial()
+            else:
+                self.engine.run_concurrent()
+
+    def completion_wait(self, *, in_flight: Set[str], polling_claims: bool) -> float:
+        return 0.5
+
+    def termination_requested(self) -> bool:
+        return False
+
+    def settle_after_cancel(
+        self,
+        *,
+        completions: Queue[NodeCompletion[str, ArtifactVersion]],
+        in_flight: Set[str],
+        finish: Callable[[str], None],
+    ) -> bool:
+        self.pool.cancelled.set()
+        return False
 
     def pre_dispatch(self, key: str) -> bool:
         task: ArtifactVersion | Callable[[], ArtifactVersion] = prepare_asset(
             store=self.store,
             function=self.functions[key],
-            worker=(self.project, request)
+            worker=(self.project, request, self.pool)
             if (request := self.requests[key].after)
             else None,
             run_id=self.run_id,

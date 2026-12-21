@@ -46,7 +46,7 @@ def _bind(task: AssetTask) -> None:
         LocalWorker.limit_task(task.resources.memory_bytes())
     process: psutil.Process = psutil.Process()
     if hasattr(process, "cpu_affinity"):
-        process.cpu_affinity(process.cpu_affinity()[: task.resources.cpu or 1])
+        process.cpu_affinity([int(core) for core in sys.argv[3].split(",")])
     if psutil.LINUX:
         priority: Path = Path("/proc/self/oom_score_adj")
         priority.write_text(str(max(900, int(priority.read_text()))))

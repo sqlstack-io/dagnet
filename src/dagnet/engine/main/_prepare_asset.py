@@ -14,6 +14,7 @@ from dagnet.engine.main._reuse_result import reuse_result
 from dagnet.engine.main.execute_asset import execute_asset
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition
+from dagnet.resources.classes.local_pool import LocalPool
 from dagnet.resources.main.launch_task import launch_task
 from dagnet.resources.models import AssetTask, Resources
 
@@ -27,7 +28,7 @@ def prepare_asset(
     params: dict[str, object],
     config_fingerprint: str,
     no_cache: bool,
-    worker: tuple[Path, Resources] | None = None,
+    worker: tuple[Path, Resources, LocalPool] | None = None,
     partition: tuple[tuple[str, str], ...] = (),
     item: str | None = None,
 ) -> ArtifactVersion | Callable[[], ArtifactVersion]:
@@ -61,9 +62,10 @@ def prepare_asset(
         if reused is not None:
             return reused
     if worker is not None:
-        project, resources = worker
+        project, resources, pool = worker
         return partial(
             launch_task,
+            pool=pool,
             task=AssetTask(
                 project=project,
                 uri=store.uri,

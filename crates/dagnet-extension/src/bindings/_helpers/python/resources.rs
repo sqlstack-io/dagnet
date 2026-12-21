@@ -24,7 +24,7 @@ pub(crate) struct LocalWorker {
     runtime: Runtime,
     store: ControlStore,
     report: Heartbeat,
-    claim: Option<ClaimedTask>,
+    claims: BTreeMap<String, ClaimedTask>,
 }
 
 #[pymethods]
@@ -58,7 +58,7 @@ impl LocalWorker {
     }
 
     #[new]
-    fn new(database: &str, units: &str, hard: bool) -> PyResult<Self> {
+    fn new(database: &str) -> PyResult<Self> {
         let runtime = Builder::new_current_thread().enable_all().build()?;
         let store = runtime
             .block_on(open_store_with(database, LOCAL_HOST))
@@ -70,33 +70,33 @@ impl LocalWorker {
         let report = Heartbeat {
             worker_id,
             pool: worker_id.to_string(),
-            units: serde_json::from_str(units).map_err(invalid)?,
-            enforcement: if hard {
-                Enforcement::Hard
-            } else {
-                Enforcement::Watchdog
-            },
+            units: Vec::new(),
+            enforcement: Enforcement::Hard,
         };
         Ok(Self {
             runtime,
             store,
             report,
-            claim: None,
+            claims: BTreeMap::new(),
         })
     }
 
-    fn renew(&self) -> PyResult<()> {
+    #[pyo3(signature = (units=None))]
+    fn renew(&mut self, units: Option<&str>) -> PyResult<()> {
+        if let Some(units) = units {
+            self.report.units = serde_json::from_str(units).map_err(invalid)?;
+        }
         self.runtime
             .block_on(heartbeat(&self.store, &self.report))
             .map_err(invalid)
     }
 
-    fn reserve(&mut self, request: &str) -> PyResult<BTreeMap<String, String>> {
+    fn enqueue(&mut self, request: &str, units: &str, hard: bool) -> PyResult<()> {
         let request: TaskRequest = serde_json::from_str(request).map_err(invalid)?;
-        if self.claim.is_some() {
-            return Err(invalid("Local worker already holds a lease"));
+        if !hard {
+            self.report.enforcement = Enforcement::Watchdog;
         }
-        self.renew()?;
+        self.renew(Some(units))?;
         let task = QueuedTask {
             task_id: Uuid::now_v7(),
             pool: self.report.pool.clone(),
@@ -105,12 +105,23 @@ impl LocalWorker {
         };
         self.runtime
             .block_on(enqueue_task(&self.store, &task))
-            .map_err(invalid)?;
-        let claim = self
+            .map_err(invalid)
+    }
+
+    fn reserve(&mut self, node: &str) -> PyResult<Option<BTreeMap<String, String>>> {
+        let Some(claim) = self
             .runtime
-            .block_on(claim_task(&self.store, (self.report.worker_id, &task.pool)))
+            .block_on(claim_task(
+                &self.store,
+                (self.report.worker_id, &self.report.pool),
+            ))
             .map_err(invalid)?
-            .ok_or_else(|| invalid("No available local capacity"))?;
+        else {
+            return Ok(None);
+        };
+        if claim.node != node || self.claims.contains_key(node) {
+            return Err(invalid("Unexpected local lease"));
+        }
         let units = &self.report.units;
         let gpus: Vec<_> = units
             .iter()
@@ -123,20 +134,20 @@ impl LocalWorker {
             .filter(|g| gpus.contains(&&g.unit_id))
             .cloned()
             .collect();
-        self.claim = Some(claim);
+        self.claims.insert(node.to_owned(), claim);
         match (NvidiaLeaseBinder { units }).bind(&grants) {
-            Ok(bound) => Ok(bound.env_vars),
+            Ok(bound) => Ok(Some(bound.env_vars)),
             Err(error) => {
-                self.finish(false)?;
+                self.finish(node, false)?;
                 Err(error.into())
             }
         }
     }
 
-    fn finish(&mut self, success: bool) -> PyResult<()> {
+    fn finish(&mut self, node: &str, success: bool) -> PyResult<()> {
         let claim = self
-            .claim
-            .as_ref()
+            .claims
+            .get(node)
             .ok_or_else(|| invalid("Missing local lease"))?;
         let outcome = if success {
             TaskOutcome::Succeeded
@@ -149,7 +160,7 @@ impl LocalWorker {
                 (claim, &self.report.pool, outcome),
             ))
             .map_err(invalid)?;
-        self.claim = None;
+        self.claims.remove(node);
         Ok(())
     }
 }
