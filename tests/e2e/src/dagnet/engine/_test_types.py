@@ -23,6 +23,19 @@ class MessageCase:
     expected_message: str
 
 
+@dataclass(frozen=True)
+class LimitCase:
+    description: str
+    expected_peak: int
+
+
+@dataclass(frozen=True)
+class TimeoutCase:
+    description: str
+    limit: int
+    expected_code: str
+
+
 class Item(NamedTuple):
     index: int
     failure: Exception | None = None
