@@ -11,19 +11,25 @@ from dagnet.python_nodes._helpers.loader_normalization import (
     bridged_text,
     bridged_write_strategy,
 )
+from dagnet.python_nodes._helpers.validation import validate_audit_case
 from dagnet.python_nodes.constants import RELATION_RENDERER
-from dagnet.python_nodes.declarations import (
-    MeasurementThresholds,
-    SourceColumnEntry,
-    SourceWriteStrategy,
-    validate_audit_case,
-)
 from dagnet.python_nodes.types import (
     AuditSeverity,
+    MeasurementThresholds,
     NodeSetKind,
     PythonCheckSeverity,
+    SourceWriteStrategy,
     SqlResourceRefKind,
 )
+
+
+@dataclass(frozen=True)
+class SourceColumnEntry:
+    name: str
+    type: str | None = None
+    nullable: bool | None = None
+    description: str | None = None
+    meta: dict[str, object] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

@@ -2,12 +2,14 @@
 
 from collections.abc import Mapping
 
-from dagnet.python_nodes.declarations import SourceWriteStrategy
+from dagnet.python_nodes.types import SourceWriteStrategy
 
 _SQLLOAD_REPLACE: str = "replace"
 
 
-def bridged_write_strategy(settings: Mapping[str, object]) -> SourceWriteStrategy | None:
+def bridged_write_strategy(
+    settings: Mapping[str, object],
+) -> SourceWriteStrategy | None:
     """The write strategy of `settings`, SQLLoad's `replace` read as `table`."""
     value: object = settings.get("write_strategy")
     if value == _SQLLOAD_REPLACE:

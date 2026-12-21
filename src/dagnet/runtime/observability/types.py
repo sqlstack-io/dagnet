@@ -44,3 +44,10 @@ class StatementListener(Protocol):
     def __call__(self, *, sql: str) -> None:
         """Handle one statement that finished, successfully or not."""
         ...
+
+
+class SkipOrigin(Protocol):
+    root: str
+    failed: bool
+    job_key: str | None
+    because_of: str | None

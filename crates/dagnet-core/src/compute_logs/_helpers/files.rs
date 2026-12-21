@@ -64,7 +64,6 @@ pub(crate) fn publish_staged(
             stream.sync_all()?;
         }
         sync_directory(staging)?;
-        // Windows won't move a directory while its children are open.
         #[cfg(windows)]
         drop(streams);
         std::fs::rename(staging, directory)?;

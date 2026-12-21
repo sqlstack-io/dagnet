@@ -15,9 +15,9 @@ class DiagnosticsConsoleFormatter(logging.Formatter):
         self._use_color: bool = use_color
 
     def format(self, record: logging.LogRecord) -> str:
-        level = record.levelname
+        level: str = record.levelname
         if self._use_color:
-            color = (
+            color: int = (
                 31
                 if record.levelno >= logging.ERROR
                 else 33

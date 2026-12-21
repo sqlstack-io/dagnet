@@ -7,6 +7,7 @@ from typing import Any, cast
 
 from dagnet.python_nodes._helpers.attachment import attach_definition
 from dagnet.python_nodes._helpers.description_resolution import resolve_description
+from dagnet.python_nodes.exceptions import PythonNodeDiscoveryError
 from dagnet.python_nodes.models import HookDefinition, SqlResourceRef
 
 
@@ -19,10 +20,12 @@ def apply_hook(
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
     """Apply Dagnet lifecycle-hook metadata to a Python function."""
 
-    references = (reads,) if isinstance(reads, SqlResourceRef) else tuple(reads)
+    references: tuple[SqlResourceRef, ...] = (
+        (reads,) if isinstance(reads, SqlResourceRef) else tuple(reads)
+    )
     if any(not isinstance(item, SqlResourceRef) for item in references):
-        raise ValueError("hook reads must be resource references")
-    normalized_reads = tuple(dict.fromkeys(references))
+        raise PythonNodeDiscoveryError("hook reads must be resource references")
+    normalized_reads: tuple[SqlResourceRef, ...] = tuple(dict.fromkeys(references))
 
     def decorate(inner: Callable[..., object]) -> Callable[..., object]:
         inner_function: Any = cast(Any, inner)

@@ -36,3 +36,7 @@ class ItemTimeoutError(Exception):
 
     def __init__(self, *, kind: str, name: str, limit: str) -> None:
         super().__init__(f"{kind} '{name}' exceeded its {limit} time limit")
+
+
+class CommandTerminated(KeyboardInterrupt):
+    """The host requested process termination."""

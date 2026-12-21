@@ -1,31 +1,12 @@
-"""Cancel every statement the process is running, as a termination request does."""
+"""Signal process termination and cancel active work."""
 
-from __future__ import annotations
-
-from dagnet.runtime.execution_limits._helpers.cancellation import cancel_connection
-from dagnet.runtime.execution_limits._helpers.running import (
-    running_statements,
-    running_steps,
-    termination,
+from dagnet.runtime.execution_limits._helpers.cancel_active import (
+    cancel_running_statements as cancel_running_statements,
 )
+from dagnet.runtime.execution_limits._helpers.running import termination
 
 
 def request_termination() -> None:
     """Stop active work and reject new statements during process shutdown."""
     termination.set()
     cancel_running_statements()
-
-
-def cancel_running_statements(*, first_interrupt: bool = False) -> None:
-    """Start step cancel callbacks, then cancel statements; a first interrupt spares its cleanup."""
-
-    running_steps.cancel()
-    if termination.is_set():
-        running_statements.terminate(cancel=cancel_connection)
-        return
-    _ = running_statements.cancel_running(
-        cancel=lambda adapter, connection: cancel_connection(
-            adapter=adapter, connection=connection
-        ),
-        spare_interrupt_cleanup=first_interrupt,
-    )
