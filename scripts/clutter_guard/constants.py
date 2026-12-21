@@ -38,6 +38,7 @@ TOP_LEVEL_ENTRIES: frozenset[str] = frozenset(
         "README.md",
         "crates",
         "assets",
+        "dagnet.pth",
         "ui",
         "src",
         "docs",
