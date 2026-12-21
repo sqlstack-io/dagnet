@@ -16,6 +16,8 @@ mod test_files;
 mod test_foreign_key_indexes;
 #[path = "migrations/components/test_migrations.rs"]
 mod test_migrations;
+#[path = "migrations/components/test_store_upgrade.rs"]
+mod test_store_upgrade;
 #[path = "migrations/components/test_types.rs"]
 mod test_types;
 #[path = "store/url_file/test_contracts.rs"]

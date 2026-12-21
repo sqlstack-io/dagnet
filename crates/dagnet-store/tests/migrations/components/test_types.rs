@@ -32,3 +32,9 @@ pub(crate) struct ShippedMigrationFilesTestCase {
     /// Each number whose files don't name exactly the migration at that version.
     pub(crate) expected_mismatches: &'static [&'static str],
 }
+pub(crate) struct StoreUpgradeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) list_indexes: &'static str,
+    pub(crate) expected_indexes: Vec<&'static str>,
+}
