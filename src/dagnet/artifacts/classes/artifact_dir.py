@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-from tempfile import mkdtemp
+from tempfile import TemporaryDirectory
 from typing import BinaryIO
 
 from dagnet.artifacts._helpers.sources import sources
@@ -22,6 +22,7 @@ class ArtifactDir:
         for name, handle in files.items():
             self._files["/".join(component(part) for part in name.split("/"))] = handle
         self._local = local
+        self._download: TemporaryDirectory | None = None
 
     @classmethod
     def from_path(cls, path: Path) -> ArtifactDir:
@@ -42,14 +43,21 @@ class ArtifactDir:
     def download(self) -> Path:
         if self._local is not None:
             return self._local
-        root: Path = Path(mkdtemp(prefix="dagnet-"))
+        self._download = TemporaryDirectory(prefix="dagnet-")
+        root: Path = Path(self._download.name)
         try:
             for name, handle in self._files.items():
                 output: Path = root / name
                 output.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(handle.download(), output)
         except BaseException:
-            shutil.rmtree(root)
+            self.close()
             raise
         self._local = root
         return root
+
+    def close(self) -> None:
+        if self._download is not None:
+            self._download.cleanup()
+            self._download = None
+            self._local = None

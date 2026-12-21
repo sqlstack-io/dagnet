@@ -51,7 +51,14 @@ def _cleanup(args: argparse.Namespace) -> int:
         policy.exclude_patterns += job.exclude_patterns
     print(f"Inspecting artifacts for {target}...", file=sys.stderr)
     store: BlobStore = open_artifact_store(project=args.project, target=target)
-    scanned: int = store.rebuild_index() if args.scan_store else 0
+    scanned, incomplete = store.scan() if args.scan_store else (0, [])
+    for upload in incomplete:
+        print(
+            f"Incomplete upload for run {upload.run_id}: {store.uri}/{upload.prefix} "
+            f"({upload.age_seconds}s old, {upload.size_bytes} bytes). "
+            "Left untouched. Retry with a new run ID.",
+            file=sys.stderr,
+        )
 
     def approve(candidates: tuple[Candidate, ...]) -> bool:
         for candidate in candidates:
@@ -72,6 +79,7 @@ def _cleanup(args: argparse.Namespace) -> int:
                 {
                     "store": store.uri,
                     "indexed": scanned,
+                    "incomplete_uploads": [asdict(upload) for upload in incomplete],
                     "candidates": [asdict(c) for c in preview],
                     "applied": applied,
                 }

@@ -2,8 +2,10 @@
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import obstore
+from obstore.exceptions import AlreadyExistsError
 
 from dagnet.artifacts._helpers.sources import sources
 from dagnet.artifacts.classes.blob_store import BlobStore
@@ -20,16 +22,45 @@ def publish(
     files: dict[str, Path] = sources(path)
     now: datetime = datetime.now(UTC)
     expires_at: datetime | None = _expiry(version=version, now=now)
-    claim: str = f"{prefix}/_VERSION.json"
-    metadata: Reservation = Reservation(version=version, files=tuple(files))
-    obstore.put(
-        store.backend, claim, metadata.model_dump_json().encode(), mode="create"
+    metadata: Reservation = Reservation(
+        owner=uuid4(), version=version, files=tuple(files)
     )
+    with store.index.upload_lock(metadata.owner):
+        store.index.begin(prefix=prefix, owner=metadata.owner)
+        uploaded: list[Payload] = _upload(
+            store=store, prefix=prefix, metadata=metadata, files=files
+        )
+        manifest: Manifest = Manifest(
+            version=version,
+            committed_at=datetime.now(UTC),
+            expires_at=expires_at,
+            codec=codec,
+            directory=path.is_dir(),
+            files=tuple(uploaded),
+        )
+        obstore.put(
+            store.backend,
+            f"{prefix}/_manifest.json",
+            manifest.model_dump_json().encode(),
+            mode="create",
+        )
+        store.index.record(manifest=manifest)
+    return f"{store.uri}/{prefix}"
+
+
+def _upload(
+    *, store: BlobStore, prefix: str, metadata: Reservation, files: dict[str, Path]
+) -> list[Payload]:
+    claim: str = f"{prefix}/_VERSION.json"
     try:
-        store.index.begin(prefix)
-    except BaseException:
-        obstore.delete(store.backend, claim)
-        raise
+        obstore.put(
+            store.backend, claim, metadata.model_dump_json().encode(), mode="create"
+        )
+    except AlreadyExistsError as error:
+        store.index.abandon(prefix)
+        raise AlreadyExistsError(
+            f"Reserved version: {prefix}. Retry with a new run ID."
+        ) from error
     uploaded: list[Payload] = []
     try:
         for name, source in files.items():
@@ -40,22 +71,7 @@ def publish(
         obstore.delete(store.backend, claim)
         store.index.abandon(prefix)
         raise
-    manifest: Manifest = Manifest(
-        version=version,
-        committed_at=datetime.now(UTC),
-        expires_at=expires_at,
-        codec=codec,
-        directory=path.is_dir(),
-        files=tuple(uploaded),
-    )
-    obstore.put(
-        store.backend,
-        f"{prefix}/_manifest.json",
-        manifest.model_dump_json().encode(),
-        mode="create",
-    )
-    store.index.record(manifest=manifest)
-    return f"{store.uri}/{prefix}"
+    return uploaded
 
 
 def _expiry(*, version: ArtifactVersion, now: datetime) -> datetime | None:

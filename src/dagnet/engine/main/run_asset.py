@@ -1,13 +1,15 @@
 """Run a Python asset on a worker and return only its storage identity."""
 
 from collections.abc import Callable, Mapping
+from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import UUID
 
-from dagnet.artifacts.main.version_prefix import version_prefix
+from dagnet.artifacts.classes.artifact_dir import ArtifactDir
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion
 from dagnet.engine.classes.asset_context import AssetContext
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
@@ -36,10 +38,13 @@ def run_asset(
         item=item,
     )
     _ = version_prefix(version)
-    arguments: dict[str, object] = {
-        name: load_input(store=store, version=source) for name, source in inputs.items()
-    }
-    with TemporaryDirectory() as root:
+    arguments: dict[str, object] = {}
+    with TemporaryDirectory() as root, ExitStack() as downloads:
+        for name, source in inputs.items():
+            value: object = load_input(store=store, version=source)
+            if isinstance(value, ArtifactDir):
+                downloads.callback(value.close)
+            arguments[name] = value
         result: object = function(AssetContext(Path(root)), **arguments)
         _ = save_output(store=store, version=version, value=result)
     return version

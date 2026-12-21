@@ -6,3 +6,4 @@ class Action(StrEnum):
     DELETE_ARCHIVED = "delete_archived"
     DELETE_TRANSIENT = "delete_transient"
     DELETE_ORPHAN = "delete_orphan"
+    FINISH_DELETE = "finish_delete"

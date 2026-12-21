@@ -31,14 +31,17 @@ def run_janitor(
             raise ArtifactError("Cleanup plan changed; preview again")
         try:
             for candidate in preview:
-                execute(
-                    store=store,
-                    db=db,
-                    candidate=candidate,
-                    policy=policy,
-                    now=now,
-                    job=job,
-                )
+                with store.protect(candidate.prefix):
+                    if store.pinned(candidate.prefix):
+                        raise ArtifactError("Artifact was pinned; preview again")
+                    execute(
+                        store=store,
+                        db=db,
+                        candidate=candidate,
+                        policy=policy,
+                        now=now,
+                        job=job,
+                    )
         except BaseException:
             db.commit()
             raise

@@ -6,10 +6,12 @@ import sys
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from uuid import UUID
+from unittest.mock import DEFAULT, Mock
+from uuid import UUID, uuid4
 
 import obstore
 import pytest
+from obstore.exceptions import AlreadyExistsError
 
 from dagnet import open_artifact_store
 from dagnet.artifacts.classes.blob_store import BlobStore
@@ -29,6 +31,107 @@ from tests.integration.src.dagnet.runtime.asset_io.main._test_types import Paylo
 
 
 @pytest.mark.parametrize(
+    "test_case", [PayloadCase("unknown owner", 5)], ids=lambda case: case.description
+)
+def test_given_a_missing_index_when_scanning_then_report_and_preserve_the_upload(
+    tmp_path: Path, uri: str, test_case: PayloadCase
+) -> None:
+    project: Path = tmp_path / "dagnet.toml"
+    project.write_text(
+        f'[targets.dev]\nartifact_store = "{uri}"\n[janitor]\nenabled = true\n'
+    )
+    store: BlobStore = open_artifact_store(project=project, target="dev")
+    version: ArtifactVersion = ArtifactVersion(
+        asset="orders", run_id=UUID("01932793-24bf-7ce5-98a7-f19e90c63817")
+    )
+    prefix: str = version_prefix(version)
+    claim: Reservation = Reservation(
+        owner=uuid4(), version=version, files=("data/part", "missing")
+    )
+    obstore.put(
+        store.backend, f"{prefix}/_VERSION.json", claim.model_dump_json().encode()
+    )
+    obstore.put(store.backend, f"{prefix}/data/part", b"items")
+    obstore.put(store.backend, f"{prefix}/unrelated", b"ignored")
+    result: subprocess.CompletedProcess = subprocess.run(
+        [
+            str(Path(sys.executable).with_name("dgn")),
+            "janitor",
+            "--project",
+            str(project),
+            "--target",
+            "dev",
+            "--scan-store",
+            "--auto-approve",
+            "--json",
+        ],
+        capture_output=True,
+        check=True,
+    )
+    report: dict = json.loads(result.stdout)
+    assert report["applied"] == 0 and not report["candidates"]
+    (upload,) = report["incomplete_uploads"]
+    assert upload["run_id"] == str(version.run_id) and upload["prefix"] == prefix
+    assert (
+        upload["size_bytes"] == test_case.expected_size and upload["age_seconds"] >= 0
+    )
+    assert b"new run ID" in result.stderr
+    with pytest.raises(AlreadyExistsError, match="new run ID"):
+        save_output(store=store, version=version, value=True)
+    assert store.reservation(prefix) == claim
+    assert bytes(obstore.get(store.backend, f"{prefix}/data/part").bytes()) == b"items"
+    retry: ArtifactVersion = replace(version, run_id=UUID(int=version.run_id.int + 1))
+    save_output(store=store, version=retry, value=True)
+    assert load_input(store=store, version=retry) is True
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [PayloadCase("interrupted cleanup", 1)],
+    ids=lambda case: case.description,
+)
+def test_given_an_interrupted_delete_when_resuming_then_only_metadata_remains_to_clean(
+    tmp_path: Path, uri: str, test_case: PayloadCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store: BlobStore = BlobStore(
+        database=tmp_path / "control.db", uri=uri, cache=tmp_path / "cache"
+    )
+    version: ArtifactVersion = ArtifactVersion(
+        asset="orders",
+        run_id=UUID("01932793-24bf-7ce5-98a7-f19e90c63817"),
+        retention="transient",
+    )
+    save_output(store=store, version=version, value=1)
+    prefix: str = version_prefix(version)
+    manifest: Manifest = store.manifest(prefix).model_copy(
+        update={"expires_at": datetime.now(UTC) - timedelta(days=1)}
+    )
+    obstore.put(
+        store.backend, f"{prefix}/_manifest.json", manifest.model_dump_json().encode()
+    )
+    assert store.rebuild_index() == 1
+    with monkeypatch.context() as patch:
+        delete: Mock = Mock(
+            wraps=obstore.delete,
+            side_effect=[DEFAULT, DEFAULT, InterruptedError(), DEFAULT],
+        )
+        patch.setattr(obstore, "delete", delete)
+        with pytest.raises(InterruptedError):
+            run_janitor(store=store, policy=Policy(enabled=True), approve=bool)
+        assert delete.call_args_list[2].args[1] == f"{prefix}/_VERSION.json"
+    assert store.rebuild_index() == 0
+    preview, applied = run_janitor(
+        store=store, policy=Policy(enabled=True), approve=bool
+    )
+    assert applied == test_case.expected_size and preview[0].action == "finish_delete"
+    assert store.reservation(prefix) is None
+    assert run_janitor(store=store, policy=Policy(enabled=True), approve=bool) == (
+        (),
+        0,
+    )
+
+
+@pytest.mark.parametrize(
     "test_case", [PayloadCase("lost task", 1)], ids=lambda case: case.description
 )
 def test_given_incomplete_uploads_when_one_task_is_lost_then_only_its_files_are_removed(
@@ -43,21 +146,26 @@ def test_given_incomplete_uploads_when_one_task_is_lost_then_only_its_files_are_
         item="active",
     )
     lost: ArtifactVersion = replace(active, item="lost")
+    owners: dict[ArtifactVersion, UUID] = {active: uuid4(), lost: uuid4()}
     for version in (active, lost):
         prefix: str = version_prefix(version)
-        store.index.begin(prefix)
-        claim: Reservation = Reservation(version=version, files=("part", "missing"))
+        store.index.begin(prefix=prefix, owner=owners[version])
+        claim: Reservation = Reservation(
+            owner=owners[version], version=version, files=("part", "missing")
+        )
         obstore.put(
             store.backend, f"{prefix}/_VERSION.json", claim.model_dump_json().encode()
         )
         obstore.put(store.backend, f"{prefix}/part", b"1")
-    store.index.task_ended(prefix=version_prefix(lost), status="LOST")
-    preview, applied = run_janitor(
-        store=store, policy=Policy(enabled=True), approve=bool
-    )
+    with store.index.upload_lock(owners[active]):
+        preview, applied = run_janitor(
+            store=store, policy=Policy(enabled=True), approve=bool
+        )
     assert applied == 1 and preview[0].prefix == version_prefix(lost)
     with pytest.raises(FileNotFoundError):
         obstore.head(store.backend, f"{version_prefix(lost)}/part")
+    save_output(store=store, version=lost, value=True)
+    assert load_input(store=store, version=lost) is True
     assert (
         obstore.head(store.backend, f"{version_prefix(active)}/part")["size"]
         == test_case.expected_size
@@ -115,12 +223,10 @@ def test_given_expired_versions_when_cleaning_then_archive_precedes_deletion(
             f"{prefix}/_manifest.json",
             manifest.model_dump_json().encode(),
         )
+    store.pin(pinned)
+    store.index.database.unlink()
+    store = open_artifact_store(project=project, target="dev")
     assert store.rebuild_index() == 5
-    with store.index.transaction() as db:
-        db.execute(
-            "UPDATE dgn_artifacts SET pinned=1 WHERE prefix=?",
-            (version_prefix(pinned),),
-        )
     untracked: str = f"{version_prefix(transient)}/other.txt"
     obstore.put(store.backend, untracked, b"untouched")
     preview: dict = json.loads(subprocess.check_output(command))

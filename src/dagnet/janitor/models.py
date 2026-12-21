@@ -27,3 +27,4 @@ class Candidate:
     action: Action
     digest: str | None
     size: int | None
+    owner: str | None

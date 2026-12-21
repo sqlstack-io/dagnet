@@ -60,6 +60,14 @@ The first command previews the actions as JSON. The second asks for confirmation
 | `transient` | Deletes the output after one day. |
 | `90d` | Archives the output after 90 days. Use another positive day count to change the duration. |
 
-Cleanup preserves pinned outputs and the latest durable version for each asset, partition and mapped item. It removes incomplete uploads only after a task fails, is cancelled or is marked lost.
+Cleanup preserves pinned outputs and the latest durable version for each asset, partition and mapped item. It removes incomplete uploads only when the local index identifies the writer and its upload lock has been released.
 
-Archived files stay in place but DagNet stops serving them. To restore a version before the archive period ends, remove its `_ARCHIVED.json` marker. Run `dgn janitor --target dev --scan-store --json` to rebuild the index from stored manifests and preview actions. This lists the store, unlike ordinary cleanup. A later cleanup can archive an expired version again, so exclude it to retain it.
+## Recover after losing the index
+
+Run `dgn janitor --target dev --scan-store --json` to list the store, rebuild the index from manifests and preview cleanup. Check `incomplete_uploads` for reservations with no matching local owner. Each entry shows the run ID, prefix, age in seconds and uploaded payload bytes. Even `--auto-approve` leaves these files alone. Retry with a new run ID.
+
+For manual cleanup, stop the writer and confirm that the reported prefix still has no `_manifest.json`. Delete only the payloads listed in that prefix's `_VERSION.json`, then delete `_VERSION.json` last. If a maintenance process stopped unexpectedly, confirm that no cleanup or pin operation is running before removing its `_CLEANING.json` marker. Leave the files alone if you cannot confirm ownership.
+
+## Restore an archived version
+
+Archived files stay in place but DagNet stops serving them. To restore a version before the archive period ends, remove its `_ARCHIVED.json` marker and rebuild the index with `dgn janitor --target dev --scan-store --json`. A later cleanup can archive an expired version again, so exclude it to retain it.

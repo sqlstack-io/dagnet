@@ -27,7 +27,10 @@ def bucket(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
         monkeypatch.setenv("AWS_ALLOW_HTTP", "true")
         monkeypatch.setenv("AWS_REGION", "us-east-1")
         name: str = f"orders-{uuid4().hex}"
-        with mock_aws(), urlopen(Request(f"{endpoint}/{name}", method="PUT"), timeout=5):
+        with (
+            mock_aws(),
+            urlopen(Request(f"{endpoint}/{name}", method="PUT"), timeout=5),
+        ):
             yield f"s3://{name}/outputs"
     finally:
         server.stop()

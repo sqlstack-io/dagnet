@@ -5,6 +5,10 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from datetime import datetime
 from pathlib import Path
+from uuid import UUID
+
+from filelock import FileLock, Timeout
+from obstore.exceptions import AlreadyExistsError
 
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import Manifest
@@ -20,8 +24,8 @@ class ArtifactIndex:
                 CREATE TABLE IF NOT EXISTS dgn_artifacts (
                     base TEXT NOT NULL, prefix TEXT NOT NULL, status TEXT NOT NULL,
                     digest TEXT, size INTEGER, format TEXT, committed_at TEXT,
-                    expires_at TEXT, archived_at TEXT, pinned INTEGER NOT NULL DEFAULT 0,
-                    task_status TEXT,
+                    expires_at TEXT, archived_at TEXT,
+                    owner TEXT,
                     PRIMARY KEY (base, prefix)
                 )
             """)
@@ -39,25 +43,30 @@ class ArtifactIndex:
             db.execute("BEGIN IMMEDIATE")
             yield db
 
-    def begin(self, prefix: str) -> None:
+    def upload_lock(self, owner: UUID) -> FileLock:
+        return FileLock(self.database.parent / "uploads" / f"{owner}.lock", timeout=0)
+
+    def lost(self, owner: UUID) -> bool:
+        try:
+            with self.upload_lock(owner):
+                return True
+        except Timeout:
+            return False
+
+    def begin(self, *, prefix: str, owner: UUID) -> None:
         with self.transaction() as db:
-            db.execute(
-                "INSERT INTO dgn_artifacts(base, prefix, status) VALUES (?, ?, 'uploading')",
-                (self.base, prefix),
+            result: sqlite3.Cursor = db.execute(
+                "INSERT OR IGNORE INTO dgn_artifacts(base, prefix, status, owner) VALUES (?, ?, 'uploading', ?)",
+                (self.base, prefix, str(owner)),
             )
+            if not result.rowcount:
+                raise AlreadyExistsError(prefix)
 
     def abandon(self, prefix: str) -> None:
         with self.transaction() as db:
             db.execute(
                 "DELETE FROM dgn_artifacts WHERE base=? AND prefix=? AND status='uploading'",
                 (self.base, prefix),
-            )
-
-    def task_ended(self, *, prefix: str, status: str) -> None:
-        with self.transaction() as db:
-            db.execute(
-                "UPDATE dgn_artifacts SET task_status=? WHERE base=? AND prefix=? AND status='uploading'",
-                (status, self.base, prefix),
             )
 
     def record(
@@ -70,7 +79,7 @@ class ArtifactIndex:
                     base, prefix, status, digest, size, format, committed_at, expires_at, archived_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (base, prefix) DO UPDATE SET
-                    status=excluded.status, digest=excluded.digest, size=excluded.size,
+                    status=excluded.status, digest=excluded.digest, size=excluded.size, owner=NULL,
                     format=excluded.format, committed_at=excluded.committed_at,
                     expires_at=excluded.expires_at, archived_at=excluded.archived_at
             """,

@@ -25,8 +25,18 @@ class Payload:
 
 
 class Reservation(BaseModel, frozen=True, extra="forbid"):
+    owner: UUID
     version: ArtifactVersion
     files: tuple[str, ...]
+    deleted_digest: str | None = None
+
+
+@dataclass(frozen=True)
+class IncompleteUpload:
+    prefix: str
+    run_id: str
+    age_seconds: int
+    size_bytes: int
 
 
 class ArchiveMarker(BaseModel, frozen=True, extra="forbid"):

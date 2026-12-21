@@ -72,6 +72,7 @@ def test_given_two_assets_when_workers_exchange_files_then_scratch_is_disposable
 
     @asset(retention="transient")
     def count(ctx: AssetContext, export: ArtifactDir) -> int:
+        scratch.append(export.download())
         with export.open("data") as stream:
             return len(stream.read())
 
@@ -93,6 +94,7 @@ def test_given_two_assets_when_workers_exchange_files_then_scratch_is_disposable
         inputs={"export": source},
     )
     assert result.retention == "transient"
+    assert not scratch[1].exists()
     assert load_input(store=producer, version=result) == test_case.expected_size
     with producer.index.transaction() as db:
         rows: list[sqlite3.Row] = db.execute(
