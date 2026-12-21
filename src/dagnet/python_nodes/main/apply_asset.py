@@ -45,9 +45,13 @@ def apply_asset(  # noqa: PLR0913
     for_each: Callable[..., object] | None = None,
     targets: Sequence[str] = (),
     cancel_grace: str | None = None,
+    retention: str = "keep",
+    cache: bool = False,
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
     """Apply Dagnet asset metadata to a Python function."""
 
+    if not isinstance(cache, bool):
+        raise PythonNodeDiscoveryError("cache must be a boolean")
     grace_seconds: int | None = cancel_grace_seconds(cancel_grace)
     discovered_by: str | None = _discover_name(for_each)
     declared: tuple[str, ...] = _declared_targets(for_each=for_each, targets=tuple(targets))
@@ -71,6 +75,8 @@ def apply_asset(  # noqa: PLR0913
             targets=declared,
             cancel_grace=cancel_grace,
             cancel_grace_seconds=grace_seconds,
+            retention=retention,
+            cache=cache,
         )
         return attach_definition(
             function=inner,

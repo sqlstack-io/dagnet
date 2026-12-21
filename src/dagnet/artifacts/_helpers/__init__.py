@@ -1,0 +1,1 @@
+"""Artifact paths and codecs."""
