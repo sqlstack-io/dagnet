@@ -1,4 +1,4 @@
-"""Only local configuration selects the project, interpreter, storage and plugins."""
+"""Run published code with worker-owned configuration, storage and plugins."""
 
 import json
 import shutil
@@ -6,6 +6,7 @@ import sys
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Timer
 
 import psutil
@@ -17,10 +18,18 @@ from dagnet.resources._helpers.cgroup import task_group
 from dagnet.resources.classes.local_pool import LocalPool
 from dagnet.resources.constants import MAX_PROCESSES, RENEW_SECONDS
 from dagnet.resources.exceptions import ResourceError
+from dagnet.resources.main._task_request import task_request
 from dagnet.resources.main.launch_task import launch_task
 from dagnet.resources.main.local_capacity import local_capacity
-from dagnet.resources.main._task_request import task_request
-from dagnet.resources.models import AssetTask, Invocation, Resources, WorkerSettings
+from dagnet.resources.models import (
+    AssetTask,
+    PublishedInvocation,
+    Resources,
+    WorkerSettings,
+)
+from dagnet.snapshots.classes.bundle_store import BundleStore
+from dagnet.snapshots.main.install_bundle import install_bundle
+from dagnet.snapshots.main.prepare_environment import prepare_environment
 
 
 class WorkerSession:
@@ -32,8 +41,8 @@ class WorkerSession:
         client: RemoteWorker,
         config: WorkerSettings,
     ) -> None:
-        self.project = project.with_name("project.py")
-        self.pool = LocalPool(self.project)
+        self.pool = LocalPool(project)
+        self.bundles = BundleStore(store)
         self.store = store
         self.client = client
         self.config = config
@@ -93,6 +102,11 @@ class WorkerSession:
                     "worker_id": str(self.config.identity),
                     "pool": self.config.pool,
                     "units": json.loads(units),
+                    "environment": {
+                        "image": self.config.model_dump(mode="json")["image_bundle"]
+                    }
+                    if self.config.image_bundle
+                    else "uv",
                     "enforcement": "hard" if hard else "watchdog",
                 }
             )
@@ -121,9 +135,9 @@ class WorkerSession:
             return
 
     def _execute(self, *, claim: dict, units: str) -> None:
-        invocation: Invocation = TypeAdapter(Invocation).validate_python(
-            claim.get("invocation")
-        )
+        invocation: PublishedInvocation = TypeAdapter(
+            PublishedInvocation
+        ).validate_python(claim.get("invocation"))
         if (
             claim["worker_id"] != str(self.config.identity)
             or invocation.version.asset != claim["node"]
@@ -134,8 +148,47 @@ class WorkerSession:
         binding: dict[str, str] = LocalWorker.bind_claim(
             units, json.dumps(request), grants
         )
+        if (
+            self.config.image_bundle is not None
+            and self.config.image_bundle != invocation.bundle
+        ):
+            raise ResourceError(
+                "Published code or environment differs from worker image"
+            )
+        with TemporaryDirectory() as scratch:
+            project: Path = install_bundle(
+                source=self.bundles.fetch(invocation.bundle),
+                expected=invocation.bundle,
+                store=Path(scratch),
+                location=invocation.location,
+                snapshot=invocation.snapshot,
+            )
+            self._run(
+                invocation=invocation,
+                project=project,
+                units=units,
+                grants=grants,
+                binding=binding,
+            )
+
+    def _run(
+        self,
+        *,
+        invocation: PublishedInvocation,
+        project: Path,
+        units: str,
+        grants: str,
+        binding: dict[str, str],
+    ) -> None:
+        interpreter: Path = (
+            Path(sys.executable)
+            if self.config.image_bundle is not None
+            else prepare_environment(
+                project=project, cache=self.store.cache, bundle=invocation.bundle
+            )
+        )
         task: AssetTask = AssetTask(
-            project=self.project,
+            project=project / "project.py",
             uri=self.store.uri,
             database=self.store.index.database,
             cache=self.store.cache,
@@ -148,4 +201,4 @@ class WorkerSession:
         with self.pool.bind(
             task=task, units=units, grants=grants, binding=binding
         ) as bound:
-            launch_task(task=task, pool=self.pool, bound=bound)
+            launch_task(task=task, pool=self.pool, bound=bound, interpreter=interpreter)

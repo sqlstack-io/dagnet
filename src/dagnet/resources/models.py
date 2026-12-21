@@ -13,12 +13,14 @@ from dagnet.resources.constants import (
     CPU,
     GPU,
     GPU_MEMORY,
+    LOCAL,
     MEMORY,
     SIZE_UNITS,
     WHOLE,
 )
 from dagnet.resources.exceptions import ResourceError
 from dagnet.resources.types import Amount, Name, Size
+from dagnet.snapshots.models import Bundle
 
 
 class NvidiaSettings(BaseModel, frozen=True, extra="forbid"):
@@ -126,6 +128,13 @@ class Invocation:
 
 
 @dataclass(frozen=True)
+class PublishedInvocation(Invocation):
+    bundle: Bundle
+    location: UUID
+    snapshot: UUID
+
+
+@dataclass(frozen=True)
 class AssetTask(Invocation):
     project: Path
     uri: str
@@ -138,6 +147,14 @@ class WorkerSettings(BaseModel, frozen=True, extra="forbid"):
     server: str
     pool: Name
     identity: UUID
+    env_mode: Literal["uv", "local"] = "uv"
+    image_bundle: Bundle | None = None
     token_env: Name = "DGN_WORKER_TOKEN"
     idle_shutdown: str = "0s"
     launcher: Literal["subprocess"] = "subprocess"
+
+    @model_validator(mode="after")
+    def checked_image(self) -> Self:
+        if (self.env_mode == LOCAL) != (self.image_bundle is not None):
+            raise ResourceError("Set image_bundle exactly when env_mode is local")
+        return self

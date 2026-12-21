@@ -41,6 +41,7 @@ fn given_a_busy_worker_when_claims_compete_then_capacity_and_incarnations_are_fe
                 install_resources(&store).await?;
                 let worker = Heartbeat {
                     worker_id: Uuid::now_v7(),
+                    environment: None,
                     pool: "compute".into(),
                     enforcement: Enforcement::Watchdog,
                     units: vec![ResourceUnit {

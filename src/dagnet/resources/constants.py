@@ -2,6 +2,7 @@
 
 CPU: str = "cpu"
 AUTO: str = "auto"
+LOCAL: str = "local"
 PROBES: str = "dagnet.probes"
 BINDERS: str = "dagnet.binders"
 EXCLUSIVE: str = "exclusive"

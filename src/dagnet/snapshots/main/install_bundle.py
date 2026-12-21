@@ -1,10 +1,12 @@
 """Verify a download in isolation before publishing its files to the location cache."""
 
 import hashlib
+import re
 import shutil
 import tarfile
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import BinaryIO
 from uuid import UUID
 
 import zstandard
@@ -28,35 +30,7 @@ def install_bundle(
             )
         stream.seek(0)
         project: Path = Path(scratch)
-        files: list[Path] = []
-        with (
-            zstandard.ZstdDecompressor().stream_reader(stream) as reader,
-            tarfile.open(fileobj=reader, mode="r|") as archive,
-        ):
-            for member in archive:
-                path: Path = Path(member.name)
-                if (
-                    not member.isfile()
-                    or not path.parts
-                    or path.is_absolute()
-                    or PureWindowsPath(member.name).drive
-                    or "\\" in member.name
-                    or ":" in member.name
-                    or ".." in path.parts
-                    or EXCLUDED.intersection(path.parts)
-                ):
-                    raise SnapshotError(f"Unsafe bundle member: {member.name}")
-                destination: Path = project / path
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                with (
-                    archive.extractfile(member) as content,
-                    destination.open("xb") as output,
-                ):
-                    shutil.copyfileobj(content, output)
-                destination.chmod(0o555 if member.mode & 0o111 else 0o444)
-                files.append(path)
-        if any(Path(name) not in files for name in REQUIRED):
-            raise SnapshotError("Incomplete project bundle")
+        files: list[Path] = _extract(stream=stream, project=project)
         with (project / "uv.lock").open("rb") as lock:
             if hashlib.file_digest(lock, "sha256").hexdigest() != expected.env_hash:
                 raise SnapshotError(
@@ -65,3 +39,37 @@ def install_bundle(
         return Path(
             save_snapshot(project, store, (str(location), str(snapshot)), files)
         )
+
+
+def _member_path(member: tarfile.TarInfo) -> Path:
+    path: Path = Path(member.name)
+    if (
+        not member.isfile()
+        or not path.parts
+        or re.search(r"^/|[\\:]|(?:^|/)\.\.(?:/|$)", member.name)
+        or EXCLUDED.intersection(path.parts)
+    ):
+        raise SnapshotError(f"Unsafe bundle member: {member.name}")
+    return path
+
+
+def _extract(*, stream: BinaryIO, project: Path) -> list[Path]:
+    files: list[Path] = []
+    with (
+        zstandard.ZstdDecompressor().stream_reader(stream) as reader,
+        tarfile.open(fileobj=reader, mode="r|") as archive,
+    ):
+        for member in archive:
+            path: Path = _member_path(member)
+            destination: Path = project / path
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with (
+                archive.extractfile(member) as content,
+                destination.open("xb") as output,
+            ):
+                shutil.copyfileobj(content, output)
+            destination.chmod(0o555 if member.mode & 0o111 else 0o444)
+            files.append(path)
+    if any(Path(name) not in files for name in REQUIRED):
+        raise SnapshotError("Incomplete project bundle")
+    return files

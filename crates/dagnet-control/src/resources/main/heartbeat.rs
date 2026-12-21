@@ -51,7 +51,7 @@ pub async fn heartbeat(store: &ControlStore, report: &Heartbeat) -> Result<(), C
              VALUES($1,$2) \
              ON CONFLICT(worker_id) \
              DO UPDATE SET units=excluded.units",
-            vec![Parameter::Text(worker), encode(&report.units)?],
+            vec![Parameter::Text(worker), encode(report)?],
         )
         .await?;
         Ok((tx, ()))

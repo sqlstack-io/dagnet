@@ -13,10 +13,17 @@ from dagnet.snapshots.exceptions import SnapshotError
 from dagnet.snapshots.main.install_bundle import install_bundle
 from dagnet.snapshots.main.pack_bundle import pack_bundle
 from dagnet.snapshots.models import Bundle
+from tests.integration.src.dagnet.runtime.snapshots.main._test_types import BundleCase
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [BundleCase("changed source", "changed", "does not match")],
+    ids=lambda case: case.description,
+)
 def test_given_two_generations_when_installed_then_share_only_unchanged_files(
     tmp_path: Path,
+    test_case: BundleCase,
 ) -> None:
     root: Path = tmp_path / "project"
     root.mkdir()
@@ -27,7 +34,7 @@ def test_given_two_generations_when_installed_then_share_only_unchanged_files(
     first: Path = tmp_path / "first"
     bundle: Bundle = pack_bundle(root=root, output=first)
     for field in ("code_hash", "env_hash"):
-        with pytest.raises(SnapshotError, match="does not match"):
+        with pytest.raises(SnapshotError, match=test_case.expected_error):
             install_bundle(
                 source=first,
                 expected=replace(bundle, **{field: "0" * 64}),
@@ -39,7 +46,7 @@ def test_given_two_generations_when_installed_then_share_only_unchanged_files(
     old: Path = install_bundle(
         source=first, expected=bundle, store=store, location=location, snapshot=uuid4()
     )
-    (root / "project.py").write_text("changed")
+    (root / "project.py").write_text(test_case.value)
     second: Path = tmp_path / "second"
     new: Path = install_bundle(
         source=second,
@@ -49,11 +56,21 @@ def test_given_two_generations_when_installed_then_share_only_unchanged_files(
         snapshot=uuid4(),
     )
     assert (old / "project.py").read_text() == "project.py"
-    assert (new / "project.py").read_text() == "changed"
+    assert (new / "project.py").read_text() == test_case.value
     assert (old / "uv.lock").samefile(new / "uv.lock")
 
 
-def test_given_a_link_when_installing_then_reject_the_archive(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BundleCase("outside link", "../other", "Unsafe bundle member"),
+        BundleCase("internal link", "other", "Unsafe bundle member"),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_link_when_installing_then_reject_the_archive(
+    tmp_path: Path, test_case: BundleCase
+) -> None:
     source: Path = tmp_path / "archive"
     with (
         source.open("xb") as stream,
@@ -62,12 +79,12 @@ def test_given_a_link_when_installing_then_reject_the_archive(tmp_path: Path) ->
     ):
         link: tarfile.TarInfo = tarfile.TarInfo("project.py")
         link.type = tarfile.SYMTYPE
-        link.linkname = "../other"
+        link.linkname = test_case.value
         archive.addfile(link)
     expected: Bundle = Bundle(
         hashlib.sha256(source.read_bytes()).hexdigest(), "", source.stat().st_size
     )
-    with pytest.raises(SnapshotError, match="Unsafe bundle member"):
+    with pytest.raises(SnapshotError, match=test_case.expected_error):
         install_bundle(
             source=source,
             expected=expected,

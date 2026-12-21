@@ -1,7 +1,7 @@
 //! Reject impossible requests against advertised capacity before assigning a position.
 
 use crate::resources::_helpers::records::{decode, encode};
-use crate::resources::models::{QueuedTask, ResourceUnit};
+use crate::resources::models::{Heartbeat, QueuedTask, ResourceUnit};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::{query::query, write::write};
 use dagnet_store::store::models::{ControlStore, Parameter};
@@ -21,10 +21,11 @@ pub async fn enqueue_task(
             vec![Parameter::Text(task.pool.clone()), Parameter::Integer(now)],
         )
         .await?;
-        let mut fits = templates.iter().any(|units| task.request.fits(units));
+        let mut fits = task.request.invocation.is_none()
+            && templates.iter().any(|units| task.request.fits(units));
         for row in rows {
-            let units: Vec<ResourceUnit> = decode(&row["units"])?;
-            if task.request.fits(&units) {
+            let worker: Heartbeat = decode(&row["units"])?;
+            if worker.supports(&task.request) && task.request.fits(&worker.units) {
                 fits = true;
                 break;
             }
@@ -43,6 +44,12 @@ pub async fn enqueue_task(
             )
             .await?;
             return Ok((tx, ()));
+        }
+        if let Some(invocation) = &task.request.invocation {
+            return Err(ControlError::Invalid(format!(
+                "No online worker in {} can place {} with environment {}",
+                task.pool, task.request.node, invocation["bundle"]["env_hash"]
+            )));
         }
         Err(ControlError::Invalid(format!(
             "No worker in {} can place {}",

@@ -2,7 +2,7 @@
 
 use crate::resources::_helpers::records::{decode, encode};
 use crate::resources::main::_next_grant::next_grant;
-use crate::resources::models::{ClaimedTask, Grant, ResourceUnit, TaskRequest};
+use crate::resources::models::{ClaimedTask, Grant, Heartbeat, TaskRequest};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::{query::query, write::write};
 use dagnet_store::store::models::{ControlStore, Parameter};
@@ -28,7 +28,7 @@ pub async fn claim_task(
         )
         .await?;
         let row = rows.first().ok_or(ControlError::Fenced(None))?;
-        let units: Vec<ResourceUnit> = decode(&row["units"])?;
+        let report: Heartbeat = decode(&row["units"])?;
         let (tx, _) = query(
             tx,
             "DELETE FROM {prefix}resource_leases \
@@ -60,14 +60,19 @@ pub async fn claim_task(
             vec![Parameter::Text(worker.clone()), Parameter::Integer(now)],
         )
         .await?;
-        let tasks: Vec<TaskRequest> = rows
-            .iter()
-            .map(|row| decode(&row["request"]))
-            .collect::<Result<_, _>>()?;
-        let Some((index, grants)) = next_grant(&units, &active, &tasks) else {
+        let mut tasks: Vec<TaskRequest> = Vec::new();
+        let mut ids: Vec<serde_json::Value> = Vec::new();
+        for row in rows {
+            let request = decode(&row["request"])?;
+            if report.supports(&request) {
+                tasks.push(request);
+                ids.push(row["task_id"].clone());
+            }
+        }
+        let Some((index, grants)) = next_grant(&report.units, &active, &tasks) else {
             return Ok((tx, None));
         };
-        let task_id: Uuid = serde_json::from_value(rows[index]["task_id"].clone())
+        let task_id: Uuid = serde_json::from_value(ids.swap_remove(index))
             .map_err(|e| ControlError::Invalid(e.to_string()))?;
         let lease_id = Uuid::now_v7();
         let (tx, _) = query(

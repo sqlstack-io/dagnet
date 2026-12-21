@@ -69,6 +69,7 @@ impl LocalWorker {
         let worker_id = Uuid::now_v7();
         let report = Heartbeat {
             worker_id,
+            environment: None,
             pool: worker_id.to_string(),
             units: Vec::new(),
             enforcement: Enforcement::Hard,

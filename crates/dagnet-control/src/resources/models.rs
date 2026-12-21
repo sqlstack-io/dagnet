@@ -66,11 +66,40 @@ pub enum Enforcement {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Environment {
+    Uv,
+    Image { code_hash: String, env_hash: String },
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Heartbeat {
     pub worker_id: Uuid,
     pub pool: String,
     pub units: Vec<ResourceUnit>,
     pub enforcement: Enforcement,
+    pub environment: Option<Environment>,
+}
+
+impl Heartbeat {
+    pub fn supports(&self, request: &TaskRequest) -> bool {
+        let Some(invocation) = &request.invocation else {
+            return true;
+        };
+        let bundle = &invocation["bundle"];
+        let (Some(code), Some(env)) = (bundle["code_hash"].as_str(), bundle["env_hash"].as_str())
+        else {
+            return false;
+        };
+        match &self.environment {
+            Some(Environment::Uv) => true,
+            Some(Environment::Image {
+                code_hash,
+                env_hash,
+            }) => code_hash == code && env_hash == env,
+            None => false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

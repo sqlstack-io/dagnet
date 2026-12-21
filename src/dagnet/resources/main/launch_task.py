@@ -26,6 +26,7 @@ def launch_task(
     task: AssetTask,
     pool: LocalPool,
     bound: tuple[dict[str, str], list[int]] | None = None,
+    interpreter: Path | None = None,
 ) -> ArtifactVersion:
     cores: str = str(task.resources.cpu or 1)
     env: dict[str, str] = dict(
@@ -55,7 +56,7 @@ def launch_task(
         payload.write_bytes(TypeAdapter(AssetTask).dump_json(task))
         with subprocess.Popen(
             [
-                sys.executable,
+                interpreter or sys.executable,
                 "-c",
                 "from dagnet.resources.main._run_task import run_task; run_task()",
                 str(payload),
@@ -63,6 +64,7 @@ def launch_task(
                 ",".join(map(str, cpus)),
             ],
             env=env,
+            cwd=task.project.parent if interpreter else None,
             stdout=sys.stderr,
             start_new_session=True,
         ) as child:
