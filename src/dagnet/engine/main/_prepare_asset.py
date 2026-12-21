@@ -12,11 +12,10 @@ from dagnet.artifacts.models import ArtifactVersion
 from dagnet.engine.main._result_key import result_key
 from dagnet.engine.main._reuse_result import reuse_result
 from dagnet.engine.main.execute_asset import execute_asset
-from dagnet.engine.models import AssetTask
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition
 from dagnet.resources.main.launch_task import launch_task
-from dagnet.resources.models import Resources
+from dagnet.resources.models import AssetTask, Resources
 
 
 def prepare_asset(

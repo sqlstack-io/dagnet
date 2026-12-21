@@ -12,9 +12,9 @@ import psutil
 from pydantic import TypeAdapter
 
 from dagnet.artifacts.models import ArtifactVersion
-from dagnet.engine.models import AssetTask
 from dagnet.resources._helpers.cgroup import task_group
 from dagnet.resources.exceptions import ResourceError
+from dagnet.resources.models import AssetTask
 
 
 def launch_task(*, task: AssetTask) -> ArtifactVersion:

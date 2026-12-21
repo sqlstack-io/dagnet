@@ -9,10 +9,10 @@ from pydantic import TypeAdapter
 
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.engine.main.execute_asset import execute_asset
-from dagnet.engine.models import AssetTask
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition
 from dagnet.resources.exceptions import ResourceError
+from dagnet.resources.models import AssetTask
 
 
 def run_task() -> None:

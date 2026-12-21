@@ -1,10 +1,12 @@
 """Plan partial overrides separately from complete asset declarations."""
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, StrictInt, model_validator
 
+from dagnet.artifacts.models import ArtifactVersion
 from dagnet.resources.constants import CPU, GPU, GPU_MEMORY, MEMORY, SIZE_UNITS
 from dagnet.resources.exceptions import ResourceError
 from dagnet.resources.types import Amount, Name, Size
@@ -68,3 +70,16 @@ class ResourcePlan:
     after: Resources | None
     applied: list[str] = field(default_factory=list)
     skipped: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class AssetTask:
+    project: Path
+    uri: str
+    database: Path
+    cache: Path
+    inputs: dict[str, ArtifactVersion]
+    version: ArtifactVersion
+    parameters: dict[str, object]
+    key: str | None
+    resources: Resources

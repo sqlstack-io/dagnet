@@ -2,6 +2,7 @@
 
 import json
 import os
+import secrets
 import sqlite3
 import subprocess
 import sys
@@ -12,11 +13,85 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Timer
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 
-def publish(root):
+def exercise_resources(client, worker, dispatcher, identity):
+    def post(path, token, expected, body=None):
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        client.request("POST", f"/api/v1/{path}", json.dumps(body), headers)
+        response = client.getresponse()
+        data = response.read()
+        assert response.status == expected, (response.status, data)
+        return json.loads(data) if data else None
+
+    base = f"workers/{identity}"
+    report = {
+        "worker_id": identity,
+        "pool": "compute",
+        "enforcement": "watchdog",
+        "units": [
+            {
+                "kind": "gpu",
+                "unit_id": "gpu:0",
+                "capacity_micros": 1000000,
+                "divisible": True,
+                "memory_bytes": 16,
+                "attributes": {"model": "A"},
+            }
+        ],
+    }
+    post(f"{base}/heartbeat", None, 403, report)
+    post(f"{base}/heartbeat", dispatcher, 403, report)
+    post(f"{base}/heartbeat", worker, 403, dict(report, pool="other"))
+    post(f"{base}/heartbeat", worker, 204, report)
+    task = {
+        "pool": "compute",
+        "task_id": str(uuid4()),
+        "placement_timeout_ms": 30000,
+        "request": {
+            "node": "orders",
+            "resources": {
+                "gpu": {
+                    "amount_micros": 500000,
+                    "memory_bytes": 6,
+                    "attributes": {"model": ["A"]},
+                }
+            },
+        },
+    }
+    post("tasks", worker, 403, task)
+    post("tasks", dispatcher, 403, dict(task, pool="other"))
+    post("tasks", dispatcher, 202, task)
+    post(f"workers/{uuid4()}/claim", worker, 403)
+    claim = post(f"{base}/claim", worker, 200)
+    assert claim["task_id"] == task["task_id"]
+    assert claim["grants"] == [
+        {"unit_id": "gpu:0", "amount_micros": 500000, "memory_bytes": 6}
+    ]
+    post(f"{base}/finish", worker, 409, dict(claim, lease_id=str(uuid4())))
+    post(f"{base}/finish", worker, 204, claim)
+    assert post(f"{base}/claim", worker, 200) is None
+
+
+def publish(root, resources=False):
+    worker, dispatcher, identity = (
+        secrets.token_hex(),
+        secrets.token_hex(),
+        str(uuid4()),
+    )
+    env = {}
+    if resources:
+        env["DGN_SMOKE_PRINCIPALS"] = json.dumps(
+            {
+                worker: {"Worker": {"worker_id": identity, "pool": "compute"}},
+                dispatcher: {"Dispatcher": {"pool": "compute"}},
+            }
+        )
     with subprocess.Popen(
-        [sys.argv[1], "dev"], cwd=root, env={}, stdout=subprocess.PIPE, text=True
+        [sys.argv[1], "dev"], cwd=root, env=env, stdout=subprocess.PIPE, text=True
     ) as server:
         timeout = Timer(30, server.kill)
         timeout.start()
@@ -28,6 +103,8 @@ def publish(root):
                 response = client.getresponse()
                 assert response.status == 200
                 snapshot = json.load(response)
+                if resources:
+                    exercise_resources(client, worker, dispatcher, identity)
         finally:
             timeout.cancel()
             server.kill()
@@ -58,15 +135,23 @@ with TemporaryDirectory() as directory:
     ):
         job.write_text(invalid)
         rejected = subprocess.run(
-            [sys.argv[1], "dev"], cwd=root, env={}, capture_output=True, timeout=10, check=False
+            [sys.argv[1], "dev"],
+            cwd=root,
+            env={},
+            capture_output=True,
+            timeout=10,
+            check=False,
         )
         assert rejected.returncode and message in rejected.stderr, rejected.stderr
     job.write_text(declaration.replace("daily_orders", "morning_orders"))
     second = publish(root)
     assert {p.name for p in root.iterdir()} == {"project.py", "job.toml", ".dagnet"}
     with closing(sqlite3.connect(root / ".dagnet" / "control.sqlite3")) as store:
-        tables = store.execute("SELECT name FROM sqlite_schema WHERE type = 'table'").fetchall()
+        tables = store.execute(
+            "SELECT name FROM sqlite_schema WHERE type = 'table'"
+        ).fetchall()
         assert tables == [("dgn_snapshots",)], tables
         rows = store.execute("SELECT snapshot FROM dgn_snapshots ORDER BY id")
         assert [json.loads(row[0]) for row in rows] == [first, second]
+    publish(root, resources=True)
     print(json.dumps([first["job"]["name"], second["job"]["name"]]))

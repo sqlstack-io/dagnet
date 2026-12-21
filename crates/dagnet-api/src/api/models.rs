@@ -6,6 +6,13 @@ use crate::api::_helpers::{administrators, person_preferences, service_accounts}
 use crate::api::constants::CSRF_HEADER;
 use dagnet_auth::access::models::BuiltinRole;
 
+/// Set only by the host's authentication middleware, never from a request body.
+#[derive(Clone, Debug, Deserialize)]
+pub enum ResourcePrincipal {
+    Worker { worker_id: uuid::Uuid, pool: String },
+    Dispatcher { pool: String },
+}
+
 /// Shared administration operations and errors, without host-specific routes.
 #[derive(Debug, utoipa::OpenApi)]
 #[openapi(
