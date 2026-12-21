@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/sqlstack-io/dagnet/compare/v0.1.2...v0.1.3) (2026-12-21)
+
+
+### Bug Fixes
+
+* report invalid audit metadata and test the standalone runtime against SQLBuild ([#11](https://github.com/sqlstack-io/dagnet/issues/11)) ([d753ed8](https://github.com/sqlstack-io/dagnet/commit/d753ed8dc98daf062937e962aeae823b832f5ad5))
+
 ## [0.1.2](https://github.com/sqlstack-io/dagnet/compare/v0.1.1...v0.1.2) (2026-12-21)
 
 
