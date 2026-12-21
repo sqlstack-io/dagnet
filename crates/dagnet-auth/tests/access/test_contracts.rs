@@ -25,6 +25,10 @@ mod role_helpers;
 mod test_audit;
 #[path = "test_audit_retention.rs"]
 mod test_audit_retention;
+#[path = "test_cli_login.rs"]
+mod test_cli_login;
+#[path = "test_custom_roles.rs"]
+mod test_custom_roles;
 #[path = "test_decision_matrix.rs"]
 mod test_decision_matrix;
 #[path = "test_recovery.rs"]

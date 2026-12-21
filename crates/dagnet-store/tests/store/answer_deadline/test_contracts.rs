@@ -6,3 +6,6 @@ mod helpers;
 mod test_answer_deadline;
 #[path = "test_types.rs"]
 mod test_types;
+
+#[path = "test_change_relay.rs"]
+mod test_change_relay;

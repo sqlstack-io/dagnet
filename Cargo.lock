@@ -929,6 +929,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "croner",
+ "dagnet-control",
  "dagnet-store",
  "proptest",
  "reqwest 0.13.5",

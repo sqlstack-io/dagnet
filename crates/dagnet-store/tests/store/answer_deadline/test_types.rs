@@ -24,3 +24,9 @@ pub(crate) struct SilencingProxy {
     pub(crate) silence: tokio::sync::watch::Sender<bool>,
     pub(crate) task: tokio::task::JoinHandle<()>,
 }
+pub(crate) struct ChangeRelayTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) payloads: &'static [&'static str],
+    pub(crate) silence_listener: bool,
+    pub(crate) expected_relay_running: bool,
+}

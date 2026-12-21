@@ -32,3 +32,12 @@ pub(super) struct SendChangesTestCase {
     pub(super) expected_failure: Option<&'static str>,
     pub(super) expected_refusal: bool,
 }
+
+pub(super) struct RetryTestCase {
+    pub(super) description: &'static str,
+    pub(super) status: reqwest::StatusCode,
+    pub(super) lost: bool,
+    pub(super) grace_seconds: u64,
+    pub(super) expected_attempts: usize,
+    pub(super) expected_outage: bool,
+}

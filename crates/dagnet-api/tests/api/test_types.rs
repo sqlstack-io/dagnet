@@ -1,4 +1,10 @@
 use crate::store_test_types::Backend;
+pub(crate) struct PreferenceTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_default: bool,
+}
+
 pub(crate) struct ServiceAccountLifecycleTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -49,4 +55,10 @@ pub(crate) struct EncodingTestCase {
     pub(crate) limit: usize,
     pub(crate) expected_status: reqwest::StatusCode,
     pub(crate) expected_field: Option<&'static str>,
+}
+
+pub(crate) struct ClientTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) path: &'static str,
+    pub(crate) expected_status: reqwest::StatusCode,
 }

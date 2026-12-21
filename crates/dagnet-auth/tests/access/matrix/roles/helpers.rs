@@ -84,3 +84,63 @@ pub(crate) fn denial(error: ControlError) -> String {
         .unwrap_or_default()
         .to_owned()
 }
+use crate::authorization::matrix_types::DefaultRole;
+use dagnet_auth::access::{
+    main::decisions::authorize_person::authorize_person, models::PermissionScope,
+};
+use serde_json::{Value, json};
+pub(crate) async fn applied_grants(
+    store: &ControlStore,
+    roles: &RoleFixture,
+    (permissions, nodes): (Value, Value),
+) -> [bool; 3] {
+    let tx = begin(store, TransactionMode::Write).await.expect("begin");
+    let (tx, _) = query(
+        tx,
+        "DELETE FROM dgn_effective_roles WHERE location_id=$1",
+        vec![Parameter::Id(roles.location_id)],
+    )
+    .await
+    .expect("clear role");
+    let grant = json!([{"nodes":["tag:orders"],"permissions":permissions,"resolved_nodes":{"tag:orders":nodes}}]);
+    let (tx, _) = query(
+        tx,
+        "INSERT INTO dgn_effective_roles SELECT $1,'development','orders_support',$2 WHERE $3",
+        vec![
+            Parameter::Id(roles.location_id),
+            Parameter::Text(grant.to_string()),
+            Parameter::Boolean(!permissions.is_null()),
+        ],
+    )
+    .await
+    .expect("replace grants");
+    commit(tx).await.expect("commit");
+    let mut applied = [false; 3];
+    for (allowed, (action, node)) in applied.iter_mut().zip([
+        (Action::View, "orders"),
+        (Action::JobRun, "orders"),
+        (Action::View, "products"),
+    ]) {
+        let scope = PermissionScope {
+            action,
+            location_id: Some(roles.location_id),
+            target: Some("development".into()),
+            nodes: [node.to_owned()].into(),
+        };
+        let decision = authorize_person(
+            begin(store, TransactionMode::Write).await.expect("begin"),
+            (&roles.context, roles.member_id),
+            &scope,
+            DefaultRole::None,
+        )
+        .await;
+        let Ok((tx, context)) = decision else {
+            assert!(matches!(decision, Err(ControlError::Denied { .. })));
+            continue;
+        };
+        commit(tx).await.expect("finish");
+        assert_eq!(context.granting_role, "orders_support");
+        *allowed = true;
+    }
+    applied
+}

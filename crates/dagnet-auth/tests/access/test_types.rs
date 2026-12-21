@@ -1,6 +1,12 @@
 pub(crate) use crate::fault_types::TransactionFault;
 use crate::store_test_types::Backend;
 
+pub(crate) struct CustomRoleTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_removed: [bool; 3],
+}
+
 pub(crate) struct AdministratorTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
@@ -41,4 +47,14 @@ pub(crate) struct DecisionMatrixTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) expected_matrix: &'static str,
+}
+pub(crate) struct CliLoginTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_exchanges: usize,
+}
+pub(crate) struct OidcLoginTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_allowed: usize,
 }

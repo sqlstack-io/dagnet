@@ -198,3 +198,44 @@ pub(crate) async fn release_writer(mut session: PostgresSession) {
         .await
         .expect("release locks");
 }
+
+tokio::task_local! {
+    static LOG: std::cell::RefCell<Vec<String>>;
+}
+
+pub(crate) fn logging_store(store: &ControlStore) -> ControlStore {
+    let mut store = store.clone();
+    let log = |line: &str| {
+        let _ = LOG.try_with(|messages| messages.borrow_mut().push(line.to_owned()));
+    };
+    let ControlStore::Postgres(postgres) = &mut store else {
+        let ControlStore::Sqlite(sqlite) = &mut store else {
+            unreachable!()
+        };
+        sqlite.host.log_line = log;
+        return store;
+    };
+    postgres.host.log_line = log;
+    store
+}
+
+pub(crate) async fn with_server_log<T>(future: impl Future<Output = T>) -> (T, Vec<String>) {
+    LOG.scope(Default::default(), async {
+        (future.await, LOG.with(std::cell::RefCell::take))
+    })
+    .await
+}
+
+pub(crate) async fn lock_row(
+    store: &ControlStore,
+) -> Option<sqlx_core::transaction::Transaction<'static, sqlx_postgres::Postgres>> {
+    let ControlStore::Postgres(postgres) = store else {
+        return None;
+    };
+    let mut transaction = postgres.pool.begin().await.expect("row lock session");
+    sqlx_core::query::query("SELECT 1 FROM dgn_scheduler_lease WHERE name='scheduler' FOR UPDATE")
+        .execute(&mut *transaction)
+        .await
+        .expect("lock the lease row");
+    Some(transaction)
+}

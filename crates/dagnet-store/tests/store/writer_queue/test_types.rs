@@ -36,3 +36,20 @@ pub(super) struct WriterWaitingForLockTestCase {
     /// Whether a holder is reported while the writer waits for the other process's lock, and once it has taken it.
     pub(super) expected_outcome: (bool, bool),
 }
+pub(super) type WaiterOutcome = (u64, bool);
+pub(super) struct WriterSummaryTestCase {
+    pub(super) description: &'static str,
+    pub(super) backend: Backend,
+    /// How long the holding writer keeps the lock while the others queue.
+    pub(super) held: std::time::Duration,
+    /// How long a third waiter waits before the request it serves is dropped.
+    pub(super) gave_up_after: std::time::Duration,
+    /// The holder's turns and whether its longest hold covers the hold; each waiter's turns and whether its longest wait covers the hold, then the dropped waiter's waits and whether its longest covers how long it waited; whether three writers were waiting at once; and whether the log lines are one overall summary then operation lines.
+    pub(super) expected_outcome: (
+        u64,
+        bool,
+        (WaiterOutcome, WaiterOutcome, WaiterOutcome),
+        bool,
+        bool,
+    ),
+}

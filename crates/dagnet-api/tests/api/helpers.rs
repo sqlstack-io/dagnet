@@ -123,7 +123,7 @@ pub(crate) async fn post(
 pub(crate) async fn get(store: &ControlStore, principal: Uuid, path: &str) -> (StatusCode, Value) {
     request(store, principal, (Method::GET, path, &Value::Null)).await
 }
-async fn request(
+pub(crate) async fn request(
     store: &ControlStore,
     principal: Uuid,
     (method, path, body): (Method, &str, &Value),

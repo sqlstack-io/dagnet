@@ -293,3 +293,132 @@ impl OtherProcessLock {
         }
     }
 }
+use crate::writer_queue::test_types::WriterSummaryTestCase;
+use dagnet_store::{
+    store::testing::contended_lines,
+    store_notes::{main::within_store_request::within_store_request, models::StoreRequest},
+    writer_summary::main::writer_summary::writer_summary,
+};
+use std::sync::PoisonError;
+#[test]
+fn given_writers_queued_behind_a_long_hold_when_summarized_then_health_details_and_the_log_show_their_waits_and_the_hold()
+ {
+    let held = Duration::from_millis(1200);
+    let test_cases = [
+        WriterSummaryTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            held,
+            gave_up_after: Duration::from_millis(300),
+            expected_outcome: (1, true, ((1, true), (1, true), (1, true)), true, true),
+        },
+        WriterSummaryTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            held,
+            gave_up_after: Duration::from_millis(300),
+            expected_outcome: (1, true, ((1, true), (1, true), (1, true)), true, true),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            // Routes of their own, since PostgreSQL test stores share one database and its writer gate.
+            let unique = uuid::Uuid::now_v7().simple();
+            let routes = [
+                format!("/api/orders/{unique}/hold"),
+                format!("/api/orders/{unique}/first"),
+                format!("/api/orders/{unique}/second"),
+                format!("/api/orders/{unique}/gave-up"),
+            ];
+            let serving = |route: &str| {
+                let timings: Arc<StoreRequest> = Arc::new(StoreRequest::default());
+                *timings.route.lock().unwrap_or_else(PoisonError::into_inner) =
+                    Some(route.to_owned());
+                timings
+            };
+            let holder =
+                within_store_request(serving(&routes[0]), begin(store, TransactionMode::Write))
+                    .await
+                    .expect("the holding writer takes the lock");
+            assert_eq!(
+                store
+                    .writer_holder()
+                    .expect("holder")
+                    .map(|(route, _)| route),
+                Some(routes[0].clone())
+            );
+            let waiter = |route: &str| {
+                within_store_request(serving(route), async {
+                    let transaction = begin(store, TransactionMode::Write)
+                        .await
+                        .expect("a waiting writer gets its turn");
+                    commit(transaction)
+                        .await
+                        .expect("the waiting writer commits");
+                })
+            };
+            let release = async {
+                tokio::time::sleep(test_case.held).await;
+                commit(holder).await.expect("the holding writer commits");
+            };
+            // Its client goes away while it waits, so the request it serves is dropped mid-wait.
+            let gives_up = async {
+                let waited = tokio::time::timeout(
+                    test_case.gave_up_after,
+                    within_store_request(serving(&routes[3]), begin(store, TransactionMode::Write)),
+                )
+                .await;
+                drop(waited);
+            };
+            tokio::join!(waiter(&routes[1]), waiter(&routes[2]), gives_up, release);
+            let summary = store
+                .writer_activity()
+                .expect("activity")
+                .and_then(|activity| writer_summary(&activity))
+                .expect("writer summary");
+            let operation = |route: &str| {
+                summary
+                    .operations
+                    .iter()
+                    .find(|operation| operation.operation == route)
+                    .cloned()
+                    .unwrap_or_else(|| panic!("{route} in {summary:?}"))
+            };
+            let held_ms = test_case.held.as_millis() as u64;
+            let (holding, (first, second), gave_up) = (
+                operation(&routes[0]),
+                (operation(&routes[1]), operation(&routes[2])),
+                operation(&routes[3]),
+            );
+            let gave_up_ms = test_case.gave_up_after.as_millis() as u64;
+            let lines = contended_lines(&summary);
+            assert_eq!(
+                (
+                    holding.turns,
+                    holding.hold_ms.max >= held_ms,
+                    (
+                        (first.turns, first.wait_ms.max >= held_ms - 100),
+                        (second.turns, second.wait_ms.max >= held_ms - 100),
+                        (gave_up.turns, gave_up.wait_ms.max >= gave_up_ms),
+                    ),
+                    summary.peak_waiting >= 3,
+                    lines
+                        .first()
+                        .is_some_and(|line| line.starts_with("writer_summary "))
+                        && lines[1..]
+                            .iter()
+                            .all(|line| line.starts_with("writer_summary_operation operation=\"")),
+                ),
+                test_case.expected_outcome,
+                "{}: {summary:?} {lines:?}",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}

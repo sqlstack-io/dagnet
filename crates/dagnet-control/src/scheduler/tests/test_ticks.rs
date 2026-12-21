@@ -194,6 +194,22 @@ fn given_a_cron_schedule_when_a_gap_folds_due_times_then_the_catch_up_tick_count
     let utc = |text: &str| DateTime::parse_from_rfc3339(text).expect("time").to_utc();
     let test_cases = [
         CronCatchUpTestCase {
+            description: "a subsecond cursor skips the occurrence in its own second",
+            expression: "* * * * *",
+            last_tick_for: "2026-03-01T00:00:00.500Z",
+            now: "2026-03-01T00:01:00.500Z",
+            expected_tick: "2026-03-01T00:01:00Z",
+            expected_missed: None,
+        },
+        CronCatchUpTestCase {
+            description: "a yearly schedule folds the intervening years into the latest tick",
+            expression: "0 0 1 1 *",
+            last_tick_for: "2010-01-01T00:00:00Z",
+            now: "2026-03-01T00:00:00Z",
+            expected_tick: "2026-01-01T00:00:00Z",
+            expected_missed: Some((16, "2011-01-01T00:00:00Z", "2025-01-01T00:00:00Z")),
+        },
+        CronCatchUpTestCase {
             description: "a three-and-a-half hour gap in a per-minute schedule",
             expression: "* * * * *",
             last_tick_for: "2026-03-01T00:00:00Z",
