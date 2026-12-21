@@ -18,6 +18,13 @@ impl OutboxChange for Note {
     }
 }
 
+pub(super) struct OutboxAdmissionTestCase {
+    pub(super) description: &'static str,
+    pub(super) second: Note,
+    pub(super) expected_conflict: bool,
+    pub(super) expected_queued: Vec<Note>,
+}
+
 pub(super) struct SendChangesTestCase {
     pub(super) description: &'static str,
     pub(super) first_answer: Option<u16>,
