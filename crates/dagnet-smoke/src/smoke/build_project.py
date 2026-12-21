@@ -3,15 +3,16 @@
 import json
 import runpy
 import sys
-from importlib.util import module_from_spec, spec_from_file_location
+from importlib.machinery import ModuleSpec
+from importlib.util import module_from_spec
 from pathlib import Path
 from queue import Queue
 
-# Load only this package. Adding the source root would expose sibling products too.
-package = Path(__file__).resolve().parents[4] / "src" / "dagnet" / "__init__.py"
-spec = spec_from_file_location("dagnet", package)
+# Mount the graph engine without loading the installed asset API or its dependencies.
+package = Path(__file__).resolve().parents[4] / "src" / "dagnet"
+spec = ModuleSpec("dagnet", loader=None, is_package=True)
+spec.submodule_search_locations = [str(package)]
 sys.modules["dagnet"] = module_from_spec(spec)
-spec.loader.exec_module(sys.modules["dagnet"])
 
 from dagnet.engine.classes.dag_engine import DagEngine  # noqa: E402
 from dagnet.engine.models import EngineGraph, EngineLimits  # noqa: E402

@@ -1,0 +1,63 @@
+"""Immutable metadata for a version of an asset."""
+
+import hashlib
+import json
+from dataclasses import asdict, dataclass
+from uuid import UUID
+
+from pydantic import AwareDatetime, BaseModel
+
+
+@dataclass(frozen=True)
+class ArtifactVersion:
+    asset: str
+    run_id: UUID
+    retention: str = "keep"
+    partition: tuple[tuple[str, str], ...] = ()
+    item: str | None = None
+
+
+@dataclass(frozen=True)
+class Payload:
+    name: str
+    size: int
+    sha256: str
+
+
+class Reservation(BaseModel, frozen=True, extra="forbid"):
+    owner: UUID
+    version: ArtifactVersion
+    files: tuple[str, ...]
+    deleted_digest: str | None = None
+
+
+@dataclass(frozen=True)
+class IncompleteUpload:
+    prefix: str
+    run_id: str
+    age_seconds: int
+    size_bytes: int
+
+
+class ArchiveMarker(BaseModel, frozen=True, extra="forbid"):
+    asset: str
+    run_id: UUID
+    archived_at: AwareDatetime
+    delete_after: AwareDatetime
+
+
+class Manifest(BaseModel, frozen=True, extra="forbid"):
+    version: ArtifactVersion
+    committed_at: AwareDatetime
+    expires_at: AwareDatetime | None
+    codec: str
+    directory: bool
+    files: tuple[Payload, ...]
+
+    @property
+    def digest(self) -> str:
+        content: bytes = json.dumps(
+            [self.codec, self.directory, [asdict(file) for file in self.files]],
+            sort_keys=True,
+        ).encode()
+        return hashlib.sha256(content).hexdigest()
