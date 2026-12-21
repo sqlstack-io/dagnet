@@ -7,6 +7,7 @@ from pathlib import Path
 import psutil
 from pydantic import TypeAdapter
 
+from dagnet._native import LocalWorker
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.engine.main.execute_asset import execute_asset
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
@@ -41,6 +42,8 @@ def run_task() -> None:
 
 
 def _bind(task: AssetTask) -> None:
+    if psutil.WINDOWS:
+        LocalWorker.limit_task(task.resources.memory_bytes())
     process: psutil.Process = psutil.Process()
     if hasattr(process, "cpu_affinity"):
         process.cpu_affinity(process.cpu_affinity()[: task.resources.cpu or 1])

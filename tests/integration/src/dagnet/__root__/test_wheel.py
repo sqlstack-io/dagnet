@@ -2,6 +2,7 @@
 
 import json
 import logging
+import subprocess
 import sys
 from datetime import UTC, datetime
 from importlib import import_module
@@ -32,6 +33,22 @@ for path in sorted(files):
     name = ".".join(("dagnet", *path.with_suffix("").parts)).removesuffix(".__init__")
     assert Path(import_module(name).__file__).resolve() == installed / path
 print(f"Imported {len(files)} installed sources")
+
+if sys.platform == "win32":
+    subprocess.run(
+        [sys.executable, "-I", "-c", """
+from dagnet._native import LocalWorker
+LocalWorker.limit_task(256 * 1024**2)
+try:
+    bytearray(300 * 1024**2)
+except MemoryError:
+    print('Windows job refused allocation above lease')
+else:
+    raise AssertionError('worker exceeded its job limit')
+"""],
+        check=True,
+        timeout=30,
+    )
 
 from dagnet.diagnostics.classes.diagnostic_record_redactor import (
     DiagnosticRecordRedactor,

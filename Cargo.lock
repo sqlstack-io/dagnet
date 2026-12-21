@@ -911,6 +911,7 @@ version = "0.1.2"
 dependencies = [
  "dagnet-control",
  "dagnet-core",
+ "dagnet-process",
  "dagnet-python",
  "dagnet-selector-syntax",
  "dagnet-store",

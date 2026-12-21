@@ -1,6 +1,8 @@
 //! Windows: each claim's worker runs in a private named job owned by, and open only to, this account.
 
+use std::io::{Error, Result};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::ptr::null;
 
 use windows_sys::Win32::Foundation::{
     DuplicateHandle, ERROR_ALREADY_EXISTS, ERROR_FILE_NOT_FOUND, GetLastError, HANDLE,
@@ -19,9 +21,11 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
 };
 use windows_sys::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
-    JobObjectBasicAccountingInformation, OpenJobObjectW, QueryInformationJobObject,
-    TerminateJobObject,
+    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_JOB_MEMORY,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicAccountingInformation,
+    JobObjectExtendedLimitInformation, OpenJobObjectW, QueryInformationJobObject,
+    SetInformationJobObject, TerminateJobObject,
 };
 use windows_sys::Win32::System::SystemServices::{JOB_OBJECT_QUERY, JOB_OBJECT_TERMINATE};
 use windows_sys::Win32::System::Threading::{
@@ -317,5 +321,41 @@ fn resume(process_id: u32) -> std::io::Result<()> {
     if resumed == 0 {
         return Err(std::io::Error::other("worker has no thread to resume"));
     }
+    Ok(())
+}
+
+#[allow(unsafe_code)]
+pub(crate) fn limit_task(memory_bytes: usize) -> Result<()> {
+    // SAFETY: default security and no name create a non-inheritable, private job.
+    let handle = unsafe { CreateJobObjectW(null(), null()) };
+    if handle.is_null() {
+        return Err(Error::last_os_error());
+    }
+    let job = owned(handle);
+    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if memory_bytes > 0 {
+        limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_JOB_MEMORY;
+        limits.JobMemoryLimit = memory_bytes;
+    }
+    let size = u32::try_from(size_of_val(&limits)).map_err(Error::other)?;
+    // SAFETY: the live job and extended information record outlast the call.
+    let configured = unsafe {
+        SetInformationJobObject(
+            job.as_raw_handle(),
+            JobObjectExtendedLimitInformation,
+            (&raw const limits).cast(),
+            size,
+        )
+    };
+    if configured == 0 {
+        return Err(Error::last_os_error());
+    }
+    // SAFETY: both handles refer to live objects owned by the calling process.
+    if unsafe { AssignProcessToJobObject(job.as_raw_handle(), GetCurrentProcess()) } == 0 {
+        return Err(Error::last_os_error());
+    }
+    // Closing the job kills its members, including us. Let process exit close it.
+    std::mem::forget(job);
     Ok(())
 }

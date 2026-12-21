@@ -29,6 +29,13 @@ pub(crate) struct LocalWorker {
 
 #[pymethods]
 impl LocalWorker {
+    #[cfg(windows)]
+    #[staticmethod]
+    fn limit_task(memory_bytes: usize) -> PyResult<()> {
+        dagnet_process::ownership::main::limit_task::limit_task(memory_bytes)?;
+        Ok(())
+    }
+
     #[staticmethod]
     fn inventory(
         units: &str,

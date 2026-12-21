@@ -33,7 +33,10 @@ def launch_task(*, task: AssetTask) -> ArtifactVersion:
     with (
         TemporaryDirectory() as root,
         task_group(task.resources) as group,
-        local_lease(task=task, hard=group is not None) as (worker, binding),
+        local_lease(task=task, hard=group is not None or psutil.WINDOWS) as (
+            worker,
+            binding,
+        ),
     ):
         env.update(binding)
         payload: Path = Path(root) / "task.json"
