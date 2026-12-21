@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/sqlstack-io/dagnet/compare/v0.1.1...v0.1.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* install DagNet directly in site-packages ([#8](https://github.com/sqlstack-io/dagnet/issues/8)) ([cbf5223](https://github.com/sqlstack-io/dagnet/commit/cbf5223712622bfb717e2ba748a977b0714c66f5))
+
 ## [0.1.1](https://github.com/sqlstack-io/dagnet/compare/v0.1.0...v0.1.1) (2026-12-21)
 
 
