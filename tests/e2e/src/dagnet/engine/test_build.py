@@ -1,4 +1,4 @@
-"""Exercise discovery, planning and execution across the dgn process boundary."""
+"""Exercise discovery, planning and execution across the fixture host process boundary."""
 
 import json
 import os
@@ -94,7 +94,7 @@ def test_given_a_graph_when_built_then_only_success_reaches_the_last_node(
 ) -> None:
     (tmp_path / "project.py").write_text(_PROJECT.replace(*test_case.change))
     plan: subprocess.CompletedProcess[str] = subprocess.run(
-        [os.environ["DGN_BIN"], "plan"],
+        [os.environ["DAGNET_FIXTURE_HOST"], "plan"],
         cwd=tmp_path,
         capture_output=True,
         text=True,
@@ -109,7 +109,7 @@ def test_given_a_graph_when_built_then_only_success_reaches_the_last_node(
         "publish": ["balance"],
     }
     result: subprocess.CompletedProcess[str] = subprocess.run(
-        [os.environ["DGN_BIN"], "build"], cwd=tmp_path, capture_output=True, text=True, timeout=15
+        [os.environ["DAGNET_FIXTURE_HOST"], "build"], cwd=tmp_path, capture_output=True, text=True, timeout=15
     )
     assert (tmp_path / "opened").exists(), result.stderr
     assert (tmp_path / "published").exists() == (test_case.expected_exit == 0), result.stderr
@@ -137,7 +137,7 @@ def test_given_invalid_edges_when_building_then_discovery_fails_before_import(
         'raise RuntimeError("imported project")\n' + _PROJECT.replace(*test_case.change)
     )
     result: subprocess.CompletedProcess[str] = subprocess.run(
-        [os.environ["DGN_BIN"], "build"], cwd=tmp_path, capture_output=True, text=True, timeout=15
+        [os.environ["DAGNET_FIXTURE_HOST"], "build"], cwd=tmp_path, capture_output=True, text=True, timeout=15
     )
     assert result.returncode == 1
     assert result.stdout == ""
@@ -154,7 +154,7 @@ def test_given_a_blocked_node_when_logging_then_the_first_line_arrives_before_re
 ) -> None:
     (tmp_path / "project.py").write_text(_BLOCKED)
     with subprocess.Popen(
-        [os.environ["DGN_BIN"], "build"],
+        [os.environ["DAGNET_FIXTURE_HOST"], "build"],
         cwd=tmp_path,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -181,7 +181,7 @@ def test_given_a_busy_build_when_interrupted_then_stdout_stays_clean_and_retry_s
 ) -> None:
     (tmp_path / "project.py").write_text(_BLOCKED)
     with subprocess.Popen(
-        [os.environ["DGN_BIN"], "build"],
+        [os.environ["DAGNET_FIXTURE_HOST"], "build"],
         cwd=tmp_path,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -199,7 +199,7 @@ def test_given_a_busy_build_when_interrupted_then_stdout_stays_clean_and_retry_s
     assert not (tmp_path / "published").exists()
     (tmp_path / "release").touch()
     retry: subprocess.CompletedProcess[str] = subprocess.run(
-        [os.environ["DGN_BIN"], "build"],
+        [os.environ["DAGNET_FIXTURE_HOST"], "build"],
         cwd=tmp_path,
         text=True,
         capture_output=True,

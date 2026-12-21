@@ -1,0 +1,4 @@
+name = "orders_job"
+description = "Verify the order count."
+select = "tag:daily"
+schedule = { cron = "* * * * *", timezone = "UTC" }
