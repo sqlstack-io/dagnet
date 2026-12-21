@@ -37,6 +37,99 @@ const NEXT: Schema<'static> = Schema {
     ],
     ..SCHEMA
 };
+const HISTORY: Schema<'static> = Schema {
+    sqlite_baseline_checksums: &["orders-baseline"],
+    postgres_baseline_checksums: &["orders-baseline"],
+    migrations: &[Migration {
+        sqlite: "CREATE TABLE {prefix}replacement (id BIGINT PRIMARY KEY, note TEXT); \
+                 INSERT INTO {prefix}replacement (id) SELECT id FROM {prefix}orders; \
+                 DROP TABLE {prefix}orders; ALTER TABLE {prefix}replacement RENAME TO {prefix}orders",
+        ..ADD_NOTE
+    }],
+    components: &[
+        SCHEMA.components[0],
+        Component {
+            migrations: &[],
+            ..NEXT.components[1]
+        },
+    ],
+    ..BASE
+};
+
+#[test]
+fn given_an_unversioned_store_when_upgrading_then_only_known_baselines_preserve_references() {
+    let test_cases = [
+        MigrationTestCase {
+            description: "SQLite rebuild",
+            backend: Backend::Sqlite,
+            expected_version: 2,
+        },
+        MigrationTestCase {
+            description: "PostgreSQL alteration",
+            backend: Backend::Postgres,
+            expected_version: 2,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate(store, &BASE).await.expect("create");
+            let mut tx = begin(store, TransactionMode::Write)
+                .await
+                .expect("prepare history");
+            for sql in [
+                "INSERT INTO dgn_orders VALUES (7)",
+                "INSERT INTO dgn_items VALUES (7)",
+                "DROP TABLE dgn_schema_components",
+                "ALTER TABLE dgn_schema_version DROP COLUMN version",
+                "UPDATE dgn_schema_version SET checksum='unknown'",
+            ] {
+                (tx, _) = query(tx, sql, vec![]).await.expect("seed");
+            }
+            commit(tx).await.expect("commit");
+            assert!(plan_migration(store, &HISTORY).await.is_err());
+            assert!(migrate(store, &HISTORY).await.is_err());
+            let tx = begin(store, TransactionMode::Write)
+                .await
+                .expect("known baseline");
+            let (tx, _) = query(
+                tx,
+                "UPDATE dgn_schema_version SET checksum='orders-baseline'",
+                vec![],
+            )
+            .await
+            .expect("checksum");
+            commit(tx).await.expect("commit");
+            assert_eq!(
+                plan_migration(store, &HISTORY).await.expect("plan").history,
+                MigrationPlan::Upgrade {
+                    from: 1,
+                    to: test_case.expected_version,
+                    names: vec!["0002_add_note".into()]
+                },
+                "{}",
+                test_case.description
+            );
+            migrate(store, &HISTORY).await.expect("upgrade");
+            migrate(store, &HISTORY).await.expect("reopen");
+            let tx = begin(store, TransactionMode::Read).await.expect("read");
+            let (tx, rows) = query(
+                tx,
+                "SELECT id FROM dgn_orders JOIN dgn_items ON order_id=id WHERE note IS NULL",
+                vec![],
+            )
+            .await
+            .expect("join");
+            commit(tx).await.expect("finish");
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0]["id"], 7);
+            close_test_store(fixture).await;
+        });
+    }
+}
 
 #[test]
 fn given_a_component_migration_when_a_store_opens_then_only_that_component_moves_to_its_new_version()

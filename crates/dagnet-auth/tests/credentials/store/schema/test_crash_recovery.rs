@@ -32,7 +32,8 @@ fn given_a_process_killed_between_commits_when_the_store_reopens_then_every_ackn
         let survived = surviving_locations(&path);
 
         assert_eq!(
-            acknowledged, test_case.expected_acknowledged,
+            acknowledged.len(),
+            test_case.expected_acknowledged,
             "{}: the writer was killed, not finished",
             test_case.description
         );
@@ -42,8 +43,8 @@ fn given_a_process_killed_between_commits_when_the_store_reopens_then_every_ackn
             test_case.description
         );
         assert!(
-            survived >= test_case.expected_acknowledged,
-            "{}: {acknowledged} acknowledged, {survived} survived",
+            acknowledged.is_subset(&survived),
+            "{}: {acknowledged:?} acknowledged, {survived:?} survived",
             test_case.description
         );
     }

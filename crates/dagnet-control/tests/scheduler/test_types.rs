@@ -1,6 +1,12 @@
 //! Leadership scenarios run independently on both supported engines.
 
 use crate::store_test_types::Backend;
+pub(crate) struct HistoryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_seconds: [i64; 3],
+}
+
 pub(crate) struct LeadershipTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

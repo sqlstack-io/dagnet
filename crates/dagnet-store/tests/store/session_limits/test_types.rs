@@ -3,6 +3,11 @@
 use dagnet_store::causes::models::ControlCauseCase;
 use dagnet_store::store::models::TransactionMode;
 
+pub(super) struct PoolTestCase {
+    pub(super) description: &'static str,
+    pub(super) expected_size: u32,
+}
+
 #[derive(Debug)]
 pub(super) struct SessionLimitTestCase {
     pub(super) description: &'static str,

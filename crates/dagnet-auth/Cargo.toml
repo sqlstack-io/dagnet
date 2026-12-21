@@ -22,6 +22,7 @@ utoipa.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+dagnet-store = { workspace = true, features = ["test-support"] }
 futures-util.workspace = true
 reqwest.workspace = true
 rusqlite.workspace = true

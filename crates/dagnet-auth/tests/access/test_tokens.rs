@@ -5,6 +5,7 @@ use dagnet_auth::credentials::main::identities::create_principal::create_princip
 use dagnet_auth::credentials::main::locations::create_location::create_location;
 use dagnet_auth::credentials::main::tokens::authenticate_token::authenticate_token;
 use dagnet_auth::credentials::main::tokens::issue_token::issue_token;
+use dagnet_auth::credentials::main::tokens::reissue_run_token::reissue_run_token;
 use dagnet_auth::credentials::main::tokens::revoke_token::revoke_token;
 use dagnet_auth::credentials::main::tokens::rotate_token::rotate_token;
 use dagnet_auth::credentials::models::{AuditContext, CredentialScope};
@@ -323,7 +324,15 @@ fn given_scoped_tokens_when_revoked_or_the_run_ends_then_all_replicas_reject_the
                     .expect("old run credential revoked")
                     .is_none()
             );
-            let issued = rotated;
+            let issued = reissue_run_token(store, &context, (run_id, claim_id), expiry)
+                .await
+                .expect("relaunch");
+            assert!(
+                authenticate_token(&replica, &rotated.bearer)
+                    .await
+                    .expect("earlier worker")
+                    .is_none()
+            );
             assert_eq!(
                 authenticate_token(&replica, &issued.bearer)
                     .await
@@ -489,6 +498,37 @@ fn given_a_location_token_rotated_with_an_overlap_when_both_are_used_then_both_w
             let stops_at: chrono::DateTime<Utc> =
                 serde_json::from_value(audits[0]["after_json"]["old_token_stops_at"].clone())
                     .expect("old token stop time");
+            let (tx, deadlines) = query(
+                begin(store, TransactionMode::Read).await.expect("read"),
+                "SELECT revoked_at FROM dgn_access_tokens WHERE token_id=$1",
+                vec![dagnet_store::store::models::Parameter::Id(
+                    issued.identity.token_id,
+                )],
+            )
+            .await
+            .expect("deadline");
+            commit(tx).await.expect("finish");
+            let stored: chrono::DateTime<Utc> =
+                serde_json::from_value(deadlines[0]["revoked_at"].clone())
+                    .expect("stored deadline");
+            assert_eq!(stored, stops_at);
+            for (at, expected) in [
+                (stops_at - Duration::milliseconds(1), true),
+                (stops_at, false),
+            ] {
+                let observed = dagnet_store::store::testing::with_database_clock(
+                    at,
+                    authenticate_token(store, &issued.bearer),
+                )
+                .await
+                .expect("automatic expiry");
+                assert_eq!(
+                    observed.is_some(),
+                    expected,
+                    "{} at {at}",
+                    test_case.description
+                );
+            }
             let revoked = revoke_token(store, &context, issued.identity.token_id)
                 .await
                 .expect("revoke old token");

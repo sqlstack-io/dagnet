@@ -87,6 +87,13 @@ pub(crate) async fn open_test_store(backend: Backend) -> Option<TestStore> {
         });
     };
     let url = std::env::var("DAGNET_TEST_CONTROL_POSTGRES_URL").ok()?;
+    let mut isolated_url = reqwest::Url::parse(&url).expect("test PostgreSQL URL");
+    assert!(
+        !isolated_url
+            .query_pairs()
+            .any(|(key, _)| matches!(key.as_ref(), "dbname" | "user" | "password" | "options")),
+        "put the test database and credentials in the URL path and authority; tests reserve options for schema isolation"
+    );
     let admin = sqlx_postgres::PgPool::connect(&url)
         .await
         .expect("connect to test PostgreSQL");
@@ -99,7 +106,6 @@ pub(crate) async fn open_test_store(backend: Backend) -> Option<TestStore> {
         .execute(&admin)
         .await
         .expect("create isolated test database");
-    let mut isolated_url = reqwest::Url::parse(&url).expect("test PostgreSQL URL");
     isolated_url.set_path(&schema);
     let url = isolated_url.as_str();
     let setup = sqlx_postgres::PgPool::connect(url)

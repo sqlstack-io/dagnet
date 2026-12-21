@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -31,7 +32,11 @@ pub(crate) fn write_until_killed_when_spawned() {
 }
 
 /// Kill a writer running `test` after `commits` acknowledgements; return them and the WAL bytes.
-pub(crate) fn kill_writer_after(test: &str, path: &Path, commits: usize) -> (usize, u64) {
+pub(crate) fn kill_writer_after(
+    test: &str,
+    path: &Path,
+    commits: usize,
+) -> (BTreeSet<String>, u64) {
     let name = format!(
         "{}::{test}",
         module_path!()
@@ -52,9 +57,12 @@ pub(crate) fn kill_writer_after(test: &str, path: &Path, commits: usize) -> (usi
     let acknowledged = BufReader::new(child.stdout.take().expect("writer output"))
         .lines()
         .map(|line| line.expect("writer line"))
-        .filter(|line| line.starts_with(ACKNOWLEDGED))
+        .filter_map(|line| {
+            line.strip_prefix(ACKNOWLEDGED)
+                .map(|index| format!("orders-{index}"))
+        })
         .take(commits)
-        .count();
+        .collect();
     child.kill().expect("kill writer");
     child.wait().expect("reap writer");
     let mut wal = path.as_os_str().to_owned();
@@ -63,8 +71,8 @@ pub(crate) fn kill_writer_after(test: &str, path: &Path, commits: usize) -> (usi
     (acknowledged, wal_bytes)
 }
 
-/// The number of locations a reopened store holds.
-pub(crate) fn surviving_locations(path: &Path) -> usize {
+/// The location names a reopened store holds.
+pub(crate) fn surviving_locations(path: &Path) -> BTreeSet<String> {
     run(async {
         let store = open_store(path.to_str().expect("UTF-8 path"))
             .await
@@ -72,15 +80,13 @@ pub(crate) fn surviving_locations(path: &Path) -> usize {
         let transaction = begin(&store, TransactionMode::Read)
             .await
             .expect("begin read");
-        let (transaction, rows) = query(
-            transaction,
-            "SELECT COUNT(*) AS locations FROM dgn_locations",
-            vec![],
-        )
-        .await
-        .expect("count locations");
+        let (transaction, rows) = query(transaction, "SELECT name FROM dgn_locations", vec![])
+            .await
+            .expect("read locations");
         commit(transaction).await.expect("finish read");
-        usize::try_from(rows[0]["locations"].as_i64().expect("count")).expect("count")
+        rows.into_iter()
+            .map(|row| row["name"].as_str().expect("name").to_owned())
+            .collect()
     })
 }
 

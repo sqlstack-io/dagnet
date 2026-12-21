@@ -1,4 +1,10 @@
 use crate::store_test_types::Backend;
+pub(crate) struct PeopleTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_role: &'static str,
+}
+
 pub(crate) struct PreferenceTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

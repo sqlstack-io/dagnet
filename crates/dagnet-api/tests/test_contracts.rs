@@ -10,6 +10,8 @@ mod store_test_types;
 mod test_client;
 #[path = "api/test_encoding.rs"]
 mod test_encoding;
+#[path = "api/test_people.rs"]
+mod test_people;
 #[path = "api/test_preferences.rs"]
 mod test_preferences;
 #[path = "api/test_service_accounts.rs"]

@@ -1,10 +1,60 @@
 //! PostgreSQL holds every server session to a statement and an idle-in-transaction limit, and a session it cuts off is reported.
 
 use crate::session_limits::helpers::{cut_off_session, session_limits};
+use crate::session_limits::test_types::PoolTestCase;
 use crate::session_limits::test_types::{CutOffReport, CutOffTestCase, SessionLimitTestCase};
+use crate::store_helpers::HOST;
 use crate::store_helpers::run;
 use dagnet_store::causes::models::ControlCauseCase;
 use dagnet_store::store::models::TransactionMode;
+use dagnet_store::store::{
+    main::{
+        available_connections::available_connections, open_postgres_store::open_postgres_store,
+    },
+    models::ControlStore,
+};
+
+#[test]
+fn given_a_pool_size_when_postgres_opens_then_the_pool_honors_the_limit_and_reports_reserved_slots()
+{
+    let test_cases = [
+        PoolTestCase {
+            description: "small pool",
+            expected_size: 3,
+        },
+        PoolTestCase {
+            description: "single connection",
+            expected_size: 1,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Ok(url) = std::env::var("DAGNET_TEST_CONTROL_POSTGRES_URL") else {
+                return;
+            };
+            let ControlStore::Postgres(store) =
+                open_postgres_store(&url, (test_case.expected_size, HOST))
+                    .await
+                    .expect("open")
+            else {
+                panic!("PostgreSQL required")
+            };
+            assert_eq!(
+                store.pool.options().get_max_connections(),
+                test_case.expected_size,
+                "{}",
+                test_case.description
+            );
+            let (maximum,reserved):(i64,i64)=sqlx_core::query_as::query_as("SELECT MAX(setting::bigint) FILTER (WHERE name='max_connections'), SUM(setting::int) FILTER (WHERE name!='max_connections') FROM pg_settings WHERE name IN ('max_connections','superuser_reserved_connections','reserved_connections')").fetch_one(&store.pool).await.expect("settings");
+            let (total, available) = available_connections(&url).await.expect("probe");
+            assert_eq!(
+                (i64::from(total), i64::from(available)),
+                (maximum, maximum - reserved)
+            );
+            store.pool.close().await;
+        });
+    }
+}
 
 #[test]
 fn given_a_pooled_session_when_a_transaction_begins_then_postgres_holds_it_to_the_server_limits() {
