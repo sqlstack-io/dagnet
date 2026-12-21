@@ -23,5 +23,14 @@ thiserror.workspace = true
 utoipa.workspace = true
 uuid.workspace = true
 
+[dev-dependencies]
+dagnet-core.workspace = true
+sqlx-core.workspace = true
+sqlx-postgres.workspace = true
+stacker.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tower.workspace = true
+
 [lints]
 workspace = true

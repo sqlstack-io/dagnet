@@ -1,5 +1,7 @@
 //! Credential contracts compiled within the credential owner.
 
+#[path = "test_actions.rs"]
+pub(crate) mod actions;
 #[path = "helpers.rs"]
 pub(crate) mod helpers;
 #[path = "locations/helpers.rs"]
@@ -11,9 +13,25 @@ mod test_administrators;
 #[path = "passwords/test_contract.rs"]
 mod test_passwords;
 
+#[path = "matrix/extended/helpers.rs"]
+mod matrix_extended;
+#[path = "matrix/helpers.rs"]
+mod matrix_helpers;
+#[path = "matrix/test_types.rs"]
+mod matrix_types;
+#[path = "matrix/roles/helpers.rs"]
+mod role_helpers;
+#[path = "test_audit.rs"]
+mod test_audit;
+#[path = "test_audit_retention.rs"]
+mod test_audit_retention;
+#[path = "test_decision_matrix.rs"]
+mod test_decision_matrix;
 #[path = "test_recovery.rs"]
 mod test_recovery;
 #[path = "sessions/test_contract.rs"]
 mod test_sessions;
+#[path = "test_tokens.rs"]
+mod test_tokens;
 #[path = "test_types.rs"]
 pub(crate) mod test_types;

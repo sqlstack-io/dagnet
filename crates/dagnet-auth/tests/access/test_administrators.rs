@@ -1,6 +1,6 @@
 //! Installation bootstrap and final-admin transitions serialize across real database replicas.
 
-use crate::authorization::test_types::Action;
+use crate::authorization::actions::Action;
 use futures_util::future::join_all;
 use serde_json::{Value, json};
 use uuid::Uuid;

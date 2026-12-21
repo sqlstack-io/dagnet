@@ -116,6 +116,7 @@ jobs:
       - run: cargo test --workspace --locked
         env:
           DAGNET_TEST_CONTROL_POSTGRES_URL: postgres://postgres:test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+          DAGNET_TEST_POSTGRES_CHECKS_PASSWORDS: "1"
       - name: Check API types and render the standalone host's job
         working-directory: ui
         env:

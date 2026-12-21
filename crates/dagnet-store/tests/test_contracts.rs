@@ -1,3 +1,5 @@
+#[path = "store/answer_deadline/test_contracts.rs"]
+mod answer_deadline;
 #[path = "store/session_limits/test_contracts.rs"]
 mod session_limits;
 #[path = "store/fixture/helpers.rs"]
@@ -10,6 +12,8 @@ mod teardown;
 mod test_migrations;
 #[path = "migrations/components/test_types.rs"]
 mod test_types;
+#[path = "store/url_file/test_contracts.rs"]
+mod url_file;
 
 #[path = "store/writer_queue/test_contracts.rs"]
 mod writer_queue;

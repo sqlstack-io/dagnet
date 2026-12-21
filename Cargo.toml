@@ -45,6 +45,7 @@ flate2 = "1"
 sqlx-core = { version = "=0.8.6", default-features = false, features = ["_rt-tokio", "_tls-rustls-ring-webpki", "chrono", "uuid", "json"] }
 sqlx-postgres = { version = "=0.8.6", default-features = false, features = ["chrono", "uuid", "json"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "signal", "process", "net"] }
+tower = { version = "0.5", features = ["util"] }
 uuid = { version = "=1.18.1", features = ["v5", "v7", "serde"] }
 utoipa = { version = "5", features = ["chrono", "uuid"] }
 dagnet-cli = { path = "crates/dagnet-cli" }
