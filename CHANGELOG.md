@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/sqlstack-io/dagnet/compare/v0.2.0...v0.2.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* load asset exports only when requested ([#16](https://github.com/sqlstack-io/dagnet/issues/16)) ([bfc4987](https://github.com/sqlstack-io/dagnet/commit/bfc4987c689a78677109a612bf2cc2831ddea41d))
+
 ## [0.2.0](https://github.com/sqlstack-io/dagnet/compare/v0.1.3...v0.2.0) (2026-12-21)
 
 
