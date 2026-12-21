@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/sqlstack-io/dagnet/compare/v0.2.1...v0.3.0) (2026-12-21)
+
+
+### Features
+
+* prepare deterministic checkout bundles and submit snapshot requests ([#19](https://github.com/sqlstack-io/dagnet/issues/19)) ([514621f](https://github.com/sqlstack-io/dagnet/commit/514621f7b40761f1bc49d68d9e6699e16e728d82))
+
 ## [0.2.1](https://github.com/sqlstack-io/dagnet/compare/v0.2.0...v0.2.1) (2026-12-21)
 
 
