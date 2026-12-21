@@ -8,6 +8,10 @@ mod store_helpers;
 mod store_test_types;
 #[path = "store/teardown/test_contracts.rs"]
 mod teardown;
+#[path = "migrations/components/test_core.rs"]
+mod test_core;
+#[path = "migrations/components/test_foreign_key_indexes.rs"]
+mod test_foreign_key_indexes;
 #[path = "migrations/components/test_migrations.rs"]
 mod test_migrations;
 #[path = "migrations/components/test_types.rs"]

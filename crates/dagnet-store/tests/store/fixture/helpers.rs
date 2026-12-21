@@ -4,17 +4,14 @@ use uuid::Uuid;
 
 use crate::store_test_types::{Backend, TestStore};
 
-use dagnet_store::migrations::{
-    main::migrate::migrate,
-    models::{Component, Schema},
-};
+use dagnet_store::migrations::{constants::DAGNET_SCHEMA, main::migrate::migrate};
 use dagnet_store::store::{
     errors::ControlError,
     main::open_store_with::open_store_with,
     models::{ControlStore, ResolvedChanges, StoreHost},
 };
 pub(crate) const HOST: StoreHost = StoreHost {
-    prefix: "dgn_",
+    prefix: DAGNET_SCHEMA.prefix,
     writer_lock: (i32::from_be_bytes(*b"dgn_"), 1),
     resolve: |transaction, _| {
         Box::pin(async move { Ok((transaction, ResolvedChanges::default())) })
@@ -24,29 +21,12 @@ pub(crate) const HOST: StoreHost = StoreHost {
     log_line: |_| {},
 };
 
-pub(crate) const SCHEMA: Schema<'static> = Schema {
-    prefix: HOST.prefix,
-    baseline_version: 1,
-    sqlite_baseline_checksums: &[],
-    postgres_baseline_checksums: &[],
-    migrations: &[],
-    components: &[Component {
-        name: "core",
-        schema: include_str!("core.sql"),
-        indexes: "",
-        migrations: &[],
-        leading_statements: |_| Vec::new(),
-    }],
-    recreate_views: |transaction| Box::pin(async move { Ok(transaction) }),
-    postgres_open_statements: &[],
-};
-
 pub(crate) async fn open_store(url: &str) -> Result<ControlStore, ControlError> {
     open_store_with(url, HOST).await
 }
 
 pub(crate) async fn migrate_store(store: &ControlStore) -> Result<(), ControlError> {
-    migrate(store, &SCHEMA).await
+    migrate(store, &DAGNET_SCHEMA).await
 }
 
 const TEST_STACK_BYTES: usize = 8 * 1024 * 1024;
