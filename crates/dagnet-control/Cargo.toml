@@ -22,5 +22,15 @@ tokio.workspace = true
 utoipa.workspace = true
 uuid.workspace = true
 
+[dev-dependencies]
+dagnet-control = { workspace = true, features = ["test-support"] }
+dagnet-store = { workspace = true, features = ["test-support"] }
+reqwest.workspace = true
+rusqlite.workspace = true
+sqlx-postgres.workspace = true
+stacker.workspace = true
+tempfile.workspace = true
+proptest.workspace = true
+
 [lints]
 workspace = true

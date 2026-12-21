@@ -1,0 +1,63 @@
+//! Disposable PostgreSQL stores whose sessions run past their limits.
+
+use std::time::Duration;
+
+use crate::session_limits::test_types::CutOffReport;
+use crate::store_helpers::migrate_store;
+use crate::store_helpers::{close_test_store, open_test_store};
+use crate::store_test_types::Backend;
+use dagnet_store::causes::main::control_cause::control_cause;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::TransactionMode;
+
+/// The statement and idle-in-transaction limits a pooled session holds inside a `mode` transaction.
+pub(super) async fn session_limits(mode: TransactionMode) -> Option<(String, String)> {
+    let test_store = open_test_store(Backend::Postgres).await?;
+    let transaction = begin(&test_store.store, mode).await.expect("begin");
+    let (transaction, statement) = query(transaction, "SHOW statement_timeout", Vec::new())
+        .await
+        .expect("statement limit");
+    let (transaction, idle) = query(
+        transaction,
+        "SHOW idle_in_transaction_session_timeout",
+        Vec::new(),
+    )
+    .await
+    .expect("idle limit");
+    commit(transaction).await.expect("close");
+    close_test_store(test_store).await;
+    let setting = |rows: &[dagnet_store::store::types::Row], name: &str| {
+        rows[0][name].as_str().unwrap_or_default().to_owned()
+    };
+    Some((
+        setting(&statement, "statement_timeout"),
+        setting(&idle, "idle_in_transaction_session_timeout"),
+    ))
+}
+
+/// Run `session`'s statements in a transaction of its mode, lowering a limit, pausing, then running one PostgreSQL cuts off, and report the cut-off as the health probe does.
+pub(super) async fn cut_off_session(
+    (mode, limit, pause_ms, statement): (TransactionMode, &str, u64, &str),
+) -> Option<CutOffReport> {
+    let test_store = open_test_store(Backend::Postgres).await?;
+    let store = &test_store.store;
+    migrate_store(store).await.expect("migrate");
+    let transaction = begin(store, mode).await.expect("begin");
+    let (transaction, _) = query(transaction, limit, Vec::new())
+        .await
+        .expect("lower the limit");
+    tokio::time::sleep(Duration::from_millis(pause_ms)).await;
+    let failed = query(transaction, statement, Vec::new())
+        .await
+        .expect_err("the control database cuts the session off");
+    let cause = control_cause(&failed, (&Default::default(), false)).map(|cause| cause.case);
+    let notes =
+        dagnet_store::store_notes::main::take_session_cut_offs::take_session_cut_offs(store);
+    close_test_store(test_store).await;
+    Some(CutOffReport {
+        cause,
+        events: notes.iter().map(|note| note.idle).collect(),
+    })
+}
