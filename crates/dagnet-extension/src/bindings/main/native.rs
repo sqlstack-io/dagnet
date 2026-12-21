@@ -44,6 +44,7 @@ pub(crate) fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
         "MAX_READ_BYTES",
         dagnet_core::compute_logs::constants::MAX_READ_BYTES,
     )?;
+    module.add_class::<crate::bindings::_helpers::python::publication::PublicationClient>()?;
     module.add_class::<compute_logs::storage::LocalFilesystemComputeLogStorage>()?;
     module.add("COMMAND_OUTPUT_RECORD_TYPE", COMMAND_OUTPUT_RECORD_TYPE)?;
     module.add(
