@@ -8,7 +8,7 @@ from pathlib import Path
 from queue import Queue
 
 # Load only this package. Adding the source root would expose sibling products too.
-package = Path(__file__).resolve().parents[4] / "src" / "dagnet" / "__init__.py"
+package = Path(__file__).resolve().parents[4] / "src" / "_dagnet_runtime" / "dagnet" / "__init__.py"
 spec = spec_from_file_location("dagnet", package)
 sys.modules["dagnet"] = module_from_spec(spec)
 spec.loader.exec_module(sys.modules["dagnet"])

@@ -17,4 +17,7 @@ Repository = "https://github.com/sqlstack-io/dagnet"
 [tool.maturin]
 manifest-path = "crates/dagnet-extension/Cargo.toml"
 python-source = "src"
-module-name = "dagnet._native"
+# A pip upgrade can remove the former host's dagnet/ files after installing us.
+# Keep the package in its own directory and expose it with a path-only site entry.
+module-name = "_dagnet_runtime.dagnet._native"
+include = [{ path = "dagnet.pth", format = ["sdist", "wheel"] }]
