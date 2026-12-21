@@ -1,13 +1,20 @@
-use crate::store_helpers::{
-    SCHEMA, close_store, close_test_store, open_store, open_test_store, run,
-};
+use crate::store_helpers::{close_store, close_test_store, open_store, open_test_store, run};
 use crate::store_test_types::Backend;
 use crate::test_types::MigrationTestCase;
+use dagnet_store::migrations::constants::{CORE, DAGNET_SCHEMA};
 use dagnet_store::migrations::main::{migrate::migrate, plan_migration::plan_migration};
 use dagnet_store::migrations::models::{Component, Migration, MigrationPlan, Schema};
 use dagnet_store::store::main::{begin::begin, commit::commit, query::query};
 use dagnet_store::store::models::TransactionMode;
 
+const SCHEMA: Schema<'static> = Schema {
+    baseline_version: 1,
+    components: &[Component {
+        migrations: &[],
+        ..CORE
+    }],
+    ..DAGNET_SCHEMA
+};
 const ORDERS: Component<'static> = Component {
     name: "orders",
     schema: "CREATE TABLE {prefix}orders (id BIGINT PRIMARY KEY); CREATE TABLE {prefix}items (order_id BIGINT REFERENCES {prefix}orders(id))",
