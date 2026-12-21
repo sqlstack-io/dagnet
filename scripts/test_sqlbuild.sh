@@ -36,6 +36,7 @@ PY
 python -m pytest -n auto --dist loadfile -m 'not real_warehouse and not dbt and not performance' \
     tests/unit/src/sqlbuild/{diagnostics,provider,python_nodes} \
     tests/unit/src/sqlbuild/runtime/{compute_logs,execution_limits,observability,output_capture,user_code} \
+    tests/integration/src/sqlbuild/cli/commands/main/test_startup_import_footprint.py \
     tests/integration/src/sqlbuild/runtime/compute_logs \
     tests/e2e/src/sqlbuild/integrations/{dagster,rivers} \
     tests/e2e/src/sqlbuild/cli/commands/main/providers \
