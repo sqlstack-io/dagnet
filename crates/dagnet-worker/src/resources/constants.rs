@@ -1,5 +1,5 @@
 pub(super) const MIB: u64 = 1024 * 1024;
-pub(super) const GPU: &str = "gpu";
+pub const GPU: &str = "gpu";
 pub(super) const NVIDIA_ID: &str = "GPU-";
 pub(super) const VISIBLE: &str = "CUDA_VISIBLE_DEVICES";
 pub(super) const THREADS: &str = "CUDA_MPS_ACTIVE_THREAD_PERCENTAGE";

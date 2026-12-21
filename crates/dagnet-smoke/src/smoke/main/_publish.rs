@@ -11,8 +11,9 @@ use dagnet_store::store::main::write::write;
 use dagnet_store::store::models::{ControlStore, Parameter};
 use serde_json::{Value, json};
 
-use crate::smoke::constants::{ASSET, HOST};
+use crate::smoke::constants::ASSET;
 use crate::smoke::models::Job;
+use dagnet_control::resources::constants::LOCAL_HOST as HOST;
 
 pub(super) async fn publish(plan: Value) -> Result<ControlStore, Box<dyn Error>> {
     let job: Job = toml::from_str(&std::fs::read_to_string("job.toml")?)?;

@@ -11,7 +11,7 @@ from dagnet.resources.exceptions import ResourceError
 from dagnet.resources.models import Resources
 
 
-def local_capacity(*, name: str, request: Resources) -> None:
+def local_capacity(*, name: str, request: Resources) -> tuple[int, int]:
     if request.devices() or request.selector:
         raise ResourceError(f"No matching local device for {name}: {request}")
     process: psutil.Process = psutil.Process()
@@ -38,3 +38,4 @@ def local_capacity(*, name: str, request: Resources) -> None:
         raise ResourceError(
             f"Cannot place {name}: available {cores} CPUs, {memory} bytes; requested {request}"
         )
+    return cores, memory

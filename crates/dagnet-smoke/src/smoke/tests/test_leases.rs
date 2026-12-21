@@ -1,5 +1,5 @@
-use crate::smoke::constants::HOST;
 use crate::smoke::tests::test_types::LeaseTestCase;
+use dagnet_control::resources::constants::LOCAL_HOST as HOST;
 use dagnet_control::resources::main::{
     claim_task::claim_task, enqueue_task::enqueue_task, finish_task::finish_task,
     heartbeat::heartbeat, install_resources::install_resources, task_status::task_status,

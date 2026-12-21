@@ -4,6 +4,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,8 +12,11 @@ from tempfile import TemporaryDirectory
 import psutil
 from pydantic import TypeAdapter
 
+from dagnet._native import LocalWorker
 from dagnet.artifacts.models import ArtifactVersion
 from dagnet.resources._helpers.cgroup import task_group
+from dagnet.resources._helpers.lease import local_lease
+from dagnet.resources.constants import RENEW_SECONDS
 from dagnet.resources.exceptions import ResourceError
 from dagnet.resources.models import AssetTask
 
@@ -25,9 +29,13 @@ def launch_task(*, task: AssetTask) -> ArtifactVersion:
         POLARS_MAX_THREADS=cores,
         OPENBLAS_NUM_THREADS=cores,
         MKL_NUM_THREADS=cores,
-        CUDA_VISIBLE_DEVICES="",
     )
-    with TemporaryDirectory() as root, task_group(task.resources) as group:
+    with (
+        TemporaryDirectory() as root,
+        task_group(task.resources) as group,
+        local_lease(task=task, hard=group is not None) as (worker, binding),
+    ):
+        env.update(binding)
         payload: Path = Path(root) / "task.json"
         payload.write_bytes(TypeAdapter(AssetTask).dump_json(task))
         with subprocess.Popen(
@@ -43,7 +51,7 @@ def launch_task(*, task: AssetTask) -> ArtifactVersion:
             start_new_session=True,
         ) as child:
             try:
-                _watch(child=child, task=task)
+                _watch(child=child, task=task, worker=worker)
             finally:
                 if psutil.POSIX:
                     with suppress(ProcessLookupError):
@@ -57,12 +65,18 @@ def launch_task(*, task: AssetTask) -> ArtifactVersion:
     return task.version
 
 
-def _watch(*, child: subprocess.Popen, task: AssetTask) -> None:
+def _watch(*, child: subprocess.Popen, task: AssetTask, worker: LocalWorker) -> None:
     limit: int = task.resources.memory_bytes()
+    renew_at: float = time.monotonic() + RENEW_SECONDS
     while child.poll() is None:
         try:
-            child.wait(timeout=0.5 if limit else None)
+            child.wait(timeout=0.5 if limit else RENEW_SECONDS)
         except subprocess.TimeoutExpired:
+            if time.monotonic() >= renew_at:
+                worker.renew()
+                renew_at = time.monotonic() + RENEW_SECONDS
+            if not limit:
+                continue
             used: int = 0
             try:
                 root: psutil.Process = psutil.Process(child.pid)

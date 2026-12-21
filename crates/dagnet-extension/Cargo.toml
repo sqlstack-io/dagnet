@@ -11,6 +11,12 @@ name = "_native"
 crate-type = ["cdylib"]
 
 [dependencies]
+dagnet-control.workspace = true
+dagnet-store.workspace = true
+dagnet-worker.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+uuid.workspace = true
 dagnet-python.workspace = true
 dagnet-core.workspace = true
 dagnet-selector-syntax.workspace = true

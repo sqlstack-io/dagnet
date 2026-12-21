@@ -1,7 +1,9 @@
 """Exercise sized execution through an installed worker, including its children."""
 
 import json
+import sqlite3
 import subprocess
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -20,6 +22,7 @@ def test_given_a_sized_asset_when_building_then_bind_before_import_and_cache_by_
     project[1] = "build"
     (tmp_path / "project.py").write_text("""
 import os
+import sqlite3
 import sys
 from pathlib import Path
 from dagnet import asset
@@ -34,6 +37,9 @@ def orders(ctx):
 @asset(depends_on=orders, resources="small", cache=True)
 def summary(ctx, orders):
     assert orders != os.getpid()
+    assert os.environ["CUDA_VISIBLE_DEVICES"] == ""
+    with sqlite3.connect(Path(__file__).parent / ".dagnet/control.db") as db:
+        assert db.execute("SELECT count(*) FROM dgn_resource_leases").fetchone() == (1,)
     assert threads == str(ctx.resources.cpu) == os.environ["POLARS_MAX_THREADS"] == "1"
     if sys.platform == "linux":
         assert len(os.sched_getaffinity(0)) == 1
@@ -49,6 +55,11 @@ def summary(ctx, orders):
     assert not json.loads(subprocess.check_output(command))["assets"]["summary"][
         "cached"
     ]
+    with closing(sqlite3.connect(tmp_path / ".dagnet/control.db")) as db:
+        assert db.execute(
+            "SELECT outcome FROM dgn_tasks ORDER BY position"
+        ).fetchall() == [("succeeded",), ("succeeded",)]
+        assert db.execute("SELECT count(*) FROM dgn_resource_leases").fetchone() == (0,)
 
 
 @pytest.mark.parametrize(
@@ -78,6 +89,9 @@ def orders(ctx):
     )
     assert result.returncode == 1 and not result.stdout
     assert "orders used" in result.stderr and test_case.expected_value in result.stderr
+    with closing(sqlite3.connect(tmp_path / ".dagnet/control.db")) as db:
+        assert db.execute("SELECT outcome FROM dgn_tasks").fetchall() == [("failed",)]
+        assert db.execute("SELECT count(*) FROM dgn_resource_leases").fetchone() == (0,)
 
 
 @pytest.mark.parametrize(
