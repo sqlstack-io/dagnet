@@ -17,7 +17,10 @@ from urllib.request import Request, urlopen
 
 import pytest
 
-from tests.integration.src.dagnet.runtime.asset_io.main._test_types import PayloadCase
+from tests.integration.src.dagnet.runtime.asset_io.main._test_types import (
+    API_KEY_ENV,
+    PayloadCase,
+)
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="isolated Linux credential file")
@@ -30,7 +33,7 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
     database: Path = tmp_path / "control.sqlite3"
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("DAGNET_CONTROL_DATABASE_URL", str(database))
-    monkeypatch.delenv("DAGNET_API_KEY", raising=False)
+    monkeypatch.delenv(API_KEY_ENV, raising=False)
     monkeypatch.delenv("DBUS_SESSION_BUS_ADDRESS", raising=False)
     monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
     dgn: Path = Path(sys.executable).with_name("dgn")

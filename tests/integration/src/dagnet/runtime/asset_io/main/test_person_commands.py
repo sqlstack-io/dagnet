@@ -9,12 +9,11 @@ from uuid import uuid4
 import pytest
 
 from tests.integration.src.dagnet.runtime.asset_io.main._test_types import (
+    API_KEY_ENV,
     InvalidCase,
     PayloadCase,
 )
 from tests.integration.src.dagnet.runtime.snapshots.main.helpers import replies
-
-API_KEY_ENV: str = "DAGNET_API_KEY"
 
 
 @pytest.mark.parametrize(
