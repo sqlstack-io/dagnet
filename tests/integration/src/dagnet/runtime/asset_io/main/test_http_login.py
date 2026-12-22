@@ -229,11 +229,40 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
                 assert datetime.fromisoformat(
                     identity["expires_at"]
                 ) >= now + timedelta(minutes=test_case.expected_size - 1)
-                connection.execute(
-                    "UPDATE dgn_sessions SET expires_at=?",
-                    ((now - timedelta(minutes=1)).isoformat(),),
+                # No location is listening. Each status poll must renew a live session,
+                # but the same connected command must stop once authority expires.
+                waiting: subprocess.Popen[bytes] = subprocess.Popen(
+                    [*publish, "waiting"], cwd=checkout, stderr=subprocess.PIPE
                 )
-                connection.commit()
+                try:
+                    deadline = time.monotonic() + 10
+                    while not connection.execute(
+                        "SELECT 1 FROM dgn_publications WHERE name='waiting'"
+                    ).fetchone():
+                        assert waiting.poll() is None and time.monotonic() < deadline
+                        time.sleep(0.05)
+                    connection.execute(
+                        "UPDATE dgn_sessions SET expires_at=?",
+                        ((now + timedelta(seconds=30)).isoformat(),),
+                    )
+                    connection.commit()
+                    while datetime.fromisoformat(
+                        connection.execute(
+                            "SELECT expires_at FROM dgn_sessions"
+                        ).fetchone()[0]
+                    ) < now + timedelta(minutes=test_case.expected_size - 1):
+                        assert waiting.poll() is None and time.monotonic() < deadline
+                        time.sleep(0.05)
+                    connection.execute(
+                        "UPDATE dgn_sessions SET expires_at=?",
+                        ((now - timedelta(minutes=1)).isoformat(),),
+                    )
+                    connection.commit()
+                    error: bytes = waiting.communicate(timeout=5)[1]
+                    assert waiting.returncode == 1, error
+                finally:
+                    waiting.kill()
+                    waiting.wait()
                 assert subprocess.run(status, cwd=tmp_path, timeout=5).returncode == 1
                 assert (
                     datetime.fromisoformat(
