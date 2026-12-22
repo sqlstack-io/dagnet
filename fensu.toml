@@ -12,6 +12,11 @@ require_cacheable = true
 [targets.python.dead_code]
 enabled = true
 
+[[targets.python.dead_code.roots]]
+modules = ["scripts.fensu_policy.rules.liveness"]
+symbols = ["control_writer_free_liveness"]
+reason = "Fensu loads the Rust liveness rule through rule_modules."
+
 [targets.python.thresholds]
 max_positional_args = 1
 
@@ -60,7 +65,14 @@ roots = ["crates"]
 tests = []
 tooling = []
 rule_packs = ["rust"]
-select = ["FPRS", "FPRSL107"]
+rule_modules = ["scripts.fensu_policy.rules.liveness"]
+select = ["FPRS", "FPRSL107", "XSB084"]
+
+[targets.rust.rule_options.XSB084]
+liveness_paths = [
+    "crates/dagnet-server/src/scheduler/_helpers/leadership.rs=Renewal must keep running while a scheduler step waits on the writer.",
+    "crates/dagnet-server/src/health/main/probe_control_database.rs=Health checks must not queue behind the control writer.",
+]
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS201"

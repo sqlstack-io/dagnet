@@ -1,6 +1,6 @@
 .PHONY: fensu test test-wheel test-sqlbuild readiness
 fensu: ## Check Python and Rust structure without building the native extension.
-	uvx --from fensu-cli==0.33.2 fensu check
+	uvx --from fensu-cli==0.33.2 --with fensu==0.33.2 fensu check
 
 PYTHON ?= 3.12
 WHEEL_DIR ?= dist/test
