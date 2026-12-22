@@ -72,3 +72,8 @@ pub(crate) struct SqliteReclaimTestCase {
     pub(crate) auto_vacuum: &'static str,
     pub(crate) expected_mode: i64,
 }
+pub(crate) struct ChangeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) target: &'static str,
+    pub(crate) expected_topics: Vec<dagnet_server::changes::models::ChangeTopic>,
+}

@@ -354,5 +354,92 @@
         }
       ]
     }
+  },
+  {
+    "name": "server",
+    "parser": {
+      "prog": "dgn server",
+      "description": "Manage the control database.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--database-env"
+          ],
+          "dest": "control_database_env",
+          "help": "environment variable holding the control database URL (default: DAGNET_CONTROL_DATABASE_URL; SQLite when unset)",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--config"
+          ],
+          "dest": "control_config",
+          "metavar": "PATH",
+          "help": "server.toml: [server], [retention], [oidc], [trusted_proxy] and [[launchers.docker]] or [[launchers.local]]; read at start-up, so a change needs a restart. A flag overrides the file",
+          "group": 1
+        },
+        {
+          "kind": "parsers",
+          "dest": "server_command",
+          "nargs": "A...",
+          "required": true,
+          "group": 0,
+          "parsers": [
+            {
+              "name": "migrate",
+              "parser": {
+                "prog": "dgn server migrate",
+                "description": "Apply the control store's pending schema migrations and exit.",
+                "groups": [
+                  {
+                    "title": "positional arguments"
+                  },
+                  {
+                    "title": "options"
+                  }
+                ],
+                "actions": [
+                  {
+                    "shared": "help"
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--dry-run"
+                    ],
+                    "dest": "control_dry_run",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "list the migrations that would run without changing the store",
+                    "group": 1
+                  }
+                ]
+              }
+            }
+          ],
+          "choices_help": [
+            {
+              "dest": "migrate",
+              "metavar": "migrate",
+              "help": "apply pending control-store migrations and exit"
+            }
+          ]
+        }
+      ]
+    }
   }
 ]

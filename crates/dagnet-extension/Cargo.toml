@@ -13,6 +13,7 @@ crate-type = ["cdylib"]
 [dependencies]
 dagnet-api.workspace = true
 dagnet-server.workspace = true
+dagnet-store.workspace = true
 chrono.workspace = true
 serde.workspace = true
 uuid.workspace = true

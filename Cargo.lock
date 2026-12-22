@@ -1063,6 +1063,7 @@ dependencies = [
  "dagnet-python",
  "dagnet-selector-syntax",
  "dagnet-server",
+ "dagnet-store",
  "pyo3",
  "serde",
  "serde_json",
