@@ -32,3 +32,8 @@ mod reclaim;
 mod test_changes;
 #[path = "health/test_reclaim.rs"]
 mod test_reclaim;
+
+#[path = "../../dagnet-auth/tests/credentials/store/faults/helpers.rs"]
+mod fault_helpers;
+#[path = "../../dagnet-auth/tests/credentials/store/faults/test_types.rs"]
+mod fault_types;

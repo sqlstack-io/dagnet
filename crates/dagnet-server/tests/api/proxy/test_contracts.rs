@@ -30,3 +30,10 @@ mod test_publication;
 mod test_release_handshake;
 #[path = "test_types.rs"]
 mod test_types;
+
+#[path = "oidc/helpers.rs"]
+mod oidc_helpers;
+#[path = "oidc/test_types.rs"]
+mod oidc_test_types;
+mod test_oidc;
+mod test_oidc_groups;
