@@ -43,6 +43,7 @@ serde_path_to_error = "0.1"
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 chrono = { version = "0.4", features = ["serde"] }
+dotenvy = "0.15.7"
 chrono-tz = "0.10"
 croner = "=3.0.1"
 flate2 = "1"

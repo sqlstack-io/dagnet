@@ -1097,6 +1097,9 @@ dependencies = [
 [[package]]
 name = "dagnet-project"
 version = "0.5.0"
+dependencies = [
+ "dotenvy",
+]
 
 [[package]]
 name = "dagnet-python"

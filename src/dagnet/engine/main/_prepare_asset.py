@@ -15,6 +15,7 @@ from dagnet.engine.classes.asset_context import AssetContext
 from dagnet.engine.main._result_key import result_key
 from dagnet.engine.main._reuse_result import reuse_result
 from dagnet.engine.models import PythonNodeResult
+from dagnet.provider.main.runtime import invoke_with_providers
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition
 from dagnet.runtime.asset_io.main.save_output import save_output
@@ -82,7 +83,9 @@ def _execute(
         context: AssetContext = AssetContext(
             root=Path(root), vars=vars, store=store, inputs=inputs, downloads=downloads
         )
-        value: object = function(context)
+        value: object = invoke_with_providers(
+            function=function, context=context, providers=context.providers
+        )
         result: PythonNodeResult = (
             value
             if isinstance(value, PythonNodeResult)

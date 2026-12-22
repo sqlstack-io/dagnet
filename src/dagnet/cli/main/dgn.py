@@ -1,20 +1,22 @@
 """Build local assets or preview tracked cleanup."""
 
 import json
+import os
 import shutil
 import sys
 from dataclasses import asdict
 from types import SimpleNamespace
 
-from dagnet._native import parse_cli_arguments
+from dagnet._native import parse_cli_arguments, project_environment
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.open_artifact_store import open_artifact_store
-from dagnet.cli.constants import APPROVAL, EXCLUDE_PATTERNS, JANITOR
+from dagnet.cli.constants import APPROVAL, ENV_FILE, EXCLUDE_PATTERNS, JANITOR
 from dagnet.cli.main._build import build_assets
 from dagnet.cli.main._project import configure_project
 from dagnet.janitor.main.run_janitor import run_janitor
 from dagnet.janitor.models import Candidate, Policy
+from dagnet.provider.exceptions import ProviderSetupError, ProviderTeardownError
 
 
 def dgn() -> int:
@@ -28,10 +30,25 @@ def dgn() -> int:
         args: SimpleNamespace = SimpleNamespace(**fields)
         label = args.command.title()
         args = configure_project(args)
+        target: dict = args.config["targets"][args.target]
+        pairs, warning = project_environment(
+            args.project.parent,
+            target.get(ENV_FILE, args.config.get(ENV_FILE)),
+            args.target if ENV_FILE in target else None,
+        )
+        if warning:
+            print(warning, file=sys.stderr)
+        for name, value in pairs or ():
+            if name in os.environ and os.environ[name] != value:
+                print(
+                    f"{name}: env_file value used; the environment's differs",
+                    file=sys.stderr,
+                )
+            os.environ[name] = value
         if args.command == JANITOR:
             return _cleanup(args)
         return build_assets(args)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, ProviderSetupError, ProviderTeardownError) as error:
         print(f"{label} failed: {error}", file=sys.stderr)
         return 1
 

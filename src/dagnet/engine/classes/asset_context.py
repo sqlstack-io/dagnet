@@ -11,6 +11,7 @@ from dagnet.artifacts.main.component import component
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion, Manifest
 from dagnet.engine.models import NodeResultEnvelope, PythonNodeResult
+from dagnet.provider.classes.session import ProviderSession, shared_session
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition
 from dagnet.runtime.asset_io.main.load_input import load_input
@@ -28,6 +29,8 @@ class AssetContext:
     ) -> None:
         self._root = root
         self.vars = vars
+        session: ProviderSession | None = shared_session.get()
+        self.providers = session.providers if session else None
         self._store = store
         self._inputs = inputs
         self._downloads = downloads

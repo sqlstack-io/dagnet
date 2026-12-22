@@ -1,5 +1,6 @@
 pub(crate) mod bridge;
 pub(crate) mod commands;
+pub(crate) mod environment;
 pub(crate) mod publication;
 pub(crate) mod selection;
 pub(crate) mod text;
