@@ -1,5 +1,6 @@
 """Read persisted results from declared upstream assets."""
 
+import logging
 from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 
@@ -26,6 +27,7 @@ class BasePythonNodeContext:
         downloads: ExitStack,
     ) -> None:
         self.vars = vars
+        self.log = logging.getLogger("dagnet.node")
         session: ProviderSession | None = shared_session.get()
         self.providers = session.providers if session else None
         self._store = store
@@ -51,7 +53,10 @@ class BasePythonNodeContext:
         if limit < 1:
             raise ArtifactError("limit must be positive")
         source: ArtifactVersion = self._source(node_function)
-        return tuple(self._read(item) for item in result_history(store=self._store, source=source, limit=limit))
+        return tuple(
+            self._read(item)
+            for item in result_history(store=self._store, source=source, limit=limit)
+        )
 
     def _read(self, manifest: Manifest) -> NodeResultEnvelope:
         source: ArtifactVersion = manifest.version

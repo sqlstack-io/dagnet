@@ -11,7 +11,9 @@ from uuid6 import uuid7
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.main.open_artifact_store import open_artifact_store
 from dagnet.artifacts.main.version_prefix import version_prefix
+from dagnet.cli._helpers.capture import capture_command
 from dagnet.cli._helpers.discovery import node_functions, project_providers
+from dagnet.cli._helpers.run_outcomes import record_outcomes
 from dagnet.cli.constants import PLAN
 from dagnet.engine.classes.asset_build import AssetBuild
 from dagnet.engine.classes.asset_plan import AssetPlan
@@ -20,6 +22,14 @@ from dagnet.engine.main.run_checks import run_checks
 from dagnet.provider.classes.session import ProviderSession
 from dagnet.provider.main.session import build_provider_session, provider_session_scope
 from dagnet.provider.models import DiscoveredProvider
+from dagnet.runtime.observability.classes.event_dispatcher import EventDispatcher
+from dagnet.runtime.observability.classes.run_lifecycle import RunLifecycle
+from dagnet.runtime.observability.main.current_event_dispatcher import (
+    current_event_dispatcher,
+)
+from dagnet.runtime.observability.main.dispatcher_scope import dispatcher_scope
+from dagnet.runtime.observability.main.invocation_scope import invocation_scope
+from dagnet.runtime.observability.main.run_scope import run_scope
 
 
 def build_assets(args: SimpleNamespace) -> int:
@@ -57,7 +67,19 @@ def build_assets(args: SimpleNamespace) -> int:
             else "\n".join(plan.order + plan.check_order)
         )
         return 0
-    return _execute(args=args, plan=plan, providers=providers)
+    args.run_id = uuid7()
+    with (
+        invocation_scope(),
+        run_scope(str(args.run_id)) as identity,
+        dispatcher_scope(current_event_dispatcher() or EventDispatcher()),
+    ):
+        return capture_command(
+            project=args.project.parent,
+            command=args.command,
+            target=args.target,
+            identity=identity,
+            operation=lambda: _execute(args=args, plan=plan, providers=providers),
+        )
 
 
 def _execute(
@@ -69,7 +91,7 @@ def _execute(
     )
     build: AssetBuild = AssetBuild(
         store=store,
-        run_id=uuid7(),
+        run_id=args.run_id,
         vars=args.vars,
         reuse=args.reuse,
         config_fingerprint=hashlib.sha256(
@@ -84,9 +106,20 @@ def _execute(
             target_config=SimpleNamespace(**args.config["targets"][args.target])
         ),
     )
-    with redirect_stdout(sys.stderr), session, provider_session_scope(session):
+    with (
+        redirect_stdout(sys.stderr),
+        session,
+        provider_session_scope(session),
+        RunLifecycle(
+            run_kind=args.command,
+            selected_count=len(plan.order) + len(plan.check_order),
+            configured_concurrency=args.concurrency,
+            worker_count=min(args.concurrency, len(plan.order)),
+        ) as lifecycle,
+    ):
         build.build(plan=plan, fail_fast=args.fail_fast, concurrency=args.concurrency)
         checks: dict[str, dict[str, object]] = run_checks(build)
+        record_outcomes(lifecycle=lifecycle, build=build, checks=checks)
     return _report(build=build, checks=checks, as_json=args.json)
 
 

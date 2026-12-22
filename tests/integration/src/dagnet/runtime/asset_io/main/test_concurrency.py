@@ -43,6 +43,7 @@ def wait(ctx, name):
 
 @asset(cancel_grace="2s")
 def orders(ctx):
+    ctx.log.info("loading orders password=example_private")
     return wait(ctx, "orders")
 
 @asset()
@@ -61,6 +62,18 @@ def customers(ctx):
     )
     assert built.returncode == 0, built.stderr
     assert set(json.loads(built.stdout)["assets"]) == {"orders", "customers"}
+    capture: Path = next((tmp_path / "logs").glob("*/*/metadata.json"))
+    assert (
+        json.loads(capture.read_text())["run_id"] == json.loads(built.stdout)["run_id"]
+    )
+    assert json.loads(capture.with_name("stdout.log").read_text()) == json.loads(
+        built.stdout
+    )
+    diagnostics: str = capture.with_name("diagnostics.jsonl").read_text()
+    assert (
+        "loading orders" in diagnostics
+        and "example_private" not in diagnostics + built.stderr
+    )
     project.write_text(
         project.read_text() + '[targets.dev.execution_limits]\nmax_duration = "2s"\n'
     )

@@ -38,6 +38,7 @@ class RunLifecycle:
         self._pass_count: int = 0
         self._warn_count: int = 0
         self._fail_count: int = 0
+        self._skip_count: int = 0
 
     def __enter__(self) -> RunLifecycle:
         self._dispatcher = current_event_dispatcher()
@@ -61,6 +62,9 @@ class RunLifecycle:
 
     def record_failure(self) -> None:
         self._fail_count += 1
+
+    def record_skip(self) -> None:
+        self._skip_count += 1
 
     def completed(self) -> None:
         self._publish_terminal(
@@ -94,7 +98,7 @@ class RunLifecycle:
             "duration_ms": int((time.monotonic() - self._started) * 1000),
             "succeeded_count": self._pass_count + self._warn_count,
             "failed_count": self._fail_count,
-            "skipped_count": 0,
+            "skipped_count": self._skip_count,
             "pass_count": self._pass_count,
             "warn_count": self._warn_count,
             "fail_count": self._fail_count,

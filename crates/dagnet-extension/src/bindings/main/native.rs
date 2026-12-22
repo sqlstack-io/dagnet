@@ -57,6 +57,10 @@ pub(crate) fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     )?)?;
     module.add_function(wrap_pyfunction!(retry_policy_exceptions, module)?)?;
     module.add(
+        "COMPUTE_LOG_FORMAT_VERSION",
+        dagnet_core::compute_logs::constants::COMPUTE_LOG_FORMAT_VERSION,
+    )?;
+    module.add(
         "MAX_READ_BYTES",
         dagnet_core::compute_logs::constants::MAX_READ_BYTES,
     )?;
