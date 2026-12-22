@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/sqlstack-io/dagnet/compare/v0.5.0...v0.6.0) (2026-12-22)
+
+
+### Features
+
+* share the control plane and server contracts ([#28](https://github.com/sqlstack-io/dagnet/issues/28)) ([d895c1d](https://github.com/sqlstack-io/dagnet/commit/d895c1df7ef7f47eeb2190d6260fd577c75ef550))
+
 ## [0.5.0](https://github.com/sqlstack-io/dagnet/compare/v0.4.1...v0.5.0) (2026-12-22)
 
 
