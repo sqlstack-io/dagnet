@@ -35,3 +35,18 @@ pub(crate) struct LoginModeTestCase {
     pub(crate) expected_status: reqwest::StatusCode,
     pub(crate) expected_mode: &'static str,
 }
+pub(crate) struct ProxyKeyTestCase {
+    pub(crate) description: &'static str,
+    /// The proxy's only trusted peer; the test client is `127.0.0.1`.
+    pub(crate) trusted_peer: &'static str,
+    pub(crate) keyed: bool,
+    pub(crate) expected_status: reqwest::StatusCode,
+    /// Whom the request authenticated as; empty when it was refused.
+    pub(crate) expected_identity: fn(uuid::Uuid, uuid::Uuid) -> Option<uuid::Uuid>,
+}
+pub(crate) struct KeyOnlyTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) keyed: bool,
+    pub(crate) expected_status: reqwest::StatusCode,
+    pub(crate) expected_cache_control: &'static str,
+}

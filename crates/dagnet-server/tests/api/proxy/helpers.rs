@@ -54,15 +54,20 @@ pub(crate) async fn send_from_peer(
     login: HumanLogin,
     (peer, mut request): (&str, axum::http::Request<axum::body::Body>),
 ) -> axum::response::Response {
-    let person = Router::new()
-        .route(
-            "/api/control/bootstrap",
-            get(|_: Extension<AuthenticatedPerson>| async {}),
-        )
-        .route(
-            "/api/control/runs",
-            post(|_: Extension<AuthenticatedPerson>| async {}),
-        );
+    let person =
+        Router::new()
+            .route(
+                "/api/control/bootstrap",
+                get(
+                    |Extension(person): Extension<AuthenticatedPerson>| async move {
+                        person.0.to_string()
+                    },
+                ),
+            )
+            .route(
+                "/api/control/runs",
+                post(|_: Extension<AuthenticatedPerson>| async {}),
+            );
     let (_, routes, _) = configure::<crate::actions::Action, ()>(
         (person, Default::default(), PAGE),
         store,
@@ -126,4 +131,21 @@ pub(crate) async fn service_account(
     )
     .await
     .expect("service account")
+}
+
+pub(crate) fn bootstrap(
+    host: &str,
+    user: Option<&str>,
+    key: Option<&str>,
+) -> axum::extract::Request {
+    let request = axum::http::Request::get("/api/control/bootstrap").header("host", host);
+    let request = user
+        .into_iter()
+        .fold(request, |r, user| r.header("x-sqb-user", user));
+    key.into_iter()
+        .fold(request, |r, key| {
+            r.header("authorization", format!("Bearer {key}"))
+        })
+        .body(axum::body::Body::empty())
+        .expect("request")
 }
