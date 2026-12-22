@@ -10,6 +10,7 @@ import pytest
 from dagnet.diagnostics.main.configure import configure_diagnostics
 from dagnet.diagnostics.main.diagnostics_context import diagnostics_context
 from dagnet.diagnostics.main.log_sql import log_sql
+from dagnet.diagnostics.models import DiagnosticHost
 from tests.unit.src.dagnet.diagnostics._test_types import (
     DiagnosticsContextualSqlTestCase,
     DiagnosticsLogTestCase,
@@ -242,6 +243,9 @@ def test_given_existing_legacy_file_when_routing_then_file_is_untouched(
 def test_given_nested_routing_exception_when_exiting_then_exact_logging_state_is_restored(
     test_case: DiagnosticsLogTestCase, tmp_path: Path
 ) -> None:
+    def unavailable_console(*, use_color: bool) -> logging.Handler:
+        raise OSError(test_case.message)
+
     root_logger: logging.Logger = logging.getLogger()
     internal_logger: logging.Logger = logging.getLogger("dagnet")
     root_state: tuple[int, tuple[logging.Handler, ...], bool] = (
@@ -265,6 +269,11 @@ def test_given_nested_routing_exception_when_exiting_then_exact_logging_state_is
         with pytest.raises(RuntimeError, match=test_case.message):
             with configure_diagnostics(debug=True):
                 raise RuntimeError(test_case.message)
+        with pytest.raises(OSError, match=test_case.message):
+            with configure_diagnostics(
+                debug=True, host=DiagnosticHost(console=unavailable_console)
+            ):
+                pytest.fail("unavailable console opened")
         assert (root_logger.level, tuple(root_logger.handlers), root_logger.propagate) == (
             outer_root_state
         )

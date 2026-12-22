@@ -31,6 +31,34 @@ from tests.unit.src.dagnet.runtime.observability._test_types import (
 
 @pytest.mark.parametrize(
     "test_case",
+    [
+        OperationLifecycleCase(
+            description="standalone attempt",
+            expected_event_types=("resource_attempt_started", "resource_attempt_failed"),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_standalone_attempt_when_finished_then_generated_identity_is_released(
+    test_case: OperationLifecycleCase,
+) -> None:
+    events: list[LifecycleEvent] = []
+    dispatcher: EventDispatcher = EventDispatcher()
+    dispatcher.subscribe_lifecycle(subscriber=events.append, accepts_opaque=False)
+    with (
+        dispatcher_scope(dispatcher),
+        ResourceAttemptLifecycle(
+            resource_id="asset:orders", resource_kind="asset", resource_name="orders"
+        ) as lifecycle,
+    ):
+        lifecycle.failed(error_code="invalid")
+    assert tuple(event.event_type for event in events) == test_case.expected_event_types
+    assert events[0].invocation_id and events[0].invocation_id == events[1].invocation_id
+    assert current_execution_identity() is None
+
+
+@pytest.mark.parametrize(
+    "test_case",
     (
         OperationLifecycleCase(
             description="failed returned resource result",

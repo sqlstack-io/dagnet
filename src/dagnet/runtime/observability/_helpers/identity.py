@@ -58,7 +58,7 @@ def _required_current_identity() -> ExecutionIdentity:
 
 @contextmanager
 def invocation_scope(
-    *, invocation_id: str | None, producer: tuple[str, str] | None
+    *, invocation_id: str | None = None, producer: tuple[str, str] | None = None
 ) -> Iterator[ExecutionIdentity]:
     identity: ExecutionIdentity = ExecutionIdentity(
         invocation_id=uuid4().hex if invocation_id is None else invocation_id

@@ -49,6 +49,7 @@ class InvocationDiagnosticRouting:
     def __enter__(self) -> InvocationDiagnosticRouting:
         """Install routes after preserving exact prior logger state."""
 
+        self._handlers = self._build_handlers()
         self._root_state = (self._root.level, self._root.propagate)
         self._internal_state = [
             (logger, logger.level, logger.propagate)
@@ -65,7 +66,6 @@ class InvocationDiagnosticRouting:
                         self._report(fallback_error)
                     self._report(error)
                 self._suspended_handlers.append((index, handler))
-        self._handlers = self._build_handlers()
         for handler in self._handlers:
             setattr(handler, _ROUTE_OWNER_FIELD, True)
             self._root.addHandler(handler)
