@@ -692,6 +692,7 @@ paths = [
     "crates/dagnet-store/src/store/main/compress.rs",
     "crates/dagnet-store/src/store/main/decompress.rs",
     "crates/dagnet-store/src/store/main/open_postgres_store.rs",
+    "crates/dagnet-store/src/store/main/open_server_store.rs",
     "crates/dagnet-store/src/store/main/pool_full.rs",
     "crates/dagnet-store/src/store/main/refresh_clock.rs",
     "crates/dagnet-store/src/store/main/relay_changes.rs",

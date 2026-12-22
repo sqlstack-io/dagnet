@@ -57,3 +57,5 @@ pub const WRITER_HOLD_BUDGET: std::time::Duration = std::time::Duration::from_se
 pub const WRITER_STATEMENT_BUDGET: u64 = 50;
 /// The longest the change relay waits before listening again after its session failed.
 pub const CHANGE_RELISTEN_LONGEST: std::time::Duration = std::time::Duration::from_secs(30);
+/// The connections a server's default pool adds for each worker its launchers may run at once.
+pub(crate) const POOL_CONNECTIONS_PER_WORKER: u32 = 2;
