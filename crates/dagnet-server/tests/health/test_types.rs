@@ -62,3 +62,8 @@ pub(super) struct WriterWaitTestCase {
     /// The request's turns, and whether its total wait and its longest wait each cover the hold while its second, free turn adds less than the hold.
     pub(super) expected_outcome: (u64, bool, bool, bool),
 }
+pub(crate) struct WalCheckpointTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) expected_acknowledged: usize,
+    pub(crate) expected_wal_bytes: u64,
+}

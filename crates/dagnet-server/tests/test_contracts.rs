@@ -13,3 +13,11 @@ mod test_types;
 
 #[path = "health/test_writer_queue.rs"]
 mod test_writer_queue;
+
+#[path = "../../dagnet-auth/tests/credentials/store/schema/crash/helpers.rs"]
+mod crash;
+#[path = "health/test_checkpoint.rs"]
+mod test_checkpoint;
+
+#[path = "../../dagnet-auth/tests/access/locations/helpers.rs"]
+mod location_helpers;

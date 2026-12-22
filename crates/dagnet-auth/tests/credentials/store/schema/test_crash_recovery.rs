@@ -1,9 +1,9 @@
 //! Commits a killed process acknowledged survive, though closing a connection never checkpoints.
 
-use crate::schema::helpers::{
-    kill_writer_after, surviving_locations, wal_bytes_after_sequential_writes,
-    write_until_killed_when_spawned,
+use crate::schema::crash::{
+    kill_writer_after, surviving_locations, write_until_killed_when_spawned,
 };
+use crate::schema::helpers::wal_bytes_after_sequential_writes;
 use crate::schema::test_types::{CrashRecoveryTestCase, WalGrowthTestCase};
 
 #[test]
@@ -24,11 +24,7 @@ fn given_a_process_killed_between_commits_when_the_store_reopens_then_every_ackn
         let directory = tempfile::tempdir().expect("crash store directory");
         let path = directory.path().join("control.sqlite3");
 
-        let (acknowledged, wal_bytes) = kill_writer_after(
-            "test_crash_recovery::given_a_process_killed_between_commits_when_the_store_reopens_then_every_acknowledged_commit_survives",
-            &path,
-            test_case.expected_acknowledged,
-        );
+        let (acknowledged, wal_bytes) = kill_writer_after(&path, test_case.expected_acknowledged);
         let survived = surviving_locations(&path);
 
         assert_eq!(

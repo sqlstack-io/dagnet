@@ -4,8 +4,6 @@
 pub(crate) mod actions;
 #[path = "helpers.rs"]
 pub(crate) mod helpers;
-#[path = "locations/helpers.rs"]
-pub(crate) mod location_helpers;
 
 #[path = "test_administrators.rs"]
 mod test_administrators;

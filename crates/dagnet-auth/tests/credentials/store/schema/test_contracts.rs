@@ -9,3 +9,6 @@ mod test_first_open;
 
 #[path = "test_types.rs"]
 pub(crate) mod test_types;
+
+#[path = "crash/helpers.rs"]
+mod crash;

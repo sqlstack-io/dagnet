@@ -2,8 +2,8 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::authorization::helpers::{acknowledge_audit, age_audit, audit_rows};
-use crate::authorization::location_helpers::create_location;
 use crate::authorization::test_types::AuditRetentionTestCase;
+use crate::location_helpers::create_location;
 use crate::store_helpers::migrate_store;
 use crate::store_helpers::{close_test_store, open_test_store, run};
 use crate::store_test_types::Backend;
