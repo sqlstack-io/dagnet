@@ -3,7 +3,9 @@
 import json
 import os
 import shutil
+import signal
 import sys
+from collections.abc import Callable
 from dataclasses import asdict
 from types import SimpleNamespace
 
@@ -18,7 +20,10 @@ from dagnet.janitor.main.run_janitor import run_janitor
 from dagnet.janitor.models import Candidate, Policy
 from dagnet.provider.exceptions import ProviderSetupError, ProviderTeardownError
 from dagnet.python_nodes.main.execution_limit_seconds import execution_limit_seconds
-from dagnet.runtime.execution_limits.exceptions import ExecutionDurationLimitError
+from dagnet.runtime.execution_limits.exceptions import (
+    CommandTerminated,
+    ExecutionDurationLimitError,
+)
 from dagnet.runtime.execution_limits.main.execution_deadline_scope import (
     execution_deadline_scope,
 )
@@ -64,19 +69,31 @@ def dgn() -> int:
             target_name=args.target,
             remediation=None,
         ):
-            return build_assets(args)
+            previous: signal.Handlers | Callable | None = signal.signal(
+                signal.SIGTERM, _terminate
+            )
+            try:
+                return build_assets(args)
+            finally:
+                signal.signal(signal.SIGTERM, previous or signal.SIG_DFL)
     except ExecutionDurationLimitError:
         print(
             f"{label} failed: maximum duration {duration} exceeded for {args.target}",
             file=sys.stderr,
         )
         return 1
-    except KeyboardInterrupt:
+    except KeyboardInterrupt as error:
         print(f"{label} cancelled.", file=sys.stderr)
-        return 130
+        return 128 + (
+            signal.SIGTERM if isinstance(error, CommandTerminated) else signal.SIGINT
+        )
     except (OSError, ValueError, ProviderSetupError, ProviderTeardownError) as error:
         print(f"{label} failed: {error}", file=sys.stderr)
         return 1
+
+
+def _terminate(*_: object) -> None:
+    raise CommandTerminated("terminated by SIGTERM")
 
 
 def _cleanup(args: SimpleNamespace) -> int:

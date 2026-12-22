@@ -1,6 +1,7 @@
 """Exercise a pool and interrupt its workers through the installed command."""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -8,6 +9,46 @@ from pathlib import Path
 import pytest
 
 from tests.integration.src.dagnet.runtime.asset_io.main._test_types import PayloadCase
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Requires POSIX SIGTERM delivery")
+@pytest.mark.parametrize(
+    "test_case", [PayloadCase("orders", 143)], ids=lambda case: case.description
+)
+def test_given_a_running_asset_when_terminated_then_it_stops_before_publishing(
+    tmp_path: Path, test_case: PayloadCase
+) -> None:
+    nodes: Path = tmp_path / "python/nodes"
+    nodes.mkdir(parents=True)
+    (tmp_path / "dagnet_project.toml").write_text(
+        'default_target="dev"\n[targets.dev]\nartifact_store="file://outputs"\n'
+    )
+    (nodes / "orders.py").write_text("""
+import os
+import signal
+from threading import Event
+from pathlib import Path
+from dagnet.assets import asset
+
+@asset()
+def orders(ctx):
+    done = Event()
+    with ctx.on_cancel(done.set):
+        os.kill(os.getpid(), signal.SIGTERM)
+        assert done.wait(5)
+        Path("stopped").touch()
+    return 42
+""")
+    stopped: subprocess.CompletedProcess[str] = subprocess.run(
+        [str(Path(sys.executable).with_name("dgn")), "build", test_case.description],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=12,
+    )
+    assert stopped.returncode == test_case.expected_size, stopped.stderr
+    assert (tmp_path / "stopped").exists()
+    assert not list((tmp_path / "outputs").rglob("_manifest.json"))
 
 
 @pytest.mark.parametrize(

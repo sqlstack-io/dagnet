@@ -117,7 +117,7 @@ with case.assertRaises(PythonNodeDiscoveryError):
 def test_given_decorators_when_discovered_then_metadata_matches() -> None:
     @apply_asset(
         retry=RetryPolicy(retry_on=KeyError),
-        cancel_grace="1m2s",
+        cancel_grace="0mo1m2s",
         columns=[{"name": "id"}],
     )
     def orders(count: int) -> int:
