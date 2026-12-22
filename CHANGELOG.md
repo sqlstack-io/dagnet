@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0](https://github.com/sqlstack-io/dagnet/compare/v0.7.0...v0.8.0) (2026-12-22)
+
+
+### Features
+
+* run a standalone scheduled project from the installed wheel ([#34](https://github.com/sqlstack-io/dagnet/issues/34)) ([c5ca9b1](https://github.com/sqlstack-io/dagnet/commit/c5ca9b1e8b7b6eca2d60835e05372bc581fa1754))
+* sign in through trusted proxies and confirm default publications ([#32](https://github.com/sqlstack-io/dagnet/issues/32)) ([29bc7b9](https://github.com/sqlstack-io/dagnet/commit/29bc7b9024b83bbf15091a9dc7721295cbfb1f57))
+
 ## [0.7.0](https://github.com/sqlstack-io/dagnet/compare/v0.6.0...v0.7.0) (2026-12-22)
 
 
