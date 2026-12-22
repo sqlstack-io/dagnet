@@ -36,3 +36,10 @@ class GenerationCase:
     description: str
     typed: str
     expected_roles: dict | None
+
+
+@dataclass(frozen=True)
+class LauncherCase:
+    description: str
+    order_count: int
+    expected_status: str

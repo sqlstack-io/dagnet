@@ -10,7 +10,7 @@ use crate::runs::{
     types::AdmissionRequest,
 };
 use crate::scheduler::{
-    _helpers::asset_events::{append, unresponsive},
+    _helpers::asset::events::{append, unresponsive},
     models::{AssetRun, AssetScheduler},
     types::{PublishedSchedule, SchedulerHost},
 };
@@ -186,26 +186,5 @@ impl SchedulerHost for AssetScheduler {
             error.map_or_else(|| "unreadable snapshot".into(), ToString::to_string)
         ));
         Ok(())
-    }
-}
-
-/// With no configured launcher the scheduler queues work but never claims it.
-impl crate::scheduler::types::RunLauncher for AssetScheduler {
-    async fn poll(
-        &mut self,
-        _: &ControlStore,
-        _: Option<&SchedulerLease>,
-    ) -> Result<(), ControlError> {
-        Ok(())
-    }
-    async fn shutdown(
-        &mut self,
-        _: &ControlStore,
-        _: Option<&SchedulerLease>,
-    ) -> Result<(), ControlError> {
-        Ok(())
-    }
-    fn retrying(&mut self, error: &ControlError) {
-        Self::log(&format!("Scheduler retry: {error}"));
     }
 }

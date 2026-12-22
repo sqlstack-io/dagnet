@@ -250,7 +250,7 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
                 .await
                 .expect("schedule");
             assert!(cycle.leader && cycle.ticks > 0);
-            SchedulerState::scheduler_cycle::<AssetScheduler>(store, state)
+            let (state, _) = SchedulerState::scheduler_cycle::<AssetScheduler>(store, state)
                 .await
                 .expect("repeat");
             let queued:Vec<Value>=read_records(store,"SELECT r.run_id,r.job_key,n.node_key,e.event_type,e.payload FROM dgn_runs r JOIN dgn_current_snapshots c ON c.snapshot_id=r.snapshot_id JOIN dgn_run_nodes n ON n.run_id=r.run_id JOIN {events} e ON e.run_id=CAST(r.run_id AS TEXT) WHERE r.status='queued' AND n.writes ORDER BY e.storage_id",vec![]).await.expect("run facts");
@@ -263,6 +263,38 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
             );
             assert_eq!(queued[1]["job_key"], "orders_job");
             assert_eq!(queued[1]["node_key"], "asset:orders");
+            use dagnet_server::scheduler::models::AssetClaim;
+            let session = (store, state.lease().expect("leader"));
+            let scope = dagnet_server::launchers::models::LauncherScope {
+                location_id,
+                target: "dev",
+                server_url: "http://localhost",
+                max_workers: std::num::NonZeroUsize::MIN,
+                pool_caps: &Default::default(),
+            };
+            assert!(
+                AssetClaim::next(
+                    session,
+                    dagnet_server::launchers::models::LauncherScope {
+                        target: "other",
+                        ..scope
+                    }
+                )
+                .await
+                .expect("other target")
+                .is_none()
+            );
+            let claim = AssetClaim::next(session, scope)
+                .await
+                .expect("claim")
+                .expect("queued");
+            assert_eq!(claim.request.run_id.to_string(), queued[0]["run_id"]);
+            assert!(
+                AssetClaim::next(session, scope)
+                    .await
+                    .expect("claimed")
+                    .is_none()
+            );
             close_test_store(fixture).await;
         });
     }

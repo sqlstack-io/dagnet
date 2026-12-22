@@ -355,6 +355,22 @@ pub struct DueTrigger<Definition, Job, Kind> {
 #[derive(Debug)]
 pub struct AssetScheduler;
 
+#[derive(Debug)]
+pub struct AssetWorker {
+    pub(crate) claim: AssetClaim,
+    pub(crate) child: Option<crate::launchers::models::WorkerChild>,
+    pub(crate) stopping: Option<(std::time::Instant, &'static str)>,
+    pub(crate) exit: Option<dagnet_cli::workers::models::WorkerExit>,
+    pub(crate) forced: bool,
+    pub(crate) killed: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct AssetClaim {
+    pub claim_id: Uuid,
+    pub request: AssetRun,
+}
+
 /// Frozen inputs of a scheduled asset run, pinned to the published bundle.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AssetRun {
@@ -372,7 +388,7 @@ pub struct AssetRun {
 }
 
 #[derive(Debug, Deserialize)]
-pub(crate) struct AssetChangeRequest {
+pub struct AssetChangeRequest {
     pub(crate) run_id: Uuid,
     pub(crate) change: AssetChange,
 }

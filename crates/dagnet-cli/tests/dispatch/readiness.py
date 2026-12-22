@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 from contextlib import ExitStack, closing
+from datetime import UTC, datetime, timedelta
 from importlib.metadata import distribution
 from importlib.util import find_spec
 from pathlib import Path
@@ -51,6 +52,7 @@ def serving(origin):
 
 def main() -> None:
     import dagnet
+    from dagnet.cli.constants import LOCATION_TOKEN_ENV
 
     assert find_spec("sqlbuild") is None and find_spec("sqlbuild_cli") is None
     if sys.flags.optimize:
@@ -133,12 +135,22 @@ def main() -> None:
             listener.bind(("127.0.0.1", 0))
             port = listener.getsockname()[1]
         origin = f"http://127.0.0.1:{port}"
+        location = json.loads(invoke("admin", "create-location", "orders", "--json"))[
+            "location_id"
+        ]
         config = root / "server.toml"
         config.write_text(f'''[server]
 host = "127.0.0.1"
 port = {port}
 [targets.local]
 artifact_store = "{(root / "objects").as_uri()}"
+[[launchers.local]]
+location = "orders"
+target = "local"
+server_url = "{origin}"
+max_workers = 1
+project_dir = {json.dumps(str(project))}
+executable = {json.dumps(str(executable))}
 [trusted_proxy]
 origin = "{origin}"
 username_header = "X-Dagnet-User"
@@ -208,12 +220,21 @@ trusted_peers = ["127.0.0.1"]
             == person
         )
         print("PASS sign-in")
-        location = json.loads(invoke("admin", "create-location", "orders", "--json"))[
-            "location_id"
-        ]
         scope = ["--server", origin, "--location-id", location, "--target", "local"]
-        worker, _ = start("location", "serve", *scope)
+        env[LOCATION_TOKEN_ENV] = json.loads(
+            invoke(
+                "admin",
+                "issue-location-token",
+                location,
+                "--expires-at",
+                (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+                "--json",
+            )
+        )["bearer"]
+        location_process, _ = start("location", "serve", *scope)
+        del env[LOCATION_TOKEN_ENV]
         invoke("publish", "--snapshot", "default", *scope)
+        stop(location_process)
         (snapshot,) = db.execute(
             "SELECT snapshot_id FROM dgn_current_snapshots WHERE location_id=? AND target='local'",
             (location,),
@@ -231,7 +252,7 @@ trusted_peers = ["127.0.0.1"]
                 "SELECT run_id FROM dgn_runs WHERE snapshot_id=? AND job_key='orders_job' AND origin='schedule' AND status='success' AND started_at IS NOT NULL AND ended_at IS NOT NULL AND worker_instance IS NULL",
                 (snapshot,),
             ).fetchone(),
-            worker,
+            server,
             seconds=150,
         )
         UUID(run_id)

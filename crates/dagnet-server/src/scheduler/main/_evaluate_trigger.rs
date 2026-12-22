@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use crate::scheduler::_helpers::persistence::persist_ticks;
+use crate::scheduler::_helpers::cycle::persistence::persist_ticks;
 use crate::scheduler::main::active_job_run::active_job_run;
 use crate::scheduler::models::TriggerStatus;
 use crate::scheduler::types::SchedulerHost;

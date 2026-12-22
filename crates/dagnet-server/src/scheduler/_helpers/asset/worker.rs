@@ -1,0 +1,204 @@
+//! Launch one project interpreter per claim. The location publisher has no claim authority.
+use crate::launchers::{
+    models::{
+        DockerLauncher, DockerWorker, LaunchResult, Launcher, LauncherScope, Launchers, LocalSpawn,
+        StoppingWorker, WorkerChild,
+    },
+    types::SupervisedWorker,
+};
+use crate::runs::models::RunOutcome;
+use crate::scheduler::models::{AssetChangeRequest, AssetClaim, AssetWorker};
+use crate::worker::models::{RunObservation, WorkerSignal};
+use dagnet_cli::workers::models::WorkerExit;
+use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_process::ownership::models::WorkerNames;
+use dagnet_store::store::{
+    errors::ControlError,
+    main::read_records::read_records,
+    models::{ControlStore, Parameter},
+};
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+use uuid::Uuid;
+
+impl SupervisedWorker for AssetWorker {
+    const WORKER_NAMES: WorkerNames = WorkerNames {
+        claim_env: "DAGNET_WORKER_CLAIM",
+        job_prefix: "Local\\dagnet-worker-",
+        lock_directory: ".dagnet/workers",
+    };
+    const SNAPSHOT_FILES_DIRECTORY: &'static str = ".dagnet/snapshots";
+    type Claim = AssetClaim;
+    type Event = AssetChangeRequest;
+    fn claim(&self) -> &AssetClaim {
+        &self.claim
+    }
+    async fn advance(
+        _: (&ControlStore, &SchedulerLease),
+        _: LauncherScope<'_>,
+        _: &BTreeSet<(Uuid, String)>,
+    ) -> Result<(), ControlError> {
+        Ok(())
+    }
+    async fn next(
+        session: (&ControlStore, &SchedulerLease),
+        scope: LauncherScope<'_>,
+        _: &BTreeSet<(Uuid, String)>,
+    ) -> Result<Option<AssetClaim>, ControlError> {
+        AssetClaim::next(session, scope).await
+    }
+    fn pending(claim: AssetClaim) -> Self {
+        Self::recovered(claim, None)
+    }
+    fn recovered(claim: AssetClaim, child: Option<WorkerChild>) -> Self {
+        Self {
+            claim,
+            child,
+            stopping: None,
+            exit: None,
+            forced: false,
+            killed: false,
+        }
+    }
+    fn worker(&mut self) -> StoppingWorker<'_> {
+        StoppingWorker {
+            run_id: self.claim.request.run_id,
+            child: &mut self.child,
+            stopping: &mut self.stopping,
+            exited: self.exit.is_some(),
+            forced: &mut self.forced,
+            killed: &mut self.killed,
+            relaunched_at: None,
+            relaunch: None,
+        }
+    }
+    fn record_exit(&mut self, exit: Option<WorkerExit>) {
+        self.exit = self.exit.or(exit)
+    }
+    async fn launch(
+        &mut self,
+        session: (&ControlStore, &SchedulerLease),
+        (location, control): (Launcher<'_>, &str),
+    ) -> Result<LaunchResult, ControlError> {
+        let Launcher::Local(local) = location else {
+            return Err(ControlError::Invalid(
+                "Asset runs require a local launcher".into(),
+            ));
+        };
+        let run = &self.claim.request;
+        let rows:Vec<Value>=read_records(session.0,"SELECT p.source FROM {prefix}publications p JOIN {prefix}snapshots s ON s.snapshot_id=p.snapshot_id WHERE p.snapshot_id=$1 AND p.location_id=$2 AND p.target=$3 AND s.{prefix}version=$4",vec![Parameter::Id(run.snapshot_id),Parameter::Id(local.location_id),Parameter::Text(local.target.clone()),Parameter::Text(env!("CARGO_PKG_VERSION").into())]).await?;
+        let Some(source) = rows.first() else {
+            self.claim
+                .progress(
+                    session,
+                    Some(RunOutcome::Failed),
+                    "No compatible published snapshot",
+                )
+                .await?;
+            return Ok(LaunchResult::Rejected);
+        };
+        let mut command = std::process::Command::new(&local.executable);
+        command
+            .current_dir(&local.project_dir)
+            .args([
+                "build",
+                "--target",
+                &local.target,
+                "--select",
+                &format!("job:{}", run.job_key),
+            ])
+            .env_remove(control)
+            .env_remove(format!("{control}_FILE"))
+            .env(
+                "DAGNET_WORKER_REQUEST",
+                json!({"run":run,"source":source["source"]}).to_string(),
+            );
+        for name in [
+            "DAGNET_CONTROL_DATABASE_URL",
+            "DAGNET_API_KEY",
+            "DAGNET_LOCATION_TOKEN",
+            "PYTHONPATH",
+            "PYTHONHOME",
+        ] {
+            command.env_remove(name).env_remove(format!("{name}_FILE"));
+        }
+        let child = LocalSpawn::prepare(
+            command,
+            &local.claim(self.claim.claim_id, Self::WORKER_NAMES),
+        )
+        .and_then(LocalSpawn::spawn);
+        match child {
+            Ok(child) => {
+                self.child = Some(WorkerChild::Local(child));
+                self.claim.progress(session, None, "").await?;
+                Ok(LaunchResult::Started)
+            }
+            Err(error) => {
+                self.claim
+                    .progress(session, Some(RunOutcome::Failed), &error.to_string())
+                    .await?;
+                Ok(LaunchResult::Rejected)
+            }
+        }
+    }
+    async fn report_end(
+        &mut self,
+        session: (&ControlStore, &SchedulerLease),
+        state: &RunObservation,
+        event: &str,
+    ) -> Result<(), ControlError> {
+        let result = if state.cancel_requested_at.is_some() {
+            RunOutcome::Cancelled
+        } else if self.exit.and_then(WorkerExit::code) == Some(0) {
+            RunOutcome::Success
+        } else {
+            RunOutcome::Failed
+        };
+        self.claim
+            .progress(
+                session,
+                Some(result),
+                if result.succeeded() { "" } else { event },
+            )
+            .await
+    }
+    async fn record_signal(
+        &self,
+        _: (&ControlStore, Option<&SchedulerLease>),
+        _: &RunObservation,
+        signal: WorkerSignal,
+    ) {
+        use std::io::Write;
+        let _ = writeln!(
+            std::io::stderr().lock(),
+            "Worker {}: {signal:?}",
+            self.claim.request.run_id
+        );
+    }
+    async fn report_launch(
+        &mut self,
+        _: &ControlStore,
+        _: Option<&SchedulerLease>,
+    ) -> Result<(), ControlError> {
+        Ok(())
+    }
+    fn prepare(_: &DockerLauncher, _: &AssetClaim) -> Result<DockerWorker, ControlError> {
+        Err(ControlError::Invalid(
+            "Asset runs require a local launcher".into(),
+        ))
+    }
+    async fn relaunch(
+        &mut self,
+        _: (&ControlStore, &SchedulerLease),
+        _: (&Launchers, &str),
+        _: &RunObservation,
+    ) -> Result<bool, ControlError> {
+        Ok(false)
+    }
+    async fn resume_launch(
+        &mut self,
+        _: (&ControlStore, &SchedulerLease),
+    ) -> Result<bool, ControlError> {
+        Ok(false)
+    }
+}

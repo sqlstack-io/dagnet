@@ -1,13 +1,12 @@
 """Build local assets or preview tracked cleanup."""
 
-import shutil
 import signal
 import sys
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
-from dagnet._native import dispatch_cli_arguments, init_project
+from dagnet._native import init_project
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.cli._helpers.load_environment import load_environment
 from dagnet.cli.constants import (
@@ -22,6 +21,7 @@ from dagnet.cli.main._cleanup import cleanup
 from dagnet.cli.main._debug import debug_project
 from dagnet.cli.main._location import publication_command
 from dagnet.cli.main._project import configure_project
+from dagnet.cli.main._worker import dispatch_command
 from dagnet.provider.exceptions import ProviderSetupError, ProviderTeardownError
 from dagnet.python_nodes.main.execution_limit_seconds import execution_limit_seconds
 from dagnet.runtime.execution_limits.exceptions import (
@@ -33,12 +33,10 @@ from dagnet.runtime.execution_limits.main.execution_deadline_scope import (
 )
 
 
-def dgn() -> int:
+def dgn(*, claim: dict | None = None) -> int:
     label: str = "Command"
     try:
-        fields, status = dispatch_cli_arguments(
-            sys.argv[1:], shutil.get_terminal_size().columns, sys.stderr.isatty()
-        )
+        fields, status = dispatch_command()
         if status is not None:
             return status
         args: SimpleNamespace = SimpleNamespace(**fields)
@@ -47,6 +45,9 @@ def dgn() -> int:
             return _init(args)
         if args.command in (PUBLISH, LOCATION):
             return publication_command(args)
+        if claim is not None:
+            args.claim = claim
+            args.job_settings = True
         args = configure_project(args)
         target: dict = args.config["targets"][args.target]
         names: list[str] = load_environment(args=args, target=target)

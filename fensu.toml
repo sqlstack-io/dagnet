@@ -70,7 +70,7 @@ select = ["FPRS", "FPRSL107", "XSB084"]
 
 [targets.rust.rule_options.XSB084]
 liveness_paths = [
-    "crates/dagnet-server/src/scheduler/_helpers/leadership.rs=Renewal must keep running while a scheduler step waits on the writer.",
+    "crates/dagnet-server/src/scheduler/_helpers/cycle/leadership.rs=Renewal must keep running while a scheduler step waits on the writer.",
     "crates/dagnet-server/src/health/main/probe_control_database.rs=Health checks must not queue behind the control writer.",
 ]
 

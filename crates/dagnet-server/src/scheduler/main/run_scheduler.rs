@@ -4,8 +4,8 @@ use crate::scheduler::types::SchedulerHost;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-use crate::scheduler::_helpers::leadership::supervise;
-use crate::scheduler::_helpers::next_cycle::report_launcher;
+use crate::scheduler::_helpers::cycle::leadership::supervise;
+use crate::scheduler::_helpers::cycle::next_cycle::report_launcher;
 use crate::scheduler::constants::{MAX_RESTARTS, RESTART_WINDOW};
 
 use crate::scheduler::models::{SchedulerCycle, SchedulerRetries, SchedulerState};

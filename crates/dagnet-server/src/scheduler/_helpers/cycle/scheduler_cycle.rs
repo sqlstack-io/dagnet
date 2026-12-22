@@ -5,8 +5,10 @@ use std::time::{Duration, Instant};
 
 use chrono::Utc;
 
-use crate::scheduler::_helpers::drain_due_triggers::{drain_due_triggers, wait_for_next_due};
-use crate::scheduler::_helpers::prune_ticks::prune_ticks_when_due;
+use crate::scheduler::_helpers::cycle::drain_due_triggers::{
+    drain_due_triggers, wait_for_next_due,
+};
+use crate::scheduler::_helpers::cycle::prune_ticks::prune_ticks_when_due;
 use crate::scheduler::models::{CycleTimings, SchedulerCycle, SchedulerState};
 use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use dagnet_control::scheduler::main::acquire_lease::acquire_lease;

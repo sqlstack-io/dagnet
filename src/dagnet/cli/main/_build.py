@@ -33,6 +33,7 @@ from dagnet.runtime.observability.main.current_event_dispatcher import (
 from dagnet.runtime.observability.main.dispatcher_scope import dispatcher_scope
 from dagnet.runtime.observability.main.invocation_scope import invocation_scope
 from dagnet.runtime.observability.main.run_scope import run_scope
+from dagnet.snapshots.exceptions import SnapshotError
 
 
 def build_assets(args: SimpleNamespace) -> int:
@@ -62,10 +63,24 @@ def build_assets(args: SimpleNamespace) -> int:
                 else "\n".join(plan.order + plan.check_order)
             )
             return 0
-        args.run_id = uuid7()
+        claim: dict | None = getattr(args, "claim", None)
+        if claim is not None:
+            selected: set[str] = {f"asset:{key}" for key in plan.order} | {
+                f"check:{key}" for key in plan.check_order
+            }
+            if (
+                selected != set(claim["selection"])
+                or args.target != claim["target"]
+                or args.job != claim["job_key"]
+            ):
+                raise SnapshotError("Worker selection does not match the pinned run")
+        args.artifact_run_id = uuid7()
+        identity_id: str = (
+            str(args.artifact_run_id) if claim is None else claim["run_id"]
+        )
         with (
             invocation_scope(),
-            run_scope(str(args.run_id)) as identity,
+            run_scope(identity_id) as identity,
             dispatcher_scope(current_event_dispatcher() or EventDispatcher()),
         ):
             return capture_command(
@@ -87,7 +102,7 @@ def _execute(
     )
     build: AssetBuild = AssetBuild(
         store=store,
-        run_id=args.run_id,
+        run_id=args.artifact_run_id,
         vars=args.vars,
         reuse=not args.no_cache,
         config_fingerprint=hashlib.sha256(

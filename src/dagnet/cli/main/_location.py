@@ -9,12 +9,11 @@ from types import SimpleNamespace
 from uuid import UUID
 
 from dagnet._native import PublicationClient
-from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.cli.constants import LOCATION, LOCATION_TOKEN_ENV
 from dagnet.cli.main._publication import publish_checkout
 from dagnet.snapshots.exceptions import SnapshotError
+from dagnet.snapshots.main.bundle_store import bundle_store
 from dagnet.snapshots.main.compile_generation import compile_generation
-from dagnet.snapshots.models import Bundle
 
 
 def publication_command(args: SimpleNamespace) -> int:
@@ -52,12 +51,8 @@ def publication_command(args: SimpleNamespace) -> int:
 
 def _compile(*, pending: dict, location: UUID, cache: Path, target: str) -> dict:
     source: dict = pending["source"]
-    bundle: Bundle = Bundle(source["code_hash"], source["env_hash"], source["size"])
-    uri: str = source["uri"].removesuffix(f"/bundles/{bundle.code_hash}.tar.zst")
     try:
-        store: BlobStore = BlobStore(
-            uri=uri, cache=cache, database=cache / "control.db"
-        )
+        store, bundle = bundle_store(source=source, cache=cache)
         return {
             "Ok": compile_generation(
                 store=store,

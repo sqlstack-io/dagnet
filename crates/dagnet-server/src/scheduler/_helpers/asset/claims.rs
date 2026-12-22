@@ -1,0 +1,102 @@
+//! A local process takes the entire frozen selection, so it must own every write before launch.
+use crate::launchers::models::LauncherScope;
+use crate::runs::main::claims::{
+    commit_claim::commit_claim, publish_claim::publish_claim, reserve_claims::reserve_claims,
+    waiting_nodes::waiting_nodes,
+};
+use crate::runs::main::queue::queued_page::queued_page;
+use crate::runs::types::WorkerClaim;
+use crate::scheduler::_helpers::asset::events::append;
+use crate::scheduler::models::{AssetClaim, AssetRun};
+use dagnet_control::scheduler::{main::check_lease::check_lease, models::SchedulerLease};
+use dagnet_store::store::{
+    errors::ControlError,
+    main::{begin::begin, commit::commit, query::query},
+    models::{ControlStore, LeaseStep, TransactionMode},
+};
+use uuid::Uuid;
+
+impl WorkerClaim for AssetClaim {
+    type Request = AssetRun;
+    fn claimed(claim_id: Uuid, request: AssetRun, _: Option<String>) -> Self {
+        Self { claim_id, request }
+    }
+    fn claim_id(&self) -> Uuid {
+        self.claim_id
+    }
+    fn request(&self) -> &AssetRun {
+        &self.request
+    }
+}
+
+impl AssetClaim {
+    pub async fn next(
+        (store, lease): (&ControlStore, &SchedulerLease),
+        scope: LauncherScope<'_>,
+    ) -> Result<Option<Self>, ControlError> {
+        let mut tx = check_lease(
+            begin(store, TransactionMode::Write).await?,
+            lease,
+            LeaseStep {
+                name: "claiming an asset run",
+                run_id: None,
+            },
+        )
+        .await?;
+        let mut after = None;
+        loop {
+            let (page, bad);
+            (tx, (page, bad)) = queued_page::<AssetRun>(
+                tx,
+                after.as_ref(),
+                Some((scope.location_id, scope.target)),
+                async |tx, _| Ok((tx, Default::default())),
+            )
+            .await?;
+            if let Some((run, detail)) = bad {
+                return Err(ControlError::Invalid(format!(
+                    "Cannot decode queued run {run}: {detail}"
+                )));
+            }
+            if page.is_empty() {
+                commit(tx).await?;
+                return Ok(None);
+            }
+            for (mut candidate, _, _) in page {
+                let request = &candidate.request_json;
+                if request.location_id != scope.location_id || request.target != scope.target {
+                    return Err(ControlError::Invalid(
+                        "Queued run does not belong to launcher".into(),
+                    ));
+                }
+                (tx, _) = query(tx, "SAVEPOINT candidate_claim", vec![]).await?;
+                let reserved;
+                (tx, reserved) = reserve_claims(tx, request, scope.pool_caps, None).await?;
+                if reserved {
+                    let run = request.run_id;
+                    let claim;
+                    (tx, claim) = publish_claim::<Self, ()>(
+                        tx,
+                        candidate.request_json,
+                        async |tx, _| Ok((tx, vec![])),
+                        async |tx, ids, kind, payload| {
+                            let (tx, cursors) = append(tx, vec![(ids, kind, payload)]).await?;
+                            Ok((tx, cursors[0]))
+                        },
+                    )
+                    .await?;
+                    let waits;
+                    (tx, waits) = waiting_nodes(tx, run).await?;
+                    if waits.is_empty() {
+                        commit_claim(tx, lease, run, false).await?;
+                        return Ok(Some(claim));
+                    }
+                    candidate.request_json = claim.request;
+                }
+                (tx, _) = query(tx, "ROLLBACK TO SAVEPOINT candidate_claim", vec![]).await?;
+                (tx, _) = query(tx, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
+                after = Some(candidate);
+            }
+        }
+    }
+}

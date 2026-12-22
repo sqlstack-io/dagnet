@@ -1,0 +1,68 @@
+//! Only the lease holder projects a local process's observed start and exit.
+use crate::runs::{
+    main::{
+        changes::{apply_event::apply_event, project_state::project_state},
+        claims::release_nodes::release_nodes,
+    },
+    models::{Projection, RunAuthority, RunEvent, RunOutcome, Transition},
+};
+use crate::scheduler::_helpers::asset::events::append;
+use crate::scheduler::models::{AssetChangeRequest, AssetClaim};
+use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_store::store::{
+    errors::ControlError,
+    main::{begin::begin, commit::commit, query::query},
+    models::{ControlStore, Parameter, TransactionMode},
+};
+use serde_json::json;
+use uuid::Uuid;
+
+impl AssetClaim {
+    pub(super) async fn progress(
+        &self,
+        (store, lease): (&ControlStore, &SchedulerLease),
+        outcome: Option<RunOutcome>,
+        reason: &str,
+    ) -> Result<(), ControlError> {
+        let run = self.request.run_id;
+        let kind = if outcome.is_some() {
+            "run_finished"
+        } else {
+            "run_started"
+        };
+        let id = Uuid::new_v5(&self.claim_id, kind.as_bytes());
+        let request = RunEvent {
+            run_id: run,
+            event_id: id,
+            claim_id: Some(self.claim_id),
+            transition: if outcome.is_some() {
+                Transition::Finish {
+                    requires_worker: true,
+                }
+            } else {
+                Transition::Starting
+            },
+        };
+        let change = json!({"run_id":run,"event_id":id,"claim_id":self.claim_id,"change":{"kind":kind,"outcome":outcome,"reason":reason}});
+        let (tx,_)=apply_event(begin(store,TransactionMode::Write).await?,(RunAuthority::Scheduler(lease),None),(&request,&change),(async |tx|Ok(tx),async |tx,_,_|{
+            let (mut tx,ids)=append(tx,vec![((run,id),kind,json!({"change":change}))]).await?;
+            let cursor=ids[0];
+            let now=tx.now;
+            let projection=match outcome {
+                None=>Projection::Started,
+                Some(result)=>{
+                    if result.succeeded(){
+                        (tx,_)=query(tx,"UPDATE {prefix}run_nodes SET status='success',ended_at=$2,changed_storage_id=$3 WHERE run_id=$1 AND kind='node' AND status='pending'",vec![Parameter::Id(run),Parameter::Time(now),Parameter::Integer(cursor)]).await?;
+                    }
+                    Projection::Finished{outcome:result,reason,check_blocked:false}
+                }
+            };
+            tx=project_state::<AssetChangeRequest>(tx,(run,id,cursor),projection,async |tx,_|Ok((tx,false))).await?;
+            if outcome.is_some(){release_nodes(tx,append,run,None).await}else{
+                Ok(query(tx,"UPDATE {prefix}runs SET last_event_storage_id=$2 WHERE run_id=$1",vec![Parameter::Id(run),Parameter::Integer(cursor)]).await?.0)
+            }
+        })).await?;
+        commit(tx).await?;
+        Ok(())
+    }
+}

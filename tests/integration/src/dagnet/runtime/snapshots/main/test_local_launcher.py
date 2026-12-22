@@ -1,0 +1,160 @@
+"""A scheduler starts the published job independently of the location service."""
+
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import time
+from contextlib import closing
+from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+
+from dagnet.snapshots.main.pack_bundle import pack_bundle
+from dagnet.snapshots.models import Bundle
+from tests.integration.src.dagnet.runtime.snapshots.main._test_types import LauncherCase
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        LauncherCase("matching count", 17, "success"),
+        LauncherCase("failed check", 19, "failed"),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_local_launcher_when_the_checkout_changes_then_it_runs_the_pinned_job(
+    tmp_path: Path, test_case: LauncherCase
+) -> None:
+    executable: Path = Path(sys.executable).with_name("dgn")
+    project: Path = shutil.copytree(
+        "crates/dagnet-cli/tests/dispatch/orders", tmp_path / "orders"
+    )
+    database: Path = tmp_path / "control.sqlite3"
+    env: dict = {
+        **os.environ,
+        "HOME": str(tmp_path),
+        "DAGNET_CONTROL_DATABASE_URL": str(database),
+        "ORDER_COUNT": str(test_case.order_count),
+    }
+
+    def admin(*args: str) -> dict:
+        return json.loads(
+            subprocess.check_output(
+                [executable, "admin", *args, "--json"], cwd=project, env=env
+            )
+        )
+
+    location: str = admin("create-location", "orders")["location_id"]
+    token: str = admin(
+        "issue-location-token",
+        location,
+        "--expires-at",
+        (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+    )["bearer"]
+    job: Path = project / "orchestration/jobs/orders_job.toml"
+    job.write_text(
+        job.read_text().replace(
+            "cron =",
+            f'starts_at = "{(datetime.now(UTC) - timedelta(minutes=2)).isoformat()}", cron =',
+        )
+    )
+    (project / "python/nodes/credentials.py").write_text(
+        'import os\nassert not {"DAGNET_LOCATION_TOKEN", "DAGNET_API_KEY", "DAGNET_CONTROL_DATABASE_URL"}.intersection(os.environ)\n'
+    )
+    archive: Path = tmp_path / "project.tar.zst"
+    bundle: Bundle = pack_bundle(root=project, output=archive)
+    path: Path = tmp_path / "bundles" / f"{bundle.code_hash}.tar.zst"
+    path.parent.mkdir()
+    archive.rename(path)
+    (project / "python/nodes/orders.py").write_text(
+        'raise RuntimeError("wrong checkout")'
+    )
+    snapshot: str = str(uuid4())
+    source: dict = {**asdict(bundle), "uri": path.as_uri(), "dirty": True}
+    config: Path = tmp_path / "server.toml"
+    config.write_text(f'''[targets.local]
+artifact_store="{tmp_path.as_uri()}"
+[[launchers.local]]
+location="orders"
+target="local"
+project_dir={json.dumps(str(project))}
+executable={json.dumps(str(executable))}
+max_workers=1
+server_url="http://localhost"
+''')
+    log: Path = tmp_path / "server.log"
+    with closing(sqlite3.connect(database)) as db, log.open("w") as output:
+        db.execute(
+            "INSERT INTO dgn_publications(location_id,target,name,snapshot_id,source,requested_at) VALUES (?,?,?,?,?,?)",
+            (
+                location,
+                "local",
+                "default",
+                snapshot,
+                json.dumps(source),
+                datetime.now(UTC).isoformat(),
+            ),
+        )
+        db.commit()
+        server: subprocess.Popen = subprocess.Popen(
+            [executable, "server", "--config", config, "--port", "0"],
+            cwd=project,
+            env=env,
+            stderr=output,
+        )
+        deadline: float = time.monotonic() + 45
+        try:
+            while "Control API ready: " not in (messages := log.read_text()):
+                assert server.poll() is None and time.monotonic() < deadline, messages
+                time.sleep(0.05)
+            origin: str = (
+                "http://" + messages.split("Control API ready: ")[1].splitlines()[0]
+            )
+            publisher: subprocess.Popen = subprocess.Popen(
+                [
+                    executable,
+                    "location",
+                    "serve",
+                    "--location-id",
+                    location,
+                    "--target",
+                    "local",
+                    "--server",
+                    origin,
+                ],
+                cwd=project,
+                env={**env, "DAGNET_LOCATION_TOKEN": token},
+            )
+            try:
+                while not db.execute(
+                    "SELECT generation FROM dgn_publications WHERE snapshot_id=?",
+                    (snapshot,),
+                ).fetchone()[0]:
+                    assert publisher.poll() is None and time.monotonic() < deadline, (
+                        log.read_text()
+                    )
+                    time.sleep(0.05)
+            finally:
+                publisher.terminate()
+                publisher.wait(timeout=10)
+            while not (
+                row := db.execute(
+                    "SELECT status,worker_instance FROM dgn_runs WHERE snapshot_id=? AND ended_at IS NOT NULL ORDER BY queued_at LIMIT 1",
+                    (snapshot,),
+                ).fetchone()
+            ):
+                assert server.poll() is None and time.monotonic() < deadline, (
+                    log.read_text()
+                )
+                time.sleep(0.1)
+            assert row == (test_case.expected_status, None), log.read_text()
+            assert f"verified {test_case.order_count} orders" in log.read_text()
+        finally:
+            server.terminate()
+            server.wait(timeout=15)

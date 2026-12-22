@@ -33,15 +33,20 @@ use tokio::sync::watch;
 use tokio::task::JoinSet;
 
 pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), ControlError> {
-    let config = read_publication_config(args)?;
+    let mut config = read_publication_config(args)?;
     let scheduler = standalone
         || !flag(args, "control_no_scheduler") && config.server.scheduler.unwrap_or(true);
     config.launchers.validate_configuration(scheduler)?;
-    if config.launchers.max_workers() != 0 {
+    if !config.launchers.docker.is_empty() {
         return Err(ControlError::Invalid(
-            "No worker launcher is available for this installation".into(),
+            "Asset runs require a local launcher".into(),
         ));
     }
+    dagnet_server::launchers::main::check_executable_releases::check_executable_releases(
+        &config.launchers,
+        ("DagNet", "dgn ", env!("CARGO_PKG_VERSION")),
+    )
+    .await?;
     let health = ServerHealth::new(env!("CARGO_PKG_VERSION"), scheduler);
     let standby = match control_address(args, standalone, &config.server)? {
         None => None,
@@ -70,11 +75,24 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
     let mut roles = JoinSet::new();
     if scheduler {
         log("Starting scheduler...");
+        config.launchers.resolve_locations(&store, "dgn").await?;
+        let variable=dagnet_commands::server_config::main::control_database_variable::control_database_variable(args,&config.server,"DAGNET_CONTROL_DATABASE_URL");
+        let grace = config.server.max_cancel_grace.as_deref().map_or(
+            Ok(std::time::Duration::from_secs(600)),
+            dagnet_server::worker::main::parse_max_cancel_grace::parse_max_cancel_grace,
+        )?;
+        let workers = dagnet_server::launchers::models::Workers::<
+            dagnet_server::scheduler::models::AssetWorker,
+        >::new(
+            config.launchers,
+            variable,
+            (config.retention.snapshot_files_days.unwrap_or(7), grace),
+        );
         let state = SchedulerState::new(health.server_id()).with_health(health.clone());
         let control = store.clone();
         let signal = stopped.clone();
         roles.spawn(async move {
-            run_scheduler::<AssetScheduler>(&control, state, signal, AssetScheduler).await
+            run_scheduler::<AssetScheduler>(&control, state, signal, workers).await
         });
     }
     let Some(standby) = standby else {
