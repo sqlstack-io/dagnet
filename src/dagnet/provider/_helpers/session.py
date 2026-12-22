@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import Token
 
@@ -27,15 +27,12 @@ def build_provider_session(
     discovered_providers: tuple[DiscoveredProvider, ...],
     setup_context: object | None = None,
     allow_shared: bool = True,
+    current_session: Callable[[], ProviderSession | None] = shared_session.get,
 ) -> ProviderSession:
     """Build a runtime provider session that reads each provider's settings on first use."""
 
-    shared: ProviderSession | None = shared_session.get()
-    if (
-        allow_shared
-        and shared is not None
-        and set(shared.keys()) == {p.name for p in discovered_providers}
-    ):
+    shared: ProviderSession | None = current_session() if allow_shared else None
+    if shared is not None and set(shared.keys()) == {p.name for p in discovered_providers}:
         return shared
     return ProviderSession(
         {},
