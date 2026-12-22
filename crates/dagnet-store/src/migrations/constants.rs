@@ -52,7 +52,7 @@ const PUBLICATIONS: Component<'static> = Component {
     schema: concat!(
         include_str!("publications.sql"),
         "\n",
-        include_str!("sql/0036_publication_approvals.sql")
+        include_str!("publication_approvals.sql")
     ),
     indexes: "",
     migrations: &[
@@ -65,8 +65,8 @@ const PUBLICATIONS: Component<'static> = Component {
         },
         Migration {
             name: "publication_approvals",
-            sqlite: include_str!("sql/0036_publication_approvals.sql"),
-            postgres: include_str!("sql/0036_publication_approvals.sql"),
+            sqlite: include_str!("publication_approvals.sql"),
+            postgres: include_str!("publication_approvals.sql"),
             step: None,
             rebuilds_views: false,
         },

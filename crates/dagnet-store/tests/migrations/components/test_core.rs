@@ -9,7 +9,7 @@ use dagnet_store::migrations::testing::component_digest;
 use dagnet_store::store::main::{begin::begin, commit::commit, query::query};
 use dagnet_store::store::models::TransactionMode;
 
-const CHECKSUM: &str = "c3699590165ef8976bd4b008988cb2a7697f99f4c054de10093343102007ffa3";
+const CHECKSUM: &str = "131e1ac22bca4a365a5e8ca12b52ba3ac57505928b9f4e09228259057962f15c";
 
 #[test]
 fn given_a_run_before_component_migrations_when_upgraded_then_its_request_survives() {
@@ -41,6 +41,12 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
             let baseline = Schema {
                 components: &[Component {
                     schema: &old,
+                    indexes: &CORE
+                        .indexes
+                        .lines()
+                        .filter(|line| !line.contains("publish_location"))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
                     migrations: &[],
                     ..CORE
                 }],

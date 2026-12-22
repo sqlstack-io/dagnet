@@ -10,3 +10,5 @@ CREATE TABLE {prefix}publication_approvals (
     snapshot_id {uuid} UNIQUE REFERENCES {prefix}publications(snapshot_id)
 );
 CREATE INDEX {prefix}publication_expiry ON {prefix}publication_approvals(expires_at);
+CREATE INDEX {prefix}publication_location ON {prefix}publication_approvals(location_id);
+CREATE INDEX {prefix}publication_approver ON {prefix}publication_approvals(approved_by);
