@@ -4,6 +4,7 @@ import importlib
 import inspect
 import sys
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from types import ModuleType
 
@@ -16,21 +17,27 @@ from dagnet.runtime.user_code.main.register_user_code_root import (
 )
 
 
-def _modules(*, root: Path, folder: str) -> Iterator[ModuleType]:
+@contextmanager
+def project_imports(root: Path) -> Iterator[None]:
     register_user_code_root(root)
+    previous: list[str] = sys.path.copy()
     sys.path.insert(0, str(root))
     try:
-        for path in sorted((root / folder).rglob("*.py")):
-            if path.name == PACKAGE_INIT:
-                continue
-            name: str = ".".join(path.relative_to(root).with_suffix("").parts)
-            try:
-                module: ModuleType = importlib.import_module(name)
-            except Exception as error:
-                raise ArtifactError(f"Failed to import {path}: {error}") from error
-            yield module
+        yield
     finally:
-        sys.path.pop(0)
+        sys.path[:] = previous
+
+
+def _modules(*, root: Path, folder: str) -> Iterator[ModuleType]:
+    for path in sorted((root / folder).rglob("*.py")):
+        if path.name == PACKAGE_INIT:
+            continue
+        name: str = ".".join(path.relative_to(root).with_suffix("").parts)
+        try:
+            module: ModuleType = importlib.import_module(name)
+        except Exception as error:
+            raise ArtifactError(f"Failed to import {path}: {error}") from error
+        yield module
 
 
 def node_functions(root: Path) -> Iterator[Callable[..., object]]:

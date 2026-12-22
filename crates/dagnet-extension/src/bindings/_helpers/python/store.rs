@@ -11,7 +11,7 @@ use dagnet_commands::roles::main::run_control_invocation::run_control_invocation
 use dagnet_commands::roles::main::run_store_migration::run_store_migration;
 use dagnet_commands::server_config::main::control_database::control_database;
 use dagnet_commands::server_config::main::control_database_variable::control_database_variable;
-use dagnet_commands::server_config::main::read_server_config::read_server_config;
+use dagnet_commands::server_config::main::read_publication_config::read_publication_config;
 use dagnet_commands::terminal::main::write_output::write_output;
 use dagnet_server::changes::main::resolve_changes::resolve_changes;
 use dagnet_store::migrations::constants::DAGNET_SCHEMA;
@@ -73,7 +73,7 @@ async fn action(
         |_, ids, job, reason| Ok((ids, job, reason)),
         |ids, target, reason| (ids, target, reason),
     )?;
-    let target = url(args, &read_server_config(args)?)?;
+    let target = url(args, &read_publication_config(args)?)?;
     let opening = open(&target, ControlPool::for_server(None, 0));
     let store = open_admin_store(opening, flag(args, "verbose")).await?;
     run_admin::<Action, _, _, _>(&store, "dgnk_", operation, async |_, _, _| {
@@ -93,7 +93,7 @@ pub(crate) fn control(args: &Namespace) -> Option<i32> {
             run_store_migration(
                 args,
                 runtime,
-                || url(args, &read_server_config(args)?),
+                || url(args, &read_publication_config(args)?),
                 apply,
             )
         },

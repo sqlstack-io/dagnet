@@ -486,6 +486,7 @@ paths = [
     "crates/dagnet-commands/src/roles/main/supervise_control_roles.rs",
     "crates/dagnet-commands/src/sensor/main/run_sensor_invocation.rs",
     "crates/dagnet-commands/src/server_config/main/control_url_file.rs",
+    "crates/dagnet-commands/src/server_config/main/read_server_config.rs",
     "crates/dagnet-commands/src/terminal/main/error_description.rs",
     "crates/dagnet-commands/src/terminal/main/finish_rejected_parse.rs",
     "crates/dagnet-commands/src/terminal/main/share_terminal.rs",

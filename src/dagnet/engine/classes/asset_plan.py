@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterable
 
 from dagnet._native import asset_order
 from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.engine.constants import UNKNOWN_TARGET_CODE
 from dagnet.engine.main._asset_declarations import asset_declarations
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition, CheckDefinition
@@ -33,7 +34,9 @@ class AssetPlan:
                 raise ArtifactError(f"Duplicate asset: {name}")
             for declared in definition.targets:
                 if declared not in targets:
-                    raise ArtifactError(f"D011: {name}: unknown target {declared}")
+                    raise ArtifactError(
+                        f"D{UNKNOWN_TARGET_CODE:03}: {name}: unknown target {declared}"
+                    )
             if definition.targets and target not in definition.targets:
                 self.off_target[name] = (
                     f"not on this target (only {', '.join(definition.targets)})"

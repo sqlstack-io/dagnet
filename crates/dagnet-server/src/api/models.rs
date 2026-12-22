@@ -709,3 +709,44 @@ pub(crate) struct PlatformEventsQuery {
     pub(crate) before: Option<i64>,
     pub(crate) limit: Option<u32>,
 }
+
+/// A grant supplied by the host's credential middleware, never by the checkout.
+#[derive(Clone, Debug)]
+pub struct PublicationGrant {
+    pub location_id: Uuid,
+    pub target: String,
+    pub scheduled: bool,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PublicationSettings {
+    pub artifact_store: String,
+    #[serde(default)]
+    pub allow_named_snapshots: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct PublicationStore {
+    pub objects: crate::run_output::models::OutputStore,
+    pub allow_named_snapshots: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct PublicationPath {
+    pub location_id: Uuid,
+    pub target: String,
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct BundlePath {
+    pub digest: String,
+    pub size: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct CompilePath {
+    pub name: String,
+    pub id: Uuid,
+}

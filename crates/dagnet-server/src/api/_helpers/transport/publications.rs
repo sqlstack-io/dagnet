@@ -1,0 +1,200 @@
+//! Only the location interprets project code. The server verifies objects and stores metadata.
+use crate::api::main::machine::require_location::require_location;
+use crate::api::main::transport::_private_cache_control::private_cache_control;
+use crate::api::models::{BundlePath, CompilePath, PublicationGrant, PublicationPath};
+use crate::api::types::PublicationTargets;
+use crate::run_output::main::receive_bundle::receive_bundle;
+use axum::{
+    Extension, Json,
+    body::Bytes,
+    extract::{Path, Request, State},
+    http::StatusCode,
+    middleware::Next,
+    response::Response,
+};
+use dagnet_api::api::errors::ApiError;
+use dagnet_auth::credentials::models::TokenIdentity;
+use dagnet_core::{
+    digest::main::sha256_hex::sha256_hex,
+    snapshot::{
+        main::canonical_bytes::canonical_bytes,
+        models::{NodeContent, PreparedNode, PreparedSnapshot},
+    },
+};
+use dagnet_store::snapshots::{
+    constants::DEFAULT,
+    main::{
+        complete_publication::complete_publication, pending_publication::pending_publication,
+        publication_status::publication_status, request_publication::request_publication,
+    },
+    models::{Source, Target},
+};
+use dagnet_store::store::{
+    errors::ControlError, main::compress::compress, models::ControlStore, types::Row,
+};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use uuid::Uuid;
+
+pub(crate) async fn authorize(
+    Path(path): Path<PublicationPath>,
+    Extension(targets): Extension<PublicationTargets>,
+    mut request: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    let grant = request.extensions().get::<PublicationGrant>();
+    if !grant.is_some_and(|g| {
+        g.location_id == path.location_id
+            && g.target == path.target
+            && g.scheduled == (path.name == DEFAULT)
+    }) {
+        return Err(ApiError{status:StatusCode::FORBIDDEN,message:"Publishing default requires confirmation or a publish-only service key. Other names require sign-in.".into(),decision_id:None,code:None,field:None,cause:None});
+    }
+    let target = scope(&targets, path.location_id, path.target)?;
+    target.key(&path.name)?;
+    request.extensions_mut().insert(target);
+    let mut response = next.run(request).await;
+    private_cache_control(&mut response);
+    Ok(response)
+}
+
+fn scope(
+    targets: &PublicationTargets,
+    location_id: Uuid,
+    target: String,
+) -> Result<Target, ControlError> {
+    let settings = targets
+        .get(&target)
+        .ok_or_else(|| ControlError::Invalid("Unknown publication target".into()))?;
+    Ok(Target {
+        location_id,
+        target,
+        allow_named_snapshots: settings.allow_named_snapshots,
+    })
+}
+
+pub(crate) async fn bundle(
+    method: axum::http::Method,
+    Path(path): Path<BundlePath>,
+    (Extension(target), Extension(targets)): (Extension<Target>, Extension<PublicationTargets>),
+    bytes: Bytes,
+) -> Result<Json<bool>, ApiError> {
+    Ok(Json(
+        receive_bundle(
+            &targets[&target.target].objects,
+            (&path.digest, path.size),
+            (method == axum::http::Method::PUT).then_some(bytes),
+        )
+        .await?
+        .is_some(),
+    ))
+}
+
+pub(crate) async fn submit(
+    (State(store), Path(path)): (State<ControlStore>, Path<PublicationPath>),
+    Extension(target): Extension<Target>,
+    Extension(targets): Extension<PublicationTargets>,
+    Json(mut source): Json<Source>,
+) -> Result<Json<Uuid>, ApiError> {
+    (source.uri, source.etag) = receive_bundle(
+        &targets[&target.target].objects,
+        (&source.code_hash, source.size),
+        None,
+    )
+    .await?
+    .ok_or_else(|| {
+        ControlError::Invalid("Upload the snapshot bundle before requesting compilation".into())
+    })?;
+    Ok(Json(
+        request_publication(&store, &target, &path.name, &source).await?,
+    ))
+}
+
+pub(crate) async fn status(
+    State(store): State<ControlStore>,
+    Path(path): Path<CompilePath>,
+    Extension(target): Extension<Target>,
+) -> Result<Json<Option<Row>>, ApiError> {
+    Ok(Json(
+        publication_status(&store, &target, &path.name, path.id).await?,
+    ))
+}
+
+pub(crate) async fn pending(
+    State(store): State<ControlStore>,
+    Path((location, target)): Path<(Uuid, String)>,
+    Extension(identity): Extension<TokenIdentity>,
+    Extension(targets): Extension<PublicationTargets>,
+) -> Result<Json<Option<Row>>, ApiError> {
+    require_location(&identity, location)?;
+    Ok(Json(
+        pending_publication(&store, &scope(&targets, location, target)?).await?,
+    ))
+}
+
+pub(crate) async fn complete(
+    State(store): State<ControlStore>,
+    (Path(path), Path(request)): (Path<PublicationPath>, Path<CompilePath>),
+    (Extension(identity), Extension(targets)): (
+        Extension<TokenIdentity>,
+        Extension<PublicationTargets>,
+    ),
+    Json(outcome): Json<Result<Value, String>>,
+) -> Result<Json<Option<i64>>, ApiError> {
+    require_location(&identity, path.location_id)?;
+    let target = scope(&targets, path.location_id, path.target)?;
+    target.key(&path.name)?;
+    let scheduled = path.name == DEFAULT;
+    let prepared = match outcome {
+        Ok(graph) => tokio::task::spawn_blocking(move || prepare(graph, scheduled))
+            .await
+            .map_err(ControlError::from)?
+            .map_err(|e| e.to_string()),
+        Err(message) => Err(message),
+    };
+    Ok(Json(
+        complete_publication(
+            &store,
+            &target,
+            (&path.name, request.id),
+            prepared.as_ref().map_err(String::as_str),
+        )
+        .await?,
+    ))
+}
+
+fn prepare(mut graph: Value, scheduled: bool) -> Result<PreparedSnapshot, ControlError> {
+    let invalid = || ControlError::Invalid("Expected a compiled asset graph".into());
+    if !scheduled {
+        graph.as_object_mut().ok_or_else(invalid)?.remove("roles");
+    }
+    let mut nodes: BTreeMap<String, PreparedNode> = BTreeMap::new();
+    for node in graph["nodes"].as_array().ok_or_else(invalid)? {
+        let key = node["id"].as_str().ok_or_else(invalid)?;
+        let kind = node["kind"].as_str().ok_or_else(invalid)?;
+        let content = NodeContent::new(kind, node, BTreeMap::new()).map_err(|_| invalid())?;
+        let prepared = PreparedNode {
+            kind: kind.into(),
+            hash: sha256_hex(&content.definition),
+            definition: compress(&content.definition)?,
+            sources: BTreeMap::new(),
+        };
+        if nodes.insert(key.to_owned(), prepared).is_some() {
+            return Err(invalid());
+        }
+    }
+    if nodes.is_empty() {
+        return Err(invalid());
+    }
+    let bytes = canonical_bytes(&graph).map_err(|_| invalid())?;
+    let manifest_digest = sha256_hex(&bytes);
+    Ok(PreparedSnapshot {
+        nodes,
+        documents: [(
+            "manifest".into(),
+            (manifest_digest.clone(), compress(&bytes)?),
+        )]
+        .into(),
+        manifest_digest,
+    })
+}

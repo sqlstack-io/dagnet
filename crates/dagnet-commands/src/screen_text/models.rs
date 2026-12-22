@@ -100,7 +100,7 @@ pub enum ProblemLevel {
 pub struct Problem {
     pub level: ProblemLevel,
     pub title: String,
-    /// Right-aligned on the title line, such as `D001` or `snowflake`; empty for none.
+    /// Right-aligned on the title line, such as `P001` or `snowflake`; empty for none.
     pub code: String,
     /// Where it happened, one entry per line; empty for none.
     pub at: Vec<Segment>,

@@ -1,5 +1,6 @@
 """Exercise both installed commands over HTTP, with only the control API scripted."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -65,13 +66,30 @@ def test_given_uploaded_checkout_when_location_compiles_then_only_default_suppli
     archive.parent.mkdir()
     archive.write_bytes(calls[1][2])
     source["uri"] = archive.as_uri()
+    expected_hash: str = hashlib.sha256(
+        (root / "python/nodes/orders.py").read_bytes()
+    ).hexdigest()
+    bad: bytes = b"not an archive"
+    digest: str = hashlib.sha256(bad).hexdigest()
+    damaged: Path = archive.with_name(f"{digest}.tar.zst")
+    damaged.write_bytes(bad)
     shutil.rmtree(root)
     pending: dict = {
         "name": test_case.typed,
         "source": source,
         "snapshot_id": identity,
     }
-    with replies([pending, 1, None, None]) as (origin, requests):
+    invalid: dict = {
+        **pending,
+        "snapshot_id": str(uuid4()),
+        "source": {
+            **source,
+            "uri": damaged.as_uri(),
+            "code_hash": digest,
+            "size": len(bad),
+        },
+    }
+    with replies([invalid, None, pending, 1, None, None]) as (origin, requests):
         process: subprocess.Popen = subprocess.Popen(
             [executable, "location", "serve", *scope, origin],
             cwd=tmp_path,
@@ -80,17 +98,21 @@ def test_given_uploaded_checkout_when_location_compiles_then_only_default_suppli
         try:
             end: float = time.monotonic() + 30
             while (
-                len(requests) < 3 and process.poll() is None and time.monotonic() < end
+                len(requests) < 5 and process.poll() is None and time.monotonic() < end
             ):
                 time.sleep(0.05)
-            assert len(requests) >= 3
+            assert len(requests) >= 5
         finally:
             process.terminate()
             process.wait(timeout=5)
-    assert requests[1][1].endswith(f"/{test_case.typed}/requests/{identity}")
-    result: dict = json.loads(requests[1][2])
+    assert "Err" in json.loads(requests[1][2])
+    assert requests[3][1].endswith(f"/{test_case.typed}/requests/{identity}")
+    result: dict = json.loads(requests[3][2])
     assert "Ok" in result, result
     graph: dict = result["Ok"]
+    nodes: dict = {node["id"]: node for node in graph["nodes"]}
+    assert nodes["asset:orders"]["source_hash"] == expected_hash
+    assert nodes["check:counted"]["depends_on"] == ["asset:orders"]
     assert graph["jobs"]["orders_job"]["select"] == "tag:daily"
     assert graph["edges"] == [{"from_id": "asset:orders", "to_id": "check:counted"}]
     assert graph.get("roles") == test_case.expected_roles

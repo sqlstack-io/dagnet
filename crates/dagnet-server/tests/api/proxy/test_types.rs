@@ -128,3 +128,9 @@ pub(crate) struct ReleaseHandshakeTestCase {
     /// Whether the audit names the refusal, which a second refusal within a minute, after another check-in, doesn't record again.
     pub(crate) expected_refusal_recorded: bool,
 }
+
+pub(crate) struct PublicationTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_generation: i64,
+}

@@ -112,7 +112,7 @@ fn given_a_problem_when_rendering_then_every_word_is_kept_under_its_label() {
             problem: removed_key(),
             columns: 80,
             expected_rows: vec![
-                "\u{2717} error  example_project_.toml                                             D001",
+                "\u{2717} error  example_project_.toml                                             P001",
                 "  at     example_project_.toml:23:1",
                 "  why    dev.auto_build_on_save was removed in app 0.250.0. app dev no longer",
                 "         builds on every save by default, and this key is no longer read.",
@@ -144,7 +144,7 @@ fn given_a_problem_when_rendering_then_every_word_is_kept_under_its_label() {
             },
             columns: 40,
             expected_rows: vec![
-                "\u{2717} error  example_project_.toml     D001",
+                "\u{2717} error  example_project_.toml     P001",
                 "  at     example_project_.toml:23:1",
                 "  why    xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
                 "         xxxxxxxxxxxxxxxxxxxx",

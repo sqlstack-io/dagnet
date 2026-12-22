@@ -30,7 +30,10 @@ def install_bundle(
             )
         stream.seek(0)
         project: Path = Path(scratch)
-        files: list[Path] = _extract(stream=stream, project=project)
+        try:
+            files: list[Path] = _extract(stream=stream, project=project)
+        except (tarfile.TarError, zstandard.ZstdError, EOFError) as error:
+            raise SnapshotError("Invalid project archive") from error
         with (project / "uv.lock").open("rb") as lock:
             if hashlib.file_digest(lock, "sha256").hexdigest() != expected.env_hash:
                 raise SnapshotError(

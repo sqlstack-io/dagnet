@@ -8,22 +8,26 @@ use dagnet_commands::roles::main::{
     start_standby::start_standby,
 };
 use dagnet_commands::server_config::main::{
-    control_address::control_address, read_server_config::read_server_config,
+    control_address::control_address, read_publication_config::read_publication_config,
 };
 use dagnet_core::redaction::main::redact_text::redact_text;
+use dagnet_server::api::main::transport::publication_routes::publication_routes;
 use dagnet_server::api::main::transport::{
     health_routes::health_routes, serve_standby::serve_standby,
 };
+use dagnet_server::api::models::{MachineRelease, PublicationStore};
 use dagnet_server::health::main::probe_control_database::probe_control_database;
 use dagnet_server::health::models::{Liveness, ServerHealth};
 use dagnet_server::process::main::{application::application, serve_http::serve_http};
+use dagnet_server::run_output::main::open_output_store::open_output_store;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlPool;
+use std::collections::BTreeMap;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
 pub(super) async fn run(args: &Namespace) -> Result<(), ControlError> {
-    let config = read_server_config(args)?;
+    let config = read_publication_config(args)?;
     let Some(address) = control_address(args, false, &config.server)? else {
         return Err(ControlError::Invalid("the API needs a listener".into()));
     };
@@ -47,8 +51,26 @@ pub(super) async fn run(args: &Namespace) -> Result<(), ControlError> {
         opened = open_store_waiting(&health, &target, pool.connections, async || open(&url(args, &config)?, pool).await) => opened?,
     };
     health.control_succeeded(chrono::Utc::now());
+    let mut targets: BTreeMap<String, PublicationStore> = BTreeMap::new();
+    for (name, settings) in config.targets.unwrap_or_default() {
+        targets.insert(
+            name,
+            PublicationStore {
+                objects: open_output_store(settings.artifact_store, None)?,
+                allow_named_snapshots: settings.allow_named_snapshots,
+            },
+        );
+    }
+    let release = MachineRelease {
+        product: "DagNet",
+        header: "x-dagnet-version",
+        version: || Some(env!("CARGO_PKG_VERSION")),
+    };
     let routes = application(
-        health_routes().layer(Extension(health.clone())),
+        health_routes()
+            .layer(Extension(health.clone()))
+            .merge(publication_routes(&store, release, targets.into()))
+            .with_state(store.clone()),
         (None, address),
         (health.clone(), redact_text),
         (&[], || ControlContract::with_csrf_header("x-dgn-csrf")),

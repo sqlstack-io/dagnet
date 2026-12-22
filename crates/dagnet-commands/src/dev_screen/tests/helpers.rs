@@ -39,7 +39,7 @@ pub(super) fn screen(size: Option<(usize, usize)>) -> DevScreen {
             target: "dev".to_owned(),
         },
         adapter: "snowflake".to_owned(),
-        project_root: "/home/analyst/projects/shop".to_owned(),
+        project_root: "/work/example/projects/shop".to_owned(),
         env_file: None,
     })
 }
@@ -182,7 +182,7 @@ pub(super) fn failed_compile() -> Vec<ScreenMessage> {
     messages.push(ScreenMessage::Child(DevEvent::Failed {
         generation: 1,
         message:
-            "[D001] sql/models/marts/fct_orders.sql:42:7: column net_amount_usd does not exist in \
+            "[P001] sql/models/marts/fct_orders.sql:42:7: column net_amount_usd does not exist in \
                   stg_payments; the column was renamed to amount_usd_net when the payments source \
                   moved to the v2 export, and fct_orders still selects the old name"
                 .to_owned(),
@@ -191,7 +191,7 @@ pub(super) fn failed_compile() -> Vec<ScreenMessage> {
             line: 42,
             column: 7,
         }),
-        code: Some("D001".to_owned()),
+        code: Some("P001".to_owned()),
         help: Some("select amount_usd_net instead, or alias it as net_amount_usd".to_owned()),
     }));
     messages.push(ScreenMessage::Tick);
@@ -206,7 +206,7 @@ pub(super) fn removed_key() -> Vec<ScreenMessage> {
         problem: Problem {
             level: ProblemLevel::Error,
             title: "examples_project.toml".to_owned(),
-            code: "D001".to_owned(),
+            code: "P001".to_owned(),
             at: Vec::new(),
             why: "[dbt] option(s) were removed: defer_clone_from; use dbt-native --state/--defer"
                 .to_owned(),

@@ -9,7 +9,8 @@ from uuid import UUID
 
 from filelock import FileLock
 
-from dagnet.snapshots.classes.bundle_store import BundleStore
+from dagnet.artifacts.classes.blob_store import BlobStore
+from dagnet.artifacts.models import Payload
 from dagnet.snapshots.exceptions import SnapshotError
 from dagnet.snapshots.main._install_bundle import install_bundle
 from dagnet.snapshots.models import Bundle
@@ -17,16 +18,19 @@ from dagnet.snapshots.models import Bundle
 
 def compile_generation(
     *,
-    bundles: BundleStore,
+    store: BlobStore,
     location: UUID,
     snapshot: UUID,
     name: str,
     target: str,
     bundle: Bundle,
 ) -> dict:
-    cache: Path = bundles.store.cache
+    cache: Path = store.cache
     project: Path = install_bundle(
-        source=bundles.fetch(bundle),
+        source=store.fetch(
+            prefix="bundles",
+            payload=Payload(f"{bundle.code_hash}.tar.zst", bundle.size, bundle.code_hash),
+        ),
         expected=bundle,
         store=cache / "snapshots",
         location=location,

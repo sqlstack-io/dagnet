@@ -20,4 +20,6 @@ pub struct ServerConfig {
     pub trusted_proxy: Option<TrustedProxyAuthentication>,
     #[serde(default)]
     pub launchers: Launchers,
+    pub targets:
+        Option<std::collections::BTreeMap<String, dagnet_server::api::models::PublicationSettings>>,
 }

@@ -2,6 +2,8 @@
 mod answer_deadline;
 #[path = "store/pool_size/test_contracts.rs"]
 mod pool_size;
+#[path = "snapshots/publication/test_contracts.rs"]
+mod publication;
 #[path = "store/session_limits/test_contracts.rs"]
 mod session_limits;
 #[path = "store/fixture/helpers.rs"]

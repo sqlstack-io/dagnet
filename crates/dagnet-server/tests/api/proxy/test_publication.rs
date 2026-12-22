@@ -1,0 +1,205 @@
+use crate::proxy::{helpers::owner, test_types::PublicationTestCase};
+use crate::{
+    location_helpers::create_location,
+    store_helpers::{close_test_store, migrate_store, open_test_store, run},
+    store_test_types::Backend,
+};
+use axum::{
+    body::{Body, to_bytes},
+    http::Request,
+};
+use chrono::{Duration, Utc};
+use dagnet_auth::credentials::{main::tokens::issue_token::issue_token, models::CredentialScope};
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
+use dagnet_server::api::{
+    main::transport::publication_routes::publication_routes,
+    models::{MachineRelease, PublicationGrant, PublicationStore},
+};
+use dagnet_server::run_output::main::open_output_store::open_output_store;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+#[test]
+fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compilation() {
+    let test_cases = [
+        PublicationTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_generation: 1,
+        },
+        PublicationTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_generation: 1,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location_id = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let token = issue_token(
+                store,
+                &owner(),
+                CredentialScope::Location { location_id },
+                Utc::now() + Duration::hours(1),
+            )
+            .await
+            .expect("token");
+            let root = tempfile::tempdir().expect("artifacts");
+            let uri = format!("file://{}", root.path().display());
+            let objects = open_output_store(uri.clone(), None).expect("objects");
+            let release = MachineRelease {
+                product: "DagNet",
+                header: "x-dagnet-version",
+                version: || Some("test"),
+            };
+            let targets = [(
+                "dev".into(),
+                PublicationStore {
+                    objects,
+                    allow_named_snapshots: true,
+                },
+            )];
+            let routes = dagnet_server::api::main::transport::health_routes::health_routes()
+                .merge(publication_routes(
+                    store,
+                    release,
+                    std::sync::Arc::new(targets.into()),
+                ))
+                .with_state(store.clone());
+            let base = format!("/api/v1/locations/{location_id}/targets/dev/snapshots");
+            let publisher = PublicationGrant {
+                location_id,
+                target: "dev".into(),
+                scheduled: false,
+            };
+            let send = async |request: Request<Body>| {
+                let response = routes.clone().oneshot(request).await.expect("route");
+                let status = response.status().as_u16();
+                let bytes = to_bytes(response.into_body(), 65536).await.expect("body");
+                (
+                    status,
+                    serde_json::from_slice::<Value>(&bytes).expect("JSON reply"),
+                )
+            };
+            let digest = sha256_hex(b"orders");
+            let key = format!("bundles/{digest}/6");
+            let upload = format!("{base}/review/{key}");
+            assert_eq!(
+                send(Request::get(&upload).body(Body::empty()).expect("request"))
+                    .await
+                    .0,
+                403
+            );
+            assert_eq!(
+                send(
+                    Request::get(format!("{base}/default/{key}"))
+                        .extension(publisher.clone())
+                        .body(Body::empty())
+                        .expect("request")
+                )
+                .await
+                .0,
+                403
+            );
+            let put = |body| {
+                Request::put(&upload)
+                    .extension(publisher.clone())
+                    .body(Body::from(body))
+                    .expect("request")
+            };
+            let probe = || {
+                Request::get(&upload)
+                    .extension(publisher.clone())
+                    .body(Body::empty())
+                    .expect("request")
+            };
+            assert_eq!(send(probe()).await, (200, json!(false)));
+            assert_eq!(send(put("edited")).await.0, 400);
+            assert_eq!(send(put("orders")).await, (200, json!(true)));
+            let object = root.path().join(format!("bundles/{digest}.tar.zst"));
+            let created = std::fs::metadata(&object)
+                .expect("bundle")
+                .modified()
+                .expect("mtime");
+            assert_eq!(send(put("orders")).await, (200, json!(true)));
+            assert_eq!(send(probe()).await, (200, json!(true)));
+            assert_eq!(
+                std::fs::metadata(&object)
+                    .expect("bundle")
+                    .modified()
+                    .expect("mtime"),
+                created
+            );
+            assert_eq!(std::fs::read(&object).expect("stored bytes"), b"orders");
+            let request = format!("{base}/review/requests");
+            let source = json!({"code_hash":digest,"env_hash":"b".repeat(64),"size":6,"uri":"file:///ignored","dirty":true});
+            let (status, id) = send(
+                Request::post(&request)
+                    .header("content-type", "application/json")
+                    .extension(publisher.clone())
+                    .body(Body::from(source.to_string()))
+                    .expect("request"),
+            )
+            .await;
+            assert_eq!(status, 200, "{}: {id}", test_case.description);
+            let result = format!("{request}/{}", id.as_str().expect("id"));
+            let machine = |builder: axum::http::request::Builder| {
+                builder
+                    .header("authorization", format!("Bearer {}", token.bearer))
+                    .header("x-dagnet-version", "test")
+            };
+            let (_, pending) = send(
+                machine(Request::get(format!("{base}/pending")))
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await;
+            assert_eq!(pending["snapshot_id"], id);
+            assert_eq!(
+                pending["source"]["uri"],
+                format!("{uri}/bundles/{digest}.tar.zst")
+            );
+            let graph = json!({"Ok":{"nodes":[{"id":"asset:orders","kind":"asset"}]}});
+            let report = || Request::post(&result).header("content-type", "application/json");
+            assert_eq!(
+                send(
+                    report()
+                        .extension(publisher.clone())
+                        .body(Body::from(graph.to_string()))
+                        .expect("request")
+                )
+                .await
+                .0,
+                401
+            );
+            assert_eq!(
+                send(
+                    machine(report())
+                        .body(Body::from(graph.to_string()))
+                        .expect("request")
+                )
+                .await,
+                (200, json!(test_case.expected_generation))
+            );
+            assert_eq!(
+                send(
+                    Request::get(&result)
+                        .extension(publisher)
+                        .body(Body::empty())
+                        .expect("request")
+                )
+                .await
+                .1["generation"],
+                test_case.expected_generation
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}

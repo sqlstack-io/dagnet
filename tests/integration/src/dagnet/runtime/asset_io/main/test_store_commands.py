@@ -7,11 +7,13 @@ import subprocess
 import sys
 import time
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.request import urlopen
 
 import pytest
 
+from dagnet._native import PublicationClient
 from tests.integration.src.dagnet.runtime.asset_io.main._test_types import PayloadCase
 
 
@@ -26,10 +28,15 @@ def test_given_a_new_store_when_serving_then_health_answers_and_shutdown_drains(
     monkeypatch.setenv("DAGNET_CONTROL_DATABASE_URL", str(store))
     monkeypatch.delenv("DAGNET_CONTROL_DATABASE_URL_FILE", raising=False)
     (tmp_path / "dagnet_project.toml").write_text("broken [")
+    config: Path = tmp_path / "server.toml"
+    config.write_text(
+        f'[targets.dev]\nartifact_store = "{(tmp_path / "bundles").as_uri()}"\n'
+    )
+    dgn: str = str(Path(sys.executable).with_name("dgn"))
     log: Path = tmp_path / "server.log"
     with log.open("w") as output:
         server: subprocess.Popen[bytes] = subprocess.Popen(
-            [str(Path(sys.executable).with_name("dgn")), "server", "--port", "0"],
+            [dgn, "server", "--port", "0", "--config", str(config)],
             cwd=tmp_path,
             stderr=output,
         )
@@ -40,6 +47,32 @@ def test_given_a_new_store_when_serving_then_health_answers_and_shutdown_drains(
                 time.sleep(0.05)
             address: str = messages.split("Control API ready: ", 1)[1].splitlines()[0]
             assert address.startswith("127.0.0.1:")
+            location: str = json.loads(
+                subprocess.check_output(
+                    [dgn, "admin", "create-location", "orders", "--json"], cwd=tmp_path
+                )
+            )["location_id"]
+            expiry: str = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+            bearer: str = json.loads(
+                subprocess.check_output(
+                    [
+                        dgn,
+                        "admin",
+                        "issue-location-token",
+                        location,
+                        "--expires-at",
+                        expiry,
+                        "--json",
+                    ],
+                    cwd=tmp_path,
+                )
+            )["bearer"]
+            client: PublicationClient = PublicationClient(
+                f"http://{address}", bearer, location, "dev"
+            )
+            assert json.loads(client.request(["pending"])) is None
+            with pytest.raises(ValueError, match="403|Publishing default"):
+                client.request(["default", "bundles", "a" * 64, "6"])
             with closing(sqlite3.connect(store)) as connection:
                 assert connection.execute(
                     "SELECT COUNT(*) FROM dgn_schema_components WHERE component = ?",

@@ -29,12 +29,16 @@ artifact_store = "file://other"
 from dagnet.assets import asset
 from dagnet.checks import check
 from dagnet.retries import RetryPolicy
+attempts = 0
 
 @asset(retry=RetryPolicy(max_attempts=2, initial_delay_seconds=0, retry_on=ValueError))
 def orders(ctx):
     print("order attempt")
     marker = ctx.scratch_dir("orders") / "seen"
-    if not marker.exists() or ctx.vars.get("broken"):
+    global attempts
+    attempts += 1
+    assert not marker.exists(), "stale output from failed attempt"
+    if attempts == 1 or ctx.vars.get("broken"):
         marker.touch()
         raise ValueError("retry")
     return 42

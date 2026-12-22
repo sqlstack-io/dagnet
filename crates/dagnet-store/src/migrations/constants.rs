@@ -32,6 +32,21 @@ pub const CORE: Component<'static> = Component {
     leading_statements: |_| Vec::new(),
 };
 
+/// Only the standalone host accepts checkout uploads. SQLBuild uses the core component alone here.
+const PUBLICATIONS: Component<'static> = Component {
+    name: "publications",
+    schema: include_str!("publications.sql"),
+    indexes: "",
+    migrations: &[Migration {
+        name: "publications",
+        sqlite: include_str!("publications.sql"),
+        postgres: include_str!("publications.sql"),
+        step: None,
+        rebuilds_views: false,
+    }],
+    leading_statements: |_| Vec::new(),
+};
+
 /// DagNet has no stores predating component versioning or host-specific views.
 pub const DAGNET_SCHEMA: Schema<'static> = Schema {
     prefix: "dgn_",
@@ -39,7 +54,7 @@ pub const DAGNET_SCHEMA: Schema<'static> = Schema {
     sqlite_baseline_checksums: &[],
     postgres_baseline_checksums: &[],
     migrations: &[],
-    components: &[CORE],
+    components: &[CORE, PUBLICATIONS],
     recreate_views: |transaction| Box::pin(async move { Ok(transaction) }),
     postgres_open_statements: &[],
 };

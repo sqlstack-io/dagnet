@@ -11,7 +11,7 @@ from pydantic import AliasChoices, AliasPath, ValidationError
 
 from dagnet._native import project_report, provider_variables
 from dagnet.artifacts.exceptions import ArtifactError
-from dagnet.cli._helpers.discovery import project_providers
+from dagnet.cli._helpers.discovery import project_imports, project_providers
 from dagnet.cli.constants import MISSING
 from dagnet.provider.classes.provider import Provider
 from dagnet.provider.models import DiscoveredProvider
@@ -53,7 +53,7 @@ def _settings(provider: DiscoveredProvider) -> list[tuple[str, bool]]:
 def debug_project(*, args: SimpleNamespace, env_names: list[str]) -> int:
     root: Path = args.project.parent
     print(f"Checking project for {args.target}...", file=sys.stderr)
-    with redirect_stdout(sys.stderr):
+    with redirect_stdout(sys.stderr), project_imports(root):
         providers: list[tuple[str, list[tuple[str, bool]]]] = [
             (p.name, _settings(p)) for p in project_providers(root)
         ]

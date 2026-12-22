@@ -10,9 +10,8 @@ from uuid import UUID
 
 from dagnet._native import PublicationClient
 from dagnet.artifacts.classes.blob_store import BlobStore
-from dagnet.cli.constants import LOCATION
+from dagnet.cli.constants import LOCATION, LOCATION_TOKEN_ENV
 from dagnet.cli.main._publication import publish_checkout
-from dagnet.snapshots.classes.bundle_store import BundleStore
 from dagnet.snapshots.exceptions import SnapshotError
 from dagnet.snapshots.main.compile_generation import compile_generation
 from dagnet.snapshots.models import Bundle
@@ -22,9 +21,9 @@ def publication_command(args: SimpleNamespace) -> int:
     location: UUID = UUID(args.location_id)
     token: str | None = None
     if args.command == LOCATION:
-        token = os.environ.get("DAGNET_LOCATION_TOKEN")
+        token = os.environ.get(LOCATION_TOKEN_ENV)
         if not token or not token.strip():
-            raise SnapshotError("Set DAGNET_LOCATION_TOKEN for the location")
+            raise SnapshotError(f"Set {LOCATION_TOKEN_ENV} for the location")
     client: PublicationClient = PublicationClient(
         args.location_server_url, token, str(location), args.target
     )
@@ -61,7 +60,7 @@ def _compile(*, pending: dict, location: UUID, cache: Path, target: str) -> dict
         )
         return {
             "Ok": compile_generation(
-                bundles=BundleStore(store),
+                store=store,
                 location=location,
                 snapshot=UUID(pending["snapshot_id"]),
                 name=pending["name"],

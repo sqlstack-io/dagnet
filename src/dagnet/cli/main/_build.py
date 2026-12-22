@@ -14,6 +14,7 @@ from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.cli._helpers.capture import capture_command
 from dagnet.cli._helpers.check_report import report_checks
 from dagnet.cli._helpers.discover_plan import discover_plan
+from dagnet.cli._helpers.discovery import project_imports
 from dagnet.cli._helpers.run_outcomes import record_outcomes
 from dagnet.cli.constants import CHECK, DAG, PLAN
 from dagnet.cli.main._dag import render_dag
@@ -35,44 +36,45 @@ from dagnet.runtime.observability.main.run_scope import run_scope
 
 
 def build_assets(args: SimpleNamespace) -> int:
-    print(f"Planning assets for {args.target}...", file=sys.stderr)
-    plan, providers = discover_plan(args)
-    if args.command == DAG:
-        return render_dag(args=args, plan=plan, providers=providers)
-    print(f"Plan complete: {len(plan.order)} assets.", file=sys.stderr)
-    if args.command == PLAN:
-        for key in plan.order + plan.check_order:
-            if key in plan.off_target:
-                print(f"{key}: {plan.off_target[key]}", file=sys.stderr)
-        print(
-            json.dumps(
-                {
-                    "assets": plan.order,
-                    "checks": plan.check_order,
-                    "skipped": {
-                        k: plan.off_target[k]
-                        for k in plan.order + plan.check_order
-                        if k in plan.off_target
-                    },
-                }
+    with project_imports(args.project.parent):
+        print(f"Planning assets for {args.target}...", file=sys.stderr)
+        plan, providers = discover_plan(args)
+        if args.command == DAG:
+            return render_dag(args=args, plan=plan, providers=providers)
+        print(f"Plan complete: {len(plan.order)} assets.", file=sys.stderr)
+        if args.command == PLAN:
+            for key in plan.order + plan.check_order:
+                if key in plan.off_target:
+                    print(f"{key}: {plan.off_target[key]}", file=sys.stderr)
+            print(
+                json.dumps(
+                    {
+                        "assets": plan.order,
+                        "checks": plan.check_order,
+                        "skipped": {
+                            k: plan.off_target[k]
+                            for k in plan.order + plan.check_order
+                            if k in plan.off_target
+                        },
+                    }
+                )
+                if args.json
+                else "\n".join(plan.order + plan.check_order)
             )
-            if args.json
-            else "\n".join(plan.order + plan.check_order)
-        )
-        return 0
-    args.run_id = uuid7()
-    with (
-        invocation_scope(),
-        run_scope(str(args.run_id)) as identity,
-        dispatcher_scope(current_event_dispatcher() or EventDispatcher()),
-    ):
-        return capture_command(
-            project=args.project.parent,
-            command=args.command,
-            target=args.target,
-            identity=identity,
-            operation=lambda: _execute(args=args, plan=plan, providers=providers),
-        )
+            return 0
+        args.run_id = uuid7()
+        with (
+            invocation_scope(),
+            run_scope(str(args.run_id)) as identity,
+            dispatcher_scope(current_event_dispatcher() or EventDispatcher()),
+        ):
+            return capture_command(
+                project=args.project.parent,
+                command=args.command,
+                target=args.target,
+                identity=identity,
+                operation=lambda: _execute(args=args, plan=plan, providers=providers),
+            )
 
 
 def _execute(

@@ -14,6 +14,8 @@ from tests.integration.src.dagnet.runtime.asset_io.main._test_types import (
 )
 from tests.integration.src.dagnet.runtime.snapshots.main.helpers import replies
 
+API_KEY_ENV: str = "DAGNET_API_KEY"
+
 
 @pytest.mark.parametrize(
     "test_case",
@@ -52,7 +54,7 @@ def test_given_an_invalid_origin_when_using_person_commands_then_no_project_is_l
 def test_given_a_failed_run_when_reading_then_details_and_logs_use_its_location(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: PayloadCase
 ) -> None:
-    monkeypatch.delenv("DAGNET_API_KEY", raising=False)
+    monkeypatch.delenv(API_KEY_ENV, raising=False)
     run_id: str = str(uuid4())
     location: str = str(uuid4())
     timestamp: str = "2026-01-01T00:00:00Z"
@@ -124,7 +126,7 @@ def test_given_a_failed_run_when_reading_then_details_and_logs_use_its_location(
 def test_given_a_pending_republish_when_waiting_then_only_the_submitted_request_is_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: PayloadCase
 ) -> None:
-    monkeypatch.setenv("DAGNET_API_KEY", "local-test-key")
+    monkeypatch.setenv(API_KEY_ENV, "local-test-key")
     location: str = str(uuid4())
     request: str = str(uuid4())
     pending: dict = {

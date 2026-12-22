@@ -1,25 +1,15 @@
-//! Read `--config` once before any store opens; the replaced flags fail with where their settings went.
-
+//! Keep standalone checkout settings out of hosts without publication support.
+use crate::argv::models::Namespace;
+use crate::server_config::main::read_publication_config::read_publication_config;
+use crate::server_config::models::ServerConfig;
 use dagnet_store::store::errors::ControlError;
 
-use crate::argv::main::text::text;
-use crate::argv::models::Namespace;
-use crate::server_config::constants::REPLACED_SERVER_FLAGS;
-use crate::server_config::models::ServerConfig;
-
 pub fn read_server_config(namespace: &Namespace) -> Result<ServerConfig, ControlError> {
-    if let Some((_, flag, section)) = REPLACED_SERVER_FLAGS
-        .iter()
-        .find(|(destination, _, _)| text(namespace, destination).is_some())
-    {
-        return Err(ControlError::Invalid(format!(
-            "{flag} was replaced by --config: put its settings in the {section} section of \
-             server.toml and start the server with --config <path>"
-        )));
+    let config = read_publication_config(namespace)?;
+    if config.targets.is_some() {
+        return Err(ControlError::Invalid(
+            "Unknown server configuration section: targets".into(),
+        ));
     }
-    let Some(path) = text(namespace, "control_config") else {
-        return Ok(ServerConfig::default());
-    };
-    dagnet_cli::server_config::main::read_server_config::read_server_config(&path)
-        .map_err(ControlError::Invalid)
+    Ok(config)
 }

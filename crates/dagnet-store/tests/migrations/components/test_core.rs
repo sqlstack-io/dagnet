@@ -57,17 +57,27 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
             let plan = plan_migration(store, &DAGNET_SCHEMA).await.expect("plan");
             assert_eq!(
                 plan.components,
-                [(
-                    "core",
-                    MigrationPlan::Upgrade {
-                        from: 34,
-                        to: test_case.expected_version,
-                        names: vec![
-                            "0035_rewrite_history_in_request".into(),
-                            "0036_registered_kinds".into()
-                        ]
-                    }
-                )]
+                [
+                    (
+                        "core",
+                        MigrationPlan::Upgrade {
+                            from: 34,
+                            to: test_case.expected_version,
+                            names: vec![
+                                "0035_rewrite_history_in_request".into(),
+                                "0036_registered_kinds".into()
+                            ]
+                        }
+                    ),
+                    (
+                        "publications",
+                        MigrationPlan::Upgrade {
+                            from: 34,
+                            to: 35,
+                            names: vec!["0035_publications".into()]
+                        }
+                    )
+                ]
             );
             migrate_store(store).await.expect("upgrade");
             migrate_store(store).await.expect("reopen");
@@ -88,7 +98,7 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
 }
 
 #[test]
-fn given_a_fresh_store_when_opened_twice_then_only_the_core_component_is_installed() {
+fn given_a_fresh_store_when_opened_twice_then_the_core_and_publication_components_are_installed() {
     let test_cases = [
         CoreTestCase {
             description: "SQLite",
@@ -122,29 +132,35 @@ fn given_a_fresh_store_when_opened_twice_then_only_the_core_component_is_install
             let plan = || plan_migration(store, &DAGNET_SCHEMA);
             assert_eq!(
                 plan().await.expect("dry run").components,
-                [(
-                    "core",
-                    MigrationPlan::Create {
-                        version: test_case.expected_version
-                    }
-                )]
+                [
+                    (
+                        "core",
+                        MigrationPlan::Create {
+                            version: test_case.expected_version
+                        }
+                    ),
+                    ("publications", MigrationPlan::Create { version: 35 })
+                ]
             );
             migrate_store(store).await.expect("create");
             migrate_store(store).await.expect("reopen");
             assert_eq!(
                 plan().await.expect("current").components,
-                [(
-                    "core",
-                    MigrationPlan::Current {
-                        version: test_case.expected_version
-                    }
-                )]
+                [
+                    (
+                        "core",
+                        MigrationPlan::Current {
+                            version: test_case.expected_version
+                        }
+                    ),
+                    ("publications", MigrationPlan::Current { version: 35 })
+                ]
             );
             let tx = begin(store, TransactionMode::Read).await.expect("read");
             let (tx, rows) = query(tx, test_case.tables, vec![]).await.expect("catalog");
             let (tx, components) = query(
                 tx,
-                "SELECT component, checksum FROM dgn_schema_components",
+                "SELECT component, checksum FROM dgn_schema_components ORDER BY component",
                 vec![],
             )
             .await
@@ -152,8 +168,8 @@ fn given_a_fresh_store_when_opened_twice_then_only_the_core_component_is_install
             commit(tx).await.expect("finish");
             assert_eq!(
                 rows.len(),
-                52,
-                "{}: 50 core tables and two version tables",
+                53,
+                "{}: 50 core tables, one publication table and two version tables",
                 test_case.description
             );
             assert!(rows.iter().all(|row| {
@@ -162,7 +178,8 @@ fn given_a_fresh_store_when_opened_twice_then_only_the_core_component_is_install
                     .expect("table name")
                     .starts_with("dgn_")
             }));
-            assert_eq!(components.len(), 1);
+            assert_eq!(components.len(), 2);
+            assert_eq!(components[1]["component"], "publications");
             assert_eq!(components[0]["component"], "core");
             assert_eq!(components[0]["checksum"], CHECKSUM);
             close_test_store(fixture).await;

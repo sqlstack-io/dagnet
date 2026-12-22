@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::snapshots::models::Generation;
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
@@ -54,11 +55,11 @@ fn encode_rows(rows: Vec<Value>) -> Vec<String> {
 /// Changes still depend on the generation current under the writer lock.
 pub(crate) async fn store_contents(
     transaction: ControlTransaction,
-    record: (Uuid, Uuid, &str),
+    record: Generation<'_>,
     prepared: &PreparedSnapshot,
     membership: Membership,
 ) -> Result<ControlTransaction, ControlError> {
-    let snapshot_id = record.0;
+    let snapshot_id = record.snapshot_id;
     let transaction = insert_rows(
         transaction,
         snapshot_id,
@@ -117,22 +118,33 @@ async fn store_documents(
 /// Compare both generations in the store before moving the current pointer, numbering only changed keys in byte order.
 async fn store_changes(
     transaction: ControlTransaction,
-    record: (Uuid, Uuid, &str),
+    record: Generation<'_>,
 ) -> Result<ControlTransaction, ControlError> {
     let key = transaction.byte_order("node_key");
+    let mut args = vec![
+        Parameter::Id(record.snapshot_id),
+        Parameter::Id(record.location_id),
+        Parameter::Text(record.target.to_owned()),
+    ];
+    let previous = if let Some(name) = record.name {
+        args.push(Parameter::Text(name.to_owned()));
+        "SELECT snapshot_id FROM {prefix}publications WHERE location_id=$2 AND target=$3 AND name=$4 AND generation IS NOT NULL ORDER BY generation DESC LIMIT 1"
+    } else {
+        "SELECT snapshot_id FROM {prefix}current_snapshots WHERE location_id=$2 AND target=$3"
+    };
     let (transaction, _) = query(
         transaction,
         &format!("WITH generations AS (\
             SELECT node_key, NULL AS old_hash, node_hash AS new_hash FROM {{prefix}}snapshot_nodes WHERE snapshot_id=$1 \
             UNION ALL SELECT n.node_key, n.node_hash, NULL FROM {{prefix}}snapshot_nodes n \
-            JOIN {{prefix}}current_snapshots c ON c.snapshot_id=n.snapshot_id WHERE c.location_id=$2 AND c.target=$3\
+            WHERE n.snapshot_id=({previous})\
          ), hashes AS (SELECT {key} AS node_key, MAX(old_hash) AS before_hash, MAX(new_hash) AS after_hash \
             FROM generations GROUP BY {key}) \
          INSERT INTO {{prefix}}snapshot_changes (snapshot_id, change_seq, change_kind, subject_key, before_hash, after_hash) \
          SELECT $1, ROW_NUMBER() OVER (ORDER BY {key}) - 1, \
             CASE WHEN before_hash IS NULL THEN 'added' WHEN after_hash IS NULL THEN 'removed' ELSE 'changed' END, \
             node_key, before_hash, after_hash FROM hashes WHERE before_hash IS DISTINCT FROM after_hash"),
-        vec![Parameter::Id(record.0), Parameter::Id(record.1), Parameter::Text(record.2.to_owned())],
+        args,
     )
     .await?;
     Ok(transaction)

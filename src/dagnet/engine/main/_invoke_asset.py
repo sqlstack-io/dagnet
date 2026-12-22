@@ -19,12 +19,16 @@ from dagnet.runtime.observability.classes.operation_lifecycle import (
 
 
 def invoke_asset(
-    *, function: Callable[..., object], context: AssetContext, retry: RetryPolicy | None
+    *,
+    function: Callable[..., object],
+    new_context: Callable[[int], AssetContext],
+    retry: RetryPolicy | None,
 ) -> object:
     start: float = monotonic()
     attempt: int = 1
     while True:
         enforce_execution_deadline()
+        context: AssetContext = new_context(attempt)
         with OperationLifecycle(
             operation_kind="python_node",
             operation_name="python_asset",

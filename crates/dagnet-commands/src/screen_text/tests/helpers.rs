@@ -67,7 +67,7 @@ pub(super) fn removed_key() -> Problem {
     Problem {
         level: ProblemLevel::Error,
         title: "example_project_.toml".to_owned(),
-        code: "D001".to_owned(),
+        code: "P001".to_owned(),
         at: vec![plain("example_project_.toml:23:1")],
         why: "dev.auto_build_on_save was removed in app 0.250.0. app dev no longer builds on \
               every save by default, and this key is no longer read."

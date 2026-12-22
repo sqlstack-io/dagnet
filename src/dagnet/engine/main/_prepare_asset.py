@@ -100,18 +100,23 @@ def _execute(
     ) as lifecycle:
         with TemporaryDirectory() as root, ExitStack() as downloads:
             scope: CancelScope = CancelScope(node=version.asset, grace_seconds=grace)
-            context: AssetContext = AssetContext(
-                root=Path(root),
-                cancel_scope=scope,
-                vars=vars,
-                store=store,
-                inputs=inputs,
-                downloads=downloads,
-            )
+
+            def new_context(attempt: int) -> AssetContext:
+                directory: Path = Path(root) / str(attempt)
+                directory.mkdir()
+                return AssetContext(
+                    root=directory,
+                    cancel_scope=scope,
+                    vars=vars,
+                    store=store,
+                    inputs=inputs,
+                    downloads=downloads,
+                )
+
             with running_step_scope(scope=scope):
                 try:
                     value: object = invoke_asset(
-                        function=function, context=context, retry=retry
+                        function=function, new_context=new_context, retry=retry
                     )
                 finally:
                     if scope.cancelled:
@@ -125,7 +130,7 @@ def _execute(
             result: PythonNodeResult = (
                 value
                 if isinstance(value, PythonNodeResult)
-                else context.result(payload=value)
+                else PythonNodeResult(payload=value)
             )
             _ = save_output(
                 store=store,

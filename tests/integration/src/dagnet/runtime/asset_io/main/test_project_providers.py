@@ -27,6 +27,7 @@ env_file = "unused.env"
 env_file = "catalog.env"
 artifact_store = "file://outputs"
 """)
+    (tmp_path / "order_helpers.py").write_text("size = 7\n")
     config: Path = tmp_path / "catalog.env"
     config.write_text("CATALOG_BATCH_SIZE=3\nCATALOG_BATCH_SIZE=7\n")
     (providers / "provider.py").write_text("""
@@ -52,6 +53,8 @@ from python.providers.catalog.provider import Catalog
 
 @asset()
 def products(ctx, catalog: Catalog):
+    import order_helpers
+    assert order_helpers.size == catalog.catalog_batch_size
     assert ctx.providers.catalog is catalog
     assert catalog.catalog_batch_size == 7
     return catalog.catalog_batch_size
