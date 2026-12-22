@@ -48,7 +48,8 @@ pub(crate) fn resolve(host: LoginHost, mut args: Namespace) -> Result<Namespace,
     } else {
         ("login_server", "person_location")
     };
-    let explicit = text(&args, endpoint);
+    let variable = format!("{prefix}_CONTROL_SERVER");
+    let explicit = setting(&variable, text(&args, endpoint))?;
     let login = matches!(
         text(&args, "command").as_deref(),
         Some("login" | "logout") | None
@@ -61,11 +62,12 @@ pub(crate) fn resolve(host: LoginHost, mut args: Namespace) -> Result<Namespace,
         };
         if std::env::var_os(&credential).is_some() {
             return Err(Error::other(format!(
-                "{credential} requires an explicit --server"
+                "{credential} requires an explicit --server or {variable}"
             )));
         }
     }
-    if login && explicit.as_ref().is_some_and(|s| s.starts_with("https://")) {
+    if login && let Some(server) = explicit.as_ref().filter(|s| s.starts_with("https://")) {
+        args.set(endpoint, Value::Str(server.clone()));
         return Ok(args);
     }
     let filename = format!("{}_project.toml", host.product.to_ascii_lowercase());
@@ -87,7 +89,7 @@ pub(crate) fn resolve(host: LoginHost, mut args: Namespace) -> Result<Namespace,
         .or_else(|| configured("server"))
         .ok_or_else(|| {
             Error::other(format!(
-                "set --server or [targets.<name>.control] server in {filename}"
+                "set --server, {variable}, or [targets.<name>.control] server in {filename}"
             ))
         })?;
     args.set(endpoint, Value::Str(server.into()));

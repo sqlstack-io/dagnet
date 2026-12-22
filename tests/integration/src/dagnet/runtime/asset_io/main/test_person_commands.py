@@ -30,6 +30,7 @@ def test_given_a_machine_key_when_the_checkout_selects_a_server_then_no_request_
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: InvalidCase
 ) -> None:
     monkeypatch.setenv(test_case.expected_error, "example-key")
+    monkeypatch.delenv("DAGNET_CONTROL_SERVER", raising=False)
     with replies([{}]) as (endpoint, requests):
         origin: str = endpoint.removesuffix("/control")
         (tmp_path / "dagnet_project.toml").write_text(
@@ -46,6 +47,30 @@ def test_given_a_machine_key_when_the_checkout_selects_a_server_then_no_request_
     assert result.returncode == 2, result.stderr
     assert f"{test_case.expected_error} requires an explicit --server" in result.stderr
     assert not requests
+
+
+@pytest.mark.parametrize(
+    "test_case", [PayloadCase("orders", 1)], ids=lambda case: case.description
+)
+def test_given_a_machine_key_when_the_operator_names_a_server_then_the_project_cannot_redirect_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: PayloadCase
+) -> None:
+    monkeypatch.setenv(API_KEY_ENV, "example-key")
+    page: dict = {"runs": [], "unreadable": []}
+    with replies([page]) as (project, unexpected), replies([page]) as (server, sent):
+        monkeypatch.setenv("DAGNET_CONTROL_SERVER", server.removesuffix("/control"))
+        (tmp_path / "dagnet_project.toml").write_text(
+            f'default_target = "{test_case.description}"\n[targets.{test_case.description}.control]\n'
+            f'server = "{project.removesuffix("/control")}"\nlocation = "{uuid4()}"\n'
+        )
+        output: bytes = subprocess.check_output(
+            [Path(sys.executable).with_name("dgn"), "runs", "--json"],
+            cwd=tmp_path,
+            timeout=10,
+        )
+    assert json.loads(output) == []
+    assert len(sent) == test_case.expected_size
+    assert not unexpected
 
 
 @pytest.mark.parametrize(
