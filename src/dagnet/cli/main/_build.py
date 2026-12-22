@@ -18,15 +18,15 @@ from dagnet.engine.classes.asset_build import AssetBuild
 
 def build_assets(args: argparse.Namespace) -> int:
     print(f"Building assets for {args.target}...", file=sys.stderr)
-    params: object = json.loads(args.params)
-    if not isinstance(params, dict):
-        raise ArtifactError("--params must be a JSON object")
+    variables: object = json.loads(args.vars)
+    if not isinstance(variables, dict):
+        raise ArtifactError("--vars must be a JSON object")
     store: BlobStore = open_artifact_store(project=args.project, target=args.target)
     build: AssetBuild = AssetBuild(
         store=store,
         run_id=uuid7(),
-        params=params,
-        no_cache=args.no_cache,
+        vars=variables,
+        reuse=args.reuse,
         config_fingerprint=hashlib.sha256(
             args.project.read_bytes() + b"\0" + args.target.encode()
         ).hexdigest(),

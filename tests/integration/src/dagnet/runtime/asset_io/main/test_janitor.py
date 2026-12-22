@@ -13,9 +13,9 @@ import obstore
 import pytest
 from obstore.exceptions import AlreadyExistsError
 
-from dagnet import open_artifact_store
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.artifacts.main.open_artifact_store import open_artifact_store
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import (
     ArchiveMarker,

@@ -12,8 +12,13 @@ crate-type = ["cdylib"]
 
 [dependencies]
 dagnet-api.workspace = true
+dagnet-commands.workspace = true
+dagnet-project.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+dagnet-discovery.workspace = true
+dagnet-planner.workspace = true
+dagnet-selector-syntax.workspace = true
 dagnet-python.workspace = true
 dagnet-core.workspace = true
 pyo3.workspace = true

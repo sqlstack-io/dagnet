@@ -27,10 +27,9 @@ def prepare_asset(
     function: Callable[..., object],
     run_id: UUID,
     inputs: Mapping[str, ArtifactVersion],
-    params: dict[str, object],
+    vars: dict[str, object],
     config_fingerprint: str,
-    no_cache: bool,
-    partition: tuple[tuple[str, str], ...] = (),
+    reuse: bool,
     item: str | None = None,
 ) -> ArtifactVersion | Callable[[], ArtifactVersion]:
     definition: AssetDefinition | None = read_asset_definition(function)
@@ -40,20 +39,20 @@ def prepare_asset(
         asset=definition.name,
         run_id=run_id,
         retention=definition.retention,
-        partition=partition,
         item=item,
     )
     prefix: str = version_prefix(version)
     key: str | None = None
-    if definition.cache and not no_cache:
+    if definition.cache:
         key = result_key(
             store=store,
             function=function,
             version=version,
             inputs=inputs,
-            params=params,
+            vars=vars,
             config_fingerprint=config_fingerprint,
         )
+    if reuse and key is not None:
         reused: ArtifactVersion | None = reuse_result(
             store=store, requested=prefix, cache_key=key
         )
@@ -65,7 +64,7 @@ def prepare_asset(
         function=function,
         inputs=inputs,
         version=version,
-        parameters=params,
+        vars=vars,
         key=key,
     )
 
@@ -76,7 +75,7 @@ def _execute(
     function: Callable[..., object],
     inputs: Mapping[str, ArtifactVersion],
     version: ArtifactVersion,
-    parameters: dict[str, object],
+    vars: dict[str, object],
     key: str | None,
 ) -> ArtifactVersion:
     prefix: str = version_prefix(version)
@@ -87,9 +86,7 @@ def _execute(
             if isinstance(value, ArtifactDir):
                 downloads.callback(value.close)
             arguments[name] = value
-        result: object = function(
-            AssetContext(Path(root), params=parameters), **arguments
-        )
+        result: object = function(AssetContext(Path(root), vars=vars), **arguments)
         _ = save_output(store=store, version=version, value=result)
     with store.index.transaction() as db:
         db.execute(

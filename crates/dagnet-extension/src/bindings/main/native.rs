@@ -39,6 +39,18 @@ fn retry_policy_exceptions<'py>(
 #[pymodule]
 pub(crate) fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     dagnet_python::runtime::main::register::register(module)?;
+    module.add_function(wrap_pyfunction!(
+        crate::bindings::_helpers::python::commands::parse_cli_arguments,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        crate::bindings::_helpers::python::commands::effective_config_vars,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        crate::bindings::_helpers::python::selection::asset_order,
+        module
+    )?)?;
     module.add_function(wrap_pyfunction!(retry_policy_exceptions, module)?)?;
     module.add(
         "MAX_READ_BYTES",

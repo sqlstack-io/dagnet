@@ -1,6 +1,6 @@
 from python.nodes.orders import orders
 
-from dagnet import check
+from dagnet.checks import check
 
 
 @check(depends_on=orders, tags=["daily"])

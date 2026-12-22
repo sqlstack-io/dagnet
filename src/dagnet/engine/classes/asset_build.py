@@ -11,6 +11,7 @@ from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.models import ArtifactVersion
 from dagnet.engine.classes.dag_engine import DagEngine
 from dagnet.engine.main._prepare_asset import prepare_asset
+from dagnet.engine.main._asset_declarations import asset_declarations
 from dagnet.engine.models import EngineGraph, EngineLimits
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition
@@ -22,28 +23,25 @@ class AssetBuild:
         *,
         store: BlobStore,
         run_id: UUID,
-        params: dict[str, object],
+        vars: dict[str, object],
         config_fingerprint: str,
-        no_cache: bool,
+        reuse: bool,
     ) -> None:
         self.store = store
         self.run_id = run_id
-        self.params = params
+        self.vars = vars
         self.config_fingerprint = config_fingerprint
-        self.no_cache = no_cache
+        self.reuse = reuse
         self.functions: dict[str, Callable[..., object]] = {}
         self.parents: dict[str, list[str]] = {}
         self.pending: dict[str, Callable[[], ArtifactVersion]] = {}
         self.results: dict[str, ArtifactVersion] = {}
 
     def build(self, functions: Iterable[Callable[..., object]]) -> None:
-        for function in functions:
-            definition: AssetDefinition | None = read_asset_definition(function)
-            if definition is None:
-                continue
+        for function, definition in asset_declarations(functions):
             name: str = definition.name
-            if name in self.functions or definition.for_each or definition.targets:
-                raise ArtifactError(f"Duplicate or non-static asset: {name}")
+            if name in self.functions:
+                raise ArtifactError(f"Duplicate asset: {name}")
             self.functions[name] = function
             self.parents[name] = []
             for dependency in definition.depends_on:
@@ -87,9 +85,9 @@ class AssetBuild:
             function=self.functions[key],
             run_id=self.run_id,
             inputs={name: self.results[name] for name in self.parents[key]},
-            params=deepcopy(self.params),
+            vars=deepcopy(self.vars),
             config_fingerprint=self.config_fingerprint,
-            no_cache=self.no_cache,
+            reuse=self.reuse,
         )
         if isinstance(task, ArtifactVersion):
             self.results[key] = task

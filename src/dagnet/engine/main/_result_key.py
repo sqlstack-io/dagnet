@@ -17,7 +17,7 @@ def result_key(
     function: Callable[..., object],
     version: ArtifactVersion,
     inputs: Mapping[str, ArtifactVersion],
-    params: dict[str, object],
+    vars: dict[str, object],
     config_fingerprint: str,
 ) -> str:
     digests: dict[str, str] = {}
@@ -36,7 +36,7 @@ def result_key(
             hashlib.sha256("".join(module_lines).encode()).hexdigest(),
             start,
             digests,
-            params,
+            vars,
             config_fingerprint,
         ],
         sort_keys=True,

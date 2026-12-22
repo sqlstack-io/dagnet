@@ -1,4 +1,4 @@
-from dagnet import asset
+from dagnet.assets import asset
 
 
 @asset(tags=["daily"])

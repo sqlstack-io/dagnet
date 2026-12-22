@@ -1,0 +1,191 @@
+//! Bind the shared command table and variable precedence to the installed interpreter.
+use dagnet_commands::argv::main::{
+    normalize_selection::normalize_selection, parse_arguments::parse_arguments,
+    read_table::read_table,
+};
+use dagnet_commands::argv::models::{ArgvSettings, ParserSpec, Run, Stream, TypeFailure, Value};
+use dagnet_commands::argv::types::ArgvHost;
+use dagnet_core::text::main::python_str_repr::python_str_repr;
+use dagnet_project::effective::main::effective_vars::effective_vars;
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyDictMethods, PyResult, Python, pyfunction};
+use pyo3::types::{PyDict, PyInt};
+use serde_json::json;
+use std::sync::OnceLock;
+
+const JANITOR: &str = "janitor";
+const VARS: &str = "vars";
+const ZERO: &str = "0";
+const TERMINATOR: &str = "--";
+const REMOVED_PROJECT: &str = "--project";
+
+struct Host<'py>(Python<'py>);
+
+impl ArgvHost for Host<'_> {
+    fn convert(&mut self, converter: &str, text: &str) -> Result<Value, TypeFailure> {
+        match converter {
+            "parse_cli_vars" => Value::merge_vars(&[text])
+                .map(|_| Value::Str(text.to_owned()))
+                .map_err(TypeFailure::ArgumentType),
+            "int" => self
+                .0
+                .get_type::<PyInt>()
+                .call1((text,))
+                .and_then(|value| value.str())
+                .map(|s| Value::Int(s.to_string()))
+                .map_err(|_| TypeFailure::Invalid),
+            _ => Err(TypeFailure::Invalid),
+        }
+    }
+    fn repr(&self, text: &str) -> String {
+        python_str_repr(text)
+    }
+    fn program_version(&mut self) -> String {
+        env!("CARGO_PKG_VERSION").to_owned()
+    }
+}
+
+fn command_table() -> ParserSpec {
+    let groups = json!([{"title":"positional arguments"},{"title":"options"}]);
+    let directory = json!({"kind":"store","options":["--project-dir"],"dest":"project_dir","default":{"suppress":true},"group":1});
+    let mut commands: Vec<serde_json::Value> = Vec::new();
+    for command in ["build", "plan", JANITOR] {
+        let mut actions = vec![directory.clone()];
+        for name in ["help", "json", "target", "debug", "no_color"] {
+            actions.push(json!({"shared":name}));
+        }
+        if command != JANITOR {
+            for name in [
+                "select",
+                "select_file",
+                "exclude",
+                "positional_select",
+                "job_settings",
+                "vars",
+                "concurrency",
+                "fail_fast",
+            ] {
+                actions.push(json!({"shared":name}));
+            }
+        }
+        let switches: &[&str] = if command == JANITOR {
+            &["auto-approve", "scan-store"]
+        } else {
+            &["reuse"]
+        };
+        for flag in switches {
+            actions.push(json!({"kind":"store_true","options":[format!("--{flag}")],"dest":flag.replace('-',"_"),"nargs":0,"const":true,"default":false,"group":1}));
+        }
+        commands.push(json!({"name":command,"parser":{"prog":format!("dgn {command}"),"groups":groups,"actions":actions}}));
+    }
+    read_table(
+        &json!({"prog":"dgn","groups":groups,"actions":[{"shared":"help"},
+        {"kind":"version","options":["--version","-V"],"dest":"version","nargs":0,"default":{"suppress":true},"version":"dgn {version}","group":1},
+        directory,{"shared":"root_debug"},{"shared":"root_no_color"},
+        {"kind":"parsers","dest":"command","required":true,"nargs":"A...","group":0,"parsers":commands}]}),
+    )
+}
+
+#[pyfunction]
+pub(crate) fn parse_cli_arguments<'py>(
+    py: Python<'py>,
+    argv: Vec<String>,
+    columns: i64,
+    use_color: bool,
+) -> PyResult<(Option<Bound<'py, PyDict>>, Option<i64>)> {
+    static ROOT: OnceLock<ParserSpec> = OnceLock::new();
+    let parser = ROOT.get_or_init(command_table);
+    let settings = ArgvSettings { columns, use_color };
+    let outcome = parse_arguments(
+        Run::new(&settings, &mut Host(py)),
+        (parser, Vec::new()),
+        &argv,
+        |run, parser, (mut args, mut unknown)| {
+            if args.has("positional_select") {
+                (args, unknown) = normalize_selection(args, unknown);
+            }
+            if argv
+                .iter()
+                .take_while(|arg| *arg != TERMINATOR)
+                .any(|arg| arg == REMOVED_PROJECT || arg.starts_with("--project="))
+            {
+                return Err(run.error(parser, "unrecognized arguments: --project"));
+            }
+            if !unknown.is_empty() {
+                return Err(run.error(
+                    parser,
+                    &format!("unrecognized arguments: {}", unknown.join(" ")),
+                ));
+            }
+            if let Value::Int(n) = args.value("concurrency")
+                && (n.starts_with('-') || n == ZERO)
+            {
+                return Err(run.error(parser, "--concurrency must be >= 1"));
+            }
+            Ok(args)
+        },
+    );
+    let sys = py.import("sys")?;
+    for (stream, text) in outcome.writes {
+        let target = match stream {
+            Stream::Stderr => "stderr",
+            Stream::Stdout => "stdout",
+        };
+        sys.getattr(target)?.call_method1("write", (text,))?;
+    }
+    let args = match outcome.parsed {
+        Err(status) => return Ok((None, Some(status))),
+        Ok(args) => args,
+    };
+    let fields = PyDict::new(py);
+    for (key, value) in args.entries {
+        match value {
+            Value::None => fields.set_item(key, py.None())?,
+            Value::Bool(b) => fields.set_item(key, b)?,
+            Value::EmptyDict => fields.set_item(key, PyDict::new(py))?,
+            Value::Str(text) if key == VARS => {
+                fields.set_item(key, py.import("json")?.call_method1("loads", (text,))?)?
+            }
+            Value::Str(text) | Value::Path(text) => fields.set_item(key, text)?,
+            Value::Int(n) => fields.set_item(key, py.get_type::<PyInt>().call1((n,))?)?,
+            Value::List(items) => {
+                let words: Vec<String> = items
+                    .into_iter()
+                    .map(|item| match item {
+                        Value::Str(text) => Ok(text),
+                        _ => Err(pyo3::exceptions::PyTypeError::new_err(
+                            "Expected a selector",
+                        )),
+                    })
+                    .collect::<PyResult<_>>()?;
+                fields.set_item(key, words)?;
+            }
+            Value::Host(_) => {
+                return Err(pyo3::exceptions::PyTypeError::new_err(
+                    "Unexpected host argument",
+                ));
+            }
+        }
+    }
+    Ok((Some(fields), None))
+}
+
+#[pyfunction]
+pub(crate) fn effective_config_vars<'py>(
+    py: Python<'py>,
+    layers: Vec<Bound<'py, PyDict>>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let mut rows: Vec<Vec<(String, Bound<'py, PyAny>)>> = Vec::new();
+    for layer in layers {
+        rows.push(
+            layer
+                .iter()
+                .map(|(key, value)| Ok((key.extract::<String>()?, value)))
+                .collect::<PyResult<Vec<_>>>()?,
+        );
+    }
+    let merged = PyDict::new(py);
+    for (key, value) in effective_vars(&rows.iter().map(Vec::as_slice).collect::<Vec<_>>()) {
+        merged.set_item(key, value)?;
+    }
+    Ok(merged)
+}

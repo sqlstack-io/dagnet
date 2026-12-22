@@ -53,6 +53,9 @@ tower = { version = "0.5", features = ["util"] }
 uuid = { version = "=1.18.1", features = ["v5", "v7", "serde"] }
 utoipa = { version = "5", features = ["chrono", "uuid"] }
 dagnet-cli = { path = "crates/dagnet-cli" }
+dagnet-commands = { path = "crates/dagnet-commands" }
+dagnet-project = { path = "crates/dagnet-project" }
+rpassword = "7.5.4"
 dagnet-core = { path = "crates/dagnet-core" }
 dagnet-discovery = { path = "crates/dagnet-discovery" }
 dagnet-planner = { path = "crates/dagnet-planner" }
