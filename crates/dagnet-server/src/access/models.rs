@@ -130,6 +130,19 @@ impl AccessAction for Action {
     const ROLE_ASSIGN: Self = Action::RoleAssign;
 }
 
+impl dagnet_auth::access::types::AmbientGrant<Action> for crate::api::models::DefaultRole {
+    fn ambient_grant(&self, action: Action) -> Option<String> {
+        (*self == Self::Viewer && Action::builtin_allows(BuiltinRole::Viewer, action))
+            .then(|| "default:viewer".into())
+    }
+}
+
+impl crate::run_output::types::OutputAccess for Action {
+    fn view_evidence() -> Self {
+        Self::ViewEvidence
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RoleDefinition {

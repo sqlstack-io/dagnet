@@ -129,6 +129,10 @@ jobs:
         run: make test
       - name: Check readiness with the installed dgn only
         run: make readiness
+      - name: Run a scheduled job with the packaged server and location
+        env:
+          DAGNET_SOURCE: wheels
+        run: bash scripts/test_compose.sh
 
   consumer:
     name: SQLBuild DuckDB compatibility

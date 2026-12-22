@@ -95,3 +95,32 @@ jobs:
         with:
           packages-dir: dist
           skip-existing: true
+
+  readiness:
+    name: Verify the published install and images
+    needs: [release-tag, pypi]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.release-tag.outputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - name: Install the release from PyPI and run the scheduled project
+        env:
+          TAG: ${{ needs.release-tag.outputs.tag }}
+        run: |
+          export DAGNET_VERSION="${TAG#v}"
+          for attempt in {1..12}; do
+            if python -m pip install --no-cache-dir --only-binary=:all: "dagnet==$DAGNET_VERSION"; then break; fi
+            sleep 10
+          done
+          test "$(dgn --version)" = "dgn $DAGNET_VERSION"
+          python -I crates/dagnet-cli/tests/dispatch/readiness.py
+          bash scripts/test_compose.sh

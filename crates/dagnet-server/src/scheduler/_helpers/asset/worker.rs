@@ -55,6 +55,9 @@ impl SupervisedWorker for AssetWorker {
             claim,
             child,
             report: None,
+            output: None,
+            capture: None,
+            output_warning: None,
             stopping: None,
             exit: None,
             forced: false,
@@ -129,9 +132,21 @@ impl SupervisedWorker for AssetWorker {
             command,
             &local.claim(self.claim.claim_id, Self::WORKER_NAMES),
         )
-        .and_then(|spawn| spawn.with_output(report.try_clone()?).spawn());
+        .and_then(|spawn| {
+            spawn
+                .with_output(report.try_clone()?, self.output.is_some())
+                .spawn()
+        });
         match child {
-            Ok(child) => {
+            Ok(mut child) => {
+                if let (Some(pipe), Some(output)) = (child.stderr.take(), self.output.take()) {
+                    self.capture = Some(tokio::spawn(super::output::capture(
+                        (session.0.clone(), output),
+                        (run.run_id, self.claim.claim_id),
+                        run.selection.clone(),
+                        pipe,
+                    )));
+                }
                 self.report = Some(report);
                 self.child = Some(WorkerChild::Local(child));
                 self.claim
@@ -158,6 +173,17 @@ impl SupervisedWorker for AssetWorker {
         state: &RunObservation,
         event: &str,
     ) -> Result<(), ControlError> {
+        if let Some(mut task) = self.capture.take() {
+            self.output_warning =
+                match tokio::time::timeout(std::time::Duration::from_secs(3), &mut task).await {
+                    Ok(Ok(warning)) => warning,
+                    Ok(Err(_)) => Some("Run output incomplete: capture stopped".into()),
+                    Err(_) => {
+                        task.abort();
+                        Some("Run output incomplete: drain timed out".into())
+                    }
+                };
+        }
         let report = self.outcomes();
         let invalid = report.as_ref().err().copied();
         let outcomes = report.unwrap_or_default();
@@ -173,19 +199,21 @@ impl SupervisedWorker for AssetWorker {
         } else {
             RunOutcome::Success
         };
+        let reason = if result.succeeded() {
+            ""
+        } else if result == RunOutcome::Failed {
+            invalid.unwrap_or(event)
+        } else {
+            event
+        };
+        let reason = [Some(reason), self.output_warning.as_deref()]
+            .into_iter()
+            .flatten()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(". ");
         self.claim
-            .progress(
-                session,
-                Some(result),
-                if result.succeeded() {
-                    ""
-                } else if result == RunOutcome::Failed {
-                    invalid.unwrap_or(event)
-                } else {
-                    event
-                },
-                &outcomes,
-            )
+            .progress(session, Some(result), &reason, &outcomes)
             .await
     }
     async fn record_signal(

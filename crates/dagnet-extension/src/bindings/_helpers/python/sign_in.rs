@@ -31,6 +31,7 @@ pub(super) async fn routes(
 ) -> Result<axum::Router<ControlStore>, ControlError> {
     let publisher = dagnet_server::api::main::transport::publisher_routes::publisher_routes(store);
     let people = access_routes::<Action>(PAGE.browser.key_prefix)
+        .merge(super::history::routes())
         .merge(dagnet_server::api::main::transport::publication_approval_routes::publication_approval_routes(Action::SnapshotPublish)).nest(
         "/api/v1/locations/{location_id}/targets/{target}/session-snapshots",
         publisher,

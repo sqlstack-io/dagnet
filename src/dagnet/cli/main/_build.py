@@ -16,6 +16,7 @@ from dagnet.cli._helpers.check_report import report_checks
 from dagnet.cli._helpers.discover_plan import discover_plan
 from dagnet.cli._helpers.discovery import project_imports
 from dagnet.cli._helpers.run_outcomes import record_outcomes
+from dagnet.cli.classes.worker_output import WorkerOutput
 from dagnet.cli.constants import CHECK, DAG, PLAN
 from dagnet.cli.main._dag import render_dag
 from dagnet.engine.classes.asset_build import AssetBuild
@@ -79,6 +80,7 @@ def build_assets(args: SimpleNamespace) -> int:
             str(args.artifact_run_id) if claim is None else claim["run_id"]
         )
         with (
+            WorkerOutput.scope(claim is not None),
             invocation_scope(),
             run_scope(identity_id) as identity,
             dispatcher_scope(current_event_dispatcher() or EventDispatcher()),
@@ -118,7 +120,7 @@ def _execute(
         ),
     )
     with (
-        redirect_stdout(sys.stderr),
+        redirect_stdout(sys.stderr if args.report is None else sys.stdout),
         session,
         provider_session_scope(session),
         RunLifecycle(

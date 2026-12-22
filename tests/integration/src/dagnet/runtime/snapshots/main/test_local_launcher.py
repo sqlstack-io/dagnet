@@ -27,6 +27,16 @@ from tests.integration.src.dagnet.runtime.snapshots.main._test_types import Laun
             1,
         ),
         LauncherCase(
+            "unwritable output store",
+            17,
+            "success",
+            "SELECT generation FROM dgn_publications WHERE snapshot_id=? AND generation IS NOT NULL",
+            1,
+            existing_files=("runs",),
+            expected_incomplete=True,
+            expected_streams=(),
+        ),
+        LauncherCase(
             "failed check",
             19,
             "failed",
@@ -125,6 +135,9 @@ max_workers=1
 server_url="http://localhost"
 ''')
     log: Path = tmp_path / "server.log"
+    (tmp_path / "output").mkdir()
+    for filename in test_case.existing_files:
+        (tmp_path / "output" / filename).touch()
     with closing(sqlite3.connect(database)) as db, log.open("w") as output:
         server: subprocess.Popen = subprocess.Popen(
             [executable, "server", "--config", config, "--port", "0"],
@@ -234,6 +247,75 @@ server_url="http://localhost"
                 ("check:counted", "check", test_case.expected_status),
             ]
             assert f"verified {test_case.order_count} orders" in log.read_text()
+            reader: dict[str, str] = {**env, "DAGNET_API_KEY": ordinary}
+            scope: list[str] = [
+                "--server",
+                origin,
+                "--location-id",
+                location,
+                "--target",
+                "local",
+            ]
+            details: dict = json.loads(
+                subprocess.check_output(
+                    [executable, "runs", "show", row[2], *scope, "--json"],
+                    cwd=checkout,
+                    env=reader,
+                    timeout=15,
+                )
+            )
+            assert details["run"]["status"] == test_case.expected_status
+            assert (
+                "Run output incomplete" in (details["run"]["status_reason"] or "")
+            ) == test_case.expected_incomplete
+            assert db.execute(
+                "SELECT DISTINCT stream FROM dgn_run_output_segments WHERE run_id=? AND node_key='check:counted'",
+                (row[2],),
+            ).fetchall() == list(test_case.expected_streams)
+            assert len(details["nodes"]) == 3
+            assert details["errors"] == []
+            assert bool(details.get("errors_withheld")) == (
+                test_case.expected_status == "failed"
+            )
+            denied = subprocess.run(
+                [executable, "logs", row[2], *scope],
+                cwd=checkout,
+                env=reader,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            assert denied.returncode != 0 and not denied.stdout
+            assert "view.evidence" in denied.stderr
         finally:
             server.terminate()
             server.wait(timeout=15)
+        # Age only this finished run. Output expires before the run record.
+        db.execute(
+            "UPDATE dgn_runs SET ended_at=? WHERE run_id=?",
+            ((datetime.now(UTC) - timedelta(days=2)).isoformat(), row[2]),
+        )
+        db.commit()
+        config.write_text("[retention]\nrun_log_days=5\nrun_output_days=1\n")
+        scheduler: subprocess.Popen = subprocess.Popen(
+            [executable, "scheduler", "--config", config],
+            cwd=project,
+            env=env,
+            stderr=output,
+        )
+        try:
+            deadline = time.monotonic() + 15
+            while db.execute(
+                "SELECT 1 FROM dgn_run_output WHERE run_id=?", (row[2],)
+            ).fetchone():
+                assert scheduler.poll() is None and time.monotonic() < deadline, (
+                    log.read_text()
+                )
+                time.sleep(0.05)
+            assert not list((tmp_path / "output" / "runs" / row[2]).rglob("*.zst"))
+            assert db.execute(
+                "SELECT status FROM dgn_runs WHERE run_id=?", (row[2],)
+            ).fetchone() == (test_case.expected_status,)
+        finally:
+            scheduler.terminate()
+            scheduler.wait(timeout=15)

@@ -52,6 +52,7 @@ def serving(origin):
 
 def main() -> None:
     import dagnet
+    from dagnet import _native
     from dagnet.cli.constants import LOCATION_TOKEN_ENV
 
     assert find_spec("sqlbuild") is None and find_spec("sqlbuild_cli") is None
@@ -138,6 +139,10 @@ def main() -> None:
             listener.bind(("127.0.0.1", 0))
             port = listener.getsockname()[1]
         origin = f"http://127.0.0.1:{port}"
+        with (project / "dagnet_project.toml").open("a") as settings:
+            settings.write(
+                f'\n[targets.local.control]\nserver = "{origin}"\nallow_http_login = true\n'
+            )
         location = json.loads(invoke("admin", "create-location", "orders", "--json"))[
             "location_id"
         ]
@@ -145,6 +150,7 @@ def main() -> None:
         config.write_text(f'''[server]
 host = "127.0.0.1"
 port = {port}
+allow_http_login = true
 [targets.local]
 artifact_store = "{(root / "objects").as_uri()}"
 [[launchers.local]]
@@ -173,47 +179,37 @@ trusted_peers = ["127.0.0.1"]
                 assert "dagnet" in html.lower() and "<script" in html
             print("PASS UI")
         except HTTPError as error:
-            if error.code != 404:
+            if error.code != 404 or _native._UI_ASSET_COUNT != 0:
                 raise
-            print("XFAIL UI: no embedded app")
+            print("XFAIL UI: no embedded app")  # Standalone UI embedding pending.
 
-        # A recovery grant revokes existing sessions. Provision and grant before CLI approval.
+        headers = {
+            "Origin": origin,
+            "X-Dagnet-User": "orders",
+            "Content-Type": "application/json",
+        }
         try:
             with urlopen(
-                Request(
-                    origin + "/api/control/bootstrap",
-                    headers={"X-Dagnet-User": "orders"},
-                ),
-                timeout=5,
-            ) as response:
-                assert response.status == 200
+                Request(origin + "/api/admin/people", headers=headers), timeout=5
+            ):
+                raise AssertionError("A new proxy identity must not manage people")
         except HTTPError as error:
-            if error.code != 404:
-                raise
-            print("XFAIL sign-in: no bootstrap route")
-            print(
-                "BLOCKED by sign-in: snapshot, claim and run, run record, compute log"
-            )
-            return
+            assert error.code == 403
         (person,) = db.execute(
             "SELECT principal_id FROM dgn_principals WHERE name='orders'"
         ).fetchone()
         invoke("admin", "grant-admin", person)
-        login, output = start("login", "--server", origin, "--no-browser")
+        login, output = start("login", "--no-browser")
         code = wait_for(
             lambda: re.search(
-                re.escape(origin) + r"/auth/cli#([\w-]+)", output.read_text()
+                re.escape(origin) + r"/auth/cli#(\S+)", output.read_text()
             ),
             login,
         )[1]
         approval = Request(
             origin + "/api/auth/cli/approve",
             data=json.dumps({"browser_code": code, "approve": True}).encode(),
-            headers={
-                "Origin": origin,
-                "X-Dagnet-User": "orders",
-                "Content-Type": "application/json",
-            },
+            headers=headers,
         )
         with urlopen(approval, timeout=5) as response:
             assert response.status == 204
@@ -236,7 +232,20 @@ trusted_peers = ["127.0.0.1"]
         )["bearer"]
         location_process, _ = start("location", "serve", *scope)
         del env[LOCATION_TOKEN_ENV]
-        invoke("publish", "--snapshot", "default", *scope)
+        publish, report = start(
+            "publish", "--snapshot", "default", "--no-browser", *scope
+        )
+        confirmation = wait_for(
+            lambda: re.search(r"#publish:(\S+)", report.read_text()), publish
+        )[1]
+        decision = Request(
+            origin + "/api/auth/cli/publication/decision",
+            data=json.dumps([confirmation, True]).encode(),
+            headers=headers,
+        )
+        with urlopen(decision, timeout=5) as response:
+            assert response.status == 204
+        assert publish.wait(timeout=60) == 0
         stop(location_process)
         (snapshot,) = db.execute(
             "SELECT snapshot_id FROM dgn_current_snapshots WHERE location_id=? AND target='local'",
@@ -260,10 +269,17 @@ trusted_peers = ["127.0.0.1"]
         )
         UUID(run_id)
         print("PASS claim and run")
-        run_record = json.loads(invoke("runs", "show", run_id, *scope, "--json"))
+        assert any(
+            row["run_id"] == run_id
+            for row in json.loads(invoke("runs", *scope, "--json"))
+        )
+        run_record = json.loads(invoke("runs", "show", run_id, *scope, "--json"))["run"]
         assert run_record["run_id"] == run_id and run_record["status"] == "success"
         print("PASS run record")
         assert "verified 17 orders" in invoke("logs", run_id, *scope)
+        check = ["logs", run_id, *scope, "--node", "check:counted", "--stream"]
+        assert "verified 17 orders" in invoke(*check, "stdout")
+        assert "verified 17 orders" not in invoke(*check, "stderr")
         print("PASS compute log")
 
 

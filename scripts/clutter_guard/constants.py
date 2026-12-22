@@ -23,6 +23,7 @@ CLUTTER_CLASSES: tuple[str, ...] = (
 
 TOP_LEVEL_ENTRIES: frozenset[str] = frozenset(
     {
+        ".dockerignore",
         ".gitattributes",
         ".github",
         ".gitignore",
@@ -36,7 +37,9 @@ TOP_LEVEL_ENTRIES: frozenset[str] = frozenset(
         "Makefile",
         "NOTICE",
         "README.md",
+        "compose.yml",
         "crates",
+        "deploy",
         "ui",
         "src",
         "docs",
@@ -120,6 +123,8 @@ BEFORE_LINE_START_ASSIGNMENT_PATTERN: str = r"^\s*(?:export\s+)?$"
 AFTER_ASSIGNMENT_PATTERN: str = r"^(?:=|\s*[?:+]=|:\s*[\"']?\$)"
 ENVIRONMENT_VARIABLE_PROSE_PATTERN: str = r"(?i)\benv(?:ironment)?[ _-]?var(?:iable)?s?\b"
 ALLOWED_SECRET_NAMES: frozenset[str] = frozenset({"GITHUB_TOKEN", "GH_TOKEN"})
+COMPOSE_EXAMPLES: frozenset[str] = frozenset({"docs/standalone.md", "scripts/test_compose.sh"})
+COMPOSE_EXPORT_PATTERN: str = r'export (?:DAGNET_LOCATION_TOKEN="\$token"|DAGNET_API_KEY="\$(?:key|reader)")'
 WORKFLOW_SECRET_NAMES: dict[str, frozenset[str]] = {
     "CHIO_DELIVERY_PRIVATE_KEY": frozenset({".github/workflows/release-please.yml"}),
 }

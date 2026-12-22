@@ -1,5 +1,6 @@
 //! Bring up the listener before the database, then hand it to the control API.
 use crate::bindings::_helpers::python::store::{log, open, url};
+use crate::bindings::constants::UI_ASSETS;
 use axum::Extension;
 use dagnet_api::api::models::ControlContract;
 use dagnet_commands::argv::main::flag::flag;
@@ -22,6 +23,7 @@ use dagnet_server::health::main::probe_control_database::probe_control_database;
 use dagnet_server::health::models::{Liveness, ServerHealth};
 use dagnet_server::process::main::{application::application, serve_http::serve_http};
 use dagnet_server::run_output::main::open_output_store::open_output_store;
+use dagnet_server::run_output::main::prune_run_output::prune_run_output;
 use dagnet_server::scheduler::{
     main::run_scheduler::run_scheduler,
     models::{AssetScheduler, SchedulerState},
@@ -60,7 +62,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         None => None,
         Some(address) => Some(
             start_standby(address, &health, |listener, health, end| {
-                serve_standby(listener, health, (&[], redact_text), async move {
+                serve_standby(listener, health, (UI_ASSETS, redact_text), async move {
                     drop(end.await);
                 })
             })
@@ -79,9 +81,47 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         opened = open_store_waiting(&health, &target, pool.connections, async || open(&url(args, &config)?, pool).await) => opened?,
     };
     health.control_succeeded(chrono::Utc::now());
+    let output = open_output_store(
+        match config.output.store {
+            Some(url) => url,
+            None => {
+                let folder = match &store {
+                    dagnet_store::store::models::ControlStore::Sqlite(db) => {
+                        db.path.with_file_name("output")
+                    }
+                    dagnet_store::store::models::ControlStore::Postgres(_) => {
+                        std::env::var_os("XDG_STATE_HOME")
+                            .map(std::path::PathBuf::from)
+                            .filter(|path| path.is_absolute())
+                            .or_else(|| std::env::home_dir().map(|home| home.join(".local/state")))
+                            .ok_or_else(|| {
+                                ControlError::Invalid("Set [output] store in server.toml".into())
+                            })?
+                            .join("dagnet/output")
+                    }
+                };
+                format!("file://{}", folder.display())
+            }
+        },
+        dagnet_cli::server_config::main::bytes_setting::bytes_setting(
+            &config.output.max_bytes_per_run,
+            "[output] max_bytes_per_run",
+        )
+        .map_err(ControlError::Invalid)?,
+    )?;
     let (stop, stopped) = watch::channel(false);
     let mut roles = JoinSet::new();
     if scheduler {
+        let days = config
+            .retention
+            .run_output_days
+            .or(config.retention.run_log_days)
+            .unwrap_or(14);
+        if days == 0 {
+            return Err(ControlError::Invalid(
+                "Run output retention must be at least one day".into(),
+            ));
+        }
         log("Starting scheduler...");
         config.launchers.resolve_locations(&store, "dgn").await?;
         let variable=dagnet_commands::server_config::main::control_database_variable::control_database_variable(args,&config.server,"DAGNET_CONTROL_DATABASE_URL");
@@ -95,12 +135,29 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
             config.launchers,
             variable,
             (config.retention.snapshot_files_days.unwrap_or(7), grace),
-        );
+        )
+        .with_output(output.clone());
         let state = SchedulerState::new(health.server_id()).with_health(health.clone());
         let control = store.clone();
         let signal = stopped.clone();
         roles.spawn(async move {
             run_scheduler::<AssetScheduler>(&control, state, signal, workers).await
+        });
+        let control = store.clone();
+        let files = output.clone();
+        let mut signal = stopped.clone();
+        roles.spawn(async move {
+            let mut interval = tokio::time::interval(std::time::Duration::from_secs(3600));
+            loop {
+                tokio::select! {
+                    _ = signal.changed() => return Ok(()),
+                    _ = interval.tick() => {
+                        while !*signal.borrow() && prune_run_output(&control, &files, days).await > 0 {
+                            tokio::task::yield_now().await;
+                        }
+                    }
+                }
+            }
         });
     }
     let Some(standby) = standby else {
@@ -133,12 +190,15 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
     let routes = application(
         health_routes()
             .merge(people.layer(Extension(policy)))
+            .layer(Extension(Some(output)))
             .layer(Extension(health.clone()))
             .merge(publication_routes(&store, release, targets))
             .with_state(store.clone()),
         (None, address),
         (health.clone(), redact_text),
-        (&[], || ControlContract::with_csrf_header("x-dgn-csrf")),
+        (UI_ASSETS, || {
+            ControlContract::with_csrf_header("x-dgn-csrf")
+        }),
     );
     let probe = Liveness::server(&store);
     roles.spawn(async move {

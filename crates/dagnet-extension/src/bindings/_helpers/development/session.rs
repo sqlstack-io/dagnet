@@ -5,6 +5,7 @@ use crate::bindings::_helpers::{
     },
     python::store::open,
 };
+use crate::bindings::constants::UI_ASSETS;
 use dagnet_api::api::models::ControlContract;
 use dagnet_auth::credentials::{
     main::locations::development_location::development_location, models::AuditContext,
@@ -104,7 +105,9 @@ pub(super) async fn serve(
         health_routes().layer(axum::Extension(health.clone())),
         (Some(scope), address),
         (health.clone(), redact_text),
-        (&[], || ControlContract::with_csrf_header("x-dgn-csrf")),
+        (UI_ASSETS, || {
+            ControlContract::with_csrf_header("x-dgn-csrf")
+        }),
     );
     let (stop, signal) = watch::channel(false);
     let mut roles = DevRoles::default();

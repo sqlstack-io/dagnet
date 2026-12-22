@@ -359,6 +359,9 @@ pub struct AssetScheduler;
 pub struct AssetWorker {
     pub(crate) claim: AssetClaim,
     pub(crate) report: Option<std::fs::File>,
+    pub(crate) output: Option<crate::run_output::models::OutputStore>,
+    pub(crate) capture: Option<tokio::task::JoinHandle<Option<String>>>,
+    pub(crate) output_warning: Option<String>,
     pub(crate) child: Option<crate::launchers::models::WorkerChild>,
     pub(crate) stopping: Option<(std::time::Instant, &'static str)>,
     pub(crate) exit: Option<dagnet_cli::workers::models::WorkerExit>,
