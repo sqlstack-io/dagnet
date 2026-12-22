@@ -13,6 +13,10 @@ rust-version = "1.95"
 argon2 = "0.5.3"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
+tower-http = { version = "0.6", default-features = false, features = ["compression-gzip"] }
+object_store = { version = "0.14", default-features = false, features = ["fs", "aws-base", "reqwest", "ring"] }
+serde_ignored = "0.1"
+zstd = { version = "0.13", default-features = false }
 getrandom = "0.4"
 junction = { version = "2.1.0", default-features = false }
 keyring = { version = "3.6.3", default-features = false }
@@ -60,6 +64,7 @@ dagnet-auth = { path = "crates/dagnet-auth" }
 dagnet-control = { path = "crates/dagnet-control" }
 dagnet-api = { path = "crates/dagnet-api" }
 dagnet-worker = { path = "crates/dagnet-worker" }
+dagnet-server = { path = "crates/dagnet-server" }
 dagnet-selector-syntax = { path = "crates/dagnet-selector-syntax" }
 dagnet-cursor = { path = "crates/dagnet-cursor" }
 dagnet-process = { path = "crates/dagnet-process" }

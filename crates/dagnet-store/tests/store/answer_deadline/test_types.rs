@@ -19,11 +19,6 @@ pub(super) struct SlowSetupTestCase {
     pub(super) deadline: Duration,
     pub(super) expected_schema_versions: usize,
 }
-pub(crate) struct SilencingProxy {
-    pub(crate) pool: sqlx_postgres::PgPool,
-    pub(crate) silence: tokio::sync::watch::Sender<bool>,
-    pub(crate) task: tokio::task::JoinHandle<()>,
-}
 pub(crate) struct ChangeRelayTestCase {
     pub(crate) description: &'static str,
     pub(crate) payloads: &'static [&'static str],

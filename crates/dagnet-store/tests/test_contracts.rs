@@ -1,5 +1,7 @@
 #[path = "store/answer_deadline/test_contracts.rs"]
 mod answer_deadline;
+#[path = "store/pool_size/test_contracts.rs"]
+mod pool_size;
 #[path = "store/session_limits/test_contracts.rs"]
 mod session_limits;
 #[path = "store/fixture/helpers.rs"]
@@ -23,5 +25,9 @@ mod test_types;
 #[path = "store/url_file/test_contracts.rs"]
 mod url_file;
 
+#[path = "store/silence/helpers.rs"]
+mod silence;
+#[path = "store/silence/test_types.rs"]
+mod silence_types;
 #[path = "store/writer_queue/test_contracts.rs"]
 mod writer_queue;

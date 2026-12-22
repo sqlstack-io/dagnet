@@ -210,6 +210,7 @@ crate_names = [
     "dagnet-control",
     "dagnet-api",
     "dagnet-worker",
+    "dagnet-server",
     "dagnet-selector-syntax",
     "dagnet-smoke",
     "dagnet-store",
@@ -535,6 +536,149 @@ paths = [
     "crates/dagnet-process/src/terminal/main/controlling_terminal.rs",
     "crates/dagnet-selector-syntax/src/selector/main/parse_selector.rs",
     "crates/dagnet-selector-syntax/src/selector/main/token_spans.rs",
+    "crates/dagnet-server/src/access/main/authorize_listed_nodes.rs",
+    "crates/dagnet-server/src/access/main/list_role_definitions.rs",
+    "crates/dagnet-server/src/acknowledgements/main/skipped_events.rs",
+    "crates/dagnet-server/src/api/main/identity/configure.rs",
+    "crates/dagnet-server/src/api/main/machine/admit_snapshot.rs",
+    "crates/dagnet-server/src/api/main/machine/machine_routes.rs",
+    "crates/dagnet-server/src/api/main/machine/refused_targets.rs",
+    "crates/dagnet-server/src/api/main/machine/require_location.rs",
+    "crates/dagnet-server/src/api/main/machine/require_reports.rs",
+    "crates/dagnet-server/src/api/main/machine/require_resource.rs",
+    "crates/dagnet-server/src/api/main/machine/require_worker.rs",
+    "crates/dagnet-server/src/api/main/machine/work_complete.rs",
+    "crates/dagnet-server/src/api/main/machine/work_poll.rs",
+    "crates/dagnet-server/src/api/main/machine/work_result.rs",
+    "crates/dagnet-server/src/api/main/transport/cached_json.rs",
+    "crates/dagnet-server/src/api/main/transport/health_routes.rs",
+    "crates/dagnet-server/src/api/main/transport/not_found.rs",
+    "crates/dagnet-server/src/api/main/transport/openapi_document.rs",
+    "crates/dagnet-server/src/api/main/transport/output_lines_route.rs",
+    "crates/dagnet-server/src/api/main/transport/parse_origin_with.rs",
+    "crates/dagnet-server/src/api/main/transport/person_routes.rs",
+    "crates/dagnet-server/src/api/main/transport/republish_routes.rs",
+    "crates/dagnet-server/src/api/main/transport/serve_standby.rs",
+    "crates/dagnet-server/src/api/main/transport/time_request.rs",
+    "crates/dagnet-server/src/declarations/main/limits_and_reasons.rs",
+    "crates/dagnet-server/src/declarations/main/validate_triggers.rs",
+    "crates/dagnet-server/src/dev_events/main/dev_control_line.rs",
+    "crates/dagnet-server/src/dev_events/main/dev_event_line.rs",
+    "crates/dagnet-server/src/dev_events/main/parse_dev_control.rs",
+    "crates/dagnet-server/src/dev_events/main/parse_dev_event.rs",
+    "crates/dagnet-server/src/events/main/prepare_observations.rs",
+    "crates/dagnet-server/src/events/main/read_platform_events.rs",
+    "crates/dagnet-server/src/events/main/recent_servers.rs",
+    "crates/dagnet-server/src/events/main/scope_skipped_event.rs",
+    "crates/dagnet-server/src/evidence/main/begin_run_recall.rs",
+    "crates/dagnet-server/src/evidence/main/run_invocations.rs",
+    "crates/dagnet-server/src/evidence/main/runs_invocations.rs",
+    "crates/dagnet-server/src/groups/main/group_wait_graph.rs",
+    "crates/dagnet-server/src/groups/main/group_waits.rs",
+    "crates/dagnet-server/src/groups/main/members_in_order.rs",
+    "crates/dagnet-server/src/health/main/active_locations.rs",
+    "crates/dagnet-server/src/health/main/calendar_low.rs",
+    "crates/dagnet-server/src/health/main/diagnose_pool_wait.rs",
+    "crates/dagnet-server/src/health/main/failing_forwarding.rs",
+    "crates/dagnet-server/src/health/main/installation_health.rs",
+    "crates/dagnet-server/src/health/main/overdue_before.rs",
+    "crates/dagnet-server/src/health/main/running_schedules.rs",
+    "crates/dagnet-server/src/health/main/scan_health_pages.rs",
+    "crates/dagnet-server/src/health/main/store_bytes.rs",
+    "crates/dagnet-server/src/launchers/main/check_executable_releases.rs",
+    "crates/dagnet-server/src/launchers/main/terminate_child.rs",
+    "crates/dagnet-server/src/platform/main/maintenance/drain.rs",
+    "crates/dagnet-server/src/platform/main/maintenance/location_heartbeat.rs",
+    "crates/dagnet-server/src/platform/main/maintenance/prune_location_history.rs",
+    "crates/dagnet-server/src/platform/main/maintenance/require_checking_in.rs",
+    "crates/dagnet-server/src/platform/main/maintenance/run_heartbeat.rs",
+    "crates/dagnet-server/src/platform/main/maintenance/run_maintenance.rs",
+    "crates/dagnet-server/src/platform/main/maintenance/silent_targets.rs",
+    "crates/dagnet-server/src/platform/main/publication/next_remote_generation.rs",
+    "crates/dagnet-server/src/platform/main/publication/publish_remote_snapshot.rs",
+    "crates/dagnet-server/src/platform/main/republish/call_remote_republish.rs",
+    "crates/dagnet-server/src/platform/main/republish/join_republish.rs",
+    "crates/dagnet-server/src/platform/main/republish/joined_republish.rs",
+    "crates/dagnet-server/src/platform/main/republish/waiting_republish.rs",
+    "crates/dagnet-server/src/platform/main/work/claim_location_work.rs",
+    "crates/dagnet-server/src/platform/main/work/complete_location_work.rs",
+    "crates/dagnet-server/src/platform/main/work/follow_work_wakes.rs",
+    "crates/dagnet-server/src/platform/main/work/plans_ahead.rs",
+    "crates/dagnet-server/src/platform/main/work/post_work.rs",
+    "crates/dagnet-server/src/platform/main/work/read_location_work.rs",
+    "crates/dagnet-server/src/platform/main/work/stalled_rows.rs",
+    "crates/dagnet-server/src/platform/main/work/start_work_progress.rs",
+    "crates/dagnet-server/src/platform/main/work/unread_plans.rs",
+    "crates/dagnet-server/src/process/main/application.rs",
+    "crates/dagnet-server/src/process/main/background_roles.rs",
+    "crates/dagnet-server/src/process/main/serve.rs",
+    "crates/dagnet-server/src/run_output/main/bounded_log_message.rs",
+    "crates/dagnet-server/src/run_output/main/enter_output_node.rs",
+    "crates/dagnet-server/src/run_output/main/finish_output_upload.rs",
+    "crates/dagnet-server/src/run_output/main/forward_output.rs",
+    "crates/dagnet-server/src/run_output/main/open_output_store.rs",
+    "crates/dagnet-server/src/run_output/main/prune_run_output.rs",
+    "crates/dagnet-server/src/run_output/main/start_output_upload.rs",
+    "crates/dagnet-server/src/run_output/main/wait_for_output_room.rs",
+    "crates/dagnet-server/src/runs/main/changes/apply_event.rs",
+    "crates/dagnet-server/src/runs/main/changes/project_state.rs",
+    "crates/dagnet-server/src/runs/main/claims/claim_id.rs",
+    "crates/dagnet-server/src/runs/main/claims/commit_claim.rs",
+    "crates/dagnet-server/src/runs/main/claims/job_group_key.rs",
+    "crates/dagnet-server/src/runs/main/claims/publish_claim.rs",
+    "crates/dagnet-server/src/runs/main/claims/release_nodes.rs",
+    "crates/dagnet-server/src/runs/main/claims/reserve_claims.rs",
+    "crates/dagnet-server/src/runs/main/claims/waiting_nodes.rs",
+    "crates/dagnet-server/src/runs/main/history/list_runs.rs",
+    "crates/dagnet-server/src/runs/main/history/record_authored.rs",
+    "crates/dagnet-server/src/runs/main/history/refuse_derived_run_id.rs",
+    "crates/dagnet-server/src/runs/main/history/request_rerun.rs",
+    "crates/dagnet-server/src/runs/main/history/request_retry.rs",
+    "crates/dagnet-server/src/runs/main/history/run_family.rs",
+    "crates/dagnet-server/src/runs/main/liveness/cancellations.rs",
+    "crates/dagnet-server/src/runs/main/liveness/monitor_runs.rs",
+    "crates/dagnet-server/src/runs/main/liveness/refresh_claim.rs",
+    "crates/dagnet-server/src/runs/main/liveness/stopping_until.rs",
+    "crates/dagnet-server/src/runs/main/queue/admission_limits.rs",
+    "crates/dagnet-server/src/runs/main/queue/earlier_waiter_blocks.rs",
+    "crates/dagnet-server/src/runs/main/queue/earlier_waiters.rs",
+    "crates/dagnet-server/src/runs/main/queue/insert_pending_nodes.rs",
+    "crates/dagnet-server/src/runs/main/queue/limit_waiters.rs",
+    "crates/dagnet-server/src/runs/main/queue/narrow_queued_run.rs",
+    "crates/dagnet-server/src/runs/main/queue/queue_members.rs",
+    "crates/dagnet-server/src/runs/main/queue/queued_page.rs",
+    "crates/dagnet-server/src/runs/main/queue/readable_rows.rs",
+    "crates/dagnet-server/src/runs/main/queue/refreeze_queued_run.rs",
+    "crates/dagnet-server/src/runs/main/queue/rewrite_queued_request.rs",
+    "crates/dagnet-server/src/runs/main/queue/slot_file.rs",
+    "crates/dagnet-server/src/runs/main/queue/slot_pool.rs",
+    "crates/dagnet-server/src/runs/main/queue/unreadable_run_id.rs",
+    "crates/dagnet-server/src/runs/main/retries/member_retry_budget.rs",
+    "crates/dagnet-server/src/runs/main/retries/member_unfinished.rs",
+    "crates/dagnet-server/src/runs/main/retries/retried_nodes.rs",
+    "crates/dagnet-server/src/runs/main/retries/retry_chain.rs",
+    "crates/dagnet-server/src/runs/main/retries/unfinished_nodes.rs",
+    "crates/dagnet-server/src/runs/main/retries/unsettled_nodes.rs",
+    "crates/dagnet-server/src/scheduler/main/active_job_run.rs",
+    "crates/dagnet-server/src/scheduler/main/open_triggers.rs",
+    "crates/dagnet-server/src/scheduler/main/run_scheduler.rs",
+    "crates/dagnet-server/src/sensors/main/append_evaluation.rs",
+    "crates/dagnet-server/src/sensors/main/begin_sensor_evaluation.rs",
+    "crates/dagnet-server/src/sensors/main/commit_cursor.rs",
+    "crates/dagnet-server/src/sensors/main/complete_sensor.rs",
+    "crates/dagnet-server/src/sensors/main/deployment_skip.rs",
+    "crates/dagnet-server/src/sensors/main/last_attempt.rs",
+    "crates/dagnet-server/src/sensors/main/paused_at.rs",
+    "crates/dagnet-server/src/sensors/main/pending_events.rs",
+    "crates/dagnet-server/src/sensors/main/read_sensor_cursor.rs",
+    "crates/dagnet-server/src/sensors/main/recent_events.rs",
+    "crates/dagnet-server/src/sensors/main/reset_sensor_cursor.rs",
+    "crates/dagnet-server/src/sensors/main/resume_sensor.rs",
+    "crates/dagnet-server/src/sensors/main/sensor_choice_needed.rs",
+    "crates/dagnet-server/src/worker/main/connect_worker.rs",
+    "crates/dagnet-server/src/worker/main/lost_control_grace.rs",
+    "crates/dagnet-server/src/worker/main/parse_max_cancel_grace.rs",
+    "crates/dagnet-server/src/worker/main/start_heartbeat.rs",
     "crates/dagnet-store/src/causes/main/control_target.rs",
     "crates/dagnet-store/src/causes/main/log_cause.rs",
     "crates/dagnet-store/src/causes/main/log_read_timeout.rs",
@@ -548,6 +692,7 @@ paths = [
     "crates/dagnet-store/src/store/main/compress.rs",
     "crates/dagnet-store/src/store/main/decompress.rs",
     "crates/dagnet-store/src/store/main/open_postgres_store.rs",
+    "crates/dagnet-store/src/store/main/open_server_store.rs",
     "crates/dagnet-store/src/store/main/pool_full.rs",
     "crates/dagnet-store/src/store/main/refresh_clock.rs",
     "crates/dagnet-store/src/store/main/relay_changes.rs",
@@ -568,3 +713,45 @@ paths = [
 rule = "FFT401"
 path = "tests/integration/src/dagnet/__root__/test_wheel.py"
 reason = "This isolated wheel check runs with the distribution dependencies alone. It cannot depend on pytest or its parametrization."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS201"
+path = "crates/dagnet-server/src/api/models.rs"
+symbols = ["ExternalIdentityResponse", "PasswordLoginRequest", "PasswordChangeRequest", "PasswordPersonRequest", "PasswordSessionResponse", "CliLoginApprovalRequest", "CliLoginClaimRequest", "CliLoginSessionResponse"]
+reason = "Sign-in models redact passwords, approval codes, exchange secrets and session bearers in their Debug implementations."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/dagnet-server/src/runs/main/queue/unreadable_run_id.rs"
+symbols = ["unreadable_run_id"]
+reason = "The scheduler cannot fail a row with no readable run ID, so it logs the row once for the operator to repair."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/dagnet-server/src/api/_helpers/transport/error_reply.rs"
+symbols = ["log_refusal"]
+reason = "A request the server refuses as invalid or conflicting gets its reason in the 400 or 409 response; the server log is where operators find which request was refused and why. The request has no caller to return it to beyond that response."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS130"
+path = "crates/dagnet-server/src/evidence/_helpers/audit_repeats.rs"
+symbols = ["audit_due", "record_audit"]
+reason = "A page following a run repeats its output reads every few seconds; this process-wide record of when each person last had each kind of read of each run audited lets the server audit those reads once per window rather than writing an audit row per poll. Authorization still runs on every read."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/dagnet-server/src/run_output/_helpers/store/prune.rs"
+symbols = ["report_retention_failure"]
+reason = "Output retention runs in the server's maintenance role, which has no caller to return a failure to without stopping the other retention policies; the operator reads on stderr which run's output could not be removed, and it is retried on the next pass."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/dagnet-server/src/api/_helpers/identity/proxy_warnings.rs"
+symbols = ["warn_plain_http_keys", "warn_plain_http_origin", "warn_untrusted_source", "warn_untrusted_overflow", "warn_taken_username", "warn_refused_host"]
+reason = "The server's operator reads sign-in misconfiguration on stderr: once each the untrusted peers that send the username header, the usernames refused because another principal holds the name, and the escaped Host values a trusted peer was refused under, so they can be added to allowed_hosts. Untrusted peers' header values are never printed."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS130"
+path = "crates/dagnet-server/src/run_output/_helpers/worker/upload.rs"
+symbols = ["attached"]
+reason = "A worker process runs one run, and the bytes it prints reach the uploader through the process-wide output capture, which has no handle to the worker; the uploader is attached once when the run starts and taken once when it finishes."

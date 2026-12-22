@@ -308,7 +308,7 @@ fn given_scoped_tokens_when_revoked_or_the_run_ends_then_all_replicas_reject_the
 
             let run_id = Uuid::now_v7();
             let claim_id = Uuid::now_v7();
-            crate::authorization::helpers::claim_run(store, location_id, (run_id, claim_id)).await;
+            crate::authorization::claims::claim_run(store, location_id, (run_id, claim_id)).await;
             let scope = CredentialScope::Run { run_id, claim_id };
             let issued = issue_token(store, &context, scope, expiry)
                 .await

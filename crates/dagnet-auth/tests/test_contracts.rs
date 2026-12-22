@@ -13,3 +13,6 @@ mod store_test_types;
 
 #[path = "credentials/store/schema/test_contracts.rs"]
 pub(crate) mod schema;
+
+#[path = "access/locations/helpers.rs"]
+mod location_helpers;

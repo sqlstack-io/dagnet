@@ -10,8 +10,8 @@ use std::fmt::Write as _;
 
 use uuid::Uuid;
 
-use crate::authorization::location_helpers::create_location;
 use crate::authorization::matrix_types::MatrixSubject;
+use crate::location_helpers::create_location;
 use dagnet_auth::access::main::administrators::assign_builtin_role::assign_builtin_role;
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::access::models::BuiltinRole;

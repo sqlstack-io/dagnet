@@ -2,8 +2,8 @@
 
 use std::time::Duration;
 
-use crate::answer_deadline::helpers::silenceable_store;
 use crate::answer_deadline::test_types::{SilentStatementTestCase, SlowSetupTestCase};
+use crate::silence::silenceable_store;
 use crate::store_helpers::{close_test_store, run};
 use dagnet_store::causes::main::control_outage::control_outage;
 use dagnet_store::store::main::begin::begin;

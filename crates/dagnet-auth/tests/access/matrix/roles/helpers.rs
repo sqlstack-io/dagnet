@@ -1,6 +1,5 @@
-use crate::authorization::{
-    actions::Action, location_helpers::create_location, matrix_types::RoleFixture,
-};
+use crate::authorization::{actions::Action, matrix_types::RoleFixture};
+use crate::location_helpers::create_location;
 use dagnet_auth::{
     access::{
         main::{
