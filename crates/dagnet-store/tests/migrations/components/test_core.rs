@@ -77,8 +77,11 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
                         "publications",
                         MigrationPlan::Upgrade {
                             from: 34,
-                            to: 35,
-                            names: vec!["0035_publications".into()]
+                            to: 36,
+                            names: vec![
+                                "0035_publications".into(),
+                                "0036_publication_approvals".into()
+                            ]
                         }
                     ),
                     (
@@ -151,7 +154,7 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
                             version: test_case.expected_version
                         }
                     ),
-                    ("publications", MigrationPlan::Create { version: 35 }),
+                    ("publications", MigrationPlan::Create { version: 36 }),
                     ("events", MigrationPlan::Create { version: 35 })
                 ]
             );
@@ -166,7 +169,7 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
                             version: test_case.expected_version
                         }
                     ),
-                    ("publications", MigrationPlan::Current { version: 35 }),
+                    ("publications", MigrationPlan::Current { version: 36 }),
                     ("events", MigrationPlan::Current { version: 35 })
                 ]
             );
@@ -182,8 +185,8 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
             commit(tx).await.expect("finish");
             assert_eq!(
                 rows.len(),
-                55,
-                "{}: 50 core tables, two publication tables, one event log and two version tables",
+                56,
+                "{}: 50 core tables, three publication tables, one event log and two version tables",
                 test_case.description
             );
             assert!(rows.iter().all(|row| {

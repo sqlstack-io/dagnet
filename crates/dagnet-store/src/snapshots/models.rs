@@ -57,7 +57,7 @@ impl Target {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Source {
     pub code_hash: String,
     pub env_hash: String,

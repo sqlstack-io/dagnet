@@ -1,7 +1,9 @@
 //! Only the location interprets project code. The server verifies objects and stores metadata.
 use crate::api::main::machine::require_location::require_location;
 use crate::api::main::transport::_private_cache_control::private_cache_control;
-use crate::api::models::{BundlePath, CompilePath, PublicationGrant, PublicationPath};
+use crate::api::models::{
+    BundlePath, CompilePath, PublicationApproval, PublicationGrant, PublicationPath,
+};
 use crate::api::types::PublicationTargets;
 use crate::declarations::{
     main::{
@@ -33,7 +35,7 @@ use dagnet_store::snapshots::{
     constants::DEFAULT,
     main::{
         complete_publication::complete_publication, pending_publication::pending_publication,
-        publication_status::publication_status, request_publication::request_publication,
+        publication_status::publication_status, queue_publication::queue_publication,
     },
     models::{Source, Target},
 };
@@ -52,7 +54,27 @@ pub(crate) async fn authorize(
     next: Next,
 ) -> Result<Response, ApiError> {
     let grant = request.extensions().get::<PublicationGrant>();
-    let allowed = if crate::api::main::browser::_session_header::session_header(request.headers()) {
+    let allowed = if let Some(secret) = crate::api::main::transport::_single_header::single_header(
+        request.headers(),
+        "authorization",
+    )
+    .and_then(|v| v.strip_prefix("Publication "))
+    {
+        if let Some(row) = crate::api::_helpers::browser::approvals::lookup(&store, secret)
+            .await?
+            .filter(|row| {
+                path.name == DEFAULT
+                    && row.location_id == path.location_id
+                    && row.target == path.target
+                    && row.approved_by.is_some()
+            })
+        {
+            request.extensions_mut().insert(row);
+            true
+        } else {
+            false
+        }
+    } else if crate::api::main::browser::_session_header::session_header(request.headers()) {
         path.name != DEFAULT
             && request
                 .extensions()
@@ -113,11 +135,18 @@ fn scope(
 }
 
 pub(crate) async fn bundle(
-    method: axum::http::Method,
-    Path(path): Path<BundlePath>,
+    (method, Path(path)): (axum::http::Method, Path<BundlePath>),
     (Extension(target), Extension(targets)): (Extension<Target>, Extension<PublicationTargets>),
+    approval: Option<Extension<PublicationApproval>>,
     bytes: Bytes,
 ) -> Result<Json<bool>, ApiError> {
+    if let Some(Extension(row)) = approval
+        && (row.snapshot_id.is_some()
+            || row.checkout.source.code_hash != path.digest
+            || row.checkout.source.size != path.size)
+    {
+        return Err(ControlError::Invalid("Bundle does not match confirmation".into()).into());
+    }
     Ok(Json(
         receive_bundle(
             &targets[&target.target].objects,
@@ -132,9 +161,24 @@ pub(crate) async fn bundle(
 pub(crate) async fn submit(
     (State(store), Path(path)): (State<ControlStore>, Path<PublicationPath>),
     Extension(target): Extension<Target>,
-    Extension(targets): Extension<PublicationTargets>,
+    (Extension(targets), approval): (
+        Extension<PublicationTargets>,
+        Option<Extension<PublicationApproval>>,
+    ),
     Json(mut source): Json<Source>,
 ) -> Result<Json<Uuid>, ApiError> {
+    let flow = if let Some(Extension(row)) = approval {
+        if row.snapshot_id.is_some()
+            || row.checkout.source.code_hash != source.code_hash
+            || row.checkout.source.size != source.size
+        {
+            return Err(ControlError::Invalid("Request does not match confirmation".into()).into());
+        }
+        source = row.checkout.source;
+        Some(row.flow_id)
+    } else {
+        None
+    };
     (source.uri, source.etag) = receive_bundle(
         &targets[&target.target].objects,
         (&source.code_hash, source.size),
@@ -145,7 +189,7 @@ pub(crate) async fn submit(
         ControlError::Invalid("Upload the snapshot bundle before requesting compilation".into())
     })?;
     Ok(Json(
-        request_publication(&store, &target, &path.name, &source).await?,
+        queue_publication(&store, (&target, &path.name), &source, flow).await?,
     ))
 }
 
@@ -153,7 +197,11 @@ pub(crate) async fn status(
     State(store): State<ControlStore>,
     Path(path): Path<CompilePath>,
     Extension(target): Extension<Target>,
+    approval: Option<Extension<PublicationApproval>>,
 ) -> Result<Json<Option<Row>>, ApiError> {
+    if approval.is_some_and(|Extension(row)| row.snapshot_id != Some(path.id)) {
+        return Err(ControlError::Invalid("Request does not match confirmation".into()).into());
+    }
     Ok(Json(
         publication_status(&store, &target, &path.name, path.id).await?,
     ))

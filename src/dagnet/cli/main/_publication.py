@@ -23,6 +23,16 @@ def publish_checkout(
     with TemporaryDirectory() as scratch:
         archive: Path = Path(scratch) / "project.tar.zst"
         bundle: Bundle = pack_bundle(root=root, output=archive)
+        source: dict = {
+            **asdict(bundle),
+            "branch": checkout.branch,
+            "commit": checkout.commit,
+            "dirty": bool(checkout.changed_files),
+        }
+        client.prepare(
+            checkout.name,
+            json.dumps({"source": source, "changed_files": checkout.changed_files}),
+        )
         path: list[str] = [checkout.name, "bundles", bundle.code_hash, str(bundle.size)]
         if json.loads(client.request(path)) is not True:
             if (
@@ -30,12 +40,6 @@ def publish_checkout(
                 is not True
             ):
                 raise SnapshotError("The server did not verify the uploaded bundle")
-    source: dict = {
-        **asdict(bundle),
-        "branch": checkout.branch,
-        "commit": checkout.commit,
-        "dirty": bool(checkout.changed_files),
-    }
     request: list[str] = [checkout.name, "requests"]
     identity: UUID = UUID(json.loads(client.request(request, json.dumps(source))))
     print("Waiting for the location to compile...", file=sys.stderr)

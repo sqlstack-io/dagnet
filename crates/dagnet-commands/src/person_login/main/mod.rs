@@ -1,5 +1,6 @@
 pub mod authorized;
 pub mod call_republish;
+pub mod confirm_publication;
 pub mod connect;
 
 pub mod load_credential;

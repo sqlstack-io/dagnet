@@ -11,6 +11,7 @@ import time
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import pytest
@@ -134,14 +135,65 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
                 assert named.returncode == 0, named.stderr
                 assert "Published snapshot review, generation 1" in named.stdout
                 assert "plain HTTP" in named.stderr
-                denied: subprocess.CompletedProcess[str] = subprocess.run(
-                    [*publish, "default"],
-                    cwd=checkout,
-                    capture_output=True,
-                    text=True,
-                    timeout=10,
-                )
-                assert denied.returncode == 1 and "HTTP 403" in denied.stderr
+                with closing(sqlite3.connect(database)) as connection:
+                    for approve in (False, True):
+                        with (tmp_path / "publish.log").open("w") as report:
+                            command: subprocess.Popen[bytes] = subprocess.Popen(
+                                [*publish, "default"],
+                                cwd=checkout,
+                                stdout=subprocess.PIPE,
+                                stderr=report,
+                                env={**os.environ, "SSH_TTY": "yes"},
+                            )
+                            try:
+                                deadline = time.monotonic() + 10
+                                while "Verification code:" not in (
+                                    text := (tmp_path / "publish.log").read_text()
+                                ):
+                                    assert (
+                                        command.poll() is None
+                                        and time.monotonic() < deadline
+                                    ), text
+                                    time.sleep(0.05)
+                                code = text.split("#publish:")[1].split()[0]
+                                decision: Request = Request(
+                                    f"{origin}/api/auth/cli/publication/decision",
+                                    headers={
+                                        "Origin": origin,
+                                        "X-Dgn-User": test_case.description,
+                                        "Content-Type": "application/json",
+                                    },
+                                    data=json.dumps([code, approve]).encode(),
+                                )
+                                for role in ("operator", "developer"):
+                                    connection.execute(
+                                        "UPDATE dgn_role_assignments SET role_key=? WHERE principal_id IN (SELECT principal_id FROM dgn_sessions)",
+                                        (role,),
+                                    )
+                                    connection.commit()
+                                    with pytest.raises(HTTPError) as denied:
+                                        urlopen(decision, timeout=5)
+                                    assert denied.value.code == 403, denied.value.read()
+                                connection.execute(
+                                    "UPDATE dgn_role_assignments SET role_key='admin' WHERE principal_id IN (SELECT principal_id FROM dgn_sessions)"
+                                )
+                                connection.commit()
+                                with urlopen(decision, timeout=5) as accepted:
+                                    assert accepted.status == 204
+                                with pytest.raises(HTTPError) as replay:
+                                    urlopen(decision, timeout=5)
+                                assert replay.value.code == 410
+                                result: bytes = command.communicate(timeout=20)[0]
+                                assert command.returncode == int(not approve), (
+                                    tmp_path / "publish.log"
+                                ).read_text()
+                                assert (
+                                    b"Published snapshot default, generation 1"
+                                    in result
+                                ) == approve
+                            finally:
+                                command.kill()
+                                command.wait()
             finally:
                 worker.terminate()
                 worker.wait(timeout=10)

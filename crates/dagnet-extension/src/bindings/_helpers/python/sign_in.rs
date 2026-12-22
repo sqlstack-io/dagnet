@@ -29,9 +29,9 @@ pub(super) async fn routes(
     address: SocketAddr,
     targets: dagnet_server::api::types::PublicationTargets,
 ) -> Result<axum::Router<ControlStore>, ControlError> {
-    let publisher = dagnet_server::api::main::transport::publisher_routes::publisher_routes(store)
-        .layer(axum::Extension(targets));
-    let people = access_routes::<Action>(PAGE.browser.key_prefix).nest(
+    let publisher = dagnet_server::api::main::transport::publisher_routes::publisher_routes(store);
+    let people = access_routes::<Action>(PAGE.browser.key_prefix)
+        .merge(dagnet_server::api::main::transport::publication_approval_routes::publication_approval_routes(Action::SnapshotPublish)).nest(
         "/api/v1/locations/{location_id}/targets/{target}/session-snapshots",
         publisher,
     );
@@ -43,5 +43,5 @@ pub(super) async fn routes(
     )
     .await?;
     publish_group_roles(store, &groups).await?;
-    Ok(routes)
+    Ok(routes.layer(axum::Extension(targets)))
 }
