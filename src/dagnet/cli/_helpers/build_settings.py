@@ -15,7 +15,7 @@ def build_settings(args: SimpleNamespace) -> SimpleNamespace:
         args.no_audits = False
         args.concurrency = 1
         args.fail_fast = False
-        args.reuse = False
+        args.no_cache = True
     elif args.command != PLAN:
         args.concurrency = args.concurrency or settings.get(
             "concurrency",

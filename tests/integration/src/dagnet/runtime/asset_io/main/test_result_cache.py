@@ -66,7 +66,7 @@ def summary(ctx):
         "--vars",
         '{"quantity": 7}',
     ]
-    for removed in (["--params", "{}"], ["--no-cache"]):
+    for removed in (["--params", "{}"], ["--reuse"]):
         rejected: subprocess.CompletedProcess[bytes] = subprocess.run(
             [*command, *removed], capture_output=True, check=False
         )
@@ -74,13 +74,15 @@ def summary(ctx):
         assert b"executing orders" not in rejected.stderr
     first: dict = json.loads(subprocess.check_output(command))["assets"]
     warm: subprocess.CompletedProcess = subprocess.run(
-        [*command, "--reuse"], capture_output=True, check=True
+        command, capture_output=True, check=True
     )
     second: dict = json.loads(warm.stdout)["assets"]
     assert b"executing orders" not in warm.stderr and b"read 7" in warm.stderr
     assert second["orders"] == {"uri": first["orders"]["uri"], "cached": True}
     assert second["summary"]["uri"] != first["summary"]["uri"]
-    bypass: dict = json.loads(subprocess.check_output(command))["assets"]
+    bypass: dict = json.loads(subprocess.check_output([*command, "--no-cache"]))[
+        "assets"
+    ]
     assert (
         not bypass["orders"]["cached"]
         and bypass["orders"]["uri"] != first["orders"]["uri"]
@@ -90,7 +92,7 @@ def summary(ctx):
         == test_case.expected_size
     )
     unread: subprocess.CompletedProcess[bytes] = subprocess.run(
-        [*command[:-1], '{"quantity": 7, "region": "eu"}', "--reuse"],
+        [*command[:-1], '{"quantity": 7, "region": "eu"}'],
         capture_output=True,
         check=True,
     )
@@ -103,7 +105,7 @@ def summary(ctx):
         )
     )
     changed: subprocess.CompletedProcess = subprocess.run(
-        [*command, "--reuse"], capture_output=True, check=True
+        command, capture_output=True, check=True
     )
     assert (
         b"read 14" in changed.stderr

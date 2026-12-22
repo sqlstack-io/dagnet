@@ -91,7 +91,7 @@ fn command_table() -> Result<ParserSpec, serde_json::Error> {
             INIT => &[],
             DEBUG => &["verbose"],
             JANITOR => &["auto-approve", "scan-store"],
-            _ => &["reuse", "no-audits"],
+            _ => &["no-cache", "no-audits"],
         };
         for flag in switches {
             actions.push(json!({"kind":"store_true","options":[format!("--{flag}")],"dest":flag.replace('-',"_"),"nargs":0,"const":true,"default":false,"group":1}));

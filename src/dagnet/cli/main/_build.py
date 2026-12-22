@@ -89,7 +89,7 @@ def _execute(
         store=store,
         run_id=args.run_id,
         vars=args.vars,
-        reuse=args.reuse,
+        reuse=not args.no_cache,
         config_fingerprint=hashlib.sha256(
             json.dumps(args.config, sort_keys=True, default=str).encode()
             + b"\0"
