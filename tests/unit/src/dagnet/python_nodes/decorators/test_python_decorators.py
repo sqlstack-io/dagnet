@@ -6,11 +6,9 @@ from typing import Any, cast
 
 import pytest
 
-from dagnet.python_nodes.exceptions import PythonNodeDiscoveryError
 from dagnet.python_nodes.main.apply_asset import apply_asset as asset
 from dagnet.python_nodes.main.apply_check import apply_check as check
 from dagnet.python_nodes.main.apply_factory import apply_factory as factory
-from dagnet.python_nodes.main.apply_hook import apply_hook as hook
 from dagnet.python_nodes.main.read_asset_definition import (
     read_asset_definition as get_asset_definition,
 )
@@ -20,30 +18,23 @@ from dagnet.python_nodes.main.read_check_definition import (
 from dagnet.python_nodes.main.read_factory_definition import (
     read_factory_definition as get_factory_definition,
 )
-from dagnet.python_nodes.main.read_hook_definition import (
-    read_hook_definition as get_hook_definition,
-)
 from dagnet.python_nodes.models import (
     AssetDefinition,
     CheckDefinition,
     ColumnLineageRef,
     FactoryDefinition,
-    HookDefinition,
     NodeSetRef,
     RetryPolicy,
-    SqlResourceRef,
 )
 from dagnet.python_nodes.types import (
     NodeSetKind,
     PythonCheckSeverity,
-    SqlResourceRefKind,
 )
 from tests.unit.src.dagnet.python_nodes.decorators._test_types import (
     AssetDecoratorMetadataTestCase,
     CheckDecoratorMetadataTestCase,
     FactoryDecoratorErrorTestCase,
     FactoryDecoratorMetadataTestCase,
-    HookReadsTestCase,
     NodeSetDependencyTestCase,
 )
 from tests.unit.src.dagnet.python_nodes.decorators.helpers import upstream_asset
@@ -216,60 +207,6 @@ def test_given_factory_decorator_when_called_without_function_then_raises(
     factory_ref: Any = cast(Any, factory)
     with pytest.raises(TypeError, match=test_case.expected_error_fragment):
         factory_ref()
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    [
-        HookReadsTestCase(
-            description="single reference becomes one read",
-            reads=SqlResourceRef(SqlResourceRefKind.MODEL, "orders"),
-            expected_reads=("orders",),
-        ),
-        HookReadsTestCase(
-            description="duplicate references keep first-seen order",
-            reads=[
-                SqlResourceRef(SqlResourceRefKind.MODEL, "orders"),
-                SqlResourceRef(SqlResourceRefKind.SEED, "customers"),
-                SqlResourceRef(SqlResourceRefKind.MODEL, "orders"),
-            ],
-            expected_reads=("orders", "customers"),
-        ),
-    ],
-    ids=lambda case: case.description,
-)
-def test_given_hook_reads_when_decorating_then_keeps_distinct_references(
-    test_case: HookReadsTestCase,
-) -> None:
-    def refresh_orders() -> None:
-        return None
-
-    decorated: Any = cast(Any, hook(reads=cast(Any, test_case.reads)))(refresh_orders)
-    definition: HookDefinition | None = get_hook_definition(decorated)
-
-    assert definition is not None
-    assert tuple(read.name for read in definition.reads) == test_case.expected_reads
-
-
-@pytest.mark.parametrize(
-    "test_case",
-    [
-        HookReadsTestCase(
-            description="a non-reference item is rejected",
-            reads=[SqlResourceRef(SqlResourceRefKind.MODEL, "orders"), "customers"],
-            expected_error="hook reads must be resource references",
-        ),
-    ],
-    ids=lambda case: case.description,
-)
-def test_given_non_reference_hook_read_when_decorating_then_raises(
-    test_case: HookReadsTestCase,
-) -> None:
-    def refresh_orders() -> None:
-        return None
-
-    with pytest.raises(PythonNodeDiscoveryError, match=test_case.expected_error):
-        cast(Any, hook(reads=cast(Any, test_case.reads)))(refresh_orders)
 
 
 @pytest.mark.parametrize(

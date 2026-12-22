@@ -7,13 +7,14 @@ from typing import Any, cast
 
 from dagnet.python_nodes._helpers.attachment import attach_definition
 from dagnet.python_nodes._helpers.cancel_grace import cancel_grace_seconds
-from dagnet.python_nodes._helpers.column_normalization import normalize_columns
+from dagnet.python_nodes.main.normalize_columns import normalize_columns
 from dagnet.python_nodes._helpers.dependency_normalization import (
     normalize_python_node_dependencies,
 )
 from dagnet.python_nodes._helpers.description_resolution import resolve_description
 from dagnet.python_nodes._helpers.lineage_normalization import normalize_column_lineage
-from dagnet.python_nodes.declarations import PythonNodeDiscoveryError, SourceColumnEntry
+from dagnet.python_nodes.exceptions import PythonNodeDiscoveryError
+from dagnet.python_nodes.models import SourceColumnEntry
 from dagnet.python_nodes.main.read_discover_definition import read_discover_definition
 from dagnet.python_nodes.models import (
     AssetDefinition,
@@ -21,7 +22,7 @@ from dagnet.python_nodes.models import (
     DiscoverDefinition,
     NodeSetRef,
     RetryPolicy,
-    SqlResourceRef,
+    ResourceRef,
 )
 from dagnet.python_nodes.types import ColumnLineageRefSpec, PythonNodeColumnSpec
 
@@ -31,10 +32,10 @@ def apply_asset(  # noqa: PLR0913
     function: Callable[..., object] | None = None,
     name: str | None = None,
     depends_on: Callable[..., object]
-    | SqlResourceRef
+    | ResourceRef
     | NodeSetRef
-    | tuple[Callable[..., object] | SqlResourceRef | NodeSetRef, ...]
-    | list[Callable[..., object] | SqlResourceRef | NodeSetRef] = (),
+    | tuple[Callable[..., object] | ResourceRef | NodeSetRef, ...]
+    | list[Callable[..., object] | ResourceRef | NodeSetRef] = (),
     tags: Sequence[str] = (),
     group: str | None = None,
     description: str | None = None,
@@ -47,6 +48,7 @@ def apply_asset(  # noqa: PLR0913
     cancel_grace: str | None = None,
     retention: str = "keep",
     cache: bool = False,
+    _column_class: type[SourceColumnEntry] = SourceColumnEntry,
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
     """Apply Dagnet asset metadata to a Python function."""
 
@@ -55,7 +57,7 @@ def apply_asset(  # noqa: PLR0913
     grace_seconds: int | None = cancel_grace_seconds(cancel_grace)
     discovered_by: str | None = _discover_name(for_each)
     declared: tuple[str, ...] = _declared_targets(for_each=for_each, targets=tuple(targets))
-    normalized_deps: tuple[Callable[..., object] | SqlResourceRef | NodeSetRef, ...] = (
+    normalized_deps: tuple[Callable[..., object] | ResourceRef | NodeSetRef, ...] = (
         normalize_python_node_dependencies(depends_on)
     )
 
@@ -68,7 +70,7 @@ def apply_asset(  # noqa: PLR0913
             group=group,
             description=resolve_description(function=inner, description=description),
             meta=meta,
-            columns=normalize_columns(columns),
+            columns=normalize_columns(columns=columns, column_class=_column_class),
             column_lineage=normalize_column_lineage(column_lineage),
             retry=retry,
             for_each=discovered_by,

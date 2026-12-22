@@ -10,7 +10,6 @@ from dagnet.provider.classes.provider import Provider
 from dagnet.provider.classes.session import ProviderSession
 from dagnet.provider.exceptions import ProviderInjectionError
 from dagnet.provider.main.runtime import invoke_with_providers
-from dagnet.python_nodes.main.apply_hook import apply_hook
 from tests.e2e.src.dagnet.provider._test_types import HookCase, InjectionCase
 
 
@@ -45,7 +44,7 @@ def test_given_a_failing_hook_when_injected_then_teardown_runs_once(test_case: H
         ProviderSession({"marker_provider": provider}) as session,
     ):
         invoke_with_providers(
-            function=apply_hook(function=hook),
+            function=hook,
             context=test_case.description,
             providers=session.providers,
         )

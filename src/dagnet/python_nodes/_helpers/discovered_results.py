@@ -6,15 +6,15 @@ import inspect
 from collections.abc import Callable, Mapping, Sequence
 
 from dagnet.python_nodes.constants import CONTEXT_PARAMETER_NAMES, ITEM_DEPENDENCY_KIND
-from dagnet.python_nodes.declarations import PythonNodeDiscoveryError
+from dagnet.python_nodes.exceptions import PythonNodeDiscoveryError
 from dagnet.python_nodes.models import (
     Discovered,
     DiscoveredItemRef,
     Item,
     NodeSetRef,
-    SqlResourceRef,
+    ResourceRef,
 )
-from dagnet.python_nodes.types import NodeSetKind, SqlResourceRefKind
+from dagnet.python_nodes.types import NodeSetKind
 
 
 def checked_items(
@@ -66,12 +66,12 @@ def _item(
 def _dependency(dependency: object) -> object:
     if isinstance(dependency, str):
         return {ITEM_DEPENDENCY_KIND: dependency}
-    if isinstance(dependency, SqlResourceRef):
+    if isinstance(dependency, ResourceRef):
         return {dependency.kind.value: dependency.name}
     if isinstance(dependency, NodeSetRef):
         return {dependency.kind.value: {"name": dependency.name, "exclude": dependency.exclude}}
     raise PythonNodeDiscoveryError(
-        "an item depends on item IDs, model(), source(), seed(), job() or tag(), "
+        "an item depends on item IDs, host references, job() or tag(), "
         f"not {type(dependency).__name__}"
     )
 
@@ -110,25 +110,28 @@ def _args_problem(
 
 
 def item_dependency_refs(
-    *, depends_on: Sequence[Mapping[str, object]]
-) -> tuple[DiscoveredItemRef | SqlResourceRef | NodeSetRef, ...]:
-    """Each saved `{"item": node}`, `{"model": name}` or `{"job": {...}}` as a node reference."""
+    *,
+    depends_on: Sequence[Mapping[str, object]],
+    resource_refs: Mapping[str, Callable[[str], ResourceRef]] | None = None,
+) -> tuple[DiscoveredItemRef | ResourceRef | NodeSetRef, ...]:
+    """Each saved `{"item": node}`, `{"asset": name}` or `{"job": {...}}` as a node reference."""
 
-    return tuple(_reference(dependency) for dependency in depends_on)
+    return tuple(
+        _reference(dependency=dependency, resource_refs=resource_refs) for dependency in depends_on
+    )
 
 
 def _reference(
+    *,
     dependency: Mapping[str, object],
-) -> DiscoveredItemRef | SqlResourceRef | NodeSetRef:
+    resource_refs: Mapping[str, Callable[[str], ResourceRef]] | None,
+) -> DiscoveredItemRef | ResourceRef | NodeSetRef:
     ((kind, value),) = dependency.items()
-    sql_kinds: dict[str, SqlResourceRefKind] = {
-        member.value: member for member in SqlResourceRefKind
-    }
     set_kinds: dict[str, NodeSetKind] = {member.value: member for member in NodeSetKind}
     if kind == ITEM_DEPENDENCY_KIND:
         return DiscoveredItemRef(name=str(value))
-    if kind in sql_kinds:
-        return SqlResourceRef(kind=sql_kinds[kind], name=str(value))
+    if resource_refs is not None and kind in resource_refs:
+        return resource_refs[kind](str(value))
     if kind in set_kinds and isinstance(value, Mapping):
         fields: dict[str, object] = {str(key): item for key, item in value.items()}
         exclude: object = fields.get("exclude")

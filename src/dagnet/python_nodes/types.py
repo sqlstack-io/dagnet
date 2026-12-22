@@ -1,24 +1,7 @@
 """Public Python-node authoring type declarations."""
 
 from enum import StrEnum
-from typing import NotRequired, Protocol, TypedDict
-
-
-class AuditSeverity(StrEnum):
-    """How a failing audit or check affects its build."""
-
-    WARN = "warn"
-    ERROR = "error"
-
-
-class LoaderColumnSpec(TypedDict):
-    """Column declaration accepted by the public loader decorator."""
-
-    name: str
-    type: NotRequired[str]
-    nullable: NotRequired[bool]
-    description: NotRequired[str]
-    meta: NotRequired[dict[str, object]]
+from typing import NotRequired, TypedDict
 
 
 class PythonNodeColumnSpec(TypedDict):
@@ -50,26 +33,3 @@ class NodeSetKind(StrEnum):
 
     JOB = "job"
     TAG = "tag"
-
-
-class SqlResourceRefKind(StrEnum):
-    """Typed reference target for SQL graph resources."""
-
-    MODEL = "model"
-    SOURCE = "source"
-    SEED = "seed"
-
-
-class SourceWriteStrategy(StrEnum):
-    APPEND = "append"
-    DELETE_INSERT = "delete_insert"
-    MERGE = "merge"
-    TABLE = "table"
-
-
-class MeasurementThresholds(Protocol):
-    @property
-    def warn(self) -> object | None: ...
-
-    @property
-    def error(self) -> object | None: ...
