@@ -66,10 +66,11 @@ async fn application(
                     },
                 ),
             )
-            .route(
-                "/api/control/runs",
-                post(|_: Extension<AuthenticatedPerson>| async {}),
-            );
+            .route("/api/control/runs", post(crate::proxy::runs::request));
+    let person = person.route(
+        "/api/control/locations/{location_id}/targets/{target}/runs",
+        get(crate::proxy::runs::list),
+    );
     let (scope, routes, _) = configure::<crate::actions::Action, ()>(
         (person, Default::default(), PAGE),
         store,
@@ -79,7 +80,10 @@ async fn application(
     .await
     .expect("sign-in routes");
     dagnet_server::process::main::application::application(
-        routes.with_state(store.clone()).layer(Extension(())),
+        routes
+            .merge(crate::proxy::machine::routes(store))
+            .with_state(store.clone())
+            .layer(Extension(())),
         (scope, address),
         (
             dagnet_server::health::models::ServerHealth::new("test", false),

@@ -11,6 +11,8 @@ mod test_administrators;
 #[path = "passwords/test_contract.rs"]
 mod test_passwords;
 
+#[path = "claims/helpers.rs"]
+mod claims;
 #[path = "matrix/extended/helpers.rs"]
 mod matrix_extended;
 #[path = "matrix/helpers.rs"]

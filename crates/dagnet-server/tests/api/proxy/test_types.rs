@@ -1,3 +1,21 @@
+use crate::actions::Action;
+use crate::store_test_types::Backend;
+use dagnet_auth::access::{
+    models::BuiltinRole,
+    types::{AccessAction, AmbientGrant},
+};
+use dagnet_server::api::models::DefaultRole;
+impl AmbientGrant<Action> for DefaultRole {
+    fn ambient_grant(&self, action: Action) -> Option<String> {
+        (*self == DefaultRole::Viewer && Action::builtin_allows(BuiltinRole::Viewer, action))
+            .then(|| "default:viewer".into())
+    }
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct RunRequest {
+    pub(crate) location_id: uuid::Uuid,
+    pub(crate) target: String,
+}
 pub(crate) struct ProxyPeerTrustTestCase {
     pub(crate) description: &'static str,
     pub(crate) login: dagnet_server::api::models::HumanLogin,
@@ -73,4 +91,40 @@ pub(crate) struct TestApi {
     pub(crate) url: String,
     pub(crate) shutdown: tokio::sync::oneshot::Sender<()>,
     pub(crate) task: tokio::task::JoinHandle<std::io::Result<()>>,
+}
+pub(crate) struct ExternalSessionTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_viewer_statuses: [u16; 3],
+}
+pub(crate) struct PasswordApiTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_lifetime: i64,
+}
+pub(crate) struct ProxyApiTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) trusted_peer: &'static str,
+    pub(crate) expected_sessions: i64,
+}
+
+#[derive(Clone)]
+pub(crate) struct Host;
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct Work {
+    pub(crate) request_json: RunRequest,
+    pub(crate) expires_at: chrono::DateTime<chrono::Utc>,
+}
+pub(crate) struct ReleaseHandshakeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The `x-sqlbuild-version` both send; none for a release older than the header.
+    pub(crate) sent: Option<&'static str>,
+    /// The location's poll status, its refusal code and reason, and whether it claimed the work.
+    pub(crate) expected_poll: (u16, Option<&'static str>, Option<&'static str>, bool),
+    /// The worker's execution read status.
+    pub(crate) expected_worker_status: u16,
+    /// Whether the audit names the refusal, which a second refusal within a minute, after another check-in, doesn't record again.
+    pub(crate) expected_refusal_recorded: bool,
 }
