@@ -12,6 +12,21 @@ from tests.integration.src.dagnet.runtime.asset_io.main._test_types import Paylo
 
 
 @pytest.mark.parametrize(
+    "test_case", [PayloadCase("--select-file", 1)], ids=lambda case: case.description
+)
+def test_given_the_installed_command_tree_when_loading_help_then_shared_actions_resolve(
+    tmp_path: Path, test_case: PayloadCase
+) -> None:
+    command: str = str(Path(sys.executable).with_name("dgn"))
+    result: subprocess.CompletedProcess[str] = subprocess.run(
+        [command, "build", "--help"], cwd=tmp_path, capture_output=True, text=True, check=True
+    )
+    assert result.stdout.count(test_case.description) >= test_case.expected_size
+    assert "--vars" in result.stdout
+    assert result.stderr == ""
+
+
+@pytest.mark.parametrize(
     "test_case", [PayloadCase("Orders-Catalog", 1)], ids=lambda case: case.description
 )
 def test_given_a_new_project_when_diagnosing_then_only_setting_names_are_visible(
