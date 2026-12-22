@@ -415,17 +415,18 @@ CREATE TABLE {prefix}sessions (
     csrf_hash TEXT NOT NULL,
     created_at {time} NOT NULL,
     expires_at {time} NOT NULL,
-    cli_idle_minutes BIGINT CHECK (cli_idle_minutes >= 5),
-    revoked_at {time}
+    revoked_at {time},
+    cli_idle_minutes BIGINT CHECK (cli_idle_minutes >= 5)
 );
 CREATE INDEX {prefix}sessions_person ON {prefix}sessions(principal_id);
 CREATE TABLE {prefix}service_accounts (
     principal_id {uuid} PRIMARY KEY REFERENCES {prefix}principals(principal_id),
     description TEXT,
+    created_by TEXT NOT NULL,
     publish_location {uuid} REFERENCES {prefix}locations(location_id),
-    publish_target TEXT,
-    created_by TEXT NOT NULL
+    publish_target TEXT
 );
+CREATE INDEX {prefix}service_accounts_publish_location ON {prefix}service_accounts(publish_location);
 CREATE TABLE {prefix}service_account_keys (
     key_id {uuid} PRIMARY KEY,
     principal_id {uuid} NOT NULL REFERENCES {prefix}principals(principal_id),

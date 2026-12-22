@@ -1,5 +1,4 @@
 CREATE INDEX IF NOT EXISTS {prefix}jobs_snapshot ON {prefix}jobs(snapshot_id);
-CREATE INDEX IF NOT EXISTS {prefix}service_accounts_publish_location ON {prefix}service_accounts(publish_location);
 CREATE INDEX IF NOT EXISTS {prefix}triggers_snapshot ON {prefix}triggers(snapshot_id);
 CREATE INDEX IF NOT EXISTS {prefix}triggers_removed ON {prefix}triggers(removed_in_snapshot_id) WHERE removed_in_snapshot_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS {prefix}runs_trigger ON {prefix}runs(trigger_id) WHERE trigger_id IS NOT NULL;

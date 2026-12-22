@@ -9,7 +9,7 @@ use dagnet_store::migrations::testing::component_digest;
 use dagnet_store::store::main::{begin::begin, commit::commit, query::query};
 use dagnet_store::store::models::TransactionMode;
 
-const CHECKSUM: &str = "131e1ac22bca4a365a5e8ca12b52ba3ac57505928b9f4e09228259057962f15c";
+const CHECKSUM: &str = "d57d78aa0a4f8aa8e8ca5aa7d3247cb2ca1e1477c56111f0fe13fdb012cf17f9";
 
 #[test]
 fn given_a_run_before_component_migrations_when_upgraded_then_its_request_survives() {
@@ -33,20 +33,15 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
             let store = &fixture.store;
             // Restore the pre-component schema before applying all upgrades.
             let old = CORE.schema.replace("\r\n", "\n")
-                .replace("    publish_location {uuid} REFERENCES {prefix}locations(location_id),\n    publish_target TEXT,\n", "")
-                .replace("    cli_idle_minutes BIGINT CHECK (cli_idle_minutes >= 5),\n", "")
+                .replace(",\n    publish_location {uuid} REFERENCES {prefix}locations(location_id),\n    publish_target TEXT", "")
+                .replace("CREATE INDEX {prefix}service_accounts_publish_location ON {prefix}service_accounts(publish_location);\n", "")
+                .replace(",\n    cli_idle_minutes BIGINT CHECK (cli_idle_minutes >= 5)", "")
                 .replace("    request_json {json} NOT NULL,\n    authored_json", "    rewrite_history BOOLEAN NOT NULL DEFAULT FALSE,\n    request_json {json} NOT NULL,\n    authored_json")
                 .replace("    kind TEXT NOT NULL,\n    text_hash", "    kind TEXT NOT NULL CHECK (kind IN ('source')),\n    text_hash")
                 .replace("    kind TEXT NOT NULL,\n    document_hash", "    kind TEXT NOT NULL CHECK (kind IN ('manifest')),\n    document_hash");
             let baseline = Schema {
                 components: &[Component {
                     schema: &old,
-                    indexes: &CORE
-                        .indexes
-                        .lines()
-                        .filter(|line| !line.contains("publish_location"))
-                        .collect::<Vec<_>>()
-                        .join("\n"),
                     migrations: &[],
                     ..CORE
                 }],
