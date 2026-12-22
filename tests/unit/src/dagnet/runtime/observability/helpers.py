@@ -16,7 +16,6 @@ import pytest
 
 from dagnet.runtime.observability._helpers.dispatcher import dispatcher_scope
 from dagnet.runtime.observability._helpers.factory import create_lifecycle_event
-from dagnet.runtime.observability._helpers.identity import invocation_scope
 from dagnet.runtime.observability.classes.deferred_thread_starts import (
     DeferredThreadStarts,
 )
@@ -26,6 +25,7 @@ from dagnet.runtime.observability.classes.microbatch_lifecycle import (
 )
 from dagnet.runtime.observability.classes.statement_lifecycle import StatementLifecycle
 from dagnet.runtime.observability.classes.statement_monitor import StatementMonitor
+from dagnet.runtime.observability.main.invocation_scope import invocation_scope
 from dagnet.runtime.observability.models import (
     DiagnosticLog,
     LifecycleEvent,
