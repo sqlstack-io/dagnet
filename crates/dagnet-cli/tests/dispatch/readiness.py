@@ -52,6 +52,7 @@ def serving(origin):
 
 def main() -> None:
     import dagnet
+    from dagnet import _native
     from dagnet.cli.constants import LOCATION_TOKEN_ENV
 
     assert find_spec("sqlbuild") is None and find_spec("sqlbuild_cli") is None
@@ -178,9 +179,9 @@ trusted_peers = ["127.0.0.1"]
                 assert "dagnet" in html.lower() and "<script" in html
             print("PASS UI")
         except HTTPError as error:
-            if error.code != 404:
+            if error.code != 404 or _native._UI_ASSET_COUNT != 0:
                 raise
-            print("XFAIL UI: no embedded app")
+            print("XFAIL UI: no embedded app")  # Standalone UI embedding pending.
 
         headers = {
             "Origin": origin,
