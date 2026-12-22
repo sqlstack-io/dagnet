@@ -20,6 +20,38 @@ API_KEY_ENV: str = "DAGNET_API_KEY"
 @pytest.mark.parametrize(
     "test_case",
     [
+        InvalidCase("publisher", "publish --snapshot default", API_KEY_ENV),
+        InvalidCase("reader", "runs", API_KEY_ENV),
+        InvalidCase("republisher", "location republish --reason refresh", API_KEY_ENV),
+        InvalidCase("location", "location serve", "DAGNET_LOCATION_TOKEN"),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_machine_key_when_the_checkout_selects_a_server_then_no_request_leaves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: InvalidCase
+) -> None:
+    monkeypatch.setenv(test_case.expected_error, "example-key")
+    with replies([{}]) as (endpoint, requests):
+        origin: str = endpoint.removesuffix("/control")
+        (tmp_path / "dagnet_project.toml").write_text(
+            'default_target = "dev"\n[targets.dev.control]\n'
+            f'server = "{origin}"\nlocation = "{uuid4()}"\nallow_http_login = true\n'
+        )
+        result: subprocess.CompletedProcess[str] = subprocess.run(
+            [Path(sys.executable).with_name("dgn"), *test_case.item.split()],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    assert result.returncode == 2, result.stderr
+    assert f"{test_case.expected_error} requires an explicit --server" in result.stderr
+    assert not requests
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         InvalidCase("outside a project", "", "requires --allow-http-login"),
         InvalidCase(
             "server did not opt in",
@@ -33,11 +65,12 @@ def test_given_http_when_either_opt_in_is_missing_then_no_browser_code_is_shown(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: InvalidCase
 ) -> None:
     with replies([{}]) as (endpoint, requests):
-        monkeypatch.setenv("DAGNET_CONTROL_SERVER", endpoint.removesuffix("/control"))
         result: subprocess.CompletedProcess[str] = subprocess.run(
             [
                 str(Path(sys.executable).with_name("dgn")),
                 "login",
+                "--server",
+                endpoint.removesuffix("/control"),
                 *test_case.item.split(),
             ],
             cwd=tmp_path,
@@ -57,7 +90,6 @@ def test_given_http_when_either_opt_in_is_missing_then_no_browser_code_is_shown(
 def test_given_an_ssh_shell_when_the_target_allows_http_then_it_only_prints_the_link(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: PayloadCase
 ) -> None:
-    monkeypatch.delenv("DAGNET_CONTROL_SERVER", raising=False)
     monkeypatch.setenv("SSH_CONNECTION", "remote")
     monkeypatch.setenv("DISPLAY", ":1")
     monkeypatch.setenv("PATH", str(tmp_path))

@@ -5,14 +5,20 @@ use crate::person_login::models::LoginHost;
 
 use std::io::Error;
 
-fn project_config(filename: &str) -> Result<Option<toml::Table>, Error> {
-    for parent in std::env::current_dir()?.ancestors() {
+fn project_config(filename: &str, args: &Namespace) -> Result<Option<toml::Table>, Error> {
+    let root = std::env::current_dir()?.join(text(args, "project_dir").unwrap_or_default());
+    let root = root.canonicalize()?;
+    let publish = text(args, "command").as_deref() == Some("publish");
+    for parent in root.ancestors() {
         let path = parent.join(filename);
         if path.try_exists()? {
             return std::fs::read_to_string(path)?
                 .parse::<toml::Table>()
                 .map(Some)
                 .map_err(|_| Error::other(format!("could not read {filename}")));
+        }
+        if publish {
+            break;
         }
     }
     Ok(None)
@@ -33,7 +39,6 @@ fn setting(variable: &str, explicit: Option<String>) -> Result<Option<String>, E
 
 pub(crate) fn resolve(host: LoginHost, mut args: Namespace) -> Result<Namespace, Error> {
     let prefix = host.product.to_ascii_uppercase();
-    let variable = format!("{prefix}_CONTROL_SERVER");
     let location_command = matches!(
         text(&args, "command").as_deref(),
         Some("location" | "publish")
@@ -43,17 +48,28 @@ pub(crate) fn resolve(host: LoginHost, mut args: Namespace) -> Result<Namespace,
     } else {
         ("login_server", "person_location")
     };
-    let explicit = setting(&variable, text(&args, endpoint))?;
+    let explicit = text(&args, endpoint);
     let login = matches!(
         text(&args, "command").as_deref(),
         Some("login" | "logout") | None
     );
-    if login && let Some(server) = explicit.as_ref().filter(|s| s.starts_with("https://")) {
-        args.set(endpoint, Value::Str(server.clone()));
+    if !login && explicit.is_none() {
+        let credential = if text(&args, "location_command").as_deref() == Some("serve") {
+            format!("{prefix}_LOCATION_TOKEN")
+        } else {
+            host.key_env.to_owned()
+        };
+        if std::env::var_os(&credential).is_some() {
+            return Err(Error::other(format!(
+                "{credential} requires an explicit --server"
+            )));
+        }
+    }
+    if login && explicit.as_ref().is_some_and(|s| s.starts_with("https://")) {
         return Ok(args);
     }
     let filename = format!("{}_project.toml", host.product.to_ascii_lowercase());
-    let project = project_config(&filename)?;
+    let project = project_config(&filename, &args)?;
     let selected = text(&args, "target");
     let target = selected
         .as_deref()
@@ -71,7 +87,7 @@ pub(crate) fn resolve(host: LoginHost, mut args: Namespace) -> Result<Namespace,
         .or_else(|| configured("server"))
         .ok_or_else(|| {
             Error::other(format!(
-                "set --server, {variable}, or [targets.<name>.control] server in {filename}"
+                "set --server or [targets.<name>.control] server in {filename}"
             ))
         })?;
     args.set(endpoint, Value::Str(server.into()));
@@ -97,6 +113,5 @@ pub(crate) fn resolve(host: LoginHost, mut args: Namespace) -> Result<Namespace,
         flag(&args, "allow_http_login")
     };
     args.set("allow_http_login", Value::Bool(allow));
-    args.set("in_project", Value::Bool(project.is_some()));
     Ok(args)
 }

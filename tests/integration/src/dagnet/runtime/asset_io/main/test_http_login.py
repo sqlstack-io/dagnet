@@ -1,5 +1,6 @@
 """Exercise the CLI handoff behind a trusted loopback proxy, without browser cookies."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -29,7 +30,6 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
     database: Path = tmp_path / "control.sqlite3"
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("DAGNET_CONTROL_DATABASE_URL", str(database))
-    monkeypatch.delenv("DAGNET_CONTROL_SERVER", raising=False)
     monkeypatch.delenv("DAGNET_API_KEY", raising=False)
     monkeypatch.delenv("DBUS_SESSION_BUS_ADDRESS", raising=False)
     monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
@@ -129,9 +129,15 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
                     '[roles.publishers]\ndescription="Publish orders"\n'
                     '[[roles.publishers.grants]]\nnodes=["tag:daily"]\npermissions=["snapshot.publish"]\n'
                 )
+                other: Path = tmp_path / "inventory"
+                other.mkdir()
+                (other / "dagnet_project.toml").write_text(
+                    'default_target = "dev"\n[targets.dev.control]\n'
+                    'server = "http://127.0.0.1:1"\nlocation = "inventory"\n'
+                )
                 named: subprocess.CompletedProcess[str] = subprocess.run(
-                    [*publish, "review"],
-                    cwd=checkout,
+                    [dgn, "--project-dir", "../orders", *publish[1:], "review"],
+                    cwd=other,
                     capture_output=True,
                     text=True,
                     timeout=20,
@@ -214,10 +220,35 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
                 worker.wait(timeout=10)
             status: list = [dgn, "login", "status"]
             with closing(sqlite3.connect(database)) as connection:
+                first, second = connection.execute(
+                    "SELECT snapshot_id FROM dgn_publications WHERE name='default' ORDER BY generation"
+                ).fetchall()
+                now: datetime = datetime.now(UTC)
+                expired: str = (now - timedelta(minutes=6)).isoformat()
+                connection.execute(
+                    "UPDATE dgn_publication_approvals SET expires_at=?,client_hash=? WHERE snapshot_id=?",
+                    (expired, hashlib.sha256(b"orders-result").hexdigest(), first[0]),
+                )
+                connection.commit()
+                base: str = f"{origin}/api/v1/locations/{location}/targets/local/snapshots/default/requests"
+                headers: dict = {"Authorization": "Publication orders-result"}
+                receipt: Request = Request(f"{base}/{first[0]}", headers=headers)
+                with urlopen(receipt, timeout=5) as response:
+                    assert json.load(response)["generation"] == 1
+                with pytest.raises(HTTPError) as mismatch:
+                    urlopen(Request(f"{base}/{second[0]}", headers=headers), timeout=5)
+                assert mismatch.value.code == 400
+                connection.execute(
+                    "UPDATE dgn_publications SET completed_at=? WHERE snapshot_id=?",
+                    (expired, first[0]),
+                )
+                connection.commit()
+                with pytest.raises(HTTPError) as stale:
+                    urlopen(receipt, timeout=5)
+                assert stale.value.code == 403
                 assert connection.execute(
                     "SELECT cli_idle_minutes FROM dgn_sessions"
                 ).fetchall() == [(test_case.expected_size,)]
-                now: datetime = datetime.now(UTC)
                 connection.execute(
                     "UPDATE dgn_sessions SET expires_at=?",
                     ((now + timedelta(seconds=30)).isoformat(),),

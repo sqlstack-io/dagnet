@@ -1,4 +1,5 @@
 //! Browser approval binds the CLI exchange to one immutable default checkout, never a session.
+use crate::api::constants::PUBLICATION_RESULT_WINDOW;
 use crate::api::main::{browser::_session_header::session_header, transport::_deny::deny};
 use crate::api::models::{CliLoginClaimRequest, PublicationApproval, PublicationStart};
 use crate::api::types::PublicationTargets;
@@ -62,7 +63,18 @@ pub(crate) async fn start(
     let tx = begin(&store, TransactionMode::Write).await?;
     let now = tx.now;
     let (id, exchange) = new_exchange(&request.client_hash, now)?;
-    let (tx,_)=query(tx,"DELETE FROM {prefix}publication_approvals WHERE flow_id IN (SELECT flow_id FROM {prefix}publication_approvals WHERE expires_at<=$1 LIMIT 1000)",vec![Parameter::Time(now)]).await?;
+    let (tx, _) = query(
+        tx,
+        "DELETE FROM {prefix}publication_approvals WHERE flow_id IN (\
+         SELECT a.flow_id FROM {prefix}publication_approvals a \
+         LEFT JOIN {prefix}publications p ON p.snapshot_id=a.snapshot_id \
+         WHERE (a.snapshot_id IS NULL AND a.expires_at<=$1) OR p.completed_at<=$2 LIMIT 1000)",
+        vec![
+            Parameter::Time(now),
+            Parameter::Time(now - PUBLICATION_RESULT_WINDOW),
+        ],
+    )
+    .await?;
     let (tx,_)=query(tx,"INSERT INTO {prefix}publication_approvals(flow_id,client_hash,browser_hash,location_id,target,checkout,expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7)",vec![Parameter::Id(id),Parameter::Text(request.client_hash),Parameter::Text(sha256_hex(exchange.browser_code.as_bytes())),Parameter::Id(location_id),Parameter::Text(request.target),Parameter::Json(json!(request.checkout)),Parameter::Time(exchange.expires_at)]).await?;
     commit(tx).await?;
     Ok(Json(exchange).into_response())
@@ -72,7 +84,21 @@ pub(crate) async fn lookup(
     store: &ControlStore,
     secret: &str,
 ) -> Result<Option<PublicationApproval>, ControlError> {
-    let mut rows=read_records(store,"SELECT flow_id,location_id,target,checkout,approved_by,snapshot_id FROM {prefix}publication_approvals WHERE client_hash=$1 AND expires_at>$2",vec![Parameter::Text(sha256_hex(secret.as_bytes())),Parameter::Time(chrono::Utc::now())]).await?;
+    let now = chrono::Utc::now();
+    let mut rows = read_records(
+        store,
+        "SELECT a.flow_id,a.location_id,a.target,a.checkout,a.approved_by,a.snapshot_id \
+         FROM {prefix}publication_approvals a \
+         LEFT JOIN {prefix}publications p ON p.snapshot_id=a.snapshot_id \
+         WHERE a.client_hash=$1 AND ((a.snapshot_id IS NULL AND a.expires_at>$2) \
+         OR (p.snapshot_id IS NOT NULL AND (p.completed_at IS NULL OR p.completed_at>$3)))",
+        vec![
+            Parameter::Text(sha256_hex(secret.as_bytes())),
+            Parameter::Time(now),
+            Parameter::Time(now - PUBLICATION_RESULT_WINDOW),
+        ],
+    )
+    .await?;
     Ok(rows.pop())
 }
 
