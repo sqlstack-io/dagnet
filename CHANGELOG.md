@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/sqlstack-io/dagnet/compare/v0.6.0...v0.7.0) (2026-12-22)
+
+
+### Features
+
+* share command handling and run DagNet projects from the installed CLI ([#30](https://github.com/sqlstack-io/dagnet/issues/30)) ([ab0a55c](https://github.com/sqlstack-io/dagnet/commit/ab0a55c02855130bee95e562ad3f55ec542a9577))
+
 ## [0.6.0](https://github.com/sqlstack-io/dagnet/compare/v0.5.0...v0.6.0) (2026-12-22)
 
 
