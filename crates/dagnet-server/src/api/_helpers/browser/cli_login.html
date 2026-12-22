@@ -17,6 +17,7 @@ button:disabled { opacity: .55; cursor: wait; }
 :focus-visible { outline: 3px solid #99baff; outline-offset: 3px; }
 code { display: block; margin: 1rem 0; padding: .75rem; background: #f0f3f8; font-size: 1.35rem; letter-spacing: .15em; text-align: center; }
 #account { overflow-wrap: anywhere; font-size: .9rem; }
+#details { overflow-wrap: anywhere; white-space: pre-wrap; }
 #message { min-height: 1.5rem; }
 @media (max-width: 36rem) { main { margin: 1rem; padding: 1.25rem; } }
 [hidden] { display: none !important; }
@@ -25,8 +26,8 @@ code { display: block; margin: 1rem 0; padding: .75rem; background: #f0f3f8; fon
 </head>
 <body data-method="__LOGIN_METHOD__">
 <main>
-<h1>Sign in to __PRODUCT__ CLI</h1>
-<p>Only continue if you started <strong>__COMMAND__ login</strong> yourself. Compare this code with your terminal:</p>
+<h1 id="title">Sign in to __PRODUCT__ CLI</h1>
+<p>Only continue if you started <strong id="command">__COMMAND__ login</strong> yourself. Compare this code with your terminal:</p>
 <code id="code" aria-label="Verification code">—</code>
 <p id="message" role="status" aria-live="polite">Checking your sign-in…</p>
 <form id="password" hidden>
@@ -37,7 +38,7 @@ code { display: block; margin: 1rem 0; padding: .75rem; background: #f0f3f8; fon
 <button id="sso" hidden>Sign in with SSO</button>
 <section id="confirmation" hidden>
 <p id="account"></p>
-<p>The CLI will use your existing permissions for a bounded session. This does not create an API token or grant access.</p>
+<p id="details">The CLI will use your existing permissions for a bounded session. This does not create an API token or grant access.</p>
 <button id="approve">Authorize CLI</button>
 <button id="cancel" class="secondary">Cancel</button>
 </section>

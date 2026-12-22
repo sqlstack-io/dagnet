@@ -18,6 +18,25 @@ pub(crate) async fn login(
     no_browser: bool,
     report: &impl Fn(&str),
 ) -> Result<PersonCredential, std::io::Error> {
+    let (_, response) = exchange(program, client, (no_browser, None), report).await?;
+    response
+        .json()
+        .await
+        .map_err(|_| std::io::Error::other("server returned an invalid CLI credential"))
+}
+
+pub(crate) async fn exchange(
+    program: &str,
+    client: &PersonClient,
+    (no_browser, checkout): (bool, Option<serde_json::Value>),
+    report: &impl Fn(&str),
+) -> Result<(String, reqwest::Response), std::io::Error> {
+    let publishing = checkout.is_some();
+    let (route, fragment, command) = if publishing {
+        ("/publication", "publish:", "publish")
+    } else {
+        ("", "", "login")
+    };
     let mut bytes = [0_u8; SECRET_BYTES];
     getrandom::fill(&mut bytes)
         .map_err(|_| std::io::Error::other("could not generate a secure CLI exchange secret"))?;
@@ -25,10 +44,12 @@ pub(crate) async fn login(
     for byte in bytes {
         write!(secret, "{byte:02x}").map_err(std::io::Error::other)?;
     }
+    let mut body = checkout.unwrap_or_else(|| json!({}));
+    body["client_hash"] = json!(sha256_hex(secret.as_bytes()));
     let response = client
         .client
-        .post(format!("{}/api/auth/cli/start", client.origin))
-        .json(&json!({"client_hash":sha256_hex(secret.as_bytes())}))
+        .post(format!("{}/api/auth/cli{route}/start", client.origin))
+        .json(&body)
         .send()
         .await
         .map_err(|_| {
@@ -76,7 +97,10 @@ pub(crate) async fn login(
             "server returned an invalid CLI handoff",
         ));
     }
-    let url = format!("{}{CLI_LOGIN_PAGE}#{}", client.origin, flow.browser_code);
+    let url = format!(
+        "{}{CLI_LOGIN_PAGE}#{fragment}{}",
+        client.origin, flow.browser_code
+    );
     report(&format!(
         "Open {url}\nVerification code: {}\nWaiting for browser authorization…\n",
         code[..8].to_ascii_uppercase()
@@ -88,33 +112,30 @@ pub(crate) async fn login(
     while started.elapsed() < Duration::from_secs(LOGIN_SECONDS) && Utc::now() < flow.expires_at {
         let response = client
             .client
-            .post(format!("{}/api/auth/cli/claim", client.origin))
+            .post(format!("{}/api/auth/cli{route}/claim", client.origin))
             .json(&json!({"flow_id":id,"client_secret":secret}))
             .send()
             .await
             .map_err(|_| {
                 std::io::Error::other(format!(
-                    "could not complete CLI sign-in; start {program} login again"
+                    "could not complete CLI authorization; start {program} {command} again"
                 ))
             })?;
         match response.status() {
             reqwest::StatusCode::ACCEPTED => {
                 tokio::time::sleep(Duration::from_secs(POLL_SECONDS)).await
             }
-            reqwest::StatusCode::OK => {
-                return response.json().await.map_err(|_| {
-                    std::io::Error::other("server returned an invalid CLI credential")
-                });
-            }
+            reqwest::StatusCode::OK if !publishing => return Ok((secret, response)),
+            reqwest::StatusCode::NO_CONTENT if publishing => return Ok((secret, response)),
             _ => {
                 return Err(std::io::Error::other(format!(
-                    "CLI sign-in was cancelled, expired or is unavailable; start {program} login again"
+                    "CLI authorization was cancelled, expired or is unavailable; start {program} {command} again"
                 )));
             }
         }
     }
     Err(std::io::Error::other(format!(
-        "CLI sign-in expired; start {program} login again"
+        "CLI authorization expired; start {program} {command} again"
     )))
 }
 

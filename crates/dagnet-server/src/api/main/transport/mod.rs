@@ -16,6 +16,7 @@ pub mod openapi_document;
 pub mod output_lines_route;
 pub mod parse_origin_with;
 pub mod person_routes;
+pub mod publication_approval_routes;
 pub mod publication_routes;
 pub mod publish_development;
 pub mod publisher_routes;

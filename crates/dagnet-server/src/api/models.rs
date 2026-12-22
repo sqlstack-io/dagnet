@@ -757,3 +757,27 @@ pub(crate) struct CompilePath {
     pub name: String,
     pub id: Uuid,
 }
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct PublicationStart {
+    pub client_hash: String,
+    pub location_id: Uuid,
+    pub target: String,
+    pub checkout: PublicationCheckout,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(crate) struct PublicationCheckout {
+    pub source: dagnet_store::snapshots::models::Source,
+    pub changed_files: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(crate) struct PublicationApproval {
+    pub flow_id: Uuid,
+    pub location_id: Uuid,
+    pub target: String,
+    pub checkout: PublicationCheckout,
+    pub approved_by: Option<Uuid>,
+    pub snapshot_id: Option<Uuid>,
+}

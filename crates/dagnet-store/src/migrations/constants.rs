@@ -49,15 +49,28 @@ pub const CORE: Component<'static> = Component {
 /// Only the standalone host accepts checkout uploads. SQLBuild uses the core component alone here.
 const PUBLICATIONS: Component<'static> = Component {
     name: "publications",
-    schema: include_str!("publications.sql"),
+    schema: concat!(
+        include_str!("publications.sql"),
+        "\n",
+        include_str!("sql/0036_publication_approvals.sql")
+    ),
     indexes: "",
-    migrations: &[Migration {
-        name: "publications",
-        sqlite: include_str!("publications.sql"),
-        postgres: include_str!("publications.sql"),
-        step: None,
-        rebuilds_views: false,
-    }],
+    migrations: &[
+        Migration {
+            name: "publications",
+            sqlite: include_str!("publications.sql"),
+            postgres: include_str!("publications.sql"),
+            step: None,
+            rebuilds_views: false,
+        },
+        Migration {
+            name: "publication_approvals",
+            sqlite: include_str!("sql/0036_publication_approvals.sql"),
+            postgres: include_str!("sql/0036_publication_approvals.sql"),
+            step: None,
+            rebuilds_views: false,
+        },
+    ],
     leading_statements: |_| Vec::new(),
 };
 
