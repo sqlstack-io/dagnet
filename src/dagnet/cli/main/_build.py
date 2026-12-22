@@ -33,11 +33,26 @@ def build_assets(args: SimpleNamespace) -> int:
             select=" ".join(args.select),
             exclude=" ".join(args.exclude),
             no_audits=args.no_audits,
+            target=args.target,
+            targets=set(args.config["targets"]),
         )
     print(f"Plan complete: {len(plan.order)} assets.", file=sys.stderr)
     if args.command == PLAN:
+        for key in plan.order + plan.check_order:
+            if key in plan.off_target:
+                print(f"{key}: {plan.off_target[key]}", file=sys.stderr)
         print(
-            json.dumps({"assets": plan.order, "checks": plan.check_order})
+            json.dumps(
+                {
+                    "assets": plan.order,
+                    "checks": plan.check_order,
+                    "skipped": {
+                        k: plan.off_target[k]
+                        for k in plan.order + plan.check_order
+                        if k in plan.off_target
+                    },
+                }
+            )
             if args.json
             else "\n".join(plan.order + plan.check_order)
         )
@@ -70,7 +85,7 @@ def _execute(
         ),
     )
     with redirect_stdout(sys.stderr), session, provider_session_scope(session):
-        build.build(plan)
+        build.build(plan=plan, fail_fast=args.fail_fast)
         checks: dict[str, dict[str, object]] = run_checks(build)
     return _report(build=build, checks=checks, as_json=args.json)
 
@@ -85,6 +100,18 @@ def _report(
         outputs[key] = {"uri": uri, "cached": cached}
         if not as_json:
             print(f"{key} {'cached' if cached else 'built'} {uri}")
+    for name, skipped in build.skipped.items():
+        outputs[name] = {
+            "status": "skipped",
+            "skip_mode": skipped.mode,
+            "skip_reason": skipped.reason,
+            "metadata": skipped.metadata,
+        }
+        if not as_json:
+            print(f"{name} skipped: {skipped.reason}")
+    for name, error in build.failures.items():
+        outputs[name] = {"status": "failed", "error_message": error}
+        print(f"{name} failed: {error}", file=sys.stderr)
     if as_json:
         print(
             json.dumps(
@@ -94,6 +121,9 @@ def _report(
     else:
         for name, result in checks.items():
             print(f"{name} {result['status']} {result['message'] or ''}".rstrip())
+    if build.failures:
+        print("Build failed: Python assets failed.", file=sys.stderr)
+        return 1
     if any(result["status"] == CHECK_FAILURE for result in checks.values()):
         print("Build failed: Python checks failed.", file=sys.stderr)
         return 1

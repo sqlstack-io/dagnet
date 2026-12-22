@@ -4,9 +4,9 @@ from contextlib import ExitStack
 from copy import deepcopy
 
 from dagnet._native import redact_diagnostic_text
-from dagnet.engine.constants import CHECK_FAILURE
 from dagnet.engine.classes.asset_build import AssetBuild
 from dagnet.engine.classes.check_context import CheckContext
+from dagnet.engine.constants import CHECK_FAILURE
 from dagnet.engine.main._normalize_python_check_return import (
     normalize_python_check_return,
 )
@@ -14,20 +14,35 @@ from dagnet.engine.main.stops_build import stops_build
 from dagnet.engine.models import PythonCheckResult
 from dagnet.provider.main.runtime import invoke_with_providers
 from dagnet.python_nodes.models import CheckDefinition
-from dagnet.python_nodes.types import PythonCheckSeverity
+from dagnet.python_nodes.types import PythonCheckSeverity, SkipMode
 
 
 def run_checks(build: AssetBuild) -> dict[str, dict[str, object]]:
     results: dict[str, dict[str, object]] = {}
     for key in build.plan.check_order:
+        if key in build.plan.off_target:
+            results[key] = {"status": "skipped", "message": build.plan.off_target[key]}
+            continue
+        if skip := build.verdicts.skip_node(key):
+            reason, mode, source = skip
+            status: str = (
+                CHECK_FAILURE
+                if source in build.failures
+                else "warn"
+                if mode == SkipMode.HARD
+                else "skipped"
+            )
+            results[key] = {"status": status, "message": reason}
+            continue
+        if build.engine.failure_stopped:
+            results[key] = {"status": "skipped", "message": "stopped after failure"}
+            continue
         definition: CheckDefinition = build.plan.checks[key]
         try:
             with ExitStack() as downloads:
                 context: CheckContext = CheckContext(
                     store=build.store,
-                    inputs={
-                        name: build.results[name] for name in build.plan.parents[key]
-                    },
+                    inputs=build.inputs(key),
                     vars=deepcopy(build.vars),
                     downloads=downloads,
                 )

@@ -8,6 +8,7 @@ from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion, Manifest
+from dagnet.engine.main._result_history import result_history
 from dagnet.engine.models import NodeResultEnvelope
 from dagnet.provider.classes.session import ProviderSession, shared_session
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
@@ -50,17 +51,7 @@ class BasePythonNodeContext:
         if limit < 1:
             raise ArtifactError("limit must be positive")
         source: ArtifactVersion = self._source(node_function)
-        prefix: str = version_prefix(source)
-        head, _, tail = prefix.partition("/v=")
-        pattern: str = f"{head}/v={'?' * 36}{tail[36:]}"
-        with self._store.index.transaction() as db:
-            rows: list[tuple[str]] = db.execute(
-                """SELECT prefix FROM dgn_artifacts
-                   WHERE base=? AND status='committed' AND prefix GLOB ?
-                   ORDER BY committed_at DESC, prefix DESC LIMIT ?""",
-                (self._store.uri, pattern, limit),
-            ).fetchall()
-        return tuple(self._read(self._store.manifest(key)) for (key,) in rows)
+        return tuple(self._read(item) for item in result_history(store=self._store, source=source, limit=limit))
 
     def _read(self, manifest: Manifest) -> NodeResultEnvelope:
         source: ArtifactVersion = manifest.version

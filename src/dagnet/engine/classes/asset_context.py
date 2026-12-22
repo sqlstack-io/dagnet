@@ -8,7 +8,8 @@ from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.main.component import component
 from dagnet.artifacts.models import ArtifactVersion
 from dagnet.engine.classes.base_python_node_context import BasePythonNodeContext
-from dagnet.engine.models import PythonNodeResult
+from dagnet.engine.models import PythonNodeResult, PythonNodeSkipResult
+from dagnet.python_nodes.types import SkipMode
 
 
 class AssetContext(BasePythonNodeContext):
@@ -23,6 +24,21 @@ class AssetContext(BasePythonNodeContext):
     ) -> None:
         self._root = root
         super().__init__(vars=vars, store=store, inputs=inputs, downloads=downloads)
+
+    def skip(
+        self,
+        *,
+        reason: str,
+        mode: SkipMode | str = SkipMode.SOFT,
+        metadata: dict[str, object] | None = None,
+    ) -> PythonNodeSkipResult:
+        """Return a skip signal for the current Python node."""
+
+        return PythonNodeSkipResult(
+            reason=reason,
+            mode=SkipMode(mode),
+            metadata={} if metadata is None else metadata,
+        )
 
     def result(
         self,

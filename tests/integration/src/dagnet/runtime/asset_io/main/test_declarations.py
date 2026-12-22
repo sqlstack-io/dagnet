@@ -33,19 +33,14 @@ from tests.integration.src.dagnet.runtime.asset_io.main._test_types import Inval
             "summary: @loader is not supported by dgn build yet",
         ),
         InvalidCase(
-            "retry",
-            "@asset(retry=RetryPolicy(max_attempts=2))",
-            "summary: retry is not supported by dgn build yet",
-        ),
-        InvalidCase(
             "grace",
             '@asset(cancel_grace="2s")',
             "summary: cancel_grace is not supported by dgn build yet",
         ),
         InvalidCase(
             "targets",
-            '@asset(targets=["dev"])',
-            "summary: targets is not supported by dgn build yet",
+            '@asset(targets=["missing"])',
+            "summary: unknown target missing",
         ),
         InvalidCase(
             "fan out",

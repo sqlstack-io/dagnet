@@ -12,13 +12,16 @@ from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion
 from dagnet.engine.classes.asset_context import AssetContext
+from dagnet.engine.main._invoke_asset import invoke_asset
 from dagnet.engine.main._result_key import result_key
 from dagnet.engine.main._reuse_result import reuse_result
-from dagnet.engine.models import PythonNodeResult
-from dagnet.provider.main.runtime import invoke_with_providers
+from dagnet.engine.models import PythonNodeResult, PythonNodeSkipResult
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
-from dagnet.python_nodes.models import AssetDefinition
+from dagnet.python_nodes.models import AssetDefinition, RetryPolicy
 from dagnet.runtime.asset_io.main.save_output import save_output
+from dagnet.runtime.observability.classes.resource_attempt_lifecycle import (
+    ResourceAttemptLifecycle,
+)
 
 
 def prepare_asset(
@@ -31,7 +34,7 @@ def prepare_asset(
     config_fingerprint: str,
     reuse: bool,
     item: str | None = None,
-) -> ArtifactVersion | Callable[[], ArtifactVersion]:
+) -> ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult]:
     definition: AssetDefinition | None = read_asset_definition(function)
     if definition is None:
         raise ArtifactError("Expected an @asset function")
@@ -66,6 +69,7 @@ def prepare_asset(
         version=version,
         vars=vars,
         key=key,
+        retry=definition.retry,
     )
 
 
@@ -77,33 +81,47 @@ def _execute(
     version: ArtifactVersion,
     vars: dict[str, object],
     key: str | None,
-) -> ArtifactVersion:
+    retry: RetryPolicy | None,
+) -> ArtifactVersion | PythonNodeSkipResult:
     prefix: str = version_prefix(version)
-    with TemporaryDirectory() as root, ExitStack() as downloads:
-        context: AssetContext = AssetContext(
-            root=Path(root), vars=vars, store=store, inputs=inputs, downloads=downloads
-        )
-        value: object = invoke_with_providers(
-            function=function, context=context, providers=context.providers
-        )
-        result: PythonNodeResult = (
-            value
-            if isinstance(value, PythonNodeResult)
-            else context.result(payload=value)
-        )
-        _ = save_output(
-            store=store,
-            version=version,
-            value=result.payload,
-            metadata=result.metadata,
-            materialized=result.materialized,
-        )
-    with store.index.transaction() as db:
-        db.execute(
-            """
-            INSERT INTO dgn_asset_results(base,requested,source,cache_key,digest,cached)
-            SELECT base,prefix,prefix,?,digest,0 FROM dgn_artifacts WHERE base=? AND prefix=?
-            """,
-            (key, store.uri, prefix),
-        )
-    return version
+    with ResourceAttemptLifecycle(
+        resource_id=f"asset:{version.asset}",
+        resource_kind="asset",
+        resource_name=version.asset,
+        run_id=str(version.run_id),
+    ) as lifecycle:
+        with TemporaryDirectory() as root, ExitStack() as downloads:
+            context: AssetContext = AssetContext(
+                root=Path(root),
+                vars=vars,
+                store=store,
+                inputs=inputs,
+                downloads=downloads,
+            )
+            value: object = invoke_asset(
+                function=function, context=context, retry=retry
+            )
+            if isinstance(value, PythonNodeSkipResult):
+                lifecycle.skipped(skip_code="explicit", skip_mode=value.mode)
+                return value
+            result: PythonNodeResult = (
+                value
+                if isinstance(value, PythonNodeResult)
+                else context.result(payload=value)
+            )
+            _ = save_output(
+                store=store,
+                version=version,
+                value=result.payload,
+                metadata=result.metadata,
+                materialized=result.materialized,
+            )
+        with store.index.transaction() as db:
+            db.execute(
+                """
+                INSERT INTO dgn_asset_results(base,requested,source,cache_key,digest,cached)
+                SELECT base,prefix,prefix,?,digest,0 FROM dgn_artifacts WHERE base=? AND prefix=?
+                """,
+                (key, store.uri, prefix),
+            )
+        return version

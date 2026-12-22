@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from dagnet.python_nodes.types import PythonCheckSeverity
+from dagnet.python_nodes.types import PythonCheckSeverity, SkipMode
 
 
 @dataclass(frozen=True)
@@ -60,6 +60,15 @@ class NodeResultEnvelope:
     error_message: str | None
     materialized: bool | None
     ts: datetime
+
+
+@dataclass(frozen=True)
+class PythonNodeSkipResult:
+    """User-facing skip signal returned by a Python node."""
+
+    reason: str
+    mode: SkipMode = SkipMode.SOFT
+    metadata: dict[str, object] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

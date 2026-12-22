@@ -39,18 +39,12 @@ def asset_declarations(
         asset: AssetDefinition | None = read_asset_definition(function)
         check: CheckDefinition | None = read_check_definition(function)
         if check is not None:
-            if check.targets:
-                errors.append(
-                    f"{check.name}: targets is not supported by dgn build yet"
-                )
             assets.append((function, check))
         if asset is None:
             continue
         for parameter, declared in (
-            ("retry", asset.retry is not None),
             ("cancel_grace", asset.cancel_grace is not None),
             ("for_each", asset.for_each is not None),
-            ("targets", bool(asset.targets)),
         ):
             if declared:
                 errors.append(

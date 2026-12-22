@@ -17,7 +17,11 @@ class AssetPlan:
         select: str,
         exclude: str,
         no_audits: bool,
+        target: str,
+        targets: set[str],
     ) -> None:
+        self.off_target: dict[str, str] = {}
+        self.assets: dict[str, AssetDefinition] = {}
         self.functions: dict[str, Callable[..., object]] = {}
         self.parents: dict[str, list[str]] = {}
         self.checks: dict[str, CheckDefinition] = {}
@@ -26,9 +30,18 @@ class AssetPlan:
             name: str = definition.name
             if name in self.functions:
                 raise ArtifactError(f"Duplicate asset: {name}")
+            for declared in definition.targets:
+                if declared not in targets:
+                    raise ArtifactError(f"D011: {name}: unknown target {declared}")
+            if definition.targets and target not in definition.targets:
+                self.off_target[name] = (
+                    f"not on this target (only {', '.join(definition.targets)})"
+                )
             self.functions[name] = function
             if isinstance(definition, CheckDefinition):
                 self.checks[name] = definition
+            else:
+                self.assets[name] = definition
             tags[name] = definition.tags
             self.parents[name] = []
             for dependency in definition.depends_on:
