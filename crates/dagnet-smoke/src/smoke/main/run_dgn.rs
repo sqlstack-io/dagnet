@@ -9,7 +9,7 @@ use crate::smoke::constants::OPENAPI_FLAG;
 use crate::smoke::main::_dev::dev;
 use crate::smoke::main::_discover::discover;
 
-/// Run the fixture in the current directory with no installed Python packages.
+/// Run the fixture in the current directory with the selected Python engine.
 pub fn run_dgn() -> Result<(), Box<dyn Error>> {
     let command = std::env::args()
         .nth(1)
@@ -33,6 +33,7 @@ fn build(plan: &serde_json::Value) -> Result<(), Box<dyn Error>> {
     let mut child = Command::new("python")
         .args([
             "-I",
+            #[cfg(not(feature = "installed-engine"))]
             "-S",
             "-B",
             concat!(env!("CARGO_MANIFEST_DIR"), "/src/smoke/build_project.py"),

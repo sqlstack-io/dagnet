@@ -17,6 +17,12 @@ max_positional_args = 1
 
 [[targets.python.rule_exceptions]]
 rule = "FFS120"
+path = "src/dagnet/runtime/observability/main/invocation_scope.py"
+symbols = ["invocation_scope"]
+reason = "Keep the positional invocation ID accepted by existing hosts while making the optional producer keyword-only."
+
+[[targets.python.rule_exceptions]]
+rule = "FFS120"
 path = "src/dagnet/runtime/user_code/classes/user_code_finder.py"
 symbols = ["UserCodeFinder.find_spec"]
 reason = "importlib calls meta-path finders positionally as find_spec(fullname, path, target)."
@@ -26,12 +32,6 @@ rule = "FFS010"
 path = "src/dagnet/python_nodes/main/apply_asset.py"
 symbols = ["apply_asset"]
 reason = "apply_asset takes @asset's public keywords one for one, so both signatures stay readable side by side."
-
-[[targets.python.rule_exceptions]]
-rule = "FFS120"
-path = "src/dagnet/python_nodes/_helpers/loader_authoring.py"
-symbols = ["loader"]
-reason = "Bare @loader is evaluated by Python as loader(function), requiring positional function calling."
 
 [[targets.python.rule_exceptions]]
 rule = "FFL106"
@@ -247,16 +247,10 @@ modules = [
     "dagnet.diagnostics._helpers.process_resources",
     "dagnet.provider._helpers.session",
     "dagnet.python_nodes._helpers.discovered_results",
-    "dagnet.python_nodes._helpers.loader_authoring",
     "dagnet.runtime.observability._helpers.statement_listeners",
 ]
-symbols = ["read_process_resources", "provider_session_scope", "item_dependency_refs", "loader", "get_loader_definition", "statement_listener_scope"]
+symbols = ["read_process_resources", "provider_session_scope", "item_dependency_refs", "statement_listener_scope"]
 reason = "Native bindings and host context managers look up these callbacks by name."
-
-[[targets.python.rule_exceptions]]
-rule = "FFR307"
-path = "src/dagnet/python_nodes/declarations.py"
-reason = "The public declaration import path re-exports the models, types and errors hosts already import."
 
 [[targets.python.rule_exceptions]]
 rule = "FFR004"
@@ -278,24 +272,18 @@ paths = [
     "src/dagnet/provider/main/runtime.py",
     "src/dagnet/provider/main/session.py",
     "src/dagnet/python_nodes/main/apply_asset.py",
-    "src/dagnet/python_nodes/main/apply_audit_factory.py",
     "src/dagnet/python_nodes/main/apply_check.py",
     "src/dagnet/python_nodes/main/apply_discover.py",
     "src/dagnet/python_nodes/main/apply_factory.py",
-    "src/dagnet/python_nodes/main/apply_hook.py",
     "src/dagnet/python_nodes/main/attach_definition.py",
     "src/dagnet/python_nodes/main/calculate_retry_delay.py",
     "src/dagnet/python_nodes/main/discovered_result_json.py",
+    "src/dagnet/python_nodes/main/normalize_columns.py",
     "src/dagnet/python_nodes/main/read_asset_definition.py",
     "src/dagnet/python_nodes/main/read_attached_definition.py",
-    "src/dagnet/python_nodes/main/read_audit_factory_definition.py",
     "src/dagnet/python_nodes/main/read_check_definition.py",
     "src/dagnet/python_nodes/main/read_discover_definition.py",
     "src/dagnet/python_nodes/main/read_factory_definition.py",
-    "src/dagnet/python_nodes/main/read_hook_definition.py",
-    "src/dagnet/python_nodes/main/read_loader_definition.py",
-    "src/dagnet/python_nodes/main/table_fn.py",
-    "src/dagnet/python_nodes/main/udf.py",
     "src/dagnet/runtime/compute_logs/main/run_with_compute_log_capture.py",
     "src/dagnet/runtime/execution_limits/main/bookkeeping_statements.py",
     "src/dagnet/runtime/execution_limits/main/cancel_running_statements.py",

@@ -6,7 +6,7 @@ import json
 from collections.abc import Callable
 
 from dagnet.python_nodes._helpers.discovered_results import checked_items
-from dagnet.python_nodes.declarations import PythonNodeDiscoveryError
+from dagnet.python_nodes.exceptions import PythonNodeDiscoveryError
 
 
 def discovered_result_json(

@@ -94,7 +94,10 @@ def test_given_full_identity_when_factory_runs_then_all_lifecycle_fields_and_exp
 ) -> None:
     occurred_at: datetime = datetime(2026, 9, 2, 10, 11, 12, tzinfo=UTC)
 
-    with invocation_scope(test_case.expected_invocation_id):
+    with invocation_scope(test_case.expected_invocation_id, producer=("host", "2.3.4")):
+        with invocation_scope("nested"):
+            nested: LifecycleEvent = create_lifecycle_event(event_type="invocation_started")
+        inherited: LifecycleEvent = create_lifecycle_event(event_type="invocation_started")
         with run_scope(test_case.expected_run_id):
             with resource_attempt_scope(
                 resource_id=test_case.expected_resource_id,
@@ -111,6 +114,8 @@ def test_given_full_identity_when_factory_runs_then_all_lifecycle_fields_and_exp
                                 producer_version=test_case.expected_producer_version,
                             )
 
+    assert (nested.producer, nested.producer_version) == ("dagnet", version("dagnet"))
+    assert (inherited.producer, inherited.producer_version) == ("host", "2.3.4")
     assert event.event_id == test_case.expected_event_id
     assert event.producer == test_case.expected_producer
     assert event.producer_version == test_case.expected_producer_version

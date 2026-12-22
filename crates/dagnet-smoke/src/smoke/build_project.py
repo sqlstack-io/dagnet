@@ -1,4 +1,4 @@
-"""One-slot host for Dagnet's Python engine, run with site packages disabled."""
+"""One-slot host for the source or installed DagNet engine."""
 
 import json
 import runpy
@@ -8,11 +8,12 @@ from importlib.util import module_from_spec
 from pathlib import Path
 from queue import Queue
 
-# Mount the graph engine without loading the installed asset API or its dependencies.
-package = Path(__file__).resolve().parents[4] / "src" / "dagnet"
-spec = ModuleSpec("dagnet", loader=None, is_package=True)
-spec.submodule_search_locations = [str(package)]
-sys.modules["dagnet"] = module_from_spec(spec)
+# Only the dependency-free test uses -S. The installed test must fail on a missing wheel.
+if sys.flags.no_site:
+    package = Path(__file__).resolve().parents[4] / "src" / "dagnet"
+    spec = ModuleSpec("dagnet", loader=None, is_package=True)
+    spec.submodule_search_locations = [str(package)]
+    sys.modules["dagnet"] = module_from_spec(spec)
 
 from dagnet.engine.classes.dag_engine import DagEngine  # noqa: E402
 from dagnet.engine.models import EngineGraph, EngineLimits  # noqa: E402

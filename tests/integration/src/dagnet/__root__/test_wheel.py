@@ -43,7 +43,7 @@ from dagnet.provider.main.session import (
     build_provider_session,
     provider_session_scope,
 )
-from dagnet.python_nodes.declarations import PythonNodeDiscoveryError
+from dagnet.python_nodes.exceptions import PythonNodeDiscoveryError
 from dagnet.python_nodes.main.apply_asset import apply_asset
 from dagnet.python_nodes.main.apply_check import apply_check
 from dagnet.python_nodes.main.discovered_result_json import discovered_result_json

@@ -11,6 +11,9 @@ rust-version.workspace = true
 name = "fixture-host"
 path = "src/bin/fixture-host.rs"
 
+[features]
+installed-engine = []
+
 [dependencies]
 axum.workspace = true
 chrono.workspace = true

@@ -22,6 +22,7 @@ def call_with_provider_injection(
     context: object,
     providers: ProviderContainer | None = None,
     supplied_kwargs: dict[str, object] | None = None,
+    host_name: str = "DagNet",
 ) -> object:
     """Call a Python node function with context and name-based provider injection."""
 
@@ -44,7 +45,7 @@ def call_with_provider_injection(
                 raise ProviderInjectionError(
                     f"Hook argument '{parameter.name}' conflicts with reserved context "
                     f"parameter '{parameter.name}'. Rename the hook argument; context "
-                    "parameters are injected by Dagnet."
+                    f"parameters are injected by {host_name}."
                 )
             if providers is not None and parameter.name in providers:
                 raise ProviderInjectionError(
@@ -58,7 +59,7 @@ def call_with_provider_injection(
             raise ProviderInjectionError(
                 f"Hook argument '{parameter.name}' conflicts with provider injection for "
                 f"parameter '{parameter.name}'. Rename the hook argument or remove it to let "
-                "Dagnet inject the provider."
+                f"{host_name} inject the provider."
             )
         provider: Provider | None = _provider_for_parameter(
             parameter=parameter,

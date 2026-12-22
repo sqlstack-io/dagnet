@@ -15,6 +15,7 @@ def invoke_with_providers(
     context: object,
     providers: ProviderContainer | None = None,
     supplied_kwargs: dict[str, object] | None = None,
+    host_name: str = "DagNet",
 ) -> object:
     """Call a Python node function with optional provider injection."""
 
@@ -23,6 +24,7 @@ def invoke_with_providers(
         context=context,
         providers=providers,
         supplied_kwargs=supplied_kwargs,
+        host_name=host_name,
     )
 
 

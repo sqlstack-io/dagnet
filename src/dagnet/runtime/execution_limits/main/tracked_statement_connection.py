@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from typing import Any
 
@@ -23,7 +23,13 @@ from dagnet.runtime.execution_limits.classes.item_deadline import ItemDeadline
 
 
 @contextmanager
-def tracked_statement_connection(*, adapter: Any, connection: Any) -> Generator[None]:
+def tracked_statement_connection(
+    *,
+    adapter: Any,
+    connection: Any,
+    termination_requested: Callable[[], bool] = termination.is_set,
+    terminated: type[BaseException] = CommandTerminated,
+) -> Generator[None]:
     """Record a statement on `connection` for deadlines and, unless bookkeeping, for cancels."""
 
     bookkeeping: bool = current_bookkeeping_context.get()
@@ -44,9 +50,9 @@ def tracked_statement_connection(*, adapter: Any, connection: Any) -> Generator[
             interrupt_cleanup=interrupt_cleanup and registry is running_statements,
         )
     try:
-        if not bookkeeping and termination.is_set():
+        if not bookkeeping and termination_requested():
             running_steps.cancel()
-            raise CommandTerminated("terminated by SIGTERM")
+            raise terminated("terminated by SIGTERM")
         yield
     finally:
         for registry in registries:

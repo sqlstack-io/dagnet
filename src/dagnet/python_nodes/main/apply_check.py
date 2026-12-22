@@ -10,17 +10,17 @@ from dagnet.python_nodes._helpers.dependency_normalization import (
     normalize_python_node_dependencies,
 )
 from dagnet.python_nodes._helpers.description_resolution import resolve_description
-from dagnet.python_nodes.models import CheckDefinition, NodeSetRef, SqlResourceRef
+from dagnet.python_nodes.models import CheckDefinition, NodeSetRef, ResourceRef
 from dagnet.python_nodes.types import PythonCheckSeverity
 
 
 def apply_check(
     *,
     depends_on: Callable[..., object]
-    | SqlResourceRef
+    | ResourceRef
     | NodeSetRef
-    | tuple[Callable[..., object] | SqlResourceRef | NodeSetRef, ...]
-    | list[Callable[..., object] | SqlResourceRef | NodeSetRef],
+    | tuple[Callable[..., object] | ResourceRef | NodeSetRef, ...]
+    | list[Callable[..., object] | ResourceRef | NodeSetRef],
     name: str | None = None,
     severity: str | PythonCheckSeverity = PythonCheckSeverity.ERROR,
     tags: Sequence[str] = (),
@@ -31,7 +31,7 @@ def apply_check(
 ) -> Callable[[Callable[..., object]], Callable[..., object]]:
     """Apply Dagnet check metadata to a Python function."""
 
-    normalized_deps: tuple[Callable[..., object] | SqlResourceRef | NodeSetRef, ...] = (
+    normalized_deps: tuple[Callable[..., object] | ResourceRef | NodeSetRef, ...] = (
         normalize_python_node_dependencies(depends_on)
     )
 

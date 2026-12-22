@@ -47,14 +47,6 @@ class FactoryDecoratorErrorTestCase:
 
 
 @dataclass(frozen=True)
-class HookReadsTestCase:
-    description: str
-    reads: object
-    expected_reads: tuple[str, ...] = ()
-    expected_error: str = ""
-
-
-@dataclass(frozen=True)
 class NodeSetDependencyTestCase:
     """A task's dependency on a job or tag, as stored and as it renders."""
 

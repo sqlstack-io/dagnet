@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from dagnet.python_nodes._helpers.discovered_results import item_dependency_refs
 from dagnet.python_nodes.exceptions import PythonNodeDiscoveryError
 from dagnet.python_nodes.main.apply_asset import apply_asset as asset
 from dagnet.python_nodes.main.discovered_result_json import discovered_result_json
@@ -15,14 +16,15 @@ from dagnet.python_nodes.models import (
     Discovered,
     Item,
     NodeSetRef,
-    SqlResourceRef,
+    ResourceRef,
 )
-from dagnet.python_nodes.types import NodeSetKind, SqlResourceRefKind
+from dagnet.python_nodes.types import NodeSetKind
 from tests.unit.src.dagnet.python_nodes.main._test_types import (
     DiscoverAuthoringErrorTestCase,
     DiscoverDefinitionTestCase,
     DiscoveredArgsErrorTestCase,
     DiscoveredResultTestCase,
+    HostKind,
 )
 from tests.unit.src.dagnet.python_nodes.main.helpers import (
     not_discovered,
@@ -37,14 +39,14 @@ PROVIDERS: frozenset[str] = frozenset({"warehouse"})
     "test_case",
     [
         DiscoveredResultTestCase(
-            description="item IDs, model and tag dependencies and args become JSON",
+            description="item IDs, host and tag dependencies and args become JSON",
             items=(
                 Item(id="load", args={"step_id": "a"}),
                 Item(
                     id="fit",
                     depends_on=(
                         "load",
-                        SqlResourceRef(SqlResourceRefKind.MODEL, "orders"),
+                        ResourceRef(HostKind.DOCUMENT, "orders"),
                         NodeSetRef(NodeSetKind.TAG, "daily", exclude="slow"),
                     ),
                     args={"step_id": "b", "retries": 3},
@@ -56,7 +58,7 @@ PROVIDERS: frozenset[str] = frozenset({"warehouse"})
                     "id": "fit",
                     "depends_on": [
                         {"item": "load"},
-                        {"model": "orders"},
+                        {"document": "orders"},
                         {"tag": {"name": "daily", "exclude": "slow"}},
                     ],
                     "args": {"step_id": "b", "retries": 3},
@@ -75,6 +77,13 @@ def test_given_discovered_items_when_serialising_then_dependencies_and_args_keep
         discovered_result_json(returned=returned, functions=(step,), provider_names=PROVIDERS)
     )
 
+    assert (
+        item_dependency_refs(
+            depends_on=payload["items"][1]["depends_on"][1:],
+            resource_refs={"document": lambda name: ResourceRef(HostKind.DOCUMENT, name)},
+        )
+        == test_case.items[1].depends_on[1:]
+    )
     assert payload == {
         "items": test_case.expected_items,
         "tags": {"release": "r1"},

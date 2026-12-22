@@ -27,6 +27,7 @@ def configured_output_capture_scope(
     identity: ExecutionIdentity,
     context: OutputCaptureContext | None = None,
     failure_callback: Callable[[BaseException], object] | None = None,
+    dispatcher_factory: Callable[..., OutputCaptureDispatcher] = OutputCaptureDispatcher,
 ) -> Iterator[None]:
     """Tee command streams through the configured command-output provider session."""
 
@@ -37,7 +38,7 @@ def configured_output_capture_scope(
         external_context: Mapping[str, object] = (
             invocation_context_from_environment() if context is None else context.external_context
         )
-        dispatcher: OutputCaptureDispatcher = OutputCaptureDispatcher(
+        dispatcher: OutputCaptureDispatcher = dispatcher_factory(
             exporter=exporter_scope,
             invocation_id=identity.invocation_id,
             run_id=identity.run_id,
