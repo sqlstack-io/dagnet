@@ -16,6 +16,11 @@ enabled = true
 max_positional_args = 1
 
 [[targets.python.rule_exceptions]]
+rule = "FFR402"
+path = "src/dagnet/artifacts/__init__.py"
+reason = "Asset authors import ArtifactDir and ArtifactFile from dagnet.artifacts."
+
+[[targets.python.rule_exceptions]]
 rule = "FFS120"
 path = "src/dagnet/runtime/user_code/classes/user_code_finder.py"
 symbols = ["UserCodeFinder.find_spec"]

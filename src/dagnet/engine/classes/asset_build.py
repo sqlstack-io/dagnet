@@ -11,6 +11,7 @@ from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.models import ArtifactVersion
 from dagnet.engine.classes.dag_engine import DagEngine
 from dagnet.engine.main._prepare_asset import prepare_asset
+from dagnet.engine.main._asset_declarations import asset_declarations
 from dagnet.engine.models import EngineGraph, EngineLimits
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition
@@ -37,13 +38,10 @@ class AssetBuild:
         self.results: dict[str, ArtifactVersion] = {}
 
     def build(self, functions: Iterable[Callable[..., object]]) -> None:
-        for function in functions:
-            definition: AssetDefinition | None = read_asset_definition(function)
-            if definition is None:
-                continue
+        for function, definition in asset_declarations(functions):
             name: str = definition.name
-            if name in self.functions or definition.for_each or definition.targets:
-                raise ArtifactError(f"Duplicate or non-static asset: {name}")
+            if name in self.functions:
+                raise ArtifactError(f"Duplicate asset: {name}")
             self.functions[name] = function
             self.parents[name] = []
             for dependency in definition.depends_on:

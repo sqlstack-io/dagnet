@@ -19,7 +19,7 @@ from dagnet.artifacts.main.open_artifact_store import open_artifact_store
 from dagnet.artifacts.models import ArtifactVersion
 from dagnet.assets import asset
 from dagnet.engine.classes.asset_context import AssetContext
-from dagnet.engine.main.run_asset import run_asset
+from dagnet.engine.main._run_asset import run_asset
 from dagnet.runtime.asset_io.main.load_input import load_input
 from dagnet.runtime.asset_io.main.save_output import save_output
 from tests.integration.src.dagnet.runtime.asset_io.main._test_types import (

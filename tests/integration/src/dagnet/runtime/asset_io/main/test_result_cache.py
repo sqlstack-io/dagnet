@@ -16,7 +16,7 @@ from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion, Manifest
 from dagnet.assets import asset
 from dagnet.engine.classes.asset_context import AssetContext
-from dagnet.engine.main.run_asset import run_asset
+from dagnet.engine.main._run_asset import run_asset
 from dagnet.runtime.asset_io.main.load_input import load_input
 from dagnet.runtime.asset_io.main.save_output import save_output
 from tests.integration.src.dagnet.runtime.asset_io.main._test_types import PayloadCase
@@ -65,7 +65,7 @@ def summary(ctx, orders):
         '{"quantity": 7}',
     ]
     for removed in (["--params", "{}"], ["--no-cache"]):
-        rejected = subprocess.run(
+        rejected: subprocess.CompletedProcess[bytes] = subprocess.run(
             [*command, *removed], capture_output=True, check=False
         )
         assert rejected.returncode == 2 and removed[0].encode() in rejected.stderr
@@ -87,7 +87,7 @@ def summary(ctx, orders):
         len(list((tmp_path / "outputs/artifacts/orders").glob("v=*")))
         == test_case.expected_size
     )
-    unread = subprocess.run(
+    unread: subprocess.CompletedProcess[bytes] = subprocess.run(
         [*command[:-1], '{"quantity": 7, "region": "eu"}', "--reuse"],
         capture_output=True,
         check=True,
