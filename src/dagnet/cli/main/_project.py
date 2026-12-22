@@ -4,8 +4,8 @@ import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
-from dagnet._native import effective_config_vars
 from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.cli._helpers.build_settings import build_settings
 from dagnet.cli.constants import CLONE, JANITOR
 
 
@@ -42,26 +42,7 @@ def configure_project(args: SimpleNamespace) -> SimpleNamespace:
     args.target = target
     if janitor:
         return args
-    settings: dict = job.get("settings", {}) if args.job_settings else {}
-    unknown: set[str] = settings.keys() - {"vars"}
-    if unknown:
-        raise ArtifactError(
-            f"Unsupported job settings for {args.job}: {sorted(unknown)}"
-        )
-    if job:
-        args.select = [job["select"]]
-        if job.get("exclude"):
-            args.exclude.append(job["exclude"])
-    args.vars = effective_config_vars(
-        [
-            args.config.get("vars", {}),
-            args.config["targets"][target].get("vars", {}),
-            settings.get("vars", {}),
-            args.vars,
-        ]
-    )
-
-    return args
+    return build_settings(args)
 
 
 def _overlay(*, config: dict, local: dict) -> dict:

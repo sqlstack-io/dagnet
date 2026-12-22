@@ -12,6 +12,7 @@ from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion
 from dagnet.engine.classes.asset_context import AssetContext
+from dagnet.engine.constants import CANCEL_GRACE_SECONDS
 from dagnet.engine.main._invoke_asset import invoke_asset
 from dagnet.engine.main._result_key import result_key
 from dagnet.engine.main._reuse_result import reuse_result
@@ -19,6 +20,11 @@ from dagnet.engine.models import PythonNodeResult, PythonNodeSkipResult
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition, RetryPolicy
 from dagnet.runtime.asset_io.main.save_output import save_output
+from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
+from dagnet.runtime.execution_limits.main.enforce_execution_deadline import (
+    enforce_execution_deadline,
+)
+from dagnet.runtime.execution_limits.main.running_step_scope import running_step_scope
 from dagnet.runtime.observability.classes.resource_attempt_lifecycle import (
     ResourceAttemptLifecycle,
 )
@@ -70,6 +76,7 @@ def prepare_asset(
         vars=vars,
         key=key,
         retry=definition.retry,
+        grace=definition.cancel_grace_seconds or CANCEL_GRACE_SECONDS,
     )
 
 
@@ -82,6 +89,7 @@ def _execute(
     vars: dict[str, object],
     key: str | None,
     retry: RetryPolicy | None,
+    grace: float,
 ) -> ArtifactVersion | PythonNodeSkipResult:
     prefix: str = version_prefix(version)
     with ResourceAttemptLifecycle(
@@ -91,16 +99,26 @@ def _execute(
         run_id=str(version.run_id),
     ) as lifecycle:
         with TemporaryDirectory() as root, ExitStack() as downloads:
+            scope: CancelScope = CancelScope(node=version.asset, grace_seconds=grace)
             context: AssetContext = AssetContext(
                 root=Path(root),
+                cancel_scope=scope,
                 vars=vars,
                 store=store,
                 inputs=inputs,
                 downloads=downloads,
             )
-            value: object = invoke_asset(
-                function=function, context=context, retry=retry
-            )
+            with running_step_scope(scope=scope):
+                try:
+                    value: object = invoke_asset(
+                        function=function, context=context, retry=retry
+                    )
+                finally:
+                    if scope.cancelled:
+                        scope.settle()
+                enforce_execution_deadline()
+                if scope.cancelled:
+                    raise KeyboardInterrupt
             if isinstance(value, PythonNodeSkipResult):
                 lifecycle.skipped(skip_code="explicit", skip_mode=value.mode)
                 return value

@@ -17,6 +17,11 @@ from dagnet.cli.main._project import configure_project
 from dagnet.janitor.main.run_janitor import run_janitor
 from dagnet.janitor.models import Candidate, Policy
 from dagnet.provider.exceptions import ProviderSetupError, ProviderTeardownError
+from dagnet.python_nodes.main.execution_limit_seconds import execution_limit_seconds
+from dagnet.runtime.execution_limits.exceptions import ExecutionDurationLimitError
+from dagnet.runtime.execution_limits.main.execution_deadline_scope import (
+    execution_deadline_scope,
+)
 
 
 def dgn() -> int:
@@ -47,7 +52,28 @@ def dgn() -> int:
             os.environ[name] = value
         if args.command == JANITOR:
             return _cleanup(args)
-        return build_assets(args)
+        duration: str | None = target.get("execution_limits", {}).get("max_duration")
+        seconds: int | None = (
+            execution_limit_seconds(duration) if isinstance(duration, str) else None
+        )
+        if duration is not None and seconds is None:
+            raise ArtifactError("Expected a positive execution_limits.max_duration")
+        with execution_deadline_scope(
+            max_duration_seconds=seconds,
+            max_duration=duration,
+            target_name=args.target,
+            remediation=None,
+        ):
+            return build_assets(args)
+    except ExecutionDurationLimitError:
+        print(
+            f"{label} failed: maximum duration {duration} exceeded for {args.target}",
+            file=sys.stderr,
+        )
+        return 1
+    except KeyboardInterrupt:
+        print(f"{label} cancelled.", file=sys.stderr)
+        return 130
     except (OSError, ValueError, ProviderSetupError, ProviderTeardownError) as error:
         print(f"{label} failed: {error}", file=sys.stderr)
         return 1

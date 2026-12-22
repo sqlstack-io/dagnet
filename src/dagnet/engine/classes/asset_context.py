@@ -1,7 +1,7 @@
 """Scratch space scoped to one worker attempt."""
 
-from collections.abc import Mapping
-from contextlib import ExitStack
+from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager, ExitStack
 from pathlib import Path
 
 from dagnet.artifacts.classes.blob_store import BlobStore
@@ -10,6 +10,7 @@ from dagnet.artifacts.models import ArtifactVersion
 from dagnet.engine.classes.base_python_node_context import BasePythonNodeContext
 from dagnet.engine.models import PythonNodeResult, PythonNodeSkipResult
 from dagnet.python_nodes.types import SkipMode
+from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
 
 
 class AssetContext(BasePythonNodeContext):
@@ -17,13 +18,18 @@ class AssetContext(BasePythonNodeContext):
         self,
         *,
         root: Path,
+        cancel_scope: CancelScope,
         vars: dict[str, object],
         store: BlobStore,
         inputs: Mapping[str, ArtifactVersion],
         downloads: ExitStack,
     ) -> None:
         self._root = root
+        self.cancel_scope = cancel_scope
         super().__init__(vars=vars, store=store, inputs=inputs, downloads=downloads)
+
+    def on_cancel(self, callback: Callable[[], object]) -> AbstractContextManager[None]:
+        return self.cancel_scope.on_cancel(callback)
 
     def skip(
         self,

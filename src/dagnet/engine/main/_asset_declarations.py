@@ -42,14 +42,8 @@ def asset_declarations(
             assets.append((function, check))
         if asset is None:
             continue
-        for parameter, declared in (
-            ("cancel_grace", asset.cancel_grace is not None),
-            ("for_each", asset.for_each is not None),
-        ):
-            if declared:
-                errors.append(
-                    f"{asset.name}: {parameter} is not supported by dgn build yet"
-                )
+        if asset.for_each is not None:
+            errors.append(f"{asset.name}: for_each is not supported by dgn build yet")
         assets.append((function, asset))
     if errors:
         raise ArtifactError("\n".join(errors))

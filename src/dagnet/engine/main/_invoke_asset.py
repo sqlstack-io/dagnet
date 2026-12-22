@@ -1,7 +1,8 @@
 """Apply retry limits only to user code, never replay a store write."""
 
 from collections.abc import Callable
-from time import monotonic, sleep
+from threading import Event
+from time import monotonic
 
 from dagnet.engine.classes.asset_context import AssetContext
 from dagnet.engine.main.stops_build import stops_build
@@ -35,7 +36,8 @@ def invoke_asset(
                 )
             except Exception as error:
                 if (
-                    stops_build(error)
+                    context.cancel_scope.cancelled
+                    or stops_build(error)
                     or retry is None
                     or not isinstance(error, retry.retry_on)
                     or attempt >= retry.max_attempts
@@ -56,5 +58,8 @@ def invoke_asset(
                     delay_ms=max(0, round(delay * 1000)),
                     error=error,
                 )
-        sleep(delay)
+        wake: Event = Event()
+        with context.on_cancel(wake.set):
+            if wake.wait(delay):
+                raise KeyboardInterrupt
         attempt += 1

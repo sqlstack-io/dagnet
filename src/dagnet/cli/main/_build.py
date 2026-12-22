@@ -85,7 +85,7 @@ def _execute(
         ),
     )
     with redirect_stdout(sys.stderr), session, provider_session_scope(session):
-        build.build(plan=plan, fail_fast=args.fail_fast)
+        build.build(plan=plan, fail_fast=args.fail_fast, concurrency=args.concurrency)
         checks: dict[str, dict[str, object]] = run_checks(build)
     return _report(build=build, checks=checks, as_json=args.json)
 

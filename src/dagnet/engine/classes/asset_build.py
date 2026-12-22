@@ -1,8 +1,9 @@
 """Bind immutable versions to graph nodes before requesting worker execution."""
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Set
 from copy import deepcopy
-from queue import Queue
+from queue import Empty, Queue
+from time import monotonic
 from uuid import UUID
 
 from dagnet._native import BuildVerdicts, redact_diagnostic_text
@@ -11,11 +12,26 @@ from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.models import ArtifactVersion, Manifest
 from dagnet.engine.classes.asset_plan import AssetPlan
 from dagnet.engine.classes.dag_engine import DagEngine
+from dagnet.engine.constants import CANCEL_GRACE_SECONDS
 from dagnet.engine.main._prepare_asset import prepare_asset
 from dagnet.engine.main._result_history import result_history
 from dagnet.engine.main.stops_build import stops_build
-from dagnet.engine.models import EngineGraph, EngineLimits, PythonNodeSkipResult
+from dagnet.engine.models import (
+    EngineGraph,
+    EngineLimits,
+    NodeCompletion,
+    PythonNodeSkipResult,
+)
 from dagnet.python_nodes.types import SkipMode
+from dagnet.runtime.execution_limits.main.cancel_running_statements import (
+    cancel_running_statements,
+    termination,
+)
+from dagnet.runtime.execution_limits.main.current_build_deadline import (
+    current_build_deadline,
+)
+from dagnet.runtime.execution_limits.main.running_step import running_step
+from dagnet.runtime.execution_limits.models import ExecutionDeadline
 
 
 class AssetBuild:
@@ -41,20 +57,22 @@ class AssetBuild:
         self.skipped: dict[str, PythonNodeSkipResult] = {}
         self.failures: dict[str, str] = {}
 
-    def build(self, *, plan: AssetPlan, fail_fast: bool) -> None:
+    def build(self, *, plan: AssetPlan, fail_fast: bool, concurrency: int) -> None:
         self.fail_fast = fail_fast
         self.verdicts = BuildVerdicts(list(plan.parents.items()))
         self.plan = plan
         order: list[str] = plan.order
         slots: Queue[BlobStore] = Queue()
-        slots.put(self.store)
+        concurrency = min(concurrency, max(1, len(order)))
+        for _ in range(concurrency):
+            slots.put(self.store)
         self.engine = DagEngine(
             host=self,
             runners=({"asset": self.execute}, lambda key: "asset"),
             slots=slots,
             recovery=self,
             graph=EngineGraph(frozenset(order), plan.successors.__getitem__),
-            limits=EngineLimits(1, {}, {}),
+            limits=EngineLimits(concurrency, {}, {}),
             claims=(None, str),
             failure=ArtifactError,
         )
@@ -67,10 +85,45 @@ class AssetBuild:
             pass_through=frozenset(),
         )
         self.engine.seed(order)
-        self.engine.run_serial()
+        self.engine.run_concurrent()
         for key in order:
             if key not in self.engine.completed:
                 self.record_skipped(key)
+
+    def termination_requested(self) -> bool:
+        return termination.is_set()
+
+    def completion_wait(
+        self, *, in_flight: Set[str], polling_claims: bool
+    ) -> float | None:
+        deadline: ExecutionDeadline | None = current_build_deadline()
+        return None if deadline is None else deadline.remaining_seconds
+
+    def settle_after_cancel(
+        self,
+        *,
+        completions: Queue[NodeCompletion],
+        in_flight: Set[str],
+        finish: Callable[[str], None],
+    ) -> bool:
+        deadline: float = monotonic() + CANCEL_GRACE_SECONDS
+        while in_flight:
+            cancel_running_statements()
+            for name in in_flight:
+                if (
+                    (scope := running_step(node=name))
+                    and scope.ran_callbacks
+                    and (end := scope.deadline())
+                ):
+                    deadline = max(deadline, end + 1)
+            left: float = deadline - monotonic()
+            if left <= 0:
+                return True
+            try:
+                finish(completions.get(timeout=min(1, left)).key)
+            except Empty:
+                continue
+        return False
 
     def pre_dispatch(self, key: str) -> bool:
         task: ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult] = (
