@@ -3,3 +3,7 @@ pub mod constants;
 pub mod main;
 pub mod models;
 pub mod types;
+
+#[cfg(test)]
+#[path = "../../tests/worker/test_contracts.rs"]
+pub(crate) mod tests;

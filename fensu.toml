@@ -676,6 +676,8 @@ paths = [
     "crates/dagnet-server/src/sensors/main/resume_sensor.rs",
     "crates/dagnet-server/src/sensors/main/sensor_choice_needed.rs",
     "crates/dagnet-server/src/worker/main/connect_worker.rs",
+    "crates/dagnet-server/src/worker/main/lost_control_grace.rs",
+    "crates/dagnet-server/src/worker/main/parse_max_cancel_grace.rs",
     "crates/dagnet-server/src/worker/main/start_heartbeat.rs",
     "crates/dagnet-store/src/causes/main/control_target.rs",
     "crates/dagnet-store/src/causes/main/log_cause.rs",
