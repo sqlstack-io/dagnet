@@ -46,17 +46,41 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 pub(crate) async fn authorize(
-    Path(path): Path<PublicationPath>,
+    (State(store), Path(path)): (State<ControlStore>, Path<PublicationPath>),
     Extension(targets): Extension<PublicationTargets>,
     mut request: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
     let grant = request.extensions().get::<PublicationGrant>();
-    if !grant.is_some_and(|g| {
-        g.location_id == path.location_id
-            && g.target == path.target
-            && g.scheduled == (path.name == DEFAULT)
-    }) {
+    let allowed = if request
+        .headers()
+        .contains_key(axum::http::header::AUTHORIZATION)
+    {
+        use dagnet_auth::credentials::{
+            main::service_keys::{
+                check_key::check_key, record_service_key_use::record_service_key_use,
+            },
+            models::ServiceKeyCheck,
+        };
+        let now = chrono::Utc::now();
+        if path.name == DEFAULT
+            && let Some(key) = super::presented_key::presented_key(request.headers(), "dgnk_")
+            && let ServiceKeyCheck::Accepted(identity) =
+                check_key(&store, key, now, Some((path.location_id, &path.target))).await?
+        {
+            drop(record_service_key_use(&store, identity, now).await);
+            true
+        } else {
+            false
+        }
+    } else {
+        grant.is_some_and(|g| {
+            g.location_id == path.location_id
+                && g.target == path.target
+                && g.scheduled == (path.name == DEFAULT)
+        })
+    };
+    if !allowed {
         return Err(ApiError{status:StatusCode::FORBIDDEN,message:"Publishing default requires confirmation or a publish-only service key. Other names require sign-in.".into(),decision_id:None,code:None,field:None,cause:None});
     }
     let target = scope(&targets, path.location_id, path.target)?;

@@ -54,6 +54,13 @@ pub enum TokenAdmin {
 /// The service account commands, which name accounts rather than numbering them.
 pub enum ServiceAccountAdmin {
     /// A new account, with the key read from `--key-from-env` when one is imported.
+    Publisher {
+        name: String,
+        description: Option<String>,
+        location: Uuid,
+        target: String,
+        key: Option<String>,
+    },
     Create {
         request: NewServiceAccount,
         key: Option<String>,
@@ -163,6 +170,7 @@ pub enum AdminDone<R> {
 impl std::fmt::Debug for ServiceAccountAdmin {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::Publisher { .. } => formatter.write_str("Publisher"),
             Self::Create { request, key } => formatter
                 .debug_struct("Create")
                 .field("request", request)

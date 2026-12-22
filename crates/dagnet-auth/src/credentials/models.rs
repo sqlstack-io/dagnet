@@ -257,6 +257,8 @@ pub struct ServiceKeyIdentity {
 /// A stored key as authentication reads it, with whether its account is disabled.
 #[derive(Debug, Deserialize)]
 pub struct ServiceKeyState {
+    pub publish_location: Option<Uuid>,
+    pub publish_target: Option<String>,
     pub key_id: Uuid,
     pub principal_id: Uuid,
     pub expires_at: Option<DateTime<Utc>>,

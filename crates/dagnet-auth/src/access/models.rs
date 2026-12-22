@@ -216,3 +216,8 @@ pub enum ProxyPerson {
     /// Unknown, and its name already belongs to another principal, which is not taken over.
     NameTaken,
 }
+
+pub(crate) enum Grant<'a> {
+    Builtin(crate::access::models::BuiltinRole),
+    Publisher(uuid::Uuid, &'a str),
+}
