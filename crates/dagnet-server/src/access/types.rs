@@ -18,3 +18,4 @@ pub trait RoleDescriptions: dagnet_auth::access::types::AccessAction {
         >,
     > + Send;
 }
+pub(crate) type RoleGrant = dagnet_auth::access::models::RoleGrant<crate::access::models::Action>;

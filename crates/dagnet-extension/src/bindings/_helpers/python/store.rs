@@ -1,5 +1,4 @@
 //! The installed command uses the same schema and change feed as the server.
-use crate::bindings::models::Action;
 use crate::bindings::models::NoWorkRecord;
 use dagnet_commands::admin::main::control_admin::control_admin;
 use dagnet_commands::admin::main::run_admin::run_admin;
@@ -13,6 +12,7 @@ use dagnet_commands::server_config::main::control_database::control_database;
 use dagnet_commands::server_config::main::control_database_variable::control_database_variable;
 use dagnet_commands::server_config::main::read_publication_config::read_publication_config;
 use dagnet_commands::terminal::main::write_output::write_output;
+use dagnet_server::access::models::Action;
 use dagnet_server::changes::main::resolve_changes::resolve_changes;
 use dagnet_store::migrations::constants::DAGNET_SCHEMA;
 use dagnet_store::migrations::main::migrate::migrate;
