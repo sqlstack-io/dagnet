@@ -36,13 +36,17 @@ pub(crate) fn warehouse_parts(adapter: &str, state: &WarehouseState) -> Vec<Stri
 
 /// The ready box, or plain `✓ ready` lines, once the first snapshot serves and the warehouse settled.
 pub(crate) fn ready_lines(mut screen: DevScreen) -> (DevScreen, Vec<String>) {
-    let (Some(_), Some(warehouse), false) =
-        (&screen.serving, screen.warehouse.clone(), screen.ready)
-    else {
+    if screen.serving.is_none()
+        || screen.ready
+        || (!screen.adapter.is_empty() && screen.warehouse.is_none())
+    {
         return (screen, Vec::new());
-    };
+    }
     screen.ready = true;
-    let parts: Vec<String> = warehouse_parts(&screen.adapter, &warehouse);
+    let parts = screen
+        .warehouse
+        .as_ref()
+        .map(|warehouse| warehouse_parts(&screen.adapter, warehouse));
     if !screen.live {
         let mut lines: Vec<String> = vec![format!("\u{2713} ready  {}", screen.ui_url)];
         if !screen.exposure.is_empty() {
@@ -52,11 +56,13 @@ pub(crate) fn ready_lines(mut screen: DevScreen) -> (DevScreen, Vec<String>) {
                 screen.facts.columns,
             ));
         }
-        lines.extend(render_labelled_parts(
-            "warehouse",
-            &parts,
-            screen.facts.columns,
-        ));
+        if let Some(parts) = &parts {
+            lines.extend(render_labelled_parts(
+                "warehouse",
+                parts,
+                screen.facts.columns,
+            ));
+        }
         if !screen.location.is_empty() {
             lines.extend(render_labelled_parts(
                 "location ",
@@ -98,12 +104,14 @@ pub(crate) fn ready_lines(mut screen: DevScreen) -> (DevScreen, Vec<String>) {
             parts: project,
             link: None,
         },
-        BoxRow {
+    ];
+    if let Some(parts) = parts {
+        rows.push(BoxRow {
             label: "Warehouse".to_owned(),
             parts,
             link: None,
-        },
-    ];
+        });
+    }
     if !screen.exposure.is_empty() {
         let access: BoxRow = BoxRow {
             label: "Access".to_owned(),

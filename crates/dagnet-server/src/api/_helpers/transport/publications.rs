@@ -153,7 +153,17 @@ pub(crate) async fn complete(
     require_location(&identity, path.location_id)?;
     let target = scope(&targets, path.location_id, path.target)?;
     target.key(&path.name)?;
-    let scheduled = path.name == DEFAULT;
+    Ok(Json(
+        finish(&store, (&target, &path.name, request.id), outcome).await?,
+    ))
+}
+
+pub(crate) async fn finish(
+    store: &ControlStore,
+    (target, name, id): (&Target, &str, Uuid),
+    outcome: Result<Value, String>,
+) -> Result<Option<i64>, ControlError> {
+    let scheduled = name == DEFAULT;
     let prepared = match outcome {
         Ok(graph) => tokio::task::spawn_blocking(move || prepare(graph, scheduled))
             .await
@@ -170,33 +180,30 @@ pub(crate) async fn complete(
         .map(|p| p.manifest_digest.clone())
         .unwrap_or_default();
     let target_name = target.target.clone();
-    Ok(Json(
-        complete_publication(
-            &store,
-            (&target, &path.name, request.id),
-            prepared.as_ref().map_err(String::as_str),
-            |tx, generation| async move {
-                let snapshot = SnapshotRecord {
-                    snapshot_id: request.id,
-                    location_id: path.location_id,
-                    target: target_name,
-                    generation,
-                    manifest_digest: digest,
-                    published_at: tx.now,
-                };
-                let tx = publish_jobs(tx, &snapshot, &declarations.jobs, &BTreeMap::new()).await?;
-                let (tx, dropped) =
-                    publish_schedules(tx, &snapshot, declarations.schedules).await?;
-                if !dropped.is_empty() {
-                    return Err(ControlError::Invalid(
-                        "Cannot discard pending calendar ticks".into(),
-                    ));
-                }
-                Ok(tx)
-            },
-        )
-        .await?,
-    ))
+    complete_publication(
+        store,
+        (target, name, id),
+        prepared.as_ref().map_err(String::as_str),
+        |tx, generation| async move {
+            let snapshot = SnapshotRecord {
+                snapshot_id: id,
+                location_id: target.location_id,
+                target: target_name,
+                generation,
+                manifest_digest: digest,
+                published_at: tx.now,
+            };
+            let tx = publish_jobs(tx, &snapshot, &declarations.jobs, &BTreeMap::new()).await?;
+            let (tx, dropped) = publish_schedules(tx, &snapshot, declarations.schedules).await?;
+            if !dropped.is_empty() {
+                return Err(ControlError::Invalid(
+                    "Cannot discard pending calendar ticks".into(),
+                ));
+            }
+            Ok(tx)
+        },
+    )
+    .await
 }
 
 fn prepare(

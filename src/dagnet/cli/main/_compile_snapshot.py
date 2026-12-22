@@ -1,7 +1,6 @@
 """Read declarations in the location's project interpreter without executing assets."""
 
 import hashlib
-import json
 import sys
 import tomllib
 from contextlib import redirect_stdout
@@ -18,8 +17,7 @@ from dagnet.snapshots.constants import DEFAULT
 from dagnet.snapshots.exceptions import SnapshotError
 
 
-def compile_snapshot() -> None:
-    name, target = sys.argv[2:]
+def compile_snapshot(*, name: str, target: str) -> dict:
     with redirect_stdout(sys.stderr), project_imports(Path.cwd()):
         args: SimpleNamespace = configure_project(
             SimpleNamespace(command=DAG, target=target, vars={})
@@ -39,7 +37,7 @@ def compile_snapshot() -> None:
         roles: Path = Path("roles.toml")
         if name == DEFAULT and roles.is_file():
             result["roles"] = tomllib.loads(roles.read_text(encoding="utf-8"))
-    print(json.dumps(result, default=str, allow_nan=False))
+    return result
 
 
 def _declarations(*, args: SimpleNamespace, plan: AssetPlan) -> dict:

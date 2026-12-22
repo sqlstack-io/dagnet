@@ -25,6 +25,7 @@ dagnet-commands.workspace = true
 dagnet-project.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+toml.workspace = true
 dagnet-discovery.workspace = true
 dagnet-engine.workspace = true
 dagnet-planner.workspace = true

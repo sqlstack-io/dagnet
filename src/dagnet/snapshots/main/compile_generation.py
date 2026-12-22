@@ -28,7 +28,7 @@ def compile_generation(
             "-I",
             "-B",
             "-c",
-            "import sys; sys.path.append(sys.argv[1]); from dagnet.cli.main._compile_snapshot import compile_snapshot; compile_snapshot()",
+            "import sys,json; sys.path.append(sys.argv[1]); from dagnet.cli.main._compile_snapshot import compile_snapshot; print(json.dumps(compile_snapshot(name=sys.argv[2],target=sys.argv[3]),default=str,allow_nan=False))",
             str(Path(__file__).resolve().parents[3]),
             name,
             target,

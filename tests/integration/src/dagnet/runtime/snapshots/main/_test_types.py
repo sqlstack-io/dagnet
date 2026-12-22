@@ -43,3 +43,10 @@ class LauncherCase:
     description: str
     order_count: int
     expected_status: str
+
+
+@dataclass(frozen=True)
+class DevelopmentCase:
+    description: str
+    options: tuple[str, ...]
+    expected_status: str

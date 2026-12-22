@@ -10,7 +10,7 @@ import pytest
 import zstandard
 
 from dagnet.snapshots.exceptions import SnapshotError
-from dagnet.snapshots.main._install_bundle import install_bundle
+from dagnet.snapshots.main.install_bundle import install_bundle
 from dagnet.snapshots.main.pack_bundle import pack_bundle
 from dagnet.snapshots.models import Bundle
 from tests.integration.src.dagnet.runtime.snapshots.main._test_types import BundleCase

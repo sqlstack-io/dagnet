@@ -163,6 +163,15 @@ pub(crate) fn dispatch_cli_arguments<'py>(
         Err(status) => return Ok((None, Some(status))),
         Ok(args) => args,
     };
+    if dagnet_commands::argv::main::text::text(&args, "command").as_deref() == Some("dev") {
+        let interpreter = std::path::PathBuf::from(sys.getattr("executable")?.extract::<String>()?);
+        let executable =
+            std::path::absolute(sys.getattr("argv")?.get_item(0)?.extract::<String>()?)?;
+        let code = py.detach(|| {
+            crate::bindings::_helpers::development::command::run(&args, (interpreter, executable))
+        });
+        return Ok((None, Some(i64::from(code))));
+    }
     if let Some(code) = py.detach(|| {
         run_login_invocation(LOGIN_HOST, &args)
             .or_else(|| super::runs::read(LOGIN_HOST, &args))

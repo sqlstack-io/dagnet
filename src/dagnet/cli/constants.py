@@ -2,6 +2,7 @@
 
 APPROVAL: frozenset[str] = frozenset({"y", "yes"})
 DEBUG: str = "debug"
+PAUSED: str = "paused"
 MISSING: str = "missing"
 INIT: str = "init"
 JANITOR: str = "janitor"

@@ -114,6 +114,8 @@ def main() -> None:
 
         for command in (
             "server",
+            "scheduler",
+            "dev",
             "admin",
             "login",
             "logout",

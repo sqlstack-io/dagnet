@@ -46,7 +46,7 @@ pub(super) fn url(
     control_database(args, &variable, ".dagnet/control.sqlite3")
 }
 
-pub(super) async fn open(url: &str, pool: ControlPool) -> Result<ControlStore, ControlError> {
+pub(crate) async fn open(url: &str, pool: ControlPool) -> Result<ControlStore, ControlError> {
     let store = open_server_store(url, (pool, HOST)).await?;
     migrate(&store, &DAGNET_SCHEMA).await?;
     Ok(store)

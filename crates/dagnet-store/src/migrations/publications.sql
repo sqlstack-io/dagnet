@@ -14,3 +14,9 @@ CREATE TABLE {prefix}publications (
 );
 CREATE INDEX {prefix}publication_pending ON {prefix}publications(location_id, target, requested_at, snapshot_id)
     WHERE completed_at IS NULL;
+CREATE TABLE {prefix}development_locations (
+    project_path TEXT NOT NULL,
+    target TEXT NOT NULL,
+    location_id {uuid} NOT NULL UNIQUE REFERENCES {prefix}locations(location_id),
+    PRIMARY KEY (project_path, target)
+);

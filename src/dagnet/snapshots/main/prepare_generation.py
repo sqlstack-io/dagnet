@@ -9,7 +9,7 @@ from filelock import FileLock
 
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.models import Payload
-from dagnet.snapshots.main._install_bundle import install_bundle
+from dagnet.snapshots.main.install_bundle import install_bundle
 from dagnet.snapshots.main._run_isolated import run_isolated
 from dagnet.snapshots.models import Bundle
 
