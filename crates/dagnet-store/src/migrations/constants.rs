@@ -28,6 +28,13 @@ pub const CORE: Component<'static> = Component {
             step: None,
             rebuilds_views: false,
         },
+        Migration {
+            name: "cli_session_idle",
+            sqlite: include_str!("sql/0037_cli_session_idle.sqlite.sql"),
+            postgres: include_str!("sql/0037_cli_session_idle.postgres.sql"),
+            step: None,
+            rebuilds_views: false,
+        },
     ],
     leading_statements: |_| Vec::new(),
 };

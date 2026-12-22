@@ -11,11 +11,13 @@ use crate::api::models::{
     BrowserLoginMethod, CliLoginApprovalRequest, CliLoginClaimRequest, CliLoginSessionResponse,
     CliLoginStartRequest, LoginPage,
 };
+use crate::api::models::{BrowserOrigin, CliLoginPolicy};
 use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::models::AuthenticationDenial;
+use dagnet_auth::credentials::constants::{CLI_IDLE_MINUTES, HTTP_CLI_IDLE_MINUTES};
 use dagnet_auth::credentials::main::audit::reserve_authentication_attempt::reserve_authentication_attempt;
 use dagnet_auth::credentials::main::cli_login::approve_login::approve_login;
-use dagnet_auth::credentials::main::cli_login::claim_login::claim_login;
+use dagnet_auth::credentials::main::cli_login::claim_with_idle::claim_with_idle;
 use dagnet_auth::credentials::main::cli_login::start_login::start_login;
 use dagnet_auth::credentials::models::{
     AuditContext, AuthenticatedPerson, AuthenticationAttempt, ClaimedLogin, ServiceKeyIdentity,
@@ -114,9 +116,25 @@ pub(crate) async fn approve(
 pub(crate) async fn claim(
     State(store): State<ControlStore>,
     Extension(context): Extension<AuditContext>,
+    (Extension(origin), policy): (Extension<BrowserOrigin>, Option<Extension<CliLoginPolicy>>),
     Json(request): Json<CliLoginClaimRequest>,
 ) -> Result<Response, ApiError> {
-    match claim_login(&store, &context, (request.flow_id, &request.client_secret)).await? {
+    let default = if origin.0.starts_with("http://") {
+        HTTP_CLI_IDLE_MINUTES
+    } else {
+        CLI_IDLE_MINUTES
+    };
+    let minutes = policy
+        .and_then(|Extension(settings)| settings.session_minutes)
+        .unwrap_or(default);
+    match claim_with_idle(
+        &store,
+        &context,
+        (request.flow_id, &request.client_secret),
+        minutes,
+    )
+    .await?
+    {
         ClaimedLogin::Pending => Ok(StatusCode::ACCEPTED.into_response()),
         ClaimedLogin::Unavailable => deny(&context),
         ClaimedLogin::Authenticated(session) => Ok(Json(CliLoginSessionResponse {

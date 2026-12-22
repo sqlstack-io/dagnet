@@ -35,6 +35,10 @@ pub async fn configure<A: AccessAction + Send + Sync, F: Clone + Send + Sync + '
     ),
     ControlError,
 > {
+    let person = person.route(
+        "/api/auth/cli/approve",
+        axum::routing::post(crate::api::_helpers::browser::cli_login::approve),
+    );
     let anonymous = match login {
         HumanLogin::Development(_) => (anonymous.0, AnonymousRunReads::default()),
         _ => anonymous,

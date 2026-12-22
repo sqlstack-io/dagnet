@@ -157,6 +157,7 @@ pub struct BrowserOrigin(pub String);
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CliLoginPolicy {
     pub allow_http_login: bool,
+    pub session_minutes: Option<u16>,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]

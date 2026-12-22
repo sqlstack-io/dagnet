@@ -1,0 +1,41 @@
+//! The standalone host supplies its own names to the shared sign-in and administration routes.
+use crate::bindings::models::Action;
+use dagnet_api::api::main::access_routes::access_routes;
+use dagnet_server::api::main::identity::{
+    configure::configure, publish_group_roles::publish_group_roles,
+};
+use dagnet_server::api::models::{ApiAuthentication, BrowserNames, LoginPage};
+use dagnet_store::store::{errors::ControlError, models::ControlStore};
+use std::net::SocketAddr;
+
+const PAGE: LoginPage = LoginPage {
+    product: "DagNet",
+    command: "dgn",
+    browser: BrowserNames {
+        session_cookie: "__Host-dgn-session",
+        csrf_cookie: "__Host-dgn-csrf",
+        csrf_header: "x-dgn-csrf",
+        key_prefix: "dgnk_",
+    },
+    return_cookie: "__Host-dgn-cli-return",
+    flow_cookie: "__Host-dgn-oidc",
+    username_header: "x-dgn-user",
+    principal_prefix: b"dagnet:trusted-proxy-principal:",
+};
+
+pub(super) async fn routes(
+    store: &ControlStore,
+    authentication: ApiAuthentication,
+    address: SocketAddr,
+) -> Result<axum::Router<ControlStore>, ControlError> {
+    let people = access_routes::<Action>(PAGE.browser.key_prefix);
+    let (_, routes, groups) = configure::<Action, ()>(
+        (people, Default::default(), PAGE),
+        store,
+        (authentication, Default::default()),
+        address,
+    )
+    .await?;
+    publish_group_roles(store, &groups).await?;
+    Ok(routes)
+}

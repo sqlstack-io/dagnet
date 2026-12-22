@@ -34,6 +34,14 @@ use tokio::task::JoinSet;
 
 pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), ControlError> {
     let mut config = read_publication_config(args)?;
+    let authentication =
+        dagnet_commands::server_config::main::control_authentication::control_authentication(
+            args, &config,
+        )?;
+    let policy = dagnet_server::api::models::CliLoginPolicy {
+        allow_http_login: config.server.allow_http_login,
+        session_minutes: config.server.cli_session_minutes,
+    };
     let scheduler = standalone
         || !flag(args, "control_no_scheduler") && config.server.scheduler.unwrap_or(true);
     config.launchers.validate_configuration(scheduler)?;
@@ -114,8 +122,11 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         header: "x-dagnet-version",
         version: || Some(env!("CARGO_PKG_VERSION")),
     };
+    let people =
+        crate::bindings::_helpers::python::sign_in::routes(&store, authentication, address).await?;
     let routes = application(
         health_routes()
+            .merge(people.layer(Extension(policy)))
             .layer(Extension(health.clone()))
             .merge(publication_routes(&store, release, targets.into()))
             .with_state(store.clone()),

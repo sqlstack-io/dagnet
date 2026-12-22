@@ -1,4 +1,5 @@
 pub mod control_address;
+pub mod control_authentication;
 pub mod control_database;
 pub mod control_database_variable;
 pub mod control_url_file;

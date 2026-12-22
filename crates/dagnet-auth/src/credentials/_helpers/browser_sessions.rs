@@ -35,7 +35,7 @@ pub(crate) async fn issue_live_session(
         ..context.clone()
     };
     let (transaction, session) =
-        issue_session(transaction, &context, (principal_id, credential_id)).await?;
+        issue_session(transaction, &context, (principal_id, credential_id), None).await?;
     Ok((transaction, Some((context, session))))
 }
 
@@ -43,7 +43,13 @@ pub(crate) async fn issue_session(
     transaction: ControlTransaction,
     context: &AuditContext,
     (principal_id, credential_id): (Uuid, Option<Uuid>),
+    idle: Option<u16>,
 ) -> Result<(ControlTransaction, IssuedSession), ControlError> {
+    if idle.is_some_and(|minutes| minutes < crate::credentials::constants::MIN_CLI_IDLE_MINUTES) {
+        return Err(ControlError::Invalid(
+            "CLI idle timeout must be at least 5 minutes".into(),
+        ));
+    }
     let (transaction, service) = query(
         transaction,
         "SELECT principal_id FROM {prefix}service_accounts WHERE principal_id=$1",
@@ -62,10 +68,15 @@ pub(crate) async fn issue_session(
     let identity = SessionIdentity {
         session_id,
         principal_id,
-        expires_at: (now + Duration::seconds(PASSWORD_SESSION_SECONDS)).trunc_subsecs(6),
+        expires_at: (now
+            + idle.map_or_else(
+                || Duration::seconds(PASSWORD_SESSION_SECONDS),
+                |minutes| Duration::minutes(i64::from(minutes)),
+            ))
+        .trunc_subsecs(6),
     };
     let (transaction, _) = query(transaction,
-        "INSERT INTO {prefix}sessions (session_id,principal_id,secret_hash,csrf_hash,created_at,expires_at,credential_id) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+        "INSERT INTO {prefix}sessions (session_id,principal_id,secret_hash,csrf_hash,created_at,expires_at,credential_id,cli_idle_minutes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
         vec![
             Parameter::Id(session_id),
             Parameter::Id(principal_id),
@@ -74,6 +85,7 @@ pub(crate) async fn issue_session(
             Parameter::Time(now),
             Parameter::Time(identity.expires_at),
             Parameter::OptionalId(credential_id),
+            idle.map_or(Parameter::Null(dagnet_store::store::models::NullKind::Integer), |minutes| Parameter::Integer(i64::from(minutes))),
         ]).await?;
     let transaction = append_audit(
         transaction,

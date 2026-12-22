@@ -200,6 +200,7 @@ pub struct StoredSession {
     pub identity: SessionIdentity,
     pub secret_hash: String,
     pub csrf_hash: String,
+    pub cli_idle_minutes: Option<i64>,
 }
 
 /// The bearer is returned once. Debug output must never contain it.
