@@ -189,3 +189,38 @@ def test_given_a_local_owner_when_disabling_an_account_then_the_key_is_shown_onl
     assert accounts[0]["name"] == test_case.description
     assert accounts[0]["role"] == "viewer"
     assert accounts[0]["disabled_at"] is not None
+
+
+@pytest.mark.skipif(os.name == "nt", reason="SIGTERM drains the Unix scheduler")
+@pytest.mark.parametrize(
+    "test_case", [PayloadCase("scheduler", 1)], ids=lambda case: case.description
+)
+def test_given_a_standalone_scheduler_when_elected_then_no_api_is_bound(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: PayloadCase
+) -> None:
+    store: Path = tmp_path / "control.sqlite3"
+    monkeypatch.setenv("DAGNET_CONTROL_DATABASE_URL", str(store))
+    monkeypatch.delenv("DAGNET_CONTROL_DATABASE_URL_FILE", raising=False)
+    dgn: str = str(Path(sys.executable).with_name("dgn"))
+    subprocess.run([dgn, "server", "migrate"], cwd=tmp_path, check=True)
+    log: Path = tmp_path / "scheduler.log"
+    with log.open("w") as output, closing(sqlite3.connect(store)) as connection:
+        process: subprocess.Popen[bytes] = subprocess.Popen(
+            [dgn, test_case.description], cwd=tmp_path, stderr=output
+        )
+        try:
+            deadline: float = time.monotonic() + 15
+            while not connection.execute(
+                "SELECT epoch FROM dgn_scheduler_lease WHERE name=? AND epoch=?",
+                (test_case.description, test_case.expected_size),
+            ).fetchone():
+                assert process.poll() is None and time.monotonic() < deadline, (
+                    log.read_text()
+                )
+                time.sleep(0.05)
+            process.terminate()
+            assert process.wait(timeout=10) == 0, log.read_text()
+            assert "Control API listening" not in log.read_text()
+        finally:
+            process.kill()
+            process.wait()

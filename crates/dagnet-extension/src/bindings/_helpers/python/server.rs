@@ -2,7 +2,9 @@
 use crate::bindings::_helpers::python::store::{log, open, url};
 use axum::Extension;
 use dagnet_api::api::models::ControlContract;
+use dagnet_commands::argv::main::flag::flag;
 use dagnet_commands::argv::models::Namespace;
+use dagnet_commands::roles::main::supervise_control_roles::supervise_control_roles;
 use dagnet_commands::roles::main::{
     open_store_waiting::open_store_waiting, shutdown_signal::shutdown_signal,
     start_standby::start_standby,
@@ -20,25 +22,38 @@ use dagnet_server::health::main::probe_control_database::probe_control_database;
 use dagnet_server::health::models::{Liveness, ServerHealth};
 use dagnet_server::process::main::{application::application, serve_http::serve_http};
 use dagnet_server::run_output::main::open_output_store::open_output_store;
+use dagnet_server::scheduler::{
+    main::run_scheduler::run_scheduler,
+    models::{AssetScheduler, SchedulerState},
+};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlPool;
 use std::collections::BTreeMap;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
-pub(super) async fn run(args: &Namespace) -> Result<(), ControlError> {
+pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), ControlError> {
     let config = read_publication_config(args)?;
-    let Some(address) = control_address(args, false, &config.server)? else {
-        return Err(ControlError::Invalid("the API needs a listener".into()));
+    let scheduler = standalone
+        || !flag(args, "control_no_scheduler") && config.server.scheduler.unwrap_or(true);
+    config.launchers.validate_configuration(scheduler)?;
+    if config.launchers.max_workers() != 0 {
+        return Err(ControlError::Invalid(
+            "No worker launcher is available for this installation".into(),
+        ));
+    }
+    let health = ServerHealth::new(env!("CARGO_PKG_VERSION"), scheduler);
+    let standby = match control_address(args, standalone, &config.server)? {
+        None => None,
+        Some(address) => Some(
+            start_standby(address, &health, |listener, health, end| {
+                serve_standby(listener, health, (&[], redact_text), async move {
+                    drop(end.await);
+                })
+            })
+            .await?,
+        ),
     };
-    let health = ServerHealth::new(env!("CARGO_PKG_VERSION"), false);
-    let standby = start_standby(address, &health, |listener, health, end| {
-        serve_standby(listener, health, (&[], redact_text), async move {
-            drop(end.await);
-        })
-    })
-    .await?;
-    let address = standby.listener.local_addr()?;
     let pool = ControlPool::for_server(
         config.server.database_connections,
         config.launchers.max_workers(),
@@ -51,6 +66,21 @@ pub(super) async fn run(args: &Namespace) -> Result<(), ControlError> {
         opened = open_store_waiting(&health, &target, pool.connections, async || open(&url(args, &config)?, pool).await) => opened?,
     };
     health.control_succeeded(chrono::Utc::now());
+    let (stop, stopped) = watch::channel(false);
+    let mut roles = JoinSet::new();
+    if scheduler {
+        log("Starting scheduler...");
+        let state = SchedulerState::new(health.server_id()).with_health(health.clone());
+        let control = store.clone();
+        let signal = stopped.clone();
+        roles.spawn(async move {
+            run_scheduler::<AssetScheduler>(&control, state, signal, AssetScheduler).await
+        });
+    }
+    let Some(standby) = standby else {
+        return supervise_control_roles(roles, stop, || {}).await;
+    };
+    let address = standby.listener.local_addr()?;
     let mut targets: BTreeMap<String, PublicationStore> = BTreeMap::new();
     for (name, settings) in config.targets.unwrap_or_default() {
         targets.insert(
@@ -75,35 +105,39 @@ pub(super) async fn run(args: &Namespace) -> Result<(), ControlError> {
         (health.clone(), redact_text),
         (&[], || ControlContract::with_csrf_header("x-dgn-csrf")),
     );
-    let (stop, stopped) = watch::channel(false);
-    let mut roles = JoinSet::new();
     let probe = Liveness::server(&store);
     roles.spawn(async move {
         probe_control_database(probe, health, stopped).await;
         Ok(())
     });
     let (end, ended) = tokio::sync::oneshot::channel();
-    let api = serve_http(
-        (standby.listener, routes),
-        (
-            move || {
-                let _ = standby.end.send(());
-                log(&format!("Control API ready: {address}"));
-            },
-            async move {
-                drop(ended.await);
-            },
-            stop,
-        ),
-        &mut roles,
-    );
-    tokio::pin!(api);
-    tokio::select! {
-        result = &mut api => result,
-        result = shutdown => {
-            let _ = end.send(());
-            api.await?;
-            result
+    let result = {
+        let api = serve_http(
+            (standby.listener, routes),
+            (
+                move || {
+                    let _ = standby.end.send(());
+                    log(&format!("Control API ready: {address}"));
+                },
+                async move {
+                    drop(ended.await);
+                },
+                stop,
+            ),
+            &mut roles,
+        );
+        tokio::pin!(api);
+        tokio::select! {
+            result = &mut api => result,
+            result = shutdown => {
+                let _ = end.send(());
+                api.await?;
+                result
+            }
         }
+    };
+    while let Some(joined) = roles.join_next().await {
+        joined??;
     }
+    result
 }

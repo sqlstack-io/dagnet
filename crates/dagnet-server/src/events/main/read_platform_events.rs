@@ -17,7 +17,7 @@ pub async fn read_platform_events<E: DeserializeOwned>(
     ControlError,
 > {
     let (transaction, rows): (ControlTransaction, Vec<StoredPlatformEvent>) = query_records(transaction,
-        "SELECT storage_id,event_id,occurred_at,event_type,payload FROM recall_events WHERE producer='platform' \
+        "SELECT storage_id,event_id,occurred_at,event_type,payload FROM {events} WHERE producer='platform' \
          AND invocation_id LIKE 'platform/%' AND storage_id>$1 ORDER BY storage_id LIMIT $2",
         vec![Parameter::Integer(after), Parameter::Integer(PLATFORM_EVENT_PAGE_SIZE)]).await?;
     Ok((transaction, rows.into_iter().map(read_event).collect()))

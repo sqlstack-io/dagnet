@@ -16,6 +16,8 @@ use dagnet_server::api::{
     models::{MachineRelease, PublicationGrant, PublicationStore},
 };
 use dagnet_server::run_output::main::open_output_store::open_output_store;
+use dagnet_server::scheduler::models::{AssetScheduler, SchedulerState};
+use dagnet_store::store::main::read_records::read_records;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -222,7 +224,7 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
                 let graph = json!({"Ok":{
                     "nodes":[{"id":"asset:orders","kind":"asset"}],
                     "jobs":{(job):{"description":"Read orders", "selection":[selection]}},
-                    "schedules":{(job):{"description":"Read orders", "job_key":job, "schedule":{"kind":"cron","expression":"* * * * *","timezone":"UTC"}}}
+                    "schedules":{(job):{"description":"Read orders", "job_key":job, "starts_at":Utc::now()-Duration::minutes(2), "schedule":{"kind":"cron","expression":"* * * * *","timezone":"UTC"}}}
                 }});
                 let reply = send(
                     machine(Request::post(format!(
@@ -235,7 +237,7 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
                 )
                 .await;
                 assert_eq!(reply, (200, expected));
-                let rows:Vec<Value>=dagnet_store::store::main::read_records::read_records(store,"SELECT j.job_key,t.snapshot_id FROM dgn_jobs j JOIN dgn_triggers t ON t.snapshot_id=j.snapshot_id AND j.job_key=t.job_key JOIN dgn_trigger_state s ON s.trigger_id=t.trigger_id JOIN dgn_current_snapshots c ON c.snapshot_id=t.snapshot_id WHERE s.next_due_at IS NOT NULL AND t.removed_in_snapshot_id IS NULL",vec![]).await.expect("published schedule");
+                let rows:Vec<Value>=read_records(store,"SELECT j.job_key,t.snapshot_id FROM dgn_jobs j JOIN dgn_triggers t ON t.snapshot_id=j.snapshot_id AND j.job_key=t.job_key JOIN dgn_trigger_state s ON s.trigger_id=t.trigger_id JOIN dgn_current_snapshots c ON c.snapshot_id=t.snapshot_id WHERE s.next_due_at IS NOT NULL AND t.removed_in_snapshot_id IS NULL",vec![]).await.expect("published schedule");
                 assert_eq!(rows.len(), 1);
                 assert_eq!(rows[0]["job_key"], "orders_job");
                 assert_eq!(
@@ -243,6 +245,24 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
                     name == "default" && selection == "asset:orders"
                 );
             }
+            let state = SchedulerState::new(uuid::Uuid::now_v7());
+            let (state, cycle) = SchedulerState::scheduler_cycle::<AssetScheduler>(store, state)
+                .await
+                .expect("schedule");
+            assert!(cycle.leader && cycle.ticks > 0);
+            SchedulerState::scheduler_cycle::<AssetScheduler>(store, state)
+                .await
+                .expect("repeat");
+            let queued:Vec<Value>=read_records(store,"SELECT r.run_id,r.job_key,n.node_key,e.event_type,e.payload FROM dgn_runs r JOIN dgn_current_snapshots c ON c.snapshot_id=r.snapshot_id JOIN dgn_run_nodes n ON n.run_id=r.run_id JOIN {events} e ON e.run_id=CAST(r.run_id AS TEXT) WHERE r.status='queued' AND n.writes ORDER BY e.storage_id",vec![]).await.expect("run facts");
+            assert_eq!(queued.len(), 2);
+            assert_eq!(queued[0]["event_type"], "run_requested");
+            assert_eq!(queued[1]["event_type"], "run_queued");
+            assert_eq!(
+                queued[1]["payload"]["request"]["run_id"],
+                queued[0]["run_id"]
+            );
+            assert_eq!(queued[1]["job_key"], "orders_job");
+            assert_eq!(queued[1]["node_key"], "asset:orders");
             close_test_store(fixture).await;
         });
     }

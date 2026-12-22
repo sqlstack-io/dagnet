@@ -1184,6 +1184,7 @@ version = "0.6.0"
 dependencies = [
  "chrono",
  "dagnet-core",
+ "dagnet-history",
  "dagnet-process",
  "dagnet-store",
  "flate2",

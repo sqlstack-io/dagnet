@@ -240,6 +240,18 @@
           "group": 1
         },
         {
+          "kind": "store_true",
+          "options": [
+            "--no-scheduler"
+          ],
+          "dest": "control_no_scheduler",
+          "nargs": 0,
+          "const": true,
+          "default": false,
+          "help": "serve the API without the embedded scheduler",
+          "group": 1
+        },
+        {
           "kind": "parsers",
           "dest": "server_command",
           "nargs": "A...",
@@ -1414,6 +1426,49 @@
           ],
           "dest": "snapshot",
           "help": "snapshot name (defaults to the Git branch; specify default explicitly)",
+          "group": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "scheduler",
+    "parser": {
+      "prog": "dgn scheduler",
+      "description": "Run the lease-guarded native scheduler against the server's control database.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--database-env"
+          ],
+          "dest": "control_database_env",
+          "help": "environment variable holding the control database URL (default: DAGNET_CONTROL_DATABASE_URL; SQLite when unset)",
+          "group": 1
+        },
+        {
+          "shared": "control_config"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--launchers"
+          ],
+          "dest": "control_launchers",
+          "help": {
+            "suppress": true
+          },
           "group": 1
         }
       ]

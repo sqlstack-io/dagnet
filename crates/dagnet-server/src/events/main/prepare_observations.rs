@@ -57,7 +57,7 @@ pub async fn prepare_observations<State: Serialize, Failure: Serialize, Episode:
     };
     let (transaction, previous) = query(
         transaction,
-        &format!("SELECT event_id, event_type FROM recall_events WHERE event_id IN ({source})"),
+        &format!("SELECT event_id, event_type FROM {{events}} WHERE event_id IN ({source})"),
         vec![Parameter::Json(json!(ids))],
     )
     .await?;

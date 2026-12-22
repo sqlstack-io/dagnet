@@ -47,14 +47,29 @@ const PUBLICATIONS: Component<'static> = Component {
     leading_statements: |_| Vec::new(),
 };
 
-/// DagNet has no stores predating component versioning or host-specific views.
+/// The standalone scheduler appends to DagNet's lifecycle log in the same writer transaction as its run projections.
+const EVENTS: Component<'static> = Component {
+    name: "events",
+    schema: "",
+    indexes: "",
+    migrations: &[Migration {
+        name: "events",
+        sqlite: "",
+        postgres: "",
+        step: Some(crate::migrations::_helpers::events::install),
+        rebuilds_views: false,
+    }],
+    leading_statements: crate::migrations::_helpers::events::statements,
+};
+
+/// DagNet has no stores predating component versioning.
 pub const DAGNET_SCHEMA: Schema<'static> = Schema {
     prefix: "dgn_",
     baseline_version: CORE_BASELINE,
     sqlite_baseline_checksums: &[],
     postgres_baseline_checksums: &[],
     migrations: &[],
-    components: &[CORE, PUBLICATIONS],
+    components: &[CORE, PUBLICATIONS, EVENTS],
     recreate_views: |transaction| Box::pin(async move { Ok(transaction) }),
     postgres_open_statements: &[],
 };

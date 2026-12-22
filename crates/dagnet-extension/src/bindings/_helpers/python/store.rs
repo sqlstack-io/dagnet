@@ -66,7 +66,12 @@ async fn action(
     command: &str,
 ) -> Result<Option<AdminDone<NoWorkRecord>>, ControlError> {
     if command != ADMIN {
-        return super::server::run(args).await.map(|()| None);
+        return super::server::run(
+            args,
+            command == dagnet_commands::roles::constants::SCHEDULER_COMMAND,
+        )
+        .await
+        .map(|()| None);
     }
     let operation = control_admin(
         args,

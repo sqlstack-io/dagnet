@@ -33,7 +33,7 @@ pub(crate) async fn event_history<S: DeserializeOwned, F: DeserializeOwned>(
         "AND storage_id<$2 "
     });
     let (transaction, rows): (ControlTransaction, Vec<StoredPlatformEvent>) = query_records(transaction, &format!(
-        "SELECT storage_id,event_id,occurred_at,event_type,payload FROM recall_events WHERE producer='platform' \
+        "SELECT storage_id,event_id,occurred_at,event_type,payload FROM {{events}} WHERE producer='platform' \
          AND invocation_id LIKE 'platform/%' AND event_type NOT IN ('platform_heartbeat','platform_run_failed','platform_run_blocked') \
          {older}ORDER BY storage_id DESC LIMIT $1"),
         parameters).await?;

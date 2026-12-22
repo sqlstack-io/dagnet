@@ -39,7 +39,7 @@ pub(in crate::sensors) async fn skip_to_now<D: Sensor>(
     }
     let (mut transaction, rows) = query(
         transaction,
-        "SELECT COALESCE(MAX(storage_id),0) AS newest FROM recall_events",
+        "SELECT COALESCE(MAX(storage_id),0) AS newest FROM {events}",
         Vec::new(),
     )
     .await?;

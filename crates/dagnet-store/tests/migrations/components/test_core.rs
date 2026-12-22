@@ -76,6 +76,14 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
                             to: 35,
                             names: vec!["0035_publications".into()]
                         }
+                    ),
+                    (
+                        "events",
+                        MigrationPlan::Upgrade {
+                            from: 34,
+                            to: 35,
+                            names: vec!["0035_events".into()]
+                        }
                     )
                 ]
             );
@@ -98,7 +106,7 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
 }
 
 #[test]
-fn given_a_fresh_store_when_opened_twice_then_the_core_and_publication_components_are_installed() {
+fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_installed() {
     let test_cases = [
         CoreTestCase {
             description: "SQLite",
@@ -139,7 +147,8 @@ fn given_a_fresh_store_when_opened_twice_then_the_core_and_publication_component
                             version: test_case.expected_version
                         }
                     ),
-                    ("publications", MigrationPlan::Create { version: 35 })
+                    ("publications", MigrationPlan::Create { version: 35 }),
+                    ("events", MigrationPlan::Create { version: 35 })
                 ]
             );
             migrate_store(store).await.expect("create");
@@ -153,7 +162,8 @@ fn given_a_fresh_store_when_opened_twice_then_the_core_and_publication_component
                             version: test_case.expected_version
                         }
                     ),
-                    ("publications", MigrationPlan::Current { version: 35 })
+                    ("publications", MigrationPlan::Current { version: 35 }),
+                    ("events", MigrationPlan::Current { version: 35 })
                 ]
             );
             let tx = begin(store, TransactionMode::Read).await.expect("read");
@@ -168,8 +178,8 @@ fn given_a_fresh_store_when_opened_twice_then_the_core_and_publication_component
             commit(tx).await.expect("finish");
             assert_eq!(
                 rows.len(),
-                53,
-                "{}: 50 core tables, one publication table and two version tables",
+                54,
+                "{}: 50 core tables, one publication table, one event log and two version tables",
                 test_case.description
             );
             assert!(rows.iter().all(|row| {
@@ -178,8 +188,9 @@ fn given_a_fresh_store_when_opened_twice_then_the_core_and_publication_component
                     .expect("table name")
                     .starts_with("dgn_")
             }));
-            assert_eq!(components.len(), 2);
-            assert_eq!(components[1]["component"], "publications");
+            assert_eq!(components.len(), 3);
+            assert_eq!(components[1]["component"], "events");
+            assert_eq!(components[2]["component"], "publications");
             assert_eq!(components[0]["component"], "core");
             assert_eq!(components[0]["checksum"], CHECKSUM);
             close_test_store(fixture).await;

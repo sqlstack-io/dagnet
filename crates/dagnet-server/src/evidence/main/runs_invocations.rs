@@ -26,7 +26,7 @@ pub async fn runs_invocations(
         (transaction, claims) = query(
             transaction,
             &format!(
-                "SELECT invocation_id, payload FROM recall_events WHERE invocation_id IN ({}) \
+                "SELECT invocation_id, payload FROM {{events}} WHERE invocation_id IN ({}) \
                  AND event_type='run_claimed' ORDER BY invocation_sequence DESC",
                 placeholders.join(", ")
             ),

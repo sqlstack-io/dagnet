@@ -350,3 +350,47 @@ pub struct DueTrigger<Definition, Job, Kind> {
     pub last_tick_for: Option<DateTime<Utc>>,
     pub status: TriggerStatus,
 }
+
+/// The installed asset host of the shared scheduling loop.
+#[derive(Debug)]
+pub struct AssetScheduler;
+
+/// Frozen inputs of a scheduled asset run, pinned to the published bundle.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct AssetRun {
+    pub run_id: Uuid,
+    pub location_id: Uuid,
+    pub target: String,
+    pub snapshot_id: Uuid,
+    pub job_key: String,
+    pub trigger_id: Uuid,
+    pub tick_id: Uuid,
+    pub selection: std::collections::BTreeSet<String>,
+    pub write_set: std::collections::BTreeSet<String>,
+    pub settings: std::collections::BTreeMap<String, serde_json::Value>,
+    pub pools: std::collections::BTreeMap<String, crate::declarations::models::PoolSlots>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct AssetChangeRequest {
+    pub(crate) run_id: Uuid,
+    pub(crate) change: AssetChange,
+}
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum AssetChange {
+    CancelRequested {
+        actor: String,
+        reason: String,
+    },
+    ForceCancelRequested {
+        actor: String,
+        reason: String,
+    },
+    NodeStopping {
+        node_key: String,
+        grace_seconds: u32,
+    },
+    #[serde(other)]
+    Other,
+}
