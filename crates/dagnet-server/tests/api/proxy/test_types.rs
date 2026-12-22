@@ -5,6 +5,12 @@ use dagnet_auth::access::{
     types::{AccessAction, AmbientGrant},
 };
 use dagnet_server::api::models::DefaultRole;
+pub(crate) struct HttpLoginTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) enabled: bool,
+    pub(crate) expected_status: reqwest::StatusCode,
+}
+
 impl AmbientGrant<Action> for DefaultRole {
     fn ambient_grant(&self, action: Action) -> Option<String> {
         (*self == DefaultRole::Viewer && Action::builtin_allows(BuiltinRole::Viewer, action))

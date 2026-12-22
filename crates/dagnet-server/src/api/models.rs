@@ -153,6 +153,12 @@ pub struct BrowserNames {
 }
 #[derive(Clone, Debug)]
 pub struct BrowserOrigin(pub String);
+/// Trusted listener settings. A project cannot enable HTTP on the server.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CliLoginPolicy {
+    pub allow_http_login: bool,
+}
+
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CliLoginStartRequest {

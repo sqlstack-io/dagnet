@@ -51,7 +51,7 @@ pub(crate) fn proxy_login(allowed_hosts: &[&str]) -> HumanLogin {
     )
 }
 
-async fn application(
+pub(crate) async fn application(
     store: &ControlStore,
     authentication: ApiAuthentication,
     address: SocketAddr,

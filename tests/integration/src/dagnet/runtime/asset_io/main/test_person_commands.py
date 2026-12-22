@@ -20,6 +20,81 @@ API_KEY_ENV: str = "DAGNET_API_KEY"
 @pytest.mark.parametrize(
     "test_case",
     [
+        InvalidCase("outside a project", "", "requires --allow-http-login"),
+        InvalidCase(
+            "server did not opt in",
+            "--allow-http-login",
+            "does not allow plain-HTTP sign-in",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_http_when_either_opt_in_is_missing_then_no_browser_code_is_shown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: InvalidCase
+) -> None:
+    with replies([{}]) as (endpoint, requests):
+        monkeypatch.setenv("DAGNET_CONTROL_SERVER", endpoint.removesuffix("/control"))
+        result: subprocess.CompletedProcess[str] = subprocess.run(
+            [
+                str(Path(sys.executable).with_name("dgn")),
+                "login",
+                *test_case.item.split(),
+            ],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    assert result.returncode == 1
+    assert test_case.expected_error in result.stderr
+    assert "Verification code" not in result.stderr
+    assert len(requests) == int(bool(test_case.item))
+
+
+@pytest.mark.parametrize(
+    "test_case", [PayloadCase("dev", 1)], ids=lambda case: case.description
+)
+def test_given_an_ssh_shell_when_the_target_allows_http_then_it_only_prints_the_link(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: PayloadCase
+) -> None:
+    monkeypatch.delenv("DAGNET_CONTROL_SERVER", raising=False)
+    monkeypatch.setenv("SSH_CONNECTION", "remote")
+    monkeypatch.setenv("DISPLAY", ":1")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    code = f"{uuid4()}.{'a' * 64}"
+    flow: dict = {"browser_code": code, "expires_at": "2020-01-01T00:00:00Z"}
+    with replies([flow], headers=(("dagnet-http-login", "allowed"),)) as (
+        endpoint,
+        requests,
+    ):
+        origin: str = endpoint.removesuffix("/control")
+        (tmp_path / "dagnet_project.toml").write_text(
+            f'[targets.{test_case.description}.control]\nserver = "{origin}"\nallow_http_login = true\n'
+        )
+        result: subprocess.CompletedProcess[str] = subprocess.run(
+            [
+                str(Path(sys.executable).with_name("dgn")),
+                "login",
+                "--target",
+                test_case.description,
+            ],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    assert result.returncode == 1
+    assert "Warning: plain HTTP" in result.stderr
+    assert f"Open {origin}/auth/cli#{code}" in result.stderr
+    assert "Verification code: AAAAAAAA" in result.stderr
+    assert "Could not open" not in result.stderr
+    assert "expired" in result.stderr
+    assert len(requests) == test_case.expected_size
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         InvalidCase("browser", "login --no-browser", "login failed"),
         InvalidCase("status", "login status", "login failed"),
         InvalidCase("logout", "logout", "logout failed"),
