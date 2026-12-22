@@ -35,7 +35,11 @@ pub(crate) fn runs<V: RunViews>(
     json: bool,
 ) -> Result<(), Error> {
     let key = environment_api_key(host.0.key_env)?;
-    let server = (scope.server.as_str(), scope.ca.as_deref());
+    let server = (
+        scope.server.as_str(),
+        scope.ca.as_deref(),
+        scope.allow_http_login,
+    );
     let target = (scope.location, scope.target.as_str());
     match run_id {
         Some(run_id) => {
@@ -69,7 +73,14 @@ pub(crate) fn logs<V: RunViews>(
     let key = environment_api_key(host.0.key_env)?;
     read_logs::<V>(
         host,
-        ((scope.server.as_str(), scope.ca.as_deref()), key.as_deref()),
+        (
+            (
+                scope.server.as_str(),
+                scope.ca.as_deref(),
+                scope.allow_http_login,
+            ),
+            key.as_deref(),
+        ),
         ((scope.location, scope.target.as_str()), request),
         |row| {
             stdout(&if json {

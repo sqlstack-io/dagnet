@@ -9,6 +9,8 @@ pub mod rejection;
 pub mod target_path;
 pub mod with_person_session;
 
+pub mod resolve_control;
+pub mod resolve_origin;
 pub mod run_login_invocation;
 
 pub mod environment_api_key;

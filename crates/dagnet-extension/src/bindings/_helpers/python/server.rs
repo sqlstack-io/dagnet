@@ -122,13 +122,19 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         header: "x-dagnet-version",
         version: || Some(env!("CARGO_PKG_VERSION")),
     };
-    let people =
-        crate::bindings::_helpers::python::sign_in::routes(&store, authentication, address).await?;
+    let targets: dagnet_server::api::types::PublicationTargets = targets.into();
+    let people = crate::bindings::_helpers::python::sign_in::routes(
+        &store,
+        authentication,
+        address,
+        targets.clone(),
+    )
+    .await?;
     let routes = application(
         health_routes()
             .merge(people.layer(Extension(policy)))
             .layer(Extension(health.clone()))
-            .merge(publication_routes(&store, release, targets.into()))
+            .merge(publication_routes(&store, release, targets))
             .with_state(store.clone()),
         (None, address),
         (health.clone(), redact_text),

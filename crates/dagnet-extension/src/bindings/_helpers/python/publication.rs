@@ -3,12 +3,13 @@
 use crate::bindings::_helpers::python::commands::LOGIN_HOST;
 use dagnet_api::api::main::{client_response::client_response, connect_client::connect_client};
 use dagnet_api::api::models::ClientRelease;
+use dagnet_commands::argv::models::{Namespace, Value as Argument};
+use dagnet_commands::person_login::main::resolve_origin::resolve_origin;
 use dagnet_commands::person_login::main::{
     authorized::authorized, connect::connect, environment_api_key::environment_api_key,
     load_credential::load_credential,
 };
 use dagnet_commands::person_login::models::{PersonClient, PersonCredential};
-use dagnet_server::api::main::transport::parse_origin_with::parse_origin_with;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{PyErr, PyResult, Python, pyclass, pymethods};
 use reqwest::{Method, Url};
@@ -33,6 +34,18 @@ impl PublicationClient {
     #[new]
     #[pyo3(signature=(origin, credential, location, target))]
     fn new(origin: &str, credential: Option<&str>, location: &str, target: &str) -> PyResult<Self> {
+        Self::for_target(origin, credential, (location, target), false)
+    }
+
+    #[staticmethod]
+    #[pyo3(signature=(origin, credential, scope, allow_http_login))]
+    fn for_target(
+        origin: &str,
+        credential: Option<&str>,
+        scope: (&str, &str),
+        allow_http_login: bool,
+    ) -> PyResult<Self> {
+        let (location, target) = scope;
         let key = match credential {
             Some(token) => Some(token.to_owned()),
             None => environment_api_key(LOGIN_HOST.key_env)?,
@@ -57,7 +70,19 @@ impl PublicationClient {
             }
             (connection.base_url, Caller::Key(connection.client))
         } else {
-            let origin = parse_origin_with(origin, "CLI", false).map_err(invalid)?;
+            let mut args = Namespace::default();
+            args.set("login_server", Argument::Str(origin.into()));
+            args.set("target", Argument::Str(target.into()));
+            args.set("allow_http_login", Argument::Bool(allow_http_login));
+            let origin = resolve_origin(LOGIN_HOST, &args).map_err(invalid)?;
+            if origin.starts_with("http://") {
+                drop(dagnet_commands::terminal::main::write_output::write_output(
+                    &[(
+                        dagnet_commands::argv::models::Stream::Stderr,
+                        "Warning: plain HTTP exposes your CLI session to anyone who can read network traffic.\n",
+                    )],
+                ));
+            }
             let credential = load_credential(LOGIN_HOST, &origin)?
                 .ok_or_else(|| invalid("Not signed in; run dgn login or set DAGNET_API_KEY"))?;
             (
@@ -76,7 +101,11 @@ impl PublicationClient {
                 location,
                 "targets",
                 target,
-                "snapshots",
+                if matches!(caller, Caller::Session(..)) {
+                    "session-snapshots"
+                } else {
+                    "snapshots"
+                },
             ]);
         Ok(Self {
             runtime,

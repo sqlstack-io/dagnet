@@ -21,7 +21,7 @@ pub fn run_login_invocation(host: LoginHost, namespace: &Namespace) -> Option<i3
         _ => return None,
     };
     Some(
-        match crate::person_login::_helpers::session::resolve::origin(host, namespace).and_then(
+        match crate::person_login::main::resolve_origin::resolve_origin(host, namespace).and_then(
             |server| {
                 run_login(
                     host,

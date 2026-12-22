@@ -37,8 +37,7 @@
             "--server"
           ],
           "dest": "login_server",
-          "required": true,
-          "help": "DagNet server origin; HTTPS for dgn login sessions",
+          "help": "DagNet server origin (defaults to DAGNET_CONTROL_SERVER or project control settings)",
           "group": 1
         },
         {
@@ -52,6 +51,9 @@
         },
         {
           "shared": "runs_json"
+        },
+        {
+          "shared": "allow_http_login"
         }
       ]
     }
@@ -100,8 +102,7 @@
             "--server"
           ],
           "dest": "login_server",
-          "required": true,
-          "help": "DagNet server origin; HTTPS for dgn login sessions",
+          "help": "DagNet server origin (defaults to DAGNET_CONTROL_SERVER or project control settings)",
           "group": 1
         },
         {
@@ -115,6 +116,9 @@
         },
         {
           "shared": "logs_json"
+        },
+        {
+          "shared": "allow_http_login"
         }
       ]
     }
@@ -830,14 +834,18 @@
                   },
                   {
                     "kind": "store",
-                    "options": ["--location-id"],
+                    "options": [
+                      "--location-id"
+                    ],
                     "dest": "publish_location",
                     "help": "location UUID for a publish-only key",
                     "group": 1
                   },
                   {
                     "kind": "store",
-                    "options": ["--target"],
+                    "options": [
+                      "--target"
+                    ],
                     "dest": "publish_target",
                     "help": "target for a publish-only key",
                     "group": 1
@@ -1330,7 +1338,6 @@
             "--server"
           ],
           "dest": "location_server_url",
-          "required": true,
           "help": "control API HTTP or HTTPS origin, without credentials",
           "group": 1
         },
@@ -1340,7 +1347,6 @@
             "--location-id"
           ],
           "dest": "location_id",
-          "required": true,
           "help": "registered location UUID",
           "group": 1
         },
@@ -1350,7 +1356,6 @@
             "--target"
           ],
           "dest": "target",
-          "required": true,
           "help": "configured project target to compile",
           "group": 1
         },
@@ -1393,6 +1398,9 @@
           "dest": "login_ca",
           "help": "for republish with a dgn login session, an additional trusted PEM CA certificate",
           "group": 1
+        },
+        {
+          "shared": "allow_http_login"
         }
       ]
     }
@@ -1420,7 +1428,6 @@
             "--server"
           ],
           "dest": "location_server_url",
-          "required": true,
           "help": "control API HTTP or HTTPS origin, without credentials",
           "group": 1
         },
@@ -1430,7 +1437,6 @@
             "--location-id"
           ],
           "dest": "location_id",
-          "required": true,
           "help": "registered location UUID",
           "group": 1
         },
@@ -1440,7 +1446,6 @@
             "--target"
           ],
           "dest": "target",
-          "required": true,
           "help": "configured project target to compile",
           "group": 1
         },
@@ -1452,6 +1457,9 @@
           "dest": "snapshot",
           "help": "snapshot name (defaults to the Git branch; specify default explicitly)",
           "group": 1
+        },
+        {
+          "shared": "allow_http_login"
         }
       ]
     }

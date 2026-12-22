@@ -11,20 +11,24 @@ use dagnet_api::api::main::connect_key_client::connect_key_client;
 /// Runs `read` with a reader for `server`: as `key` when given, otherwise as the saved session there, otherwise without credentials.
 pub(crate) fn with_run_reader<T>(
     (host, release): (LoginHost, dagnet_api::api::models::ClientRelease),
-    (server, ca): (&str, Option<&Path>),
+    (server, ca, allow_http): (&str, Option<&Path>, bool),
     key: Option<&str>,
     read: impl AsyncFnOnce(&RunReader<'_>) -> Result<T, Error>,
 ) -> Result<T, Error> {
     let Some(key) = key else {
-        return with_optional_session(host, (server, ca), async move |person, session| {
-            read(&RunReader {
-                host,
-                person,
-                session,
-                keyed: false,
-            })
-            .await
-        });
+        return with_optional_session(
+            host,
+            (server, ca, allow_http),
+            async move |person, session| {
+                read(&RunReader {
+                    host,
+                    person,
+                    session,
+                    keyed: false,
+                })
+                .await
+            },
+        );
     };
     if ca.is_some() {
         let program = host.program;

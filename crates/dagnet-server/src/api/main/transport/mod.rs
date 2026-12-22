@@ -18,6 +18,7 @@ pub mod parse_origin_with;
 pub mod person_routes;
 pub mod publication_routes;
 pub mod publish_development;
+pub mod publisher_routes;
 pub mod republish_routes;
 pub mod serve_standby;
 pub mod serve_ui;

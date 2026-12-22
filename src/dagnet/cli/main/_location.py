@@ -24,8 +24,11 @@ def publication_command(args: SimpleNamespace) -> int:
         token = os.environ.get(LOCATION_TOKEN_ENV)
         if not token or not token.strip():
             raise SnapshotError(f"Set {LOCATION_TOKEN_ENV} for the location")
-    client: PublicationClient = PublicationClient(
-        args.location_server_url, token, str(location), args.target
+    client: PublicationClient = PublicationClient.for_target(
+        args.location_server_url,
+        token,
+        (str(location), args.target),
+        args.allow_http_login,
     )
     if token is None:
         _ = publish_checkout(

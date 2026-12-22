@@ -16,7 +16,7 @@ use crate::person_login::models::RunsFilter;
 /// The newest runs of the location target that `filter` keeps, reading further pages while it filters.
 pub(crate) fn list_runs<V: RunViews>(
     host: (LoginHost, dagnet_api::api::models::ClientRelease),
-    (server, key): ((&str, Option<&Path>), Option<&str>),
+    (server, key): ((&str, Option<&Path>, bool), Option<&str>),
     scope: (Uuid, &str),
     filter: &RunsFilter,
 ) -> Result<Vec<V::Run>, Error> {

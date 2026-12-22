@@ -159,11 +159,26 @@ pub(crate) fn dispatch_cli_arguments<'py>(
         };
         sys.getattr(target)?.call_method1("write", (text,))?;
     }
-    let args = match outcome.parsed {
+    let mut args = match outcome.parsed {
         Err(status) => return Ok((None, Some(status))),
         Ok(args) => args,
     };
     let command = dagnet_commands::argv::main::text::text(&args, "command");
+    if matches!(
+        command.as_deref(),
+        Some("runs" | "logs" | "location" | "publish")
+    ) {
+        args = match dagnet_commands::person_login::main::resolve_control::resolve_control(
+            LOGIN_HOST, args,
+        ) {
+            Ok(resolved) => resolved,
+            Err(error) => {
+                sys.getattr("stderr")?
+                    .call_method1("write", (format!("dgn: {error}\n"),))?;
+                return Ok((None, Some(2)));
+            }
+        };
+    }
     if matches!(command.as_deref(), Some("dev" | "sensor")) {
         let interpreter = std::path::PathBuf::from(sys.getattr("executable")?.extract::<String>()?);
         if command.as_deref() == Some("sensor") {

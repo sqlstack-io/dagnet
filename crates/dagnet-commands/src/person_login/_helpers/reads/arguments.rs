@@ -23,6 +23,7 @@ pub(crate) fn run_scope(namespace: &Namespace) -> Result<RunScope, String> {
         return Err("--target must not be blank".into());
     }
     Ok(RunScope {
+        allow_http_login: flag(namespace, "allow_http_login"),
         server: text(namespace, "login_server").unwrap_or_default(),
         ca: text(namespace, "login_ca").map(PathBuf::from),
         location,
