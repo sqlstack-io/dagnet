@@ -71,7 +71,7 @@ pub enum DevEvent {
         generation: i64,
         message: String,
         position: Option<SourcePosition>,
-        /// The error's code, such as `D001`, when it has one.
+        /// The error's code when it has one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         code: Option<String>,
         /// How to fix it, when the error says.
