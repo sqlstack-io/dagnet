@@ -45,7 +45,7 @@ pub(crate) fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
         module
     )?)?;
     module.add_function(wrap_pyfunction!(
-        crate::bindings::_helpers::python::commands::parse_cli_arguments,
+        crate::bindings::_helpers::python::commands::dispatch_cli_arguments,
         module
     )?)?;
     module.add_function(wrap_pyfunction!(

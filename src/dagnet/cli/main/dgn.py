@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
-from dagnet._native import init_project, parse_cli_arguments, project_environment
+from dagnet._native import dispatch_cli_arguments, init_project, project_environment
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.cli.constants import (
     DEBUG,
@@ -34,7 +34,7 @@ from dagnet.runtime.execution_limits.main.execution_deadline_scope import (
 def dgn() -> int:
     label: str = "Command"
     try:
-        fields, status = parse_cli_arguments(
+        fields, status = dispatch_cli_arguments(
             sys.argv[1:], shutil.get_terminal_size().columns, sys.stderr.isatty()
         )
         if status is not None:

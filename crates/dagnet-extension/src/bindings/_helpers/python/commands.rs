@@ -5,6 +5,8 @@ use dagnet_commands::argv::main::{
 };
 use dagnet_commands::argv::models::{ArgvSettings, ParserSpec, Run, Stream, TypeFailure, Value};
 use dagnet_commands::argv::types::ArgvHost;
+use dagnet_commands::person_login::main::run_login_invocation::run_login_invocation;
+use dagnet_commands::person_login::models::LoginHost;
 use dagnet_core::text::main::python_str_repr::python_str_repr;
 use dagnet_project::effective::main::effective_vars::effective_vars;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyDictMethods, PyResult, Python, pyfunction};
@@ -19,6 +21,15 @@ const VARS: &str = "vars";
 const ZERO: &str = "0";
 const TERMINATOR: &str = "--";
 const REMOVED_PROJECT: &str = "--project";
+const LOGIN_HOST: LoginHost = LoginHost {
+    program: "dgn",
+    product: "DagNet",
+    key_env: "DAGNET_API_KEY",
+    credentials: dagnet_cli::person_login::models::CredentialStore {
+        service: "dagnet-cli",
+        directory: ".config/dagnet/credentials",
+    },
+};
 
 struct Host<'py>(Python<'py>);
 
@@ -46,7 +57,7 @@ impl ArgvHost for Host<'_> {
     }
 }
 
-fn command_table() -> ParserSpec {
+fn command_table() -> Result<ParserSpec, serde_json::Error> {
     let groups = json!([{"title":"positional arguments"},{"title":"options"}]);
     let directory = json!({"kind":"store","options":["--project-dir"],"dest":"project_dir","default":{"suppress":true},"group":1});
     let mut commands: Vec<serde_json::Value> = Vec::new();
@@ -87,23 +98,29 @@ fn command_table() -> ParserSpec {
         }
         commands.push(json!({"name":command,"parser":{"prog":format!("dgn {command}"),"groups":groups,"actions":actions}}));
     }
-    read_table(
+    commands.extend(serde_json::from_str::<Vec<serde_json::Value>>(
+        include_str!("service_commands.json"),
+    )?);
+    Ok(read_table(
         &json!({"prog":"dgn","groups":groups,"actions":[{"shared":"help"},
         {"kind":"version","options":["--version","-V"],"dest":"version","nargs":0,"default":{"suppress":true},"version":"dgn {version}","group":1},
         directory,{"shared":"root_debug"},{"shared":"root_no_color"},
         {"kind":"parsers","dest":"command","required":true,"nargs":"A...","group":0,"parsers":commands}]}),
-    )
+    ))
 }
 
 #[pyfunction]
-pub(crate) fn parse_cli_arguments<'py>(
+pub(crate) fn dispatch_cli_arguments<'py>(
     py: Python<'py>,
     argv: Vec<String>,
     columns: i64,
     use_color: bool,
 ) -> PyResult<(Option<Bound<'py, PyDict>>, Option<i64>)> {
-    static ROOT: OnceLock<ParserSpec> = OnceLock::new();
-    let parser = ROOT.get_or_init(command_table);
+    static ROOT: OnceLock<Result<ParserSpec, serde_json::Error>> = OnceLock::new();
+    let parser = ROOT
+        .get_or_init(command_table)
+        .as_ref()
+        .map_err(|e| pyo3::exceptions::PyRuntimeError::new_err(e.to_string()))?;
     let settings = ArgvSettings { columns, use_color };
     let outcome = parse_arguments(
         Run::new(&settings, &mut Host(py)),
@@ -146,6 +163,9 @@ pub(crate) fn parse_cli_arguments<'py>(
         Err(status) => return Ok((None, Some(status))),
         Ok(args) => args,
     };
+    if let Some(code) = py.detach(|| run_login_invocation(LOGIN_HOST, &args)) {
+        return Ok((None, Some(i64::from(code))));
+    }
     let fields = PyDict::new(py);
     for (key, value) in args.entries {
         match value {

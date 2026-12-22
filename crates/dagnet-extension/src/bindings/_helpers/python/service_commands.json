@@ -1,0 +1,102 @@
+[
+  {
+    "name": "login",
+    "parser": {
+      "prog": "dgn login",
+      "description": "Sign in through your browser, or verify a saved live CLI session. Credentials stay in your user credential store, never in the project or terminal output.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "kind": "store",
+          "dest": "login_action",
+          "nargs": "?",
+          "choices": [
+            "status"
+          ],
+          "help": "verify the saved credential with the live server",
+          "group": 0
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--server"
+          ],
+          "dest": "login_server",
+          "required": true,
+          "help": "HTTPS DagNet server origin",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--ca-cert"
+          ],
+          "dest": "login_ca",
+          "help": "additional trusted PEM CA certificate",
+          "group": 1
+        },
+        {
+          "kind": "store_true",
+          "options": [
+            "--no-browser"
+          ],
+          "dest": "login_no_browser",
+          "nargs": 0,
+          "const": true,
+          "default": false,
+          "help": "print the confirmation URL without opening a browser",
+          "group": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "logout",
+    "parser": {
+      "prog": "dgn logout",
+      "description": "Revoke the saved CLI session and remove local credentials. Remote failures are reported, never silently treated as successful revocation.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--server"
+          ],
+          "dest": "login_server",
+          "required": true,
+          "help": "HTTPS DagNet server origin",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--ca-cert"
+          ],
+          "dest": "login_ca",
+          "help": "additional trusted PEM CA certificate",
+          "group": 1
+        }
+      ]
+    }
+  }
+]
