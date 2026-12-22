@@ -45,6 +45,7 @@ fn given_an_http_proxy_when_a_cli_starts_login_then_only_the_server_can_opt_in()
             .await;
             let routes = routes.layer(Extension(CliLoginPolicy {
                 allow_http_login: test_case.enabled,
+                ..Default::default()
             }));
             let request = axum::http::Request::post("/api/auth/cli/start")
                 .header(HOST, PUBLIC_HOST)

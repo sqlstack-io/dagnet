@@ -415,6 +415,7 @@ CREATE TABLE {prefix}sessions (
     csrf_hash TEXT NOT NULL,
     created_at {time} NOT NULL,
     expires_at {time} NOT NULL,
+    cli_idle_minutes BIGINT CHECK (cli_idle_minutes >= 5),
     revoked_at {time}
 );
 CREATE INDEX {prefix}sessions_person ON {prefix}sessions(principal_id);

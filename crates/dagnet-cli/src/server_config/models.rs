@@ -13,6 +13,9 @@ pub struct ServerSection {
     /// Connections the PostgreSQL control database pool may open; by default 10 plus 2 per launcher worker.
     pub database_connections: Option<NonZeroU32>,
     pub password_origin: Option<String>,
+    #[serde(default)]
+    pub allow_http_login: bool,
+    pub cli_session_minutes: Option<u16>,
     pub default_role: Option<String>,
     pub scheduler: Option<bool>,
     pub attention_snooze: Option<String>,
