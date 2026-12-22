@@ -1,7 +1,7 @@
 //! A selection as the web UI reads it.
 
 use crate::selector::_helpers::json::token_json;
-use crate::selector::_helpers::tokens::selection_tokens;
+use crate::selector::main::selection_tokens::selection_tokens;
 
 /// `text`'s tokens as JSON, with offsets in the UTF-16 code units JavaScript counts.
 pub fn selection_json(text: &str) -> String {

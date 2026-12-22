@@ -990,7 +990,10 @@ version = "0.4.1"
 dependencies = [
  "dagnet-api",
  "dagnet-core",
+ "dagnet-discovery",
+ "dagnet-planner",
  "dagnet-python",
+ "dagnet-selector-syntax",
  "pyo3",
  "serde_json",
  "tokio",

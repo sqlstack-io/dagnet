@@ -11,11 +11,12 @@ from uuid import UUID
 import obstore
 import pytest
 
-from dagnet import asset, run_asset
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion, Manifest
+from dagnet.assets import asset
 from dagnet.engine.classes.asset_context import AssetContext
+from dagnet.engine.main.run_asset import run_asset
 from dagnet.runtime.asset_io.main.load_input import load_input
 from dagnet.runtime.asset_io.main.save_output import save_output
 from tests.integration.src.dagnet.runtime.asset_io.main._test_types import PayloadCase
@@ -31,20 +32,21 @@ def test_given_a_cached_parent_when_building_then_readers_receive_the_original_o
     project.write_text('[targets.dev]\nartifact_store = "file://outputs"\n')
     project.with_name("project.py").write_text("""
 from contextlib import contextmanager
-from dagnet import asset
+from dagnet.assets import asset
 
 @contextmanager
 def session():
     yield
 
-def quantity(params):
-    return params["quantity"]
+def quantity(values):
+    return values["quantity"]
 
 @asset(cache=True)
 @session()
 def orders(ctx):
     print("executing orders")
-    return quantity(ctx.params)
+    assert not hasattr(ctx, "params")
+    return quantity(ctx.vars)
 
 @asset(depends_on=orders, cache=False)
 def summary(ctx, orders):
@@ -59,20 +61,24 @@ def summary(ctx, orders):
         "--target",
         "dev",
         "--json",
-        "--params",
+        "--vars",
         '{"quantity": 7}',
     ]
+    for removed in (["--params", "{}"], ["--no-cache"]):
+        rejected = subprocess.run(
+            [*command, *removed], capture_output=True, check=False
+        )
+        assert rejected.returncode == 2 and removed[0].encode() in rejected.stderr
+        assert b"executing orders" not in rejected.stderr
     first: dict = json.loads(subprocess.check_output(command))["assets"]
     warm: subprocess.CompletedProcess = subprocess.run(
-        command, capture_output=True, check=True
+        [*command, "--reuse"], capture_output=True, check=True
     )
     second: dict = json.loads(warm.stdout)["assets"]
     assert b"executing orders" not in warm.stderr and b"read 7" in warm.stderr
     assert second["orders"] == {"uri": first["orders"]["uri"], "cached": True}
     assert second["summary"]["uri"] != first["summary"]["uri"]
-    bypass: dict = json.loads(subprocess.check_output([*command, "--no-cache"]))[
-        "assets"
-    ]
+    bypass: dict = json.loads(subprocess.check_output(command))["assets"]
     assert (
         not bypass["orders"]["cached"]
         and bypass["orders"]["uri"] != first["orders"]["uri"]
@@ -81,14 +87,21 @@ def summary(ctx, orders):
         len(list((tmp_path / "outputs/artifacts/orders").glob("v=*")))
         == test_case.expected_size
     )
+    unread = subprocess.run(
+        [*command[:-1], '{"quantity": 7, "region": "eu"}', "--reuse"],
+        capture_output=True,
+        check=True,
+    )
+    assert b"executing orders" in unread.stderr and b"read 7" in unread.stderr
+    assert not json.loads(unread.stdout)["assets"]["orders"]["cached"]
     source: Path = project.with_name("project.py")
     source.write_text(
         source.read_text().replace(
-            'return params["quantity"]', 'return params["quantity"] * 2'
+            'return values["quantity"]', 'return values["quantity"] * 2'
         )
     )
     changed: subprocess.CompletedProcess = subprocess.run(
-        command, capture_output=True, check=True
+        [*command, "--reuse"], capture_output=True, check=True
     )
     assert (
         b"read 14" in changed.stderr
@@ -107,11 +120,11 @@ def test_given_equal_input_content_when_reusing_then_only_changed_nodes_execute(
     @asset(cache=True)
     def total(ctx: AssetContext, orders: int) -> int:
         calls.append(orders)
-        return orders * int(str(ctx.params["quantity"]))
+        return orders * int(str(ctx.vars["quantity"]))
 
     @asset(name="total", cache=True)
     def revised(ctx: AssetContext, orders: int) -> int:
-        return orders + int(str(ctx.params["quantity"]))
+        return orders + int(str(ctx.vars["quantity"]))
 
     store: BlobStore = BlobStore(
         uri=uri, database=tmp_path / "control.db", cache=tmp_path / "a"
@@ -141,9 +154,9 @@ def test_given_equal_input_content_when_reusing_then_only_changed_nodes_execute(
                 function=function,
                 run_id=source.run_id,
                 inputs={"orders": source},
-                params={"quantity": quantity},
+                vars={"quantity": quantity},
                 config_fingerprint=config,
-                no_cache=bypass,
+                reuse=not bypass,
             )
         )
     assert outputs[1] == outputs[0] and len(set(outputs)) == test_case.expected_size
@@ -199,12 +212,20 @@ def test_given_an_unusable_cached_result_when_requested_then_execute_again(
         manifest.model_dump_json().encode(),
     )
     second: ArtifactVersion = run_asset(
-        store=store, function=orders, run_id=UUID(int=run_id.int + 1), inputs={}
+        store=store,
+        function=orders,
+        run_id=UUID(int=run_id.int + 1),
+        inputs={},
+        reuse=True,
     )
     assert second != first
     assert load_input(store=store, version=second) == 2
     obstore.delete(store.backend, f"{version_prefix(second)}/value.json")
     third: ArtifactVersion = run_asset(
-        store=store, function=orders, run_id=UUID(int=run_id.int + 2), inputs={}
+        store=store,
+        function=orders,
+        run_id=UUID(int=run_id.int + 2),
+        inputs={},
+        reuse=True,
     )
     assert load_input(store=store, version=third) == test_case.expected_size

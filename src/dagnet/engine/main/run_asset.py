@@ -14,21 +14,19 @@ def run_asset(
     function: Callable[..., object],
     run_id: UUID,
     inputs: Mapping[str, ArtifactVersion],
-    partition: tuple[tuple[str, str], ...] = (),
     item: str | None = None,
-    params: dict[str, object] | None = None,
+    vars: dict[str, object] | None = None,
     config_fingerprint: str = "",
-    no_cache: bool = False,
+    reuse: bool = False,
 ) -> ArtifactVersion:
     task: ArtifactVersion | Callable[[], ArtifactVersion] = prepare_asset(
         store=store,
         function=function,
         run_id=run_id,
         inputs=inputs,
-        partition=partition,
         item=item,
-        params=params or {},
+        vars=vars or {},
         config_fingerprint=config_fingerprint,
-        no_cache=no_cache,
+        reuse=reuse,
     )
     return task if isinstance(task, ArtifactVersion) else task()

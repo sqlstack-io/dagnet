@@ -22,15 +22,15 @@ class AssetBuild:
         *,
         store: BlobStore,
         run_id: UUID,
-        params: dict[str, object],
+        vars: dict[str, object],
         config_fingerprint: str,
-        no_cache: bool,
+        reuse: bool,
     ) -> None:
         self.store = store
         self.run_id = run_id
-        self.params = params
+        self.vars = vars
         self.config_fingerprint = config_fingerprint
-        self.no_cache = no_cache
+        self.reuse = reuse
         self.functions: dict[str, Callable[..., object]] = {}
         self.parents: dict[str, list[str]] = {}
         self.pending: dict[str, Callable[[], ArtifactVersion]] = {}
@@ -87,9 +87,9 @@ class AssetBuild:
             function=self.functions[key],
             run_id=self.run_id,
             inputs={name: self.results[name] for name in self.parents[key]},
-            params=deepcopy(self.params),
+            vars=deepcopy(self.vars),
             config_fingerprint=self.config_fingerprint,
-            no_cache=self.no_cache,
+            reuse=self.reuse,
         )
         if isinstance(task, ArtifactVersion):
             self.results[key] = task
