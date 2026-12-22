@@ -1,6 +1,5 @@
 """Build local assets or preview tracked cleanup."""
 
-import os
 import shutil
 import signal
 import sys
@@ -8,17 +7,20 @@ from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
-from dagnet._native import dispatch_cli_arguments, init_project, project_environment
+from dagnet._native import dispatch_cli_arguments, init_project
 from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.cli._helpers.load_environment import load_environment
 from dagnet.cli.constants import (
     DEBUG,
-    ENV_FILE,
     INIT,
     JANITOR,
+    LOCATION,
+    PUBLISH,
 )
 from dagnet.cli.main._build import build_assets
 from dagnet.cli.main._cleanup import cleanup
 from dagnet.cli.main._debug import debug_project
+from dagnet.cli.main._location import publication_command
 from dagnet.cli.main._project import configure_project
 from dagnet.provider.exceptions import ProviderSetupError, ProviderTeardownError
 from dagnet.python_nodes.main.execution_limit_seconds import execution_limit_seconds
@@ -43,24 +45,13 @@ def dgn() -> int:
         label = args.command.title()
         if args.command == INIT:
             return _init(args)
+        if args.command in (PUBLISH, LOCATION):
+            return publication_command(args)
         args = configure_project(args)
         target: dict = args.config["targets"][args.target]
-        pairs, warning = project_environment(
-            args.project.parent,
-            target.get(ENV_FILE, args.config.get(ENV_FILE)),
-            args.target if ENV_FILE in target else None,
-        )
-        if warning:
-            print(warning, file=sys.stderr)
-        for name, value in pairs or ():
-            if name in os.environ and os.environ[name] != value:
-                print(
-                    f"{name}: env_file value used; the environment's differs",
-                    file=sys.stderr,
-                )
-            os.environ[name] = value
+        names: list[str] = load_environment(args=args, target=target)
         if args.command == DEBUG:
-            return debug_project(args=args, env_names=[k for k, _ in pairs or ()])
+            return debug_project(args=args, env_names=names)
         if args.command == JANITOR:
             return cleanup(args)
         duration: str | None = target.get("execution_limits", {}).get("max_duration")

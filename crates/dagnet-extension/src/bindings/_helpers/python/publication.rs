@@ -1,9 +1,17 @@
 //! The CLI and location use the same authenticated origin and refusal handling as a worker.
 
+use crate::bindings::_helpers::python::commands::LOGIN_HOST;
 use dagnet_api::api::main::{client_response::client_response, connect_client::connect_client};
-use dagnet_api::api::models::{ClientRelease, ControlClient};
+use dagnet_api::api::models::ClientRelease;
+use dagnet_commands::person_login::main::{
+    authorized::authorized, connect::connect, environment_api_key::environment_api_key,
+    load_credential::load_credential,
+};
+use dagnet_commands::person_login::models::{PersonClient, PersonCredential};
+use dagnet_server::api::main::transport::parse_origin_with::parse_origin_with;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{PyErr, PyResult, Python, pyclass, pymethods};
+use reqwest::{Method, Url};
 use serde_json::Value;
 use tokio::runtime::{Builder, Runtime};
 const HTTPS: &str = "https";
@@ -11,33 +19,57 @@ const HTTPS: &str = "https";
 #[pyclass(module = "dagnet._native")]
 pub(crate) struct PublicationClient {
     runtime: Runtime,
-    connection: ControlClient,
+    base: Url,
+    caller: Caller,
+}
+
+enum Caller {
+    Key(reqwest::Client),
+    Session(PersonClient, Box<PersonCredential>),
 }
 
 #[pymethods]
 impl PublicationClient {
     #[new]
-    fn new(origin: &str, credential: &str, location: &str, target: &str) -> PyResult<Self> {
-        let mut connection = connect_client(
-            origin,
-            credential,
-            ClientRelease {
-                header: "x-dagnet-version",
-                version: Some(env!("CARGO_PKG_VERSION")),
-            },
-        )
-        .map_err(invalid)?;
-        if connection.base_url.scheme() != HTTPS
-            && !matches!(
-                connection.base_url.host_str(),
-                Some("localhost" | "127.0.0.1" | "[::1]")
+    #[pyo3(signature=(origin, credential, location, target))]
+    fn new(origin: &str, credential: Option<&str>, location: &str, target: &str) -> PyResult<Self> {
+        let key = match credential {
+            Some(token) => Some(token.to_owned()),
+            None => environment_api_key(LOGIN_HOST.key_env)?,
+        };
+        let (mut base, caller) = if let Some(key) = key {
+            let connection = connect_client(
+                origin,
+                &key,
+                ClientRelease {
+                    header: "x-dagnet-version",
+                    version: Some(env!("CARGO_PKG_VERSION")),
+                },
             )
-        {
-            return Err(PyValueError::new_err("Snapshot publication requires HTTPS"));
-        }
+            .map_err(invalid)?;
+            if connection.base_url.scheme() != HTTPS
+                && !matches!(
+                    connection.base_url.host_str(),
+                    Some("localhost" | "127.0.0.1" | "[::1]")
+                )
+            {
+                return Err(PyValueError::new_err("Snapshot publication requires HTTPS"));
+            }
+            (connection.base_url, Caller::Key(connection.client))
+        } else {
+            let origin = parse_origin_with(origin, "CLI", false).map_err(invalid)?;
+            let credential = load_credential(LOGIN_HOST, &origin)?
+                .ok_or_else(|| invalid("Not signed in; run dgn login or set DAGNET_API_KEY"))?;
+            (
+                Url::parse(&origin).map_err(invalid)?,
+                Caller::Session(connect(&origin, None)?, Box::new(credential)),
+            )
+        };
         let runtime = Builder::new_current_thread().enable_all().build()?;
-        connection.base_url = connection
-            .endpoint(&[
+        base.path_segments_mut()
+            .map_err(|()| invalid("Invalid server origin"))?
+            .pop_if_empty()
+            .extend([
                 "api",
                 "v1",
                 "locations",
@@ -45,11 +77,11 @@ impl PublicationClient {
                 "targets",
                 target,
                 "snapshots",
-            ])
-            .map_err(invalid)?;
+            ]);
         Ok(Self {
             runtime,
-            connection,
+            base,
+            caller,
         })
     }
 
@@ -61,15 +93,24 @@ impl PublicationClient {
         body: Option<&str>,
         upload: Option<Vec<u8>>,
     ) -> PyResult<String> {
-        let parts: Vec<&str> = segments.iter().map(String::as_str).collect();
-        let url = self.connection.endpoint(&parts).map_err(invalid)?;
-        let client = &self.connection.client;
+        let mut url = self.base.clone();
+        url.path_segments_mut()
+            .map_err(|()| invalid("Invalid server origin"))?
+            .extend(segments);
+        let send = |method| -> PyResult<_> {
+            Ok(match &self.caller {
+                Caller::Key(client) => client.request(method, url),
+                Caller::Session(client, credential) => {
+                    authorized(client, method, url.path(), credential)?
+                }
+            })
+        };
         let request = match (body, upload) {
-            (None, None) => client.get(url),
-            (Some(json), None) => client
-                .post(url)
-                .json(&serde_json::from_str::<Value>(json).map_err(invalid)?),
-            (None, Some(bytes)) => client.put(url).body(bytes),
+            (None, None) => send(Method::GET)?,
+            (Some(json), None) => {
+                send(Method::POST)?.json(&serde_json::from_str::<Value>(json).map_err(invalid)?)
+            }
+            (None, Some(bytes)) => send(Method::PUT)?.body(bytes),
             _ => return Err(PyValueError::new_err("Expected a single request body")),
         };
         let result: Value = py

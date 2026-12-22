@@ -21,7 +21,7 @@ const VARS: &str = "vars";
 const ZERO: &str = "0";
 const TERMINATOR: &str = "--";
 const REMOVED_PROJECT: &str = "--project";
-const LOGIN_HOST: LoginHost = LoginHost {
+pub(super) const LOGIN_HOST: LoginHost = LoginHost {
     program: "dgn",
     product: "DagNet",
     key_env: "DAGNET_API_KEY",

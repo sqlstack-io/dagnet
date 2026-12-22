@@ -1262,7 +1262,7 @@
     "name": "location",
     "parser": {
       "prog": "dgn location",
-      "description": "Ask a location to republish its current project.",
+      "description": "Serve uploaded snapshots or request a republish.",
       "groups": [
         {
           "title": "positional arguments"
@@ -1281,9 +1281,10 @@
           "dest": "location_command",
           "required": true,
           "choices": [
+            "serve",
             "republish"
           ],
-          "help": "request a new snapshot",
+          "help": "serve uploaded snapshots or request a republish",
           "group": 0
         },
         {
@@ -1354,6 +1355,65 @@
           ],
           "dest": "login_ca",
           "help": "for republish with a dgn login session, an additional trusted PEM CA certificate",
+          "group": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "publish",
+    "parser": {
+      "prog": "dgn publish",
+      "description": "Publish this checkout and wait for the location to compile it.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--server"
+          ],
+          "dest": "location_server_url",
+          "required": true,
+          "help": "control API HTTP or HTTPS origin, without credentials",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--location-id"
+          ],
+          "dest": "location_id",
+          "required": true,
+          "help": "registered location UUID",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--target"
+          ],
+          "dest": "target",
+          "required": true,
+          "help": "configured project target to compile",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--snapshot"
+          ],
+          "dest": "snapshot",
+          "help": "snapshot name (defaults to the Git branch; specify default explicitly)",
           "group": 1
         }
       ]

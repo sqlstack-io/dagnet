@@ -13,7 +13,7 @@ from dagnet.artifacts.main.open_artifact_store import open_artifact_store
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.cli._helpers.capture import capture_command
 from dagnet.cli._helpers.check_report import report_checks
-from dagnet.cli._helpers.discovery import node_functions, project_providers
+from dagnet.cli._helpers.discover_plan import discover_plan
 from dagnet.cli._helpers.run_outcomes import record_outcomes
 from dagnet.cli.constants import CHECK, DAG, PLAN
 from dagnet.cli.main._dag import render_dag
@@ -36,19 +36,7 @@ from dagnet.runtime.observability.main.run_scope import run_scope
 
 def build_assets(args: SimpleNamespace) -> int:
     print(f"Planning assets for {args.target}...", file=sys.stderr)
-    with redirect_stdout(sys.stderr):
-        providers: tuple[DiscoveredProvider, ...] = project_providers(
-            args.project.parent
-        )
-        plan: AssetPlan = AssetPlan(
-            node_functions(args.project.parent),
-            select=" ".join(args.select),
-            exclude=" ".join(args.exclude),
-            no_audits=args.no_audits,
-            target=args.target,
-            targets=set(args.config["targets"]),
-            checks_only=args.command == CHECK,
-        )
+    plan, providers = discover_plan(args)
     if args.command == DAG:
         return render_dag(args=args, plan=plan, providers=providers)
     print(f"Plan complete: {len(plan.order)} assets.", file=sys.stderr)

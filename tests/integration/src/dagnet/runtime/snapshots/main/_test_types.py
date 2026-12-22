@@ -22,3 +22,17 @@ class IgnoreCase:
     description: str
     pattern: str
     expected_files: list[str]
+
+
+@dataclass(frozen=True)
+class BundleCase:
+    description: str
+    value: str
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class GenerationCase:
+    description: str
+    typed: str
+    expected_roles: dict | None

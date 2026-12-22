@@ -20,7 +20,7 @@ def configure_project(args: SimpleNamespace) -> SimpleNamespace:
         )
     janitor: bool = args.command == JANITOR
     if args.command == DAG:
-        args.target = None
+        args.target = getattr(args, "target", None)
         args.select = []
         args.exclude = []
     if args.command in (DEBUG, DAG, CHECK):
