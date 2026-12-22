@@ -54,6 +54,7 @@ impl SupervisedWorker for AssetWorker {
         Self {
             claim,
             child,
+            report: None,
             stopping: None,
             exit: None,
             forced: false,
@@ -93,6 +94,7 @@ impl SupervisedWorker for AssetWorker {
                     session,
                     Some(RunOutcome::Failed),
                     "No compatible published snapshot",
+                    &Default::default(),
                 )
                 .await?;
             return Ok(LaunchResult::Rejected);
@@ -122,20 +124,29 @@ impl SupervisedWorker for AssetWorker {
         ] {
             command.env_remove(name).env_remove(format!("{name}_FILE"));
         }
+        let report = tempfile::tempfile()?;
         let child = LocalSpawn::prepare(
             command,
             &local.claim(self.claim.claim_id, Self::WORKER_NAMES),
         )
-        .and_then(LocalSpawn::spawn);
+        .and_then(|spawn| spawn.with_output(report.try_clone()?).spawn());
         match child {
             Ok(child) => {
+                self.report = Some(report);
                 self.child = Some(WorkerChild::Local(child));
-                self.claim.progress(session, None, "").await?;
+                self.claim
+                    .progress(session, None, "", &Default::default())
+                    .await?;
                 Ok(LaunchResult::Started)
             }
             Err(error) => {
                 self.claim
-                    .progress(session, Some(RunOutcome::Failed), &error.to_string())
+                    .progress(
+                        session,
+                        Some(RunOutcome::Failed),
+                        &error.to_string(),
+                        &Default::default(),
+                    )
                     .await?;
                 Ok(LaunchResult::Rejected)
             }
@@ -147,18 +158,33 @@ impl SupervisedWorker for AssetWorker {
         state: &RunObservation,
         event: &str,
     ) -> Result<(), ControlError> {
+        let report = self.outcomes();
+        let invalid = report.as_ref().err().copied();
+        let outcomes = report.unwrap_or_default();
         let result = if state.cancel_requested_at.is_some() {
             RunOutcome::Cancelled
-        } else if self.exit.and_then(WorkerExit::code) == Some(0) {
-            RunOutcome::Success
-        } else {
+        } else if self.exit.and_then(WorkerExit::code) != Some(0)
+            || invalid.is_some()
+            || outcomes.values().any(|v| *v == RunOutcome::Failed)
+        {
             RunOutcome::Failed
+        } else if outcomes.values().any(|v| *v == RunOutcome::Warn) {
+            RunOutcome::Warn
+        } else {
+            RunOutcome::Success
         };
         self.claim
             .progress(
                 session,
                 Some(result),
-                if result.succeeded() { "" } else { event },
+                if result.succeeded() {
+                    ""
+                } else if result == RunOutcome::Failed {
+                    invalid.unwrap_or(event)
+                } else {
+                    event
+                },
+                &outcomes,
             )
             .await
     }

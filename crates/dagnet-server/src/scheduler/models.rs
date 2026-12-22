@@ -358,6 +358,7 @@ pub struct AssetScheduler;
 #[derive(Debug)]
 pub struct AssetWorker {
     pub(crate) claim: AssetClaim,
+    pub(crate) report: Option<std::fs::File>,
     pub(crate) child: Option<crate::launchers::models::WorkerChild>,
     pub(crate) stopping: Option<(std::time::Instant, &'static str)>,
     pub(crate) exit: Option<dagnet_cli::workers::models::WorkerExit>,

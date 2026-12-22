@@ -178,8 +178,8 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
             commit(tx).await.expect("finish");
             assert_eq!(
                 rows.len(),
-                54,
-                "{}: 50 core tables, one publication table, one event log and two version tables",
+                55,
+                "{}: 50 core tables, two publication tables, one event log and two version tables",
                 test_case.description
             );
             assert!(rows.iter().all(|row| {
@@ -188,6 +188,10 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
                     .expect("table name")
                     .starts_with("dgn_")
             }));
+            assert!(
+                rows.iter()
+                    .any(|row| row["name"] == "dgn_development_locations")
+            );
             assert_eq!(components.len(), 3);
             assert_eq!(components[1]["component"], "events");
             assert_eq!(components[2]["component"], "publications");

@@ -23,6 +23,7 @@ impl AssetClaim {
         (store, lease): (&ControlStore, &SchedulerLease),
         outcome: Option<RunOutcome>,
         reason: &str,
+        nodes: &std::collections::BTreeMap<String, RunOutcome>,
     ) -> Result<(), ControlError> {
         let run = self.request.run_id;
         let kind = if outcome.is_some() {
@@ -44,24 +45,48 @@ impl AssetClaim {
             },
         };
         let change = json!({"run_id":run,"event_id":id,"claim_id":self.claim_id,"change":{"kind":kind,"outcome":outcome,"reason":reason}});
-        let (tx,_)=apply_event(begin(store,TransactionMode::Write).await?,(RunAuthority::Scheduler(lease),None),(&request,&change),(async |tx|Ok(tx),async |tx,_,_|{
-            let (mut tx,ids)=append(tx,vec![((run,id),kind,json!({"change":change}))]).await?;
-            let cursor=ids[0];
-            let now=tx.now;
-            let projection=match outcome {
-                None=>Projection::Started,
-                Some(result)=>{
-                    if result.succeeded(){
-                        (tx,_)=query(tx,"UPDATE {prefix}run_nodes SET status='success',ended_at=$2,changed_storage_id=$3 WHERE run_id=$1 AND kind='node' AND status='pending'",vec![Parameter::Id(run),Parameter::Time(now),Parameter::Integer(cursor)]).await?;
+        let (tx, _) = apply_event(
+            begin(store, TransactionMode::Write).await?,
+            (RunAuthority::Scheduler(lease), None),
+            (&request, &change),
+            (
+                async |tx| Ok(tx),
+                async |tx, _, _| {
+                    let tx = self.project_outcomes(tx, nodes).await?;
+                    let (mut tx, ids) =
+                        append(tx, vec![((run, id), kind, json!({"change":change}))]).await?;
+                    let cursor = ids[0];
+
+                    let projection = match outcome {
+                        None => Projection::Started,
+                        Some(result) => Projection::Finished {
+                            outcome: result,
+                            reason,
+                            check_blocked: false,
+                        },
+                    };
+                    tx = project_state::<AssetChangeRequest>(
+                        tx,
+                        (run, id, cursor),
+                        projection,
+                        async |tx, _| Ok((tx, false)),
+                    )
+                    .await?;
+                    if outcome.is_some() {
+                        release_nodes(tx, append, run, None).await
+                    } else {
+                        Ok(query(
+                            tx,
+                            "UPDATE {prefix}runs SET last_event_storage_id=$2 WHERE run_id=$1",
+                            vec![Parameter::Id(run), Parameter::Integer(cursor)],
+                        )
+                        .await?
+                        .0)
                     }
-                    Projection::Finished{outcome:result,reason,check_blocked:false}
-                }
-            };
-            tx=project_state::<AssetChangeRequest>(tx,(run,id,cursor),projection,async |tx,_|Ok((tx,false))).await?;
-            if outcome.is_some(){release_nodes(tx,append,run,None).await}else{
-                Ok(query(tx,"UPDATE {prefix}runs SET last_event_storage_id=$2 WHERE run_id=$1",vec![Parameter::Id(run),Parameter::Integer(cursor)]).await?.0)
-            }
-        })).await?;
+                },
+            ),
+        )
+        .await?;
         commit(tx).await?;
         Ok(())
     }

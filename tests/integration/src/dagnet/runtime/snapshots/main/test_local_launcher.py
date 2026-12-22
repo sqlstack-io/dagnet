@@ -23,8 +23,20 @@ from tests.integration.src.dagnet.runtime.snapshots.main._test_types import Laun
 @pytest.mark.parametrize(
     "test_case",
     [
-        LauncherCase("matching count", 17, "success"),
-        LauncherCase("failed check", 19, "failed"),
+        LauncherCase(
+            "matching count",
+            17,
+            "success",
+            "SELECT generation FROM dgn_publications WHERE snapshot_id=? AND generation IS NOT NULL",
+            1,
+        ),
+        LauncherCase(
+            "failed check",
+            19,
+            "failed",
+            "SELECT json_extract(cursor_json,'$.custom') FROM dgn_trigger_state WHERE cursor_json IS NOT NULL AND EXISTS (SELECT 1 FROM dgn_sensor_evaluation_events WHERE phase='completed' AND json_extract(fact_json,'$.request.snapshot_id')=? AND json_extract(fact_json,'$.outcome.skip_reason')='Checked orders')",
+            "19",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -77,6 +89,13 @@ def watch_orders(ctx, order_source):
     ctx.cursor = str(order_source.order_count)
     return SkipReason("Checked orders")
 """)
+    with (project / "python/nodes/orders.py").open("a") as module:
+        module.write('''
+@asset(tags=["daily"])
+def returns(ctx):
+    """No returns to process."""
+    return ctx.skip(reason="empty")
+''')
     archive: Path = tmp_path / "project.tar.zst"
     bundle: Bundle = pack_bundle(root=project, output=archive)
     path: Path = tmp_path / "bundles" / f"{bundle.code_hash}.tar.zst"
@@ -145,23 +164,20 @@ server_url="http://localhost"
                 env={**env, "DAGNET_LOCATION_TOKEN": token},
             )
             try:
-                while not db.execute(
-                    "SELECT 1 FROM dgn_sensor_evaluation_events WHERE phase='completed' AND json_extract(fact_json,'$.request.snapshot_id')=? AND json_extract(fact_json,'$.outcome.skip_reason')='Checked orders'",
-                    (snapshot,),
-                ).fetchone():
+                while not (
+                    observed := db.execute(test_case.wait_for, (snapshot,)).fetchone()
+                ):
                     assert publisher.poll() is None and time.monotonic() < deadline, (
                         log.read_text()
                     )
                     time.sleep(0.05)
-                assert db.execute(
-                    "SELECT json_extract(cursor_json,'$.custom') FROM dgn_trigger_state WHERE cursor_json IS NOT NULL"
-                ).fetchone() == (str(test_case.order_count),)
+                assert observed == (test_case.expected_observation,)
             finally:
                 publisher.terminate()
                 publisher.wait(timeout=10)
             while not (
                 row := db.execute(
-                    "SELECT status,worker_instance FROM dgn_runs WHERE snapshot_id=? AND ended_at IS NOT NULL ORDER BY queued_at LIMIT 1",
+                    "SELECT status,worker_instance,run_id FROM dgn_runs WHERE snapshot_id=? AND ended_at IS NOT NULL ORDER BY queued_at LIMIT 1",
                     (snapshot,),
                 ).fetchone()
             ):
@@ -169,7 +185,15 @@ server_url="http://localhost"
                     log.read_text()
                 )
                 time.sleep(0.1)
-            assert row == (test_case.expected_status, None), log.read_text()
+            assert row[:2] == (test_case.expected_status, None), log.read_text()
+            assert db.execute(
+                "SELECT node_key,kind,status FROM dgn_run_nodes WHERE run_id=? AND finished_storage_id IS NOT NULL ORDER BY node_key",
+                (row[2],),
+            ).fetchall() == [
+                ("asset:orders", "node", "success"),
+                ("asset:returns", "node", "skipped"),
+                ("check:counted", "check", test_case.expected_status),
+            ]
             assert f"verified {test_case.order_count} orders" in log.read_text()
         finally:
             server.terminate()

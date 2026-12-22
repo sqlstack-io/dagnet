@@ -43,6 +43,8 @@ class LauncherCase:
     description: str
     order_count: int
     expected_status: str
+    wait_for: str
+    expected_observation: str | int
 
 
 @dataclass(frozen=True)
@@ -64,3 +66,5 @@ class DeliveryCase:
     description: str
     kind: str
     expected_status: str
+    count: str
+    failed_checks: tuple[str, ...]

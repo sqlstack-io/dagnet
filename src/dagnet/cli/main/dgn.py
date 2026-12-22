@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from dagnet._native import init_project
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.cli._helpers.load_environment import load_environment
+from dagnet.cli._helpers.run_outcomes import worker_report
 from dagnet.cli.constants import (
     DEBUG,
     INIT,
@@ -45,6 +46,7 @@ def dgn(*, claim: dict | None = None) -> int:
             return _init(args)
         if args.command in (PUBLISH, LOCATION):
             return publication_command(args)
+        args.report = worker_report() if claim is not None else None
         if claim is not None:
             args.claim = claim
             args.job_settings = True

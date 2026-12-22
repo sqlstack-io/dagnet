@@ -293,6 +293,25 @@ fn prepare(
         }
     }
     for (name, sensor) in &declarations.sensors {
+        if let Some(condition) = &sensor.when {
+            if condition["kind"] != crate::sensors::constants::RUN_EVENT {
+                return Err(ControlError::Invalid(format!(
+                    "Sensor {name} requires polling or run_event; unsupported condition {}",
+                    condition["kind"]
+                )));
+            }
+            if !condition["job"]
+                .as_str()
+                .is_some_and(|key| declarations.jobs.contains_key(key))
+                || !condition["kinds"]
+                    .as_array()
+                    .is_some_and(|kinds| !kinds.is_empty())
+            {
+                return Err(ControlError::Invalid(format!(
+                    "Sensor {name} needs a known job and run event kinds"
+                )));
+            }
+        }
         if name.trim().is_empty()
             || sensor.description.trim().is_empty()
             || sensor.function.trim().is_empty()

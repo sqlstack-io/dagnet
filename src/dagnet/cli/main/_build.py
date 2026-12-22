@@ -130,7 +130,12 @@ def _execute(
     ):
         build.build(plan=plan, fail_fast=args.fail_fast, concurrency=args.concurrency)
         checks: dict[str, dict[str, object]] = run_checks(build)
-        record_outcomes(lifecycle=lifecycle, build=build, checks=checks)
+        record_outcomes(
+            lifecycle=lifecycle,
+            build=build,
+            checks=checks,
+            report=args.report,
+        )
     if args.command == CHECK:
         return report_checks(args=args, checks=checks)
     return _report(build=build, checks=checks, as_json=args.json)

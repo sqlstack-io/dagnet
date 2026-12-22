@@ -153,8 +153,9 @@ def count_orders(ctx, order_source):
 @pytest.mark.parametrize(
     "test_case",
     [
-        DeliveryCase("on success", "SUCCESS", "success"),
-        DeliveryCase("any terminal outcome", "COMPLETED", "success"),
+        DeliveryCase("failed check", "FAILED", "failed", "19", ("check:counted",)),
+        DeliveryCase("on success", "SUCCESS", "success", "17", ()),
+        DeliveryCase("any terminal outcome", "COMPLETED", "success", "17", ()),
     ],
     ids=lambda case: case.description,
 )
@@ -173,8 +174,10 @@ def test_given_repeated_polls_when_the_job_completes_then_one_run_delivers_one_e
 def count_orders(ctx, order_source):
     ctx.cursor = str(order_source.order_count)
     return RunRequest(job="orders_job",run_key="today")
-@sensor(description="Read success",minimum_interval_seconds=2,when=run_event(job="orders_job",kinds=[RunEventKind.{test_case.kind}]))
+@sensor(description="Read outcome",minimum_interval_seconds=2,when=run_event(job="orders_job",executed_successfully=["asset:orders"],kinds=[RunEventKind.{test_case.kind}]))
 def watch(ctx):
+    assert tuple(ctx.event.failed_checks) == {test_case.failed_checks!r}
+    assert not ctx.event.failed_nodes
     return SkipReason(ctx.event.job)
 """)
     executable: Path = Path(sys.executable).with_name("dgn")
@@ -183,7 +186,7 @@ def watch(ctx):
         dev: subprocess.Popen = subprocess.Popen(
             [executable, "dev", "--port", "0", "--triggers"],
             cwd=project,
-            env={**os.environ, "ORDER_COUNT": "17"},
+            env={**os.environ, "ORDER_COUNT": test_case.count},
             stdout=output,
             stderr=subprocess.STDOUT,
         )

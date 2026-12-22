@@ -37,6 +37,7 @@ reqwest.workspace = true
 
 dagnet-cli.workspace = true
 dagnet-process.workspace = true
+tempfile.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
@@ -44,7 +45,6 @@ rustix.workspace = true
 [dev-dependencies]
 dagnet-store = { workspace = true, features = ["test-support"] }
 stacker.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true
