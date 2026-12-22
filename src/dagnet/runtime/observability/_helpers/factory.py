@@ -14,6 +14,7 @@ from dagnet._native import (
 from dagnet.runtime.observability._helpers.identity import (
     current_execution_identity,
     current_invocation_external_context,
+    invocation_producer,
 )
 from dagnet.runtime.observability.exceptions import ObservabilityValidationError
 from dagnet.runtime.observability.models import ExecutionIdentity, LifecycleEvent
@@ -28,7 +29,7 @@ def create_lifecycle_event(
     payload: Mapping[str, JSONValue] = MappingProxyType({}),
     event_id: str | None = None,
     occurred_at: datetime | None = None,
-    producer: str = _DEFAULT_PRODUCER,
+    producer: str | None = None,
     producer_version: str | None = None,
 ) -> LifecycleEvent:
     identity: ExecutionIdentity | None = current_execution_identity()
@@ -36,6 +37,11 @@ def create_lifecycle_event(
         raise ObservabilityValidationError(
             "cannot create a lifecycle event without an active invocation identity"
         )
+    if producer is None:
+        host: tuple[str, str] | None = invocation_producer.get()
+        producer = _DEFAULT_PRODUCER if host is None else host[0]
+        if host is not None and producer_version is None:
+            producer_version = host[1]
     validate_lifecycle_producer(producer=producer, producer_version=producer_version)
     return LifecycleEvent(
         event_id=uuid4().hex if event_id is None else event_id,

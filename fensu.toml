@@ -17,6 +17,12 @@ max_positional_args = 1
 
 [[targets.python.rule_exceptions]]
 rule = "FFS120"
+path = "src/dagnet/runtime/observability/main/invocation_scope.py"
+symbols = ["invocation_scope"]
+reason = "Keep the positional invocation ID accepted by existing hosts while making the optional producer keyword-only."
+
+[[targets.python.rule_exceptions]]
+rule = "FFS120"
 path = "src/dagnet/runtime/user_code/classes/user_code_finder.py"
 symbols = ["UserCodeFinder.find_spec"]
 reason = "importlib calls meta-path finders positionally as find_spec(fullname, path, target)."

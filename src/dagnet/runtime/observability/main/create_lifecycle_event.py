@@ -17,7 +17,7 @@ def create_lifecycle_event(
     payload: Mapping[str, JSONValue] = MappingProxyType({}),
     event_id: str | None = None,
     occurred_at: datetime | None = None,
-    producer: str = "dagnet",
+    producer: str | None = None,
     producer_version: str | None = None,
 ) -> LifecycleEvent:
     """Create a validated lifecycle fact from the active execution identity."""

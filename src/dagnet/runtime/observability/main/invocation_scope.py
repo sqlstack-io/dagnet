@@ -8,8 +8,10 @@ from dagnet.runtime.observability.models import ExecutionIdentity
 
 
 @contextmanager
-def invocation_scope(invocation_id: str | None = None) -> Iterator[ExecutionIdentity]:
-    """Install a new invocation identity, generating its ID when omitted."""
+def invocation_scope(
+    invocation_id: str | None = None, *, producer: tuple[str, str] | None = None
+) -> Iterator[ExecutionIdentity]:
+    """Install an invocation identity and its host's optional product name and version."""
 
-    with _invocation_scope(invocation_id) as identity:
+    with _invocation_scope(invocation_id=invocation_id, producer=producer) as identity:
         yield identity

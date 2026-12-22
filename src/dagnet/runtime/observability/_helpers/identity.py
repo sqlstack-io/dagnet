@@ -19,6 +19,10 @@ _CURRENT_EXECUTION_IDENTITY: ContextVar[ExecutionIdentity | None] = ContextVar(
     "dagnet_execution_identity", default=None
 )
 
+invocation_producer: ContextVar[tuple[str, str] | None] = ContextVar(
+    "dagnet_invocation_producer", default=None
+)
+
 
 _IDENTITY_FIELD_NAMES: tuple[str, ...] = tuple(field.name for field in fields(ExecutionIdentity))
 
@@ -53,12 +57,18 @@ def _required_current_identity() -> ExecutionIdentity:
 
 
 @contextmanager
-def invocation_scope(invocation_id: str | None = None) -> Iterator[ExecutionIdentity]:
+def invocation_scope(
+    *, invocation_id: str | None, producer: tuple[str, str] | None
+) -> Iterator[ExecutionIdentity]:
     identity: ExecutionIdentity = ExecutionIdentity(
         invocation_id=uuid4().hex if invocation_id is None else invocation_id
     )
-    with identity_scope(identity) as installed:
-        yield installed
+    token: Token[tuple[str, str] | None] = invocation_producer.set(producer)
+    try:
+        with identity_scope(identity) as installed:
+            yield installed
+    finally:
+        invocation_producer.reset(token)
 
 
 def current_invocation_external_context() -> Mapping[str, JSONValue]:
