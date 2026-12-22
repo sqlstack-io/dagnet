@@ -1437,7 +1437,7 @@
             "--location-id"
           ],
           "dest": "location_id",
-          "help": "registered location UUID",
+          "help": "registered location name or UUID",
           "group": 1
         },
         {
@@ -1457,6 +1457,9 @@
           "dest": "snapshot",
           "help": "snapshot name (defaults to the Git branch; specify default explicitly)",
           "group": 1
+        },
+        {
+          "shared": "login_no_browser"
         },
         {
           "shared": "allow_http_login"

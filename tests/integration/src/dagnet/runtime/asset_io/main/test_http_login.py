@@ -95,7 +95,7 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
                 )
             )["location_id"]
             with (checkout / "dagnet_project.toml").open("a") as project:
-                project.write(f'location = "{location}"\n')
+                project.write('location = "orders"\n')
             token: str = json.loads(
                 subprocess.check_output(
                     [
@@ -153,7 +153,7 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
                     ):
                         with (tmp_path / "publish.log").open("w") as report:
                             command: subprocess.Popen[bytes] = subprocess.Popen(
-                                [*publish, "default"],
+                                [*publish, "default", "--no-browser"],
                                 cwd=checkout,
                                 stdout=subprocess.PIPE,
                                 stderr=report,

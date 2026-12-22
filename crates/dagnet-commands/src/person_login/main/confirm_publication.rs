@@ -3,9 +3,9 @@ use crate::person_login::{_helpers::session::flow::exchange, models::PersonClien
 pub async fn confirm_publication(
     program: &str,
     client: &PersonClient,
-    checkout: serde_json::Value,
+    (no_browser, checkout): (bool, serde_json::Value),
     report: &impl Fn(&str),
 ) -> std::io::Result<String> {
-    let (secret, _) = exchange(program, client, (false, Some(checkout)), report).await?;
+    let (secret, _) = exchange(program, client, (no_browser, Some(checkout)), report).await?;
     Ok(secret)
 }

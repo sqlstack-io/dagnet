@@ -16,7 +16,11 @@ from dagnet.snapshots.models import Bundle, Checkout
 
 
 def publish_checkout(
-    *, root: Path, typed: str | None, client: PublicationClient
+    *,
+    root: Path,
+    typed: str | None,
+    client: PublicationClient,
+    no_browser: bool = False,
 ) -> int:
     checkout: Checkout = read_checkout(root=root, typed=typed)
     print(f"Publishing snapshot {checkout.name}...", file=sys.stderr)
@@ -31,7 +35,10 @@ def publish_checkout(
         }
         client.prepare(
             checkout.name,
-            json.dumps({"source": source, "changed_files": checkout.changed_files}),
+            (
+                no_browser,
+                json.dumps({"source": source, "changed_files": checkout.changed_files}),
+            ),
         )
         path: list[str] = [checkout.name, "bundles", bundle.code_hash, str(bundle.size)]
         if json.loads(client.request(path)) is not True:
