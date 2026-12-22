@@ -125,6 +125,10 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
             )
             try:
                 publish: list = [dgn, "publish", "--snapshot"]
+                (checkout / "roles.toml").write_text(
+                    '[roles.publishers]\ndescription="Publish orders"\n'
+                    '[[roles.publishers.grants]]\nnodes=["tag:daily"]\npermissions=["snapshot.publish"]\n'
+                )
                 named: subprocess.CompletedProcess[str] = subprocess.run(
                     [*publish, "review"],
                     cwd=checkout,
@@ -136,7 +140,17 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
                 assert "Published snapshot review, generation 1" in named.stdout
                 assert "plain HTTP" in named.stderr
                 with closing(sqlite3.connect(database)) as connection:
-                    for approve in (False, True):
+                    assert (
+                        connection.execute(
+                            "SELECT role_key FROM dgn_effective_roles"
+                        ).fetchall()
+                        == []
+                    )
+                    for approve, granting_role, generation in (
+                        (False, "admin", 0),
+                        (True, "admin", 1),
+                        (True, "publishers", 2),
+                    ):
                         with (tmp_path / "publish.log").open("w") as report:
                             command: subprocess.Popen[bytes] = subprocess.Popen(
                                 [*publish, "default"],
@@ -175,7 +189,8 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
                                         urlopen(decision, timeout=5)
                                     assert denied.value.code == 403, denied.value.read()
                                 connection.execute(
-                                    "UPDATE dgn_role_assignments SET role_key='admin' WHERE principal_id IN (SELECT principal_id FROM dgn_sessions)"
+                                    "UPDATE dgn_role_assignments SET role_key=?, location_id=?, target='local' WHERE principal_id IN (SELECT principal_id FROM dgn_sessions)",
+                                    (granting_role, location),
                                 )
                                 connection.commit()
                                 with urlopen(decision, timeout=5) as accepted:
@@ -188,7 +203,7 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
                                     tmp_path / "publish.log"
                                 ).read_text()
                                 assert (
-                                    b"Published snapshot default, generation 1"
+                                    f"Published snapshot default, generation {generation}".encode()
                                     in result
                                 ) == approve
                             finally:

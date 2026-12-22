@@ -311,6 +311,12 @@ pub(crate) async fn finish(
                 manifest_digest: digest,
                 published_at: tx.now,
             };
+            let tx = crate::access::main::publish_custom_roles::publish_custom_roles(
+                tx,
+                &snapshot,
+                declarations.roles,
+            )
+            .await?;
             let tx = publish_jobs(tx, &snapshot, &declarations.jobs, &BTreeMap::new()).await?;
             let (tx, dropped) = publish_schedules(tx, &snapshot, declarations.schedules).await?;
             if !dropped.is_empty() {
@@ -357,8 +363,22 @@ fn prepare(
     }
     let bytes = canonical_bytes(&graph).map_err(|_| invalid())?;
     let manifest_digest = sha256_hex(&bytes);
-    let declarations =
+    let mut declarations =
         AssetDeclarations::deserialize(&graph).map_err(|e| ControlError::Invalid(e.to_string()))?;
+    declarations.roles = crate::access::_helpers::custom_roles::decode_roles(graph.get("roles"))?;
+    for grant in declarations.roles.values().flatten() {
+        if grant.resolved_nodes.keys().ne(grant.nodes.iter())
+            || grant
+                .resolved_nodes
+                .values()
+                .flatten()
+                .any(|key| !nodes.contains_key(key))
+        {
+            return Err(ControlError::Invalid(
+                "Role selectors must resolve to known snapshot nodes".into(),
+            ));
+        }
+    }
     for (name, job) in &declarations.jobs {
         if name.trim().is_empty()
             || job.description.trim().is_empty()

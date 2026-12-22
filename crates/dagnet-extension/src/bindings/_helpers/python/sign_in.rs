@@ -1,6 +1,6 @@
 //! The standalone host supplies its own names to the shared sign-in and administration routes.
-use crate::bindings::models::Action;
 use dagnet_api::api::main::access_routes::access_routes;
+use dagnet_server::access::models::Action;
 use dagnet_server::api::main::identity::{
     configure::configure, publish_group_roles::publish_group_roles,
 };

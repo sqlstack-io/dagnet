@@ -22,7 +22,24 @@ from tests.integration.src.dagnet.runtime.snapshots.main.helpers import replies
     "test_case",
     [
         GenerationCase("branch", "review", None),
-        GenerationCase("scheduled", "default", {"name": "readers"}),
+        GenerationCase(
+            "scheduled",
+            "default",
+            {
+                "readers": {
+                    "description": "View orders",
+                    "grants": [
+                        {
+                            "nodes": ["tag:daily"],
+                            "permissions": ["view"],
+                            "resolved_nodes": {
+                                "tag:daily": ["asset:orders", "check:counted"]
+                            },
+                        }
+                    ],
+                }
+            },
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -33,7 +50,9 @@ def test_given_uploaded_checkout_when_location_compiles_then_only_default_suppli
     root: Path = shutil.copytree(
         Path("crates/dagnet-cli/tests/dispatch/orders"), tmp_path / "orders"
     )
-    (root / "roles.toml").write_text('name = "readers"')
+    (root / "roles.toml").write_text(
+        '[roles.readers]\ndescription="View orders"\n[[roles.readers.grants]]\nnodes=["tag:daily"]\npermissions=["view"]\n'
+    )
     (root / "python/nodes/credentials.py").write_text(
         'import os\nassert not {"DAGNET_LOCATION_TOKEN", "DAGNET_API_KEY", "DAGNET_CONTROL_DATABASE_URL"}.intersection(os.environ)\n'
     )

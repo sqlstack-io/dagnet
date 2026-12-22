@@ -209,6 +209,8 @@ pub(crate) enum StoredSchedule {
 
 #[derive(Debug, Deserialize, Default)]
 pub(crate) struct AssetDeclarations {
+    #[serde(skip)]
+    pub(crate) roles: BTreeMap<String, Vec<crate::access::types::RoleGrant>>,
     #[serde(default)]
     pub(crate) jobs: BTreeMap<String, JobDefinition<serde_json::Value>>,
     #[serde(default)]
