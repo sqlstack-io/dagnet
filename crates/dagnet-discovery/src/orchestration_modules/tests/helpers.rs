@@ -3,16 +3,19 @@ use crate::orchestration_modules::models::{
     SourcePosition,
 };
 
-/// The authoring module the cases import from, and the names it no longer offers.
+/// The authoring module the cases import from, and its public exports.
 pub(super) const AUTHORING: AuthoringModule = AuthoringModule {
     name: "dagnet.orchestration",
-    removed_names: &[
-        "job",
-        "job_group",
-        "schedule",
-        "calendar_schedule",
-        "on_failure",
-        "resources",
+    exported_names: &[
+        "RunEventKind",
+        "RunRequest",
+        "calendar",
+        "check_event",
+        "node_event",
+        "platform_event",
+        "run_event",
+        "sensor",
+        "source_new_data",
     ],
 };
 
