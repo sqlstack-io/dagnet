@@ -28,7 +28,7 @@ def project_imports(root: Path) -> Iterator[None]:
         sys.path[:] = previous
 
 
-def _modules(*, root: Path, folder: str) -> Iterator[ModuleType]:
+def project_modules(*, root: Path, folder: str) -> Iterator[ModuleType]:
     for path in sorted((root / folder).rglob("*.py")):
         if path.name == PACKAGE_INIT:
             continue
@@ -41,7 +41,7 @@ def _modules(*, root: Path, folder: str) -> Iterator[ModuleType]:
 
 
 def node_functions(root: Path) -> Iterator[Callable[..., object]]:
-    for module in _modules(root=root, folder="python/nodes"):
+    for module in project_modules(root=root, folder="python/nodes"):
         for _, value in inspect.getmembers(module, inspect.isfunction):
             if value.__module__ == module.__name__:
                 yield value
@@ -49,7 +49,7 @@ def node_functions(root: Path) -> Iterator[Callable[..., object]]:
 
 def project_providers(root: Path) -> tuple[DiscoveredProvider, ...]:
     found: dict[str, DiscoveredProvider] = {}
-    for module in _modules(root=root, folder="python/providers"):
+    for module in project_modules(root=root, folder="python/providers"):
         for _, cls in inspect.getmembers(module, inspect.isclass):
             if (
                 cls.__module__ != module.__name__

@@ -163,8 +163,13 @@ pub(crate) fn dispatch_cli_arguments<'py>(
         Err(status) => return Ok((None, Some(status))),
         Ok(args) => args,
     };
-    if dagnet_commands::argv::main::text::text(&args, "command").as_deref() == Some("dev") {
+    let command = dagnet_commands::argv::main::text::text(&args, "command");
+    if matches!(command.as_deref(), Some("dev" | "sensor")) {
         let interpreter = std::path::PathBuf::from(sys.getattr("executable")?.extract::<String>()?);
+        if command.as_deref() == Some("sensor") {
+            let code = py.detach(|| super::sensor::run(&args, &interpreter));
+            return Ok((None, code.map(i64::from)));
+        }
         let executable =
             std::path::absolute(sys.getattr("argv")?.get_item(0)?.extract::<String>()?)?;
         let code = py.detach(|| {

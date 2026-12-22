@@ -3,6 +3,8 @@
 APPROVAL: frozenset[str] = frozenset({"y", "yes"})
 DEBUG: str = "debug"
 PAUSED: str = "paused"
+MAX_SENSOR_RUN_REQUESTS: int = 100
+CONTEXT: str = "ctx"
 MISSING: str = "missing"
 INIT: str = "init"
 JANITOR: str = "janitor"

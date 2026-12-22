@@ -35,7 +35,7 @@ def development_snapshot() -> None:
         with chdir(project):
             graph: dict = compile_snapshot(name="default", target=sys.argv[1])
     if sys.argv[2] == PAUSED:
-        for declaration in graph["schedules"].values():
+        for declaration in (*graph["schedules"].values(), *graph["sensors"].values()):
             declaration["default_status"] = PAUSED
     print(
         json.dumps(

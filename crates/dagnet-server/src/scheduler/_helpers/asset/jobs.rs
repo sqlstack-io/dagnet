@@ -50,16 +50,33 @@ impl AdmissionRequest for AssetRun {
     }
 }
 impl AssetRun {
+    pub(crate) async fn enqueue(
+        &self,
+        tx: ControlTransaction,
+    ) -> Result<ControlTransaction, ControlError> {
+        let tx = queue_members(tx, &[self], AssetRun::project, append).await?;
+        let nodes: Vec<Value> = self
+            .selection
+            .iter()
+            .map(|key| json!({"run_id":self.run_id,"node_key":key,"writes":self.write_set.contains(key)}))
+            .collect();
+        insert_pending_nodes(tx, nodes).await
+    }
+
     fn project(&self) -> QueuedRun<'_> {
         QueuedRun {
             admission: self.admission(),
             image_id: None,
             kind: "job",
-            origin: "schedule",
+            origin: if self.tick_id.is_some() {
+                "schedule"
+            } else {
+                "sensor"
+            },
             job_key: Some(&self.job_key),
             root_run_id: self.run_id,
             trigger_id: Some(self.trigger_id),
-            tick_id: Some(self.tick_id),
+            tick_id: self.tick_id,
             rerun_of_run_id: None,
             requested_by: "system:scheduler",
             selection: &self.selection,
@@ -129,7 +146,7 @@ impl SchedulerHost for AssetScheduler {
         let job = &trigger.job_json;
         let request = AssetRun {
             run_id,
-            tick_id,
+            tick_id: Some(tick_id),
             trigger_id: trigger.trigger_id,
             location_id: trigger.location_id,
             target: trigger.target.clone(),
@@ -140,22 +157,25 @@ impl SchedulerHost for AssetScheduler {
             settings: job.settings.clone(),
             pools: job.pools.clone(),
         };
-        let tx = queue_members(tx, &[&request], AssetRun::project, append).await?;
-        let nodes: Vec<Value> = job
-            .selection
-            .iter()
-            .map(|key| json!({"run_id":run_id,"node_key":key,"writes":writes.contains(key)}))
-            .collect();
-        insert_pending_nodes(tx, nodes).await
+        request.enqueue(tx).await
     }
     async fn sensor(
-        _: &ControlStore,
-        _: &SchedulerLease,
-        (id, _): (Uuid, Option<&str>),
+        store: &ControlStore,
+        lease: &SchedulerLease,
+        scope: (Uuid, Option<&str>),
     ) -> Result<Option<usize>, ControlError> {
-        Err(ControlError::Invalid(format!(
-            "Sensor {id} requires a location evaluation"
-        )))
+        use crate::sensors::{
+            main::{
+                begin_sensor_evaluation::begin_sensor_evaluation, complete_sensor::complete_sensor,
+            },
+            models::AssetSensor,
+        };
+        let Some(request) = begin_sensor_evaluation::<AssetSensor>(store, lease, scope).await?
+        else {
+            return Ok(None);
+        };
+        complete_sensor(store, lease, &request).await?;
+        Ok(Some(0))
     }
     async fn skip(
         store: &ControlStore,

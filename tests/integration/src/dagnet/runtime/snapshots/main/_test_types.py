@@ -50,3 +50,17 @@ class DevelopmentCase:
     description: str
     options: tuple[str, ...]
     expected_status: str
+
+
+@dataclass(frozen=True)
+class PollCase:
+    description: str
+    key: str
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class DeliveryCase:
+    description: str
+    kind: str
+    expected_status: str

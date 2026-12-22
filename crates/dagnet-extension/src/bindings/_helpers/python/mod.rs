@@ -5,6 +5,7 @@ pub(crate) mod project;
 pub(crate) mod publication;
 pub(crate) mod runs;
 pub(crate) mod selection;
+pub(crate) mod sensor;
 pub(crate) mod server;
 pub(crate) mod snapshot;
 pub(crate) mod store;

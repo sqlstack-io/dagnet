@@ -67,12 +67,25 @@ def test_given_a_local_launcher_when_the_checkout_changes_then_it_runs_the_pinne
     (project / "python/nodes/credentials.py").write_text(
         'import os\nassert not {"DAGNET_LOCATION_TOKEN", "DAGNET_API_KEY", "DAGNET_CONTROL_DATABASE_URL"}.intersection(os.environ)\n'
     )
+    (
+        project / "orchestration/watch.py"
+    ).write_text("""from dagnet.orchestration import sensor, SkipReason
+import os
+@sensor(description="Check the published provider.")
+def watch_orders(ctx, order_source):
+    assert not {"DAGNET_LOCATION_TOKEN", "DAGNET_API_KEY", "DAGNET_CONTROL_DATABASE_URL"}.intersection(os.environ)
+    ctx.cursor = str(order_source.order_count)
+    return SkipReason("Checked orders")
+""")
     archive: Path = tmp_path / "project.tar.zst"
     bundle: Bundle = pack_bundle(root=project, output=archive)
     path: Path = tmp_path / "bundles" / f"{bundle.code_hash}.tar.zst"
     path.parent.mkdir()
     archive.rename(path)
     (project / "python/nodes/orders.py").write_text(
+        'raise RuntimeError("wrong checkout")'
+    )
+    (project / "orchestration/watch.py").write_text(
         'raise RuntimeError("wrong checkout")'
     )
     snapshot: str = str(uuid4())
@@ -133,13 +146,16 @@ server_url="http://localhost"
             )
             try:
                 while not db.execute(
-                    "SELECT generation FROM dgn_publications WHERE snapshot_id=?",
+                    "SELECT 1 FROM dgn_sensor_evaluation_events WHERE phase='completed' AND json_extract(fact_json,'$.request.snapshot_id')=? AND json_extract(fact_json,'$.outcome.skip_reason')='Checked orders'",
                     (snapshot,),
-                ).fetchone()[0]:
+                ).fetchone():
                     assert publisher.poll() is None and time.monotonic() < deadline, (
                         log.read_text()
                     )
                     time.sleep(0.05)
+                assert db.execute(
+                    "SELECT json_extract(cursor_json,'$.custom') FROM dgn_trigger_state WHERE cursor_json IS NOT NULL"
+                ).fetchone() == (str(test_case.order_count),)
             finally:
                 publisher.terminate()
                 publisher.wait(timeout=10)

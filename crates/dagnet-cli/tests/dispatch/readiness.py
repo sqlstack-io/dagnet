@@ -116,6 +116,7 @@ def main() -> None:
             "server",
             "scheduler",
             "dev",
+            "sensor",
             "admin",
             "login",
             "logout",

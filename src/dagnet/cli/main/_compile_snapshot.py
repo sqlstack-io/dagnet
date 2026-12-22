@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from dagnet.cli._helpers.dag_document import dag_document
 from dagnet.cli._helpers.discover_plan import discover_plan
 from dagnet.cli._helpers.discovery import project_imports
+from dagnet.cli._helpers.sensors import sensor_definitions
 from dagnet.cli.constants import DAG
 from dagnet.cli.main._project import configure_project
 from dagnet.engine.classes.asset_plan import AssetPlan
@@ -43,7 +44,7 @@ def compile_snapshot(*, name: str, target: str) -> dict:
 def _declarations(*, args: SimpleNamespace, plan: AssetPlan) -> dict:
     result: dict = {}
     root: Path = args.project.parent / "orchestration"
-    for folder in ("jobs", "schedules", "sensors", "calendars", "job_groups"):
+    for folder in ("jobs", "schedules", "calendars", "job_groups"):
         declarations: dict = {}
         for path in sorted((root / folder).rglob("*.toml")):
             declaration: dict = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -53,6 +54,9 @@ def _declarations(*, args: SimpleNamespace, plan: AssetPlan) -> dict:
             declarations[key] = declaration
         result[folder] = declarations
     targets: set[str] = set(args.config["targets"])
+    result["sensors"] = sensor_definitions(
+        root=args.project.parent, target=args.target, targets=targets
+    )
     jobs: dict = result["jobs"]
     for name, job in list(jobs.items()):
         job.pop("name")

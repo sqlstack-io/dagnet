@@ -6,11 +6,12 @@ import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from dagnet._native import PublicationClient
 from dagnet.cli.constants import LOCATION, LOCATION_TOKEN_ENV
 from dagnet.cli.main._publication import publish_checkout
+from dagnet.cli.main._evaluate_pinned import evaluate_pinned
 from dagnet.snapshots.exceptions import SnapshotError
 from dagnet.snapshots.main.bundle_store import bundle_store
 from dagnet.snapshots.main.compile_generation import compile_generation
@@ -36,10 +37,27 @@ def publication_command(args: SimpleNamespace) -> int:
     print(f"Serving location {location} for {args.target}...", file=sys.stderr)
     cache: Path = Path.home() / ".dagnet" / "locations" / str(location)
     cache.mkdir(parents=True, exist_ok=True)
+    session: str = str(uuid4())
     while True:
         pending: dict | None = json.loads(client.request(["pending"]))
         if pending is None:
-            time.sleep(1)
+            work: dict | None = json.loads(
+                client.request(["work"], json.dumps(session))
+            )
+            if work is None:
+                time.sleep(1)
+                continue
+            outcome: dict = evaluate_pinned(work=work, cache=cache)
+            client.request(
+                ["work", work["evaluation"]["evaluation_id"]],
+                json.dumps(
+                    {
+                        "session_id": session,
+                        "claim_id": work["claim_id"],
+                        "outcome": outcome,
+                    }
+                ),
+            )
             continue
         result: dict = _compile(
             pending=pending, location=location, cache=cache, target=args.target

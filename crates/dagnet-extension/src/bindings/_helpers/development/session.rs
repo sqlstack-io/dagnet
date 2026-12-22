@@ -165,6 +165,17 @@ pub(super) async fn serve(
         });
         finish(DevStep::Scheduler, String::new());
     }
+    if schedule && triggers {
+        roles.spawn(
+            Some("sensors"),
+            serve_sensors(
+                store.clone(),
+                (location_id, published.target.clone()),
+                (interpreter.clone(), root.clone()),
+                signal.clone(),
+            ),
+        );
+    }
     let probe = Liveness::server(&store);
     let mut location_stop = signal.clone();
     roles.spawn(None, async move {
@@ -263,4 +274,48 @@ async fn publish(
         snapshot_id: id.to_string(),
     })));
     Ok(())
+}
+
+async fn serve_sensors(
+    control: ControlStore,
+    (location_id, target): (Uuid, String),
+    (python, directory): (PathBuf, PathBuf),
+    mut shutdown: watch::Receiver<bool>,
+) -> Result<(), ControlError> {
+    let session_id = Uuid::now_v7();
+    let calls = async {
+        loop {
+            if let Some(work) = dagnet_server::sensors::main::poll_sensor::poll_sensor(
+                &control,
+                (location_id, &target),
+                session_id,
+            )
+            .await?
+            {
+                let id = serde_json::from_value(work["evaluation"]["evaluation_id"].clone())
+                    .map_err(|e| ControlError::Invalid(e.to_string()))?;
+                let outcome = crate::bindings::_helpers::python::sensor::invoke(
+                    (&python, &directory),
+                    work.clone(),
+                    dagnet_server::sensors::constants::MAX_SENSOR_TIMEOUT_SECONDS + 300,
+                )
+                .await
+                .unwrap_or_else(|error| {
+                    dagnet_server::sensors::models::SensorFunctionOutcome::Failed {
+                        error: error.to_string(),
+                    }
+                });
+                let answer = dagnet_server::sensors::models::SensorAnswer {
+                    session_id,
+                    claim_id: serde_json::from_value(work["claim_id"].clone())
+                        .map_err(|e| ControlError::Invalid(e.to_string()))?,
+                    outcome,
+                };
+                dagnet_server::platform::main::work::complete_location_work::complete_location_work::<dagnet_server::sensors::models::SensorWork>(&control,(location_id,id),(&answer,&())).await?;
+            } else {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        }
+    };
+    tokio::select! {_=shutdown.changed()=>Ok(()),result=calls=>result}
 }

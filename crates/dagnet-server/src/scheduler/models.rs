@@ -380,7 +380,7 @@ pub struct AssetRun {
     pub snapshot_id: Uuid,
     pub job_key: String,
     pub trigger_id: Uuid,
-    pub tick_id: Uuid,
+    pub tick_id: Option<Uuid>,
     pub selection: std::collections::BTreeSet<String>,
     pub write_set: std::collections::BTreeSet<String>,
     pub settings: std::collections::BTreeMap<String, serde_json::Value>,

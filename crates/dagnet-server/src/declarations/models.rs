@@ -213,4 +213,6 @@ pub(crate) struct AssetDeclarations {
     pub(crate) jobs: BTreeMap<String, JobDefinition<serde_json::Value>>,
     #[serde(default)]
     pub(crate) schedules: BTreeMap<String, TriggerDefinition>,
+    #[serde(default)]
+    pub(crate) sensors: BTreeMap<String, crate::sensors::models::AssetSensor>,
 }

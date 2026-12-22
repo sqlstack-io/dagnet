@@ -141,6 +141,46 @@ pub(crate) async fn pending(
     ))
 }
 
+pub(crate) async fn poll(
+    State(store): State<ControlStore>,
+    Path((location, target)): Path<(Uuid, String)>,
+    (Extension(identity), Extension(targets)): (
+        Extension<TokenIdentity>,
+        Extension<PublicationTargets>,
+    ),
+    Json(session): Json<Uuid>,
+) -> Result<Json<Option<Value>>, ApiError> {
+    require_location(&identity, location)?;
+    let target = scope(&targets, location, target)?;
+    Ok(Json(
+        crate::sensors::main::poll_sensor::poll_sensor(&store, (location, &target.target), session)
+            .await?,
+    ))
+}
+
+pub(crate) async fn answer(
+    State(store): State<ControlStore>,
+    Path((location, target, id)): Path<(Uuid, String, Uuid)>,
+    (Extension(identity), Extension(targets)): (
+        Extension<TokenIdentity>,
+        Extension<PublicationTargets>,
+    ),
+    Json(answer): Json<crate::sensors::models::SensorAnswer>,
+) -> Result<Json<bool>, ApiError> {
+    require_location(&identity, location)?;
+    let target = scope(&targets, location, target)?;
+    let rows:Vec<Value>=dagnet_store::store::main::read_records::read_records(&store,"SELECT request_id FROM {prefix}location_work WHERE location_id=$1 AND target=$2 AND request_id=$3",vec![dagnet_store::store::models::Parameter::Id(location),dagnet_store::store::models::Parameter::Text(target.target),dagnet_store::store::models::Parameter::Id(id)]).await?;
+    if rows.is_empty() {
+        return Err(ControlError::Fenced(None).into());
+    }
+    Ok(Json(
+        crate::platform::main::work::complete_location_work::complete_location_work::<
+            crate::sensors::models::SensorWork,
+        >(&store, (location, id), (&answer, &()))
+        .await?,
+    ))
+}
+
 pub(crate) async fn complete(
     State(store): State<ControlStore>,
     (Path(path), Path(request)): (Path<PublicationPath>, Path<CompilePath>),
@@ -200,7 +240,12 @@ pub(crate) async fn finish(
                     "Cannot discard pending calendar ticks".into(),
                 ));
             }
-            Ok(tx)
+            crate::sensors::main::publish_sensors::publish_sensors(
+                tx,
+                &snapshot,
+                &declarations.sensors,
+            )
+            .await
         },
     )
     .await
@@ -245,6 +290,15 @@ fn prepare(
             return Err(ControlError::Invalid(format!(
                 "Job {name} needs a description and a selection of known nodes"
             )));
+        }
+    }
+    for (name, sensor) in &declarations.sensors {
+        if name.trim().is_empty()
+            || sensor.description.trim().is_empty()
+            || sensor.function.trim().is_empty()
+            || sensor.timeout_seconds.get() > crate::sensors::constants::MAX_SENSOR_TIMEOUT_SECONDS
+        {
+            return Err(ControlError::Invalid(format!("Invalid sensor {name}")));
         }
     }
     validate_triggers(&declarations.schedules, |key| {

@@ -25,7 +25,7 @@ use dagnet_store::store::models::{ControlPool, ControlStore, StoreHost};
 use dagnet_store::writer_summary::main::log_long_writer_hold::log_long_writer_hold;
 
 const ADMIN: &str = "admin";
-const HOST: StoreHost = StoreHost {
+pub(super) const HOST: StoreHost = StoreHost {
     prefix: DAGNET_SCHEMA.prefix,
     writer_lock: (i32::from_be_bytes(*b"dgn_"), 1),
     resolve: resolve_changes,

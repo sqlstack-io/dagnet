@@ -19,6 +19,8 @@ pub fn publication_routes(
 ) -> Router<ControlStore> {
     let location = Router::new()
         .route("/pending", get(publications::pending))
+        .route("/work", post(publications::poll))
+        .route("/work/{id}", post(publications::answer))
         .route("/{name}/requests/{id}", post(publications::complete))
         .layer(DefaultBodyLimit::max(
             dagnet_api::api::constants::BODY_BYTES,
