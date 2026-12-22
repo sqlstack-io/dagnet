@@ -71,7 +71,7 @@ pub(crate) async fn application(
         "/api/control/locations/{location_id}/targets/{target}/runs",
         get(crate::proxy::runs::list),
     );
-    let (scope, routes, _) = configure::<crate::actions::Action, ()>(
+    let (scope, routes, groups) = configure::<crate::actions::Action, ()>(
         (person, Default::default(), PAGE),
         store,
         (authentication, Default::default()),
@@ -79,6 +79,9 @@ pub(crate) async fn application(
     )
     .await
     .expect("sign-in routes");
+    dagnet_server::api::main::identity::publish_group_roles::publish_group_roles(store, &groups)
+        .await
+        .expect("publish configured groups");
     dagnet_server::process::main::application::application(
         routes
             .merge(crate::proxy::machine::routes(store))
