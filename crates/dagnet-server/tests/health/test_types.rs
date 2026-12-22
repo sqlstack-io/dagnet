@@ -67,3 +67,8 @@ pub(crate) struct WalCheckpointTestCase {
     pub(crate) expected_acknowledged: usize,
     pub(crate) expected_wal_bytes: u64,
 }
+pub(crate) struct SqliteReclaimTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) auto_vacuum: &'static str,
+    pub(crate) expected_mode: i64,
+}

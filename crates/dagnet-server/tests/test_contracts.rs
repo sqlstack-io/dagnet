@@ -26,3 +26,7 @@ mod location_helpers;
 mod actions;
 #[path = "api/proxy/test_contracts.rs"]
 mod proxy;
+#[path = "health/reclaim/helpers.rs"]
+mod reclaim;
+#[path = "health/test_reclaim.rs"]
+mod test_reclaim;
