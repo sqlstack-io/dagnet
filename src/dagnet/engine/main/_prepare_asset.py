@@ -7,7 +7,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import UUID
 
-from dagnet.artifacts.classes.artifact_dir import ArtifactDir
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
@@ -15,9 +14,9 @@ from dagnet.artifacts.models import ArtifactVersion
 from dagnet.engine.classes.asset_context import AssetContext
 from dagnet.engine.main._result_key import result_key
 from dagnet.engine.main._reuse_result import reuse_result
+from dagnet.engine.models import PythonNodeResult
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition
-from dagnet.runtime.asset_io.main.load_input import load_input
 from dagnet.runtime.asset_io.main.save_output import save_output
 
 
@@ -79,15 +78,23 @@ def _execute(
     key: str | None,
 ) -> ArtifactVersion:
     prefix: str = version_prefix(version)
-    arguments: dict[str, object] = {}
     with TemporaryDirectory() as root, ExitStack() as downloads:
-        for name, source in inputs.items():
-            value: object = load_input(store=store, version=source)
-            if isinstance(value, ArtifactDir):
-                downloads.callback(value.close)
-            arguments[name] = value
-        result: object = function(AssetContext(Path(root), vars=vars), **arguments)
-        _ = save_output(store=store, version=version, value=result)
+        context: AssetContext = AssetContext(
+            root=Path(root), vars=vars, store=store, inputs=inputs, downloads=downloads
+        )
+        value: object = function(context)
+        result: PythonNodeResult = (
+            value
+            if isinstance(value, PythonNodeResult)
+            else context.result(payload=value)
+        )
+        _ = save_output(
+            store=store,
+            version=version,
+            value=result.payload,
+            metadata=result.metadata,
+            materialized=result.materialized,
+        )
     with store.index.transaction() as db:
         db.execute(
             """

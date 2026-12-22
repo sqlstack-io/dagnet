@@ -47,7 +47,7 @@ from dagnet.assets import asset
 @asset(tags=["daily"])
 def orders(ctx):
     print(ctx.vars)
-    return 42
+    return ctx.result(payload=ctx.vars["day"], metadata={"count": 42}, materialized=True)
 
 @asset()
 def excluded(ctx):
@@ -58,8 +58,15 @@ from dagnet.assets import asset
 from python.nodes.orders import orders
 
 @asset(depends_on=orders)
-def summary(ctx, orders):
-    return orders + 1
+def summary(ctx):
+    current = ctx.result_of(orders)
+    assert current.metadata == {"count": 42} and current.materialized
+    assert current.status == "success" and current.ts.tzinfo
+    history = ctx.results_of(orders, limit=2)
+    assert history[0] is current
+    if current.payload == 7:
+        assert [item.payload for item in history] == [7, 2]
+    return current.payload + 1
 """)
     command: list[str] = [
         str(Path(sys.executable).with_name("dgn")),

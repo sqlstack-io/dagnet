@@ -50,9 +50,10 @@ def orders(ctx):
     return quantity(ctx.vars)
 
 @asset(depends_on=orders, cache=False)
-def summary(ctx, orders):
-    print("read", orders)
-    return orders + 1
+def summary(ctx):
+    value = ctx.result_of(orders).payload
+    print("read", value)
+    return value + 1
 """)
     command: list[str] = [
         str(Path(sys.executable).with_name("dgn")),
@@ -118,14 +119,20 @@ def test_given_equal_input_content_when_reusing_then_only_changed_nodes_execute(
 ) -> None:
     calls: list[int] = []
 
-    @asset(cache=True)
-    def total(ctx: AssetContext, orders: int) -> int:
-        calls.append(orders)
-        return orders * int(str(ctx.vars["quantity"]))
+    @asset()
+    def orders(ctx: AssetContext) -> int:
+        return 2
 
-    @asset(name="total", cache=True)
-    def revised(ctx: AssetContext, orders: int) -> int:
-        return orders + int(str(ctx.vars["quantity"]))
+    @asset(depends_on=orders, cache=True)
+    def total(ctx: AssetContext) -> int:
+        value: int = ctx.result_of(orders).payload
+        calls.append(value)
+        return value * int(str(ctx.vars["quantity"]))
+
+    @asset(name="total", depends_on=orders, cache=True)
+    def revised(ctx: AssetContext) -> int:
+        value: int = ctx.result_of(orders).payload
+        return value + int(str(ctx.vars["quantity"]))
 
     store: BlobStore = BlobStore(
         uri=uri, database=tmp_path / "control.db", cache=tmp_path / "a"

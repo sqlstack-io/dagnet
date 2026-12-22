@@ -15,20 +15,26 @@ from dagnet.artifacts.models import ArtifactVersion, Manifest, Payload, Reservat
 
 
 def publish(
-    *, store: BlobStore, version: ArtifactVersion, path: Path, codec: str
+    *,
+    store: BlobStore,
+    version: ArtifactVersion,
+    path: Path,
+    codec: str,
+    metadata: dict[str, object] | None = None,
+    materialized: bool | None = None,
 ) -> str:
     """Leave ambiguous manifest writes for reconciliation: readers may already see them."""
     prefix: str = version_prefix(version)
     files: dict[str, Path] = sources(path)
     now: datetime = datetime.now(UTC)
     expires_at: datetime | None = _expiry(version=version, now=now)
-    metadata: Reservation = Reservation(
+    reservation: Reservation = Reservation(
         owner=uuid4(), version=version, files=tuple(files)
     )
-    with store.index.upload_lock(metadata.owner):
-        store.index.begin(prefix=prefix, owner=metadata.owner)
+    with store.index.upload_lock(reservation.owner):
+        store.index.begin(prefix=prefix, owner=reservation.owner)
         uploaded: list[Payload] = _upload(
-            store=store, prefix=prefix, metadata=metadata, files=files
+            store=store, prefix=prefix, metadata=reservation, files=files
         )
         manifest: Manifest = Manifest(
             version=version,
@@ -37,11 +43,13 @@ def publish(
             codec=codec,
             directory=path.is_dir(),
             files=tuple(uploaded),
+            metadata=metadata or {},
+            materialized=materialized,
         )
         obstore.put(
             store.backend,
             f"{prefix}/_manifest.json",
-            manifest.model_dump_json().encode(),
+            manifest.model_dump_json(exclude_defaults=True).encode(),
             mode="create",
         )
         store.index.record(manifest=manifest)

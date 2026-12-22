@@ -22,6 +22,12 @@ reason = "Asset authors import ArtifactDir and ArtifactFile from dagnet.artifact
 
 [[targets.python.rule_exceptions]]
 rule = "FFS120"
+path = "src/dagnet/engine/classes/asset_context.py"
+symbols = ["AssetContext.results_of"]
+reason = "The asset API takes the upstream function positionally in both result_of(fn) and results_of(fn, limit=N)."
+
+[[targets.python.rule_exceptions]]
+rule = "FFS120"
 path = "src/dagnet/runtime/observability/main/invocation_scope.py"
 symbols = ["invocation_scope"]
 reason = "Keep the positional invocation ID accepted by existing hosts while making the optional producer keyword-only."

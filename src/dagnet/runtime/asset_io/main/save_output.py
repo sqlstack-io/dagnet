@@ -13,10 +13,24 @@ from dagnet.artifacts.models import ArtifactVersion
 from dagnet.runtime.asset_io.constants import ARROW, HANDLE, JSON, PANDAS, POLARS
 
 
-def save_output(*, store: BlobStore, version: ArtifactVersion, value: Any) -> str:
+def save_output(
+    *,
+    store: BlobStore,
+    version: ArtifactVersion,
+    value: Any,
+    metadata: dict[str, object] | None = None,
+    materialized: bool | None = None,
+) -> str:
+    if metadata is not None:
+        metadata = json.loads(json.dumps(metadata, allow_nan=False))
     if isinstance(value, (ArtifactDir, ArtifactFile)):
         return publish(
-            store=store, version=version, path=value.download(), codec=HANDLE
+            store=store,
+            version=version,
+            path=value.download(),
+            codec=HANDLE,
+            metadata=metadata,
+            materialized=materialized,
         )
     with TemporaryDirectory() as scratch:
         codec: str = type(value).__module__.partition(".")[0]
@@ -33,4 +47,11 @@ def save_output(*, store: BlobStore, version: ArtifactVersion, value: Any) -> st
             codec = JSON
             path = Path(scratch) / "value.json"
             path.write_text(json.dumps(value, allow_nan=False), encoding="utf-8")
-        return publish(store=store, version=version, path=path, codec=codec)
+        return publish(
+            store=store,
+            version=version,
+            path=path,
+            codec=codec,
+            metadata=metadata,
+            materialized=materialized,
+        )

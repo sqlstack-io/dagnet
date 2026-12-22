@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 
 
 @dataclass(frozen=True)
@@ -42,3 +43,27 @@ class EngineLimits[KeyT]:
     max_concurrency: int
     job_limits: Mapping[str, int]
     node_jobs: Mapping[KeyT, tuple[str, ...]]
+
+
+@dataclass(frozen=True)
+class NodeResultEnvelope:
+    """User-facing persisted runtime result envelope."""
+
+    node_type: str
+    node_name: str
+    run_id: str
+    status: str
+    payload: object | None
+    metadata: dict[str, object]
+    error_message: str | None
+    materialized: bool | None
+    ts: datetime
+
+
+@dataclass(frozen=True)
+class PythonNodeResult:
+    """User-facing successful result returned by a Python node."""
+
+    payload: object | None = None
+    metadata: dict[str, object] = field(default_factory=dict)
+    materialized: bool | None = None

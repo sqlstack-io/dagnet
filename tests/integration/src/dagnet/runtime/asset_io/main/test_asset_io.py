@@ -73,10 +73,11 @@ def test_given_two_assets_when_workers_exchange_files_then_scratch_is_disposable
         (root / "data").write_bytes(b"orders")
         return ArtifactDir.from_path(root)
 
-    @asset(retention="transient")
-    def count(ctx: AssetContext, export: ArtifactDir) -> int:
-        scratch.append(export.download())
-        with export.open("data") as stream:
+    @asset(depends_on=export, retention="transient")
+    def count(ctx: AssetContext) -> int:
+        directory: ArtifactDir = ctx.result_of(export).payload
+        scratch.append(directory.download())
+        with directory.open("data") as stream:
             return len(stream.read())
 
     producer: BlobStore = BlobStore(
