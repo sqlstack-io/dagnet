@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
 
-from dagnet._native import debug_event_record_fields, sql_log_record
+from dagnet.diagnostics.models import DiagnosticHost
 
 from dagnet.runtime.observability.main.current_execution_identity import (
     current_execution_identity,
@@ -35,6 +35,7 @@ def _current_identity_fields() -> dict[str, str | None] | None:
 
 def log_sql(
     *,
+    diagnostic_host: DiagnosticHost = DiagnosticHost(),
     logger: logging.Logger,
     sql: str,
     action: str = "execute",
@@ -43,7 +44,7 @@ def log_sql(
 ) -> None:
     """Log SQL passed to an adapter or connection."""
 
-    message, record_fields = sql_log_record(
+    message, record_fields = diagnostic_host.sql_record(
         context=_DIAGNOSTICS_CONTEXT.get(),
         identity=_current_identity_fields(),
         sql=sql,
@@ -70,12 +71,18 @@ def set_sql_diagnostic_sink(
     return _SQL_DIAGNOSTIC_SINK.set(sink)
 
 
-def log_debug_event(*, logger: logging.Logger, message: str, **context: object) -> None:
+def log_debug_event(
+    *,
+    diagnostic_host: DiagnosticHost = DiagnosticHost(),
+    logger: logging.Logger,
+    message: str,
+    **context: object,
+) -> None:
     """Log a structured diagnostics event without SQL."""
 
     logger.debug(
         message,
-        extra=debug_event_record_fields(
+        extra=diagnostic_host.debug_fields(
             context=_DIAGNOSTICS_CONTEXT.get(),
             event_fields=context,
             identity=_current_identity_fields(),

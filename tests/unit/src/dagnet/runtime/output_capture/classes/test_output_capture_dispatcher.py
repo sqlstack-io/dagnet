@@ -13,10 +13,15 @@ from collections.abc import Callable
 import pytest
 from dagnet._native import OutputCaptureDispatcher
 
+from dagnet.runtime.observability.models import ExecutionIdentity
 from dagnet.runtime.output_capture.classes.text_tee import TextOutputTee
+from dagnet.runtime.output_capture.main.configured_output_capture_scope import (
+    configured_output_capture_scope,
+)
 from dagnet.runtime.output_capture.models import (
     CommandOutputCaptureSummary,
     CommandOutputRecord,
+    OutputCaptureContext,
 )
 from dagnet.runtime.output_capture.types import CommandOutputStream
 from tests.unit.src.dagnet.runtime.output_capture.classes._test_types import (
@@ -31,6 +36,33 @@ from tests.unit.src.dagnet.runtime.output_capture.classes.helpers import (
     RecordingOutputExporter,
     make_dispatcher,
 )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (OutputCaptureTestCase(description="host capture", expected_success=True),),
+    ids=lambda case: case.description,
+)
+def test_given_host_dispatch_when_capturing_then_context_and_sink_are_preserved(
+    test_case: OutputCaptureTestCase,
+) -> None:
+    host: RecordingOutputExporter = RecordingOutputExporter()
+    other: RecordingOutputExporter = RecordingOutputExporter()
+
+    def dispatch(**kwargs: object) -> OutputCaptureDispatcher:
+        kwargs["exporter"] = host
+        return OutputCaptureDispatcher(**kwargs)
+
+    with configured_output_capture_scope(
+        exporter_scope=other,
+        identity=ExecutionIdentity(invocation_id="orders"),
+        context=OutputCaptureContext(external_context={"project": "orders"}),
+        dispatcher_factory=dispatch,
+    ):
+        _ = sys.stdout.write("published\n")
+    assert bool(host.records) == test_case.expected_success
+    assert not other.records
+    assert host.records[0].external_context == {"project": "orders"}
 
 
 @pytest.mark.parametrize(
@@ -80,7 +112,10 @@ def test_given_interleaved_partial_writes_when_closed_then_complete_lines_have_g
         CommandOutputStream.STDERR,
         CommandOutputStream.STDOUT,
     )
-    assert tuple(record.message for record in exporter.records) == ("error\n", "output\n")
+    assert tuple(record.message for record in exporter.records) == (
+        "error\n",
+        "output\n",
+    )
     assert summary.delivered == 2
 
 
@@ -256,7 +291,8 @@ def test_given_exporter_failure_when_delivering_then_failure_is_isolated_and_acc
     failures: list[str] = []
     exporter: FailingOutputExporter = FailingOutputExporter()
     dispatcher: OutputCaptureDispatcher = make_dispatcher(
-        exporter=exporter, failure_callback=lambda error: failures.append(type(error).__name__)
+        exporter=exporter,
+        failure_callback=lambda error: failures.append(type(error).__name__),
     )
 
     dispatcher.append(stream=CommandOutputStream.STDERR, text="problem\n")
@@ -391,7 +427,10 @@ def test_given_thread_bound_sink_resource_when_exporting_many_records_then_one_t
         row_counts.append(connection().execute("SELECT COUNT(*) FROM lines").fetchone()[0])
 
     dispatcher: OutputCaptureDispatcher = make_dispatcher(
-        exporter=CallbackExporter(record), queue_capacity=128, batch_size=4, max_record_bytes=8
+        exporter=CallbackExporter(record),
+        queue_capacity=128,
+        batch_size=4,
+        max_record_bytes=8,
     )
     for index in range(40):
         dispatcher.append(stream=CommandOutputStream.STDOUT, text=f"line {index:02d}\n")

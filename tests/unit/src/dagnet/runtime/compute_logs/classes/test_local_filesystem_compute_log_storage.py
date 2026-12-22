@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import io
+import json
 import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from dagnet._native import LocalFilesystemComputeLogStorage
+from dagnet._native import LocalFilesystemComputeLogStorage, compute_diagnostic_log_fields
 
+from dagnet.diagnostics.classes.invocation_diagnostic_routing import InvocationDiagnosticRouting
+from dagnet.diagnostics.main.log_sql import log_sql
+from dagnet.diagnostics.models import DiagnosticHost, DiagnosticRoutingOptions
 from dagnet.runtime.compute_logs.classes.diagnostic_log_handler import (
     ComputeDiagnosticLogHandler,
 )
@@ -277,3 +281,53 @@ def test_given_structured_sql_record_when_capturing_diagnostic_then_full_sql_is_
     assert b"private_table" not in retained.data
     assert retained.data.endswith(b"\n")
     storage.close()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    (
+        DiagnosticTestCase(
+            description="host redaction",
+            sql="SELECT customer_email FROM orders",
+            expected_message=b"SQL diagnostic omitted",
+            expected_absent_sql=b"customer_email",
+        ),
+    ),
+    ids=lambda case: case.description,
+)
+def test_given_host_policy_when_routing_then_diagnostics_keep_host_and_exclude_sql(
+    tmp_path: Path, test_case: DiagnosticTestCase
+) -> None:
+    def host_fields(**kwargs: object) -> dict[str, object] | None:
+        fields: dict[str, object] | None = compute_diagnostic_log_fields(**kwargs)
+        assert fields is not None
+        fields["producer"] = "orders-host"
+        return fields
+
+    storage: LocalFilesystemComputeLogStorage = LocalFilesystemComputeLogStorage(
+        project_dir=tmp_path
+    )
+    metadata: CaptureMetadata = build_capture_metadata(
+        project_dir=tmp_path, invocation_id="host_case", started_at=datetime.now(UTC)
+    )
+    storage.start_capture(metadata)
+    logger: logging.Logger = logging.getLogger("dagnet.orders")
+    before: tuple[int, bool] = (logger.level, logger.propagate)
+    host: DiagnosticHost = DiagnosticHost(
+        loggers=("dagnet.orders", "dagnet.items"), diagnostic_fields=host_fields
+    )
+    with InvocationDiagnosticRouting(
+        invocation_id=metadata.invocation_id,
+        storage=storage,
+        options=DiagnosticRoutingOptions(host=host),
+    ):
+        log_sql(diagnostic_host=host, logger=logger, sql=test_case.sql)
+    assert (logger.level, logger.propagate) == before
+    retained: ComputeLogReadChunk = storage.read(
+        invocation_id=metadata.invocation_id, stream=ComputeLogStream.DIAGNOSTICS
+    )
+    storage.close()
+    assert test_case.expected_message in retained.data
+    assert test_case.expected_absent_sql not in retained.data
+    assert json.loads(retained.data)["producer"] == "orders-host"
+    assert json.loads(retained.data)["producer_version"] == "unknown"

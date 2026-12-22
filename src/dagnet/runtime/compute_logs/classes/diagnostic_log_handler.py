@@ -6,7 +6,7 @@ import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import cache
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any, cast
 
 from dagnet._native import (
@@ -27,8 +27,10 @@ class ComputeDiagnosticLogHandler(logging.Handler):
         invocation_id: str,
         include_sql_text: bool = False,
         failure_callback: Callable[[Exception], None] | None = None,
+        diagnostic_fields: Callable[..., dict[str, object] | None] = compute_diagnostic_log_fields,
     ) -> None:
         super().__init__(level=logging.DEBUG)
+        self._diagnostic_fields: Callable[..., dict[str, object] | None] = diagnostic_fields
         self._storage: ComputeLogStorage = storage
         self._invocation_id: str = invocation_id
         self._failure_callback: Callable[[Exception], None] | None = failure_callback
@@ -49,7 +51,7 @@ class ComputeDiagnosticLogHandler(logging.Handler):
 
         if self._failed:
             return
-        fields: dict[str, object] | None = compute_diagnostic_log_fields(
+        fields: dict[str, object] | None = self._diagnostic_fields(
             record=record,
             invocation_id=self._invocation_id,
             include_sql_text=self._include_sql_text,
@@ -59,7 +61,7 @@ class ComputeDiagnosticLogHandler(logging.Handler):
         try:
             diagnostic: DiagnosticLog = DiagnosticLog(
                 schema_version=CURRENT_DIAGNOSTIC_LOG_SCHEMA_VERSION,
-                producer_version=_dagnet_version(),
+                producer_version=_producer_version(str(fields["producer"])),
                 occurred_at=datetime.fromtimestamp(record.created, tz=UTC),
                 **cast(dict[str, Any], fields),
             )
@@ -74,5 +76,8 @@ class ComputeDiagnosticLogHandler(logging.Handler):
 
 
 @cache
-def _dagnet_version() -> str:
-    return version("dagnet")
+def _producer_version(producer: str) -> str:
+    try:
+        return version(producer)
+    except PackageNotFoundError:
+        return "unknown"

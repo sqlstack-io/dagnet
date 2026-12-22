@@ -7,8 +7,6 @@ from collections.abc import Callable
 from contextvars import Token
 from types import TracebackType
 
-from dagnet._native import SQL_PRIVATE_RECORD_FIELD, SQL_TEXT_FIELD
-
 from dagnet.diagnostics._helpers.logging import set_sql_diagnostic_sink
 from dagnet.diagnostics.classes.diagnostics_console_formatter import (
     DiagnosticsConsoleFormatter,
@@ -41,9 +39,8 @@ class InvocationDiagnosticRouting:
         self._storage: ComputeLogStorage | None = storage
         self._failure_callback: Callable[[Exception], None] | None = failure_callback
         self._root: logging.Logger = logging.getLogger()
-        self._internal: logging.Logger = logging.getLogger("dagnet")
         self._root_state: tuple[int, bool] | None = None
-        self._internal_state: tuple[int, bool] | None = None
+        self._internal_state: list[tuple[logging.Logger, int, bool]] = []
         self._handlers: list[logging.Handler] = []
         self._private_sql_handlers: list[logging.Handler] = []
         self._suspended_handlers: list[tuple[int, logging.Handler]] = []
@@ -53,7 +50,10 @@ class InvocationDiagnosticRouting:
         """Install routes after preserving exact prior logger state."""
 
         self._root_state = (self._root.level, self._root.propagate)
-        self._internal_state = (self._internal.level, self._internal.propagate)
+        self._internal_state = [
+            (logger, logger.level, logger.propagate)
+            for logger in map(logging.getLogger, self._options.host.loggers)
+        ]
         for index, handler in enumerate(tuple(self._root.handlers)):
             if getattr(handler, _ROUTE_OWNER_FIELD, False):
                 try:
@@ -70,8 +70,9 @@ class InvocationDiagnosticRouting:
             setattr(handler, _ROUTE_OWNER_FIELD, True)
             self._root.addHandler(handler)
         self._root.setLevel(min(self._root.level, logging.INFO))
-        self._internal.setLevel(logging.DEBUG)
-        self._internal.propagate = True
+        for logger, _, _ in self._internal_state:
+            logger.setLevel(logging.DEBUG)
+            logger.propagate = True
         sql_sink: Callable[..., None] | None = (
             self._emit_private_sql if self._options.include_sql_text else None
         )
@@ -93,11 +94,10 @@ class InvocationDiagnosticRouting:
             except Exception as error:
                 self._report(error)
             self._sql_token = None
-        if self._internal_state is not None:
-            level, propagate = self._internal_state
+        for logger, level, propagate in self._internal_state:
             try:
-                self._internal.setLevel(level)
-                self._internal.propagate = propagate
+                logger.setLevel(level)
+                logger.propagate = propagate
             except Exception as error:
                 self._report(error)
         for owned_handler in self._handlers:
@@ -139,12 +139,19 @@ class InvocationDiagnosticRouting:
                 invocation_id=self._invocation_id,
                 include_sql_text=self._options.include_sql_text,
                 failure_callback=self._failure_callback,
+                diagnostic_fields=self._options.host.diagnostic_fields,
             )
             handlers.append(diagnostic_handler)
             self._private_sql_handlers.append(diagnostic_handler)
-        console_handler: DynamicStderrHandler = DynamicStderrHandler()
+        console_handler: logging.Handler
+        if self._options.host.console is None:
+            console_handler = DynamicStderrHandler()
+            console_handler.setFormatter(
+                DiagnosticsConsoleFormatter(use_color=self._options.use_color)
+            )
+        else:
+            console_handler = self._options.host.console(use_color=self._options.use_color)
         console_handler.setLevel(logging.DEBUG)
-        console_handler.setFormatter(DiagnosticsConsoleFormatter(use_color=self._options.use_color))
         console_handler.addFilter(
             LogRecordRouteFilter(
                 internal_only=False,
@@ -152,6 +159,7 @@ class InvocationDiagnosticRouting:
                 include_sql_text=False,
                 summarize_third_party=not self._options.debug_console,
                 project_roots=self._options.project_roots,
+                route_record=self._options.host.route_record,
             )
         )
         handlers.append(console_handler)
@@ -162,8 +170,8 @@ class InvocationDiagnosticRouting:
     ) -> None:
         private_fields: dict[str, object] = {
             **fields,
-            SQL_TEXT_FIELD: sql,
-            SQL_PRIVATE_RECORD_FIELD: SQL_PRIVATE_RECORD_MARKER,
+            self._options.host.sql_field: sql,
+            self._options.host.private_field: SQL_PRIVATE_RECORD_MARKER,
         }
         record: logging.LogRecord = logging.LogRecord(
             name=logger.name,

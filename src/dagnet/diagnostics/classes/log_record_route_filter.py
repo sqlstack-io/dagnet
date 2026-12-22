@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 
 from dagnet._native import route_diagnostic_log_record
 
@@ -18,8 +19,10 @@ class LogRecordRouteFilter(logging.Filter):
         include_sql_text: bool,
         summarize_third_party: bool = False,
         project_roots: tuple[str, ...] = (),
+        route_record: Callable[..., dict[str, object] | None] = route_diagnostic_log_record,
     ) -> None:
         super().__init__()
+        self._route_record: Callable[..., dict[str, object] | None] = route_record
         self._internal_only: bool = internal_only
         self._allow_internal: bool = allow_internal
         self._include_sql_text: bool = include_sql_text
@@ -29,7 +32,7 @@ class LogRecordRouteFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> logging.LogRecord | bool:
         """Return a safe copy when the record belongs at this destination."""
 
-        values: dict[str, object] | None = route_diagnostic_log_record(
+        values: dict[str, object] | None = self._route_record(
             record=record,
             internal_only=self._internal_only,
             allow_internal=self._allow_internal,
