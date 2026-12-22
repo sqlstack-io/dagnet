@@ -35,7 +35,13 @@ from tests.integration.src.dagnet.runtime.snapshots.main.helpers import replies
 def test_given_repeated_content_when_publishing_then_upload_once_and_wait_for_compilation(
     tmp_path: Path, test_case: PublicationCase
 ) -> None:
-    for name in ("dagnet.toml", "pyproject.toml", "project.py", "uv.lock"):
+    (tmp_path / "python/nodes").mkdir(parents=True)
+    for name in (
+        "dagnet_project.toml",
+        "pyproject.toml",
+        "python/nodes/orders.py",
+        "uv.lock",
+    ):
         (tmp_path / name).write_bytes(b"# orders\n")
     location: str = str(uuid4())
     first, second = str(uuid4()), str(uuid4())
