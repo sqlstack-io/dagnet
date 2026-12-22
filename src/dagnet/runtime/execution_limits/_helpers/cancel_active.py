@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from dagnet.runtime.execution_limits._helpers.cancellation import cancel_connection
 from dagnet.runtime.execution_limits._helpers.running import (
     running_statements,
@@ -10,11 +12,13 @@ from dagnet.runtime.execution_limits._helpers.running import (
 )
 
 
-def cancel_running_statements(*, first_interrupt: bool = False) -> None:
+def cancel_running_statements(
+    *, first_interrupt: bool = False, termination_requested: Callable[[], bool] = termination.is_set
+) -> None:
     """Start step cancel callbacks, then cancel statements; a first interrupt spares its cleanup."""
 
     running_steps.cancel()
-    if termination.is_set():
+    if termination_requested():
         running_statements.terminate(cancel=cancel_connection)
         return
     _ = running_statements.cancel_running(

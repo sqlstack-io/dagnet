@@ -15,6 +15,9 @@ from dagnet.runtime.execution_limits.main.bookkeeping_statements import (
 from dagnet.runtime.execution_limits.main.cancel_running_statements import (
     cancel_running_statements,
 )
+from dagnet.runtime.execution_limits.main.interrupt_cleanup_statements import (
+    interrupt_cleanup_statements,
+)
 from dagnet.runtime.execution_limits.main.item_deadline_scope import item_deadline_scope
 from dagnet.runtime.execution_limits.main.statement_activity import statement_activity
 from dagnet.runtime.execution_limits.main.tracked_statement_connection import (
@@ -65,6 +68,34 @@ def test_given_a_running_statement_when_running_statements_are_cancelled_then_bo
         cancel_running_statements()
 
     assert adapter.interrupted.is_set() == test_case.expected_cancelled
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BookkeepingCancelTestCase("host termination", interrupt_cleanup_statements, True, terminating=True),
+        BookkeepingCancelTestCase("first interrupt", interrupt_cleanup_statements, False),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_cleanup_when_the_host_terminates_then_only_bookkeeping_is_spared(
+    test_case: BookkeepingCancelTestCase,
+) -> None:
+    adapter: FakeCancellingAdapter = FakeCancellingAdapter(result=True, asynchronous=False)
+    with test_case.marking(), tracked_statement_connection(adapter=adapter, connection=object()):
+        cancel_running_statements(
+            first_interrupt=True, termination_requested=lambda: test_case.terminating
+        )
+    assert adapter.interrupted.is_set() == test_case.expected_cancelled
+    with bookkeeping_statements(), tracked_statement_connection(
+        adapter=adapter, connection=object(), termination_requested=lambda: True
+    ):
+        assert not statement_activity()[1]
+    with pytest.raises(InterruptedError, match="terminated by SIGTERM"), tracked_statement_connection(
+        adapter=adapter, connection=object(), termination_requested=lambda: True, terminated=InterruptedError
+    ):
+        pytest.fail("a terminated host must not start a statement")
+    assert not statement_activity()[1]
 
 
 @pytest.mark.parametrize(

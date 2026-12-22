@@ -102,6 +102,7 @@ class BookkeepingCancelTestCase:
     description: str
     marking: Callable[[], AbstractContextManager[None]]
     expected_cancelled: bool
+    terminating: bool = False
 
 
 @dataclass(frozen=True)
