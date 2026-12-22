@@ -19,17 +19,20 @@ pub(crate) fn asset_order(
     parents: Rows,
     tags: HashMap<String, Vec<String>>,
     checks: HashSet<String>,
-    selectors: (&str, &str),
+    selectors: (&str, &str, bool),
 ) -> PyResult<Vec<String>> {
-    let (select, exclude) = selectors;
+    let (select, exclude, checks_only) = selectors;
     let downstream = downstream_edges(&parents);
     let graph = Graph {
         up: index(&parents),
         down: index(&downstream),
         tags,
         checks,
+        checks_only,
     };
-    let mut selected = if select.is_empty() {
+    let mut selected = if checks_only && select.is_empty() {
+        graph.checks.clone()
+    } else if select.is_empty() {
         graph.tags.keys().cloned().collect()
     } else {
         graph.matches(select)?
@@ -37,6 +40,11 @@ pub(crate) fn asset_order(
     let excluded = graph.matches(exclude)?;
     for key in &excluded {
         selected.remove(key);
+    }
+    if checks_only {
+        let mut order: Vec<_> = selected.into_iter().collect();
+        order.sort();
+        return Ok(order);
     }
     for (name, inputs) in &parents {
         if graph.checks.contains(name)
@@ -102,6 +110,7 @@ struct Graph<'a> {
     down: Direction<'a>,
     tags: HashMap<String, Vec<String>>,
     checks: HashSet<String>,
+    checks_only: bool,
 }
 
 impl Graph<'_> {
@@ -111,6 +120,20 @@ impl Graph<'_> {
             let mut intersection: Option<HashSet<String>> = None;
             for part in token.parts {
                 let selector = part.parsed.map_err(|e| PyValueError::new_err(e.message))?;
+                if self.checks_only
+                    && !matches!(
+                        &selector,
+                        ParsedSelector::Kind {
+                            upstream: false,
+                            downstream: false,
+                            ..
+                        }
+                    )
+                {
+                    return Err(PyValueError::new_err(
+                        "C681: graph operators cannot select checks",
+                    ));
+                }
                 let (roots, up, down) = match selector {
                     ParsedSelector::Kind {
                         kind,
@@ -121,6 +144,7 @@ impl Graph<'_> {
                         let roots: HashSet<String> = self
                             .tags
                             .iter()
+                            .filter(|(name, _)| !self.checks_only || self.checks.contains(*name))
                             .filter(|(name, tags)| match kind.as_str() {
                                 NAME_KIND => glob_match(name, &value),
                                 ASSET | CHECK => {
@@ -150,7 +174,8 @@ impl Graph<'_> {
                 };
                 if roots.is_empty() {
                     return Err(PyValueError::new_err(format!(
-                        "Unknown asset selector: {}",
+                        "Unknown {} selector: {}",
+                        if self.checks_only { CHECK } else { ASSET },
                         &text[part.start..part.end]
                     )));
                 }

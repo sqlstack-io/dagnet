@@ -12,9 +12,11 @@ from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.main.open_artifact_store import open_artifact_store
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.cli._helpers.capture import capture_command
+from dagnet.cli._helpers.check_report import report_checks
 from dagnet.cli._helpers.discovery import node_functions, project_providers
 from dagnet.cli._helpers.run_outcomes import record_outcomes
-from dagnet.cli.constants import PLAN
+from dagnet.cli.constants import CHECK, DAG, PLAN
+from dagnet.cli.main._dag import render_dag
 from dagnet.engine.classes.asset_build import AssetBuild
 from dagnet.engine.classes.asset_plan import AssetPlan
 from dagnet.engine.constants import CHECK_FAILURE
@@ -45,7 +47,10 @@ def build_assets(args: SimpleNamespace) -> int:
             no_audits=args.no_audits,
             target=args.target,
             targets=set(args.config["targets"]),
+            checks_only=args.command == CHECK,
         )
+    if args.command == DAG:
+        return render_dag(args=args, plan=plan, providers=providers)
     print(f"Plan complete: {len(plan.order)} assets.", file=sys.stderr)
     if args.command == PLAN:
         for key in plan.order + plan.check_order:
@@ -85,7 +90,8 @@ def build_assets(args: SimpleNamespace) -> int:
 def _execute(
     *, args: SimpleNamespace, plan: AssetPlan, providers: tuple[DiscoveredProvider, ...]
 ) -> int:
-    print(f"Building assets for {args.target}...", file=sys.stderr)
+    phase: str = "Running checks" if args.command == CHECK else "Building assets"
+    print(f"{phase} for {args.target}...", file=sys.stderr)
     store: BlobStore = open_artifact_store(
         project=args.project, target=args.target, config=args.config
     )
@@ -114,12 +120,14 @@ def _execute(
             run_kind=args.command,
             selected_count=len(plan.order) + len(plan.check_order),
             configured_concurrency=args.concurrency,
-            worker_count=min(args.concurrency, len(plan.order)),
+            worker_count=min(args.concurrency, len(plan.order) + len(plan.check_order)),
         ) as lifecycle,
     ):
         build.build(plan=plan, fail_fast=args.fail_fast, concurrency=args.concurrency)
         checks: dict[str, dict[str, object]] = run_checks(build)
         record_outcomes(lifecycle=lifecycle, build=build, checks=checks)
+    if args.command == CHECK:
+        return report_checks(args=args, checks=checks)
     return _report(build=build, checks=checks, as_json=args.json)
 
 

@@ -19,6 +19,7 @@ class AssetPlan:
         no_audits: bool,
         target: str,
         targets: set[str],
+        checks_only: bool = False,
     ) -> None:
         self.off_target: dict[str, str] = {}
         self.assets: dict[str, AssetDefinition] = {}
@@ -60,11 +61,14 @@ class AssetPlan:
                     raise ArtifactError(f"Missing dependency {upstream} for {key}")
                 self.successors[upstream].append(key)
         order: list[str] = asset_order(
-            list(self.parents.items()), tags, set(self.checks), (select, exclude)
+            list(self.parents.items()),
+            tags,
+            set(self.checks),
+            (select, exclude, checks_only),
         )
         selected: set[str] = set(order)
         for key in order:
-            if not selected.issuperset(self.parents[key]):
+            if not checks_only and not selected.issuperset(self.parents[key]):
                 missing: str = next(
                     parent for parent in self.parents[key] if parent not in selected
                 )

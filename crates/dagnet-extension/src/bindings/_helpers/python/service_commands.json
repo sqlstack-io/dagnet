@@ -1116,5 +1116,127 @@
         }
       ]
     }
+  },
+  {
+    "name": "dag",
+    "parser": {
+      "prog": "dgn dag",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "shared": "json"
+        },
+        {
+          "shared": "vars"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--project-dir"
+          ],
+          "dest": "project_dir",
+          "default": {
+            "suppress": true
+          },
+          "help": "DagNet project directory (default: the current directory)",
+          "group": 1
+        },
+        {
+          "kind": "store_true",
+          "options": [
+            "--allow-missing-secrets"
+          ],
+          "dest": "allow_missing_secrets",
+          "nargs": 0,
+          "const": true,
+          "default": false,
+          "help": "Compile without provider secrets: skip the check for missing secret settings, still validating the others",
+          "group": 1
+        },
+        {
+          "shared": "no_color"
+        },
+        {
+          "shared": "debug"
+        }
+      ]
+    }
+  },
+  {
+    "name": "check",
+    "parser": {
+      "prog": "dgn check",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "shared": "json"
+        },
+        {
+          "shared": "target"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--json-output"
+          ],
+          "dest": "json_output",
+          "type": "Path",
+          "group": 1
+        },
+        {
+          "shared": "select"
+        },
+        {
+          "shared": "select_file"
+        },
+        {
+          "shared": "exclude"
+        },
+        {
+          "shared": "positional_select"
+        },
+        {
+          "shared": "vars"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--project-dir"
+          ],
+          "dest": "project_dir",
+          "default": {
+            "suppress": true
+          },
+          "help": "DagNet project directory (default: the current directory)",
+          "group": 1
+        },
+        {
+          "shared": "no_color"
+        },
+        {
+          "shared": "debug"
+        }
+      ]
+    }
   }
 ]

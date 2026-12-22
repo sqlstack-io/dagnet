@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.cli._helpers.build_settings import build_settings
-from dagnet.cli.constants import CLONE, DEBUG, JANITOR
+from dagnet.cli.constants import CHECK, CLONE, DAG, DEBUG, JANITOR
 
 
 def configure_project(args: SimpleNamespace) -> SimpleNamespace:
@@ -19,7 +19,11 @@ def configure_project(args: SimpleNamespace) -> SimpleNamespace:
             config=args.config, local=tomllib.loads(local.read_text(encoding="utf-8"))
         )
     janitor: bool = args.command == JANITOR
-    if args.command == DEBUG:
+    if args.command == DAG:
+        args.target = None
+        args.select = []
+        args.exclude = []
+    if args.command in (DEBUG, DAG, CHECK):
         args.job = None
     elif not janitor:
         names: list[str] = [s[4:] for s in args.select if s.startswith("job:")]
