@@ -18,25 +18,15 @@ pub async fn serve(
     ),
     start_roles: impl FnOnce() -> JoinSet<Result<(), ControlError>>,
 ) -> Result<(), ControlError> {
-    let server = axum::serve(
-        listener,
-        application.into_make_service_with_connect_info::<std::net::SocketAddr>(),
-    )
-    .with_graceful_shutdown(async move {
-        shutdown.await;
-        stop.send_replace(true);
-    });
     let mut writer = tokio::task::JoinSet::new();
     writer.spawn(recording);
     let recording = (writer, stop_recording);
     let mut roles = start_roles();
-    ready();
-    let served = async {
-        tokio::select! {
-            result = async { server.await } => { result?; Ok(()) },
-            Some(ended) = roles.join_next() => ended?,
-        }
-    }
+    let served = crate::process::main::serve_http::serve_http(
+        (listener, application),
+        (ready, shutdown, stop),
+        &mut roles,
+    )
     .await;
     drain_server_requests(recording).await;
     served

@@ -14,7 +14,7 @@ pub(crate) async fn check_launch_claim(
     })?;
     let (transaction, rows) = query(
         transaction,
-        "SELECT payload FROM recall_events WHERE event_id=$1 AND run_id=$2 \
+        "SELECT payload FROM {events} WHERE event_id=$1 AND run_id=$2 \
          AND event_type='run_claimed' AND producer='scheduler' AND invocation_id=$3",
         vec![
             Parameter::Text(claim_id.to_string()),

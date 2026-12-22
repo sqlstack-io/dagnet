@@ -1,5 +1,7 @@
 //! The orchestration authoring calls a module is read for.
 
+/// A wildcard requests all exports without naming one.
+pub(crate) const WILDCARD_IMPORT: &str = "*";
 /// The decorator or call that declares a calendar.
 pub(crate) const CALENDAR_CALL: &str = "calendar";
 /// The decorator or call that declares a sensor.

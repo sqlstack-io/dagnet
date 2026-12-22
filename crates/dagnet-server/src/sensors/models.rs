@@ -278,3 +278,55 @@ impl Direction {
         }
     }
 }
+
+/// A sensor: the function the location runs, and the condition that wakes it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AssetSensor {
+    pub description: String,
+    /// `None` polls every `minimum_interval_seconds`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<serde_json::Value>,
+    /// The decorated function's name, such as `orders_failed`.
+    pub function: String,
+    pub code_hash: String,
+    #[schema(value_type = u32, minimum = 1)]
+    pub minimum_interval_seconds: std::num::NonZeroU32,
+    /// How long one call of the function may take before its tick fails.
+    #[schema(value_type = u32, minimum = 1)]
+    pub timeout_seconds: std::num::NonZeroU32,
+    #[serde(default)]
+    pub default_status: TriggerStatus,
+    /// What a paused sensor does with the events that arrived while it was paused when it's turned on; `None` asks the operator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_resume: Option<crate::scheduler::models::SensorResume>,
+    /// The targets the declaration is limited to; empty for every target.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub targets: std::collections::BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declared_at: Option<crate::declarations::models::DeclaredAt>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SensorWork {
+    pub request_json: SensorTask,
+    pub result_json: Option<SensorAnswer>,
+    pub expires_at: DateTime<Utc>,
+}
+#[derive(Debug, Deserialize)]
+pub struct SensorTask {
+    pub evaluation: crate::sensors::types::AssetEvaluation,
+}
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SensorAnswer {
+    pub session_id: Uuid,
+    pub claim_id: Uuid,
+    pub outcome: SensorFunctionOutcome,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct SensorHeartbeat {
+    pub session_id: Uuid,
+    pub event_id: Uuid,
+    pub target: String,
+}

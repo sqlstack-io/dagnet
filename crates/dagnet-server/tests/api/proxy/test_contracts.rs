@@ -24,6 +24,8 @@ mod test_proxy;
 mod test_proxy_hosts;
 #[path = "test_proxy_provisioning.rs"]
 mod test_proxy_provisioning;
+#[path = "test_publication.rs"]
+mod test_publication;
 #[path = "test_release_handshake.rs"]
 mod test_release_handshake;
 #[path = "test_types.rs"]

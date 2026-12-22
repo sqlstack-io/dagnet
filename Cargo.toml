@@ -43,6 +43,7 @@ serde_path_to_error = "0.1"
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 chrono = { version = "0.4", features = ["serde"] }
+dotenvy = "0.15.7"
 chrono-tz = "0.10"
 croner = "=3.0.1"
 flate2 = "1"
@@ -53,6 +54,9 @@ tower = { version = "0.5", features = ["util"] }
 uuid = { version = "=1.18.1", features = ["v5", "v7", "serde"] }
 utoipa = { version = "5", features = ["chrono", "uuid"] }
 dagnet-cli = { path = "crates/dagnet-cli" }
+dagnet-commands = { path = "crates/dagnet-commands" }
+dagnet-project = { path = "crates/dagnet-project" }
+rpassword = "7.5.4"
 dagnet-core = { path = "crates/dagnet-core" }
 dagnet-discovery = { path = "crates/dagnet-discovery" }
 dagnet-planner = { path = "crates/dagnet-planner" }

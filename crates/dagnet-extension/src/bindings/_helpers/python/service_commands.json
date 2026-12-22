@@ -1,0 +1,1732 @@
+[
+  {
+    "name": "runs",
+    "parser": {
+      "prog": "dgn runs",
+      "description": "List a location target's runs on the control server, newest first, or show one run with its related runs, nodes and failures. Reads as DAGNET_API_KEY, else your saved dgn login session, else without credentials where the server allows it.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "shared": "runs_action"
+        },
+        {
+          "shared": "runs_run_id"
+        },
+        {
+          "shared": "runs_status"
+        },
+        {
+          "shared": "runs_job"
+        },
+        {
+          "shared": "runs_limit"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--server"
+          ],
+          "dest": "login_server",
+          "required": true,
+          "help": "DagNet server origin; HTTPS for dgn login sessions",
+          "group": 1
+        },
+        {
+          "shared": "login_ca"
+        },
+        {
+          "shared": "person_location"
+        },
+        {
+          "shared": "runs_target"
+        },
+        {
+          "shared": "runs_json"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logs",
+    "parser": {
+      "prog": "dgn logs",
+      "description": "Print a run's output from the control server: its last lines, or one node's or stream's, and with --follow new lines until the run ends. Output and error text need view.evidence. Reads as DAGNET_API_KEY, else your saved dgn login session, else without credentials where the server allows it.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "shared": "logs_run_id"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--node"
+          ],
+          "dest": "logs_node",
+          "help": "only this node's output, by exact key, such as asset:orders",
+          "group": 1
+        },
+        {
+          "shared": "logs_stream"
+        },
+        {
+          "shared": "logs_tail"
+        },
+        {
+          "shared": "logs_follow"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--server"
+          ],
+          "dest": "login_server",
+          "required": true,
+          "help": "DagNet server origin; HTTPS for dgn login sessions",
+          "group": 1
+        },
+        {
+          "shared": "login_ca"
+        },
+        {
+          "shared": "person_location"
+        },
+        {
+          "shared": "runs_target"
+        },
+        {
+          "shared": "logs_json"
+        }
+      ]
+    }
+  },
+  {
+    "name": "login",
+    "parser": {
+      "prog": "dgn login",
+      "description": "Sign in through your browser, or verify a saved live CLI session. Credentials stay in your user credential store, never in the project or terminal output.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "shared": "login_action"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--server"
+          ],
+          "dest": "login_server",
+          "required": true,
+          "help": "HTTPS DagNet server origin",
+          "group": 1
+        },
+        {
+          "shared": "login_ca"
+        },
+        {
+          "shared": "login_no_browser"
+        }
+      ]
+    }
+  },
+  {
+    "name": "logout",
+    "parser": {
+      "prog": "dgn logout",
+      "description": "Revoke the saved CLI session and remove local credentials. Remote failures are reported, never silently treated as successful revocation.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--server"
+          ],
+          "dest": "login_server",
+          "required": true,
+          "help": "HTTPS DagNet server origin",
+          "group": 1
+        },
+        {
+          "shared": "login_ca"
+        }
+      ]
+    }
+  },
+  {
+    "name": "server",
+    "parser": {
+      "prog": "dgn server",
+      "description": "Serve the control API or manage the control database.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--database-env"
+          ],
+          "dest": "control_database_env",
+          "help": "environment variable holding the control database URL (default: DAGNET_CONTROL_DATABASE_URL; SQLite when unset)",
+          "group": 1
+        },
+        {
+          "shared": "control_config"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--host"
+          ],
+          "dest": "control_host",
+          "help": "IP address to listen on (default: 127.0.0.1)",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--port"
+          ],
+          "dest": "control_port",
+          "type": "int",
+          "help": "TCP port, or 0 to choose a free port (default: 8000)",
+          "group": 1
+        },
+        {
+          "kind": "store_true",
+          "options": [
+            "--no-scheduler"
+          ],
+          "dest": "control_no_scheduler",
+          "nargs": 0,
+          "const": true,
+          "default": false,
+          "help": "serve the API without the embedded scheduler",
+          "group": 1
+        },
+        {
+          "kind": "parsers",
+          "dest": "server_command",
+          "nargs": "A...",
+          "required": false,
+          "group": 0,
+          "parsers": [
+            {
+              "name": "migrate",
+              "parser": {
+                "prog": "dgn server migrate",
+                "description": "Apply the control store's pending schema migrations and exit.",
+                "groups": [
+                  {
+                    "title": "positional arguments"
+                  },
+                  {
+                    "title": "options"
+                  }
+                ],
+                "actions": [
+                  {
+                    "shared": "help"
+                  },
+                  {
+                    "shared": "control_dry_run"
+                  }
+                ]
+              }
+            }
+          ],
+          "choices_help": [
+            {
+              "dest": "migrate",
+              "metavar": "migrate",
+              "help": "apply pending control-store migrations and exit"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "admin",
+    "parser": {
+      "prog": "dgn admin",
+      "description": "Privileged local administration using direct control database access. Each command says what it did in one line on stderr; stdout holds only an issued secret, shown once, or the rows of a read, or only the JSON result with --json.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--database-env"
+          ],
+          "dest": "control_database_env",
+          "default": "DAGNET_CONTROL_DATABASE_URL",
+          "help": "environment variable holding the control database URL (default: DAGNET_CONTROL_DATABASE_URL; SQLite when unset)",
+          "group": 1
+        },
+        {
+          "kind": "parsers",
+          "dest": "admin_command",
+          "nargs": "A...",
+          "required": true,
+          "group": 0,
+          "parsers": [
+            {
+              "name": "create-location",
+              "parser": {
+                "prog": "dgn admin create-location",
+                "groups": [
+                  {
+                    "title": "positional arguments"
+                  },
+                  {
+                    "title": "options"
+                  }
+                ],
+                "actions": [
+                  {
+                    "shared": "help"
+                  },
+                  {
+                    "kind": "store",
+                    "options": [],
+                    "dest": "admin_subject",
+                    "metavar": "NAME",
+                    "required": true,
+                    "help": "location label; identity is assigned by the control store",
+                    "group": 0
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--json"
+                    ],
+                    "dest": "json",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "print only the JSON result, on stdout",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--verbose",
+                      "-v"
+                    ],
+                    "dest": "verbose",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "also say when the control store opens and is ready",
+                    "group": 1
+                  }
+                ]
+              }
+            },
+            {
+              "name": "create-principal",
+              "parser": {
+                "prog": "dgn admin create-principal",
+                "groups": [
+                  {
+                    "title": "positional arguments"
+                  },
+                  {
+                    "title": "options"
+                  }
+                ],
+                "actions": [
+                  {
+                    "shared": "help"
+                  },
+                  {
+                    "kind": "store",
+                    "options": [],
+                    "dest": "admin_subject",
+                    "metavar": "NAME",
+                    "required": true,
+                    "help": "principal label; creation grants no permissions",
+                    "group": 0
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--json"
+                    ],
+                    "dest": "json",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "print only the JSON result, on stdout",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--verbose",
+                      "-v"
+                    ],
+                    "dest": "verbose",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "also say when the control store opens and is ready",
+                    "group": 1
+                  }
+                ]
+              }
+            },
+            {
+              "name": "set-password",
+              "parser": {
+                "prog": "dgn admin set-password",
+                "description": "Set or reset an active person's password through direct control-store ownership. Reads hidden, confirmed terminal input or one line from standard input; never grants roles.",
+                "groups": [
+                  {
+                    "title": "positional arguments"
+                  },
+                  {
+                    "title": "options"
+                  }
+                ],
+                "actions": [
+                  {
+                    "shared": "help"
+                  },
+                  {
+                    "kind": "store",
+                    "options": [],
+                    "dest": "admin_subject",
+                    "metavar": "PRINCIPAL_ID",
+                    "required": true,
+                    "help": "active person UUID; password is read from the terminal or standard input, never an argument",
+                    "group": 0
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--json"
+                    ],
+                    "dest": "json",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "print only the JSON result, on stdout",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--verbose",
+                      "-v"
+                    ],
+                    "dest": "verbose",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "also say when the control store opens and is ready",
+                    "group": 1
+                  }
+                ]
+              }
+            },
+            {
+              "name": "create-user",
+              "parser": {
+                "prog": "dgn admin create-user",
+                "description": "Initialize the first installation administrator through local control-store ownership. Available once only; losing administrators never reopens bootstrap. Password provisioning is separate.",
+                "groups": [
+                  {
+                    "title": "positional arguments"
+                  },
+                  {
+                    "title": "options"
+                  }
+                ],
+                "actions": [
+                  {
+                    "shared": "help"
+                  },
+                  {
+                    "kind": "store",
+                    "options": [],
+                    "dest": "admin_subject",
+                    "metavar": "NAME",
+                    "required": true,
+                    "help": "first administrator's person name",
+                    "group": 0
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--json"
+                    ],
+                    "dest": "json",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "print only the JSON result, on stdout",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--verbose",
+                      "-v"
+                    ],
+                    "dest": "verbose",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "also say when the control store opens and is ready",
+                    "group": 1
+                  }
+                ]
+              }
+            },
+            {
+              "name": "grant-admin",
+              "parser": {
+                "prog": "dgn admin grant-admin",
+                "description": "Restore an existing person as installation administrator through local control-store ownership, for example after the last administrator is lost. Enables the person and revokes their sessions; never reopens bootstrap. Password provisioning is separate.",
+                "groups": [
+                  {
+                    "title": "positional arguments"
+                  },
+                  {
+                    "title": "options"
+                  }
+                ],
+                "actions": [
+                  {
+                    "shared": "help"
+                  },
+                  {
+                    "kind": "store",
+                    "options": [],
+                    "dest": "admin_subject",
+                    "metavar": "PRINCIPAL_ID",
+                    "required": true,
+                    "help": "existing person UUID to enable and grant installation admin",
+                    "group": 0
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--json"
+                    ],
+                    "dest": "json",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "print only the JSON result, on stdout",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--verbose",
+                      "-v"
+                    ],
+                    "dest": "verbose",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "also say when the control store opens and is ready",
+                    "group": 1
+                  }
+                ]
+              }
+            },
+            {
+              "name": "issue-location-token",
+              "parser": {
+                "prog": "dgn admin issue-location-token",
+                "groups": [
+                  {
+                    "title": "positional arguments"
+                  },
+                  {
+                    "title": "options"
+                  }
+                ],
+                "actions": [
+                  {
+                    "shared": "help"
+                  },
+                  {
+                    "kind": "store",
+                    "options": [],
+                    "dest": "admin_subject",
+                    "metavar": "LOCATION_ID",
+                    "required": true,
+                    "help": "location UUID",
+                    "group": 0
+                  },
+                  {
+                    "kind": "store",
+                    "options": [
+                      "--expires-at"
+                    ],
+                    "dest": "admin_expires_at",
+                    "required": true,
+                    "help": "future expiry as an RFC3339 timestamp with timezone",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--json"
+                    ],
+                    "dest": "json",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "print only the JSON result, on stdout",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--verbose",
+                      "-v"
+                    ],
+                    "dest": "verbose",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "also say when the control store opens and is ready",
+                    "group": 1
+                  }
+                ]
+              }
+            },
+            {
+              "name": "revoke-token",
+              "parser": {
+                "prog": "dgn admin revoke-token",
+                "groups": [
+                  {
+                    "title": "positional arguments"
+                  },
+                  {
+                    "title": "options"
+                  }
+                ],
+                "actions": [
+                  {
+                    "shared": "help"
+                  },
+                  {
+                    "kind": "store",
+                    "options": [],
+                    "dest": "admin_subject",
+                    "metavar": "TOKEN_ID",
+                    "required": true,
+                    "help": "credential UUID, never its bearer secret",
+                    "group": 0
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--json"
+                    ],
+                    "dest": "json",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "print only the JSON result, on stdout",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--verbose",
+                      "-v"
+                    ],
+                    "dest": "verbose",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "also say when the control store opens and is ready",
+                    "group": 1
+                  }
+                ]
+              }
+            },
+            {
+              "name": "rotate-token",
+              "parser": {
+                "prog": "dgn admin rotate-token",
+                "description": "Replace a live credential atomically through direct control-store ownership, retaining its exact scope and expiry. Prints the new bearer once, alone on stdout; the old credential stops now unless --overlap-minutes keeps it working a little longer.",
+                "groups": [
+                  {
+                    "title": "positional arguments"
+                  },
+                  {
+                    "title": "options"
+                  }
+                ],
+                "actions": [
+                  {
+                    "shared": "help"
+                  },
+                  {
+                    "kind": "store",
+                    "options": [],
+                    "dest": "admin_subject",
+                    "metavar": "TOKEN_ID",
+                    "required": true,
+                    "help": "live credential UUID, never its bearer secret",
+                    "group": 0
+                  },
+                  {
+                    "kind": "store",
+                    "options": [
+                      "--overlap-minutes"
+                    ],
+                    "dest": "admin_overlap_minutes",
+                    "type": "int",
+                    "help": "minutes the replaced credential keeps working, 0 to 1440 (default: 0)",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--json"
+                    ],
+                    "dest": "json",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "print only the JSON result, on stdout",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--verbose",
+                      "-v"
+                    ],
+                    "dest": "verbose",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "also say when the control store opens and is ready",
+                    "group": 1
+                  }
+                ]
+              }
+            },
+            {
+              "name": "create-service-account",
+              "parser": {
+                "prog": "dgn admin create-service-account",
+                "description": "Add a service account with a built-in role everywhere and print its API key once, alone on stdout; store it now, it isn't shown again. Only the key's hash is kept.",
+                "groups": [
+                  {
+                    "title": "positional arguments"
+                  },
+                  {
+                    "title": "options"
+                  }
+                ],
+                "actions": [
+                  {
+                    "shared": "help"
+                  },
+                  {
+                    "kind": "store",
+                    "options": [],
+                    "dest": "admin_subject",
+                    "metavar": "NAME",
+                    "required": true,
+                    "help": "new service account name: 2 to 63 lowercase letters, digits, - or _, starting with a letter",
+                    "group": 0
+                  },
+                  {
+                    "kind": "store",
+                    "options": [
+                      "--role"
+                    ],
+                    "dest": "admin_role",
+                    "choices": [
+                      "viewer",
+                      "operator",
+                      "developer",
+                      "admin"
+                    ],
+                    "required": true,
+                    "help": "built-in role everywhere",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store",
+                    "options": [
+                      "--description"
+                    ],
+                    "dest": "admin_description",
+                    "help": "what uses it, shown in the Service accounts tab",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store",
+                    "options": [
+                      "--key-from-env"
+                    ],
+                    "dest": "admin_key_env",
+                    "metavar": "VAR",
+                    "help": "import the key held in environment variable VAR instead of generating one, for setups that recreate a control store and must keep the same key: dgnk_ and at least 32 more characters, generated randomly (for example dgnk_ and 40 random letters and digits), since the key is only as strong as you make it; the result then omits the key",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--json"
+                    ],
+                    "dest": "json",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "print only the JSON result, on stdout",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--verbose",
+                      "-v"
+                    ],
+                    "dest": "verbose",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "also say when the control store opens and is ready",
+                    "group": 1
+                  }
+                ]
+              }
+            },
+            {
+              "name": "rotate-service-account",
+              "parser": {
+                "prog": "dgn admin rotate-service-account",
+                "description": "Issue a service account a new API key, printed once, alone on stdout; the replaced key stops now unless --overlap-minutes keeps it working a little longer.",
+                "groups": [
+                  {
+                    "title": "positional arguments"
+                  },
+                  {
+                    "title": "options"
+                  }
+                ],
+                "actions": [
+                  {
+                    "shared": "help"
+                  },
+                  {
+                    "kind": "store",
+                    "options": [],
+                    "dest": "admin_subject",
+                    "metavar": "NAME",
+                    "required": true,
+                    "help": "service account name",
+                    "group": 0
+                  },
+                  {
+                    "kind": "store",
+                    "options": [
+                      "--overlap-minutes"
+                    ],
+                    "dest": "admin_overlap_minutes",
+                    "type": "int",
+                    "help": "minutes the replaced key keeps working, 0 to 1440 (default: 0)",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--json"
+                    ],
+                    "dest": "json",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "print only the JSON result, on stdout",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--verbose",
+                      "-v"
+                    ],
+                    "dest": "verbose",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "also say when the control store opens and is ready",
+                    "group": 1
+                  }
+                ]
+              }
+            },
+            {
+              "name": "disable-service-account",
+              "parser": {
+                "prog": "dgn admin disable-service-account",
+                "description": "Refuse every key of a service account at once.",
+                "groups": [
+                  {
+                    "title": "positional arguments"
+                  },
+                  {
+                    "title": "options"
+                  }
+                ],
+                "actions": [
+                  {
+                    "shared": "help"
+                  },
+                  {
+                    "kind": "store",
+                    "options": [],
+                    "dest": "admin_subject",
+                    "metavar": "NAME",
+                    "required": true,
+                    "help": "service account name",
+                    "group": 0
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--json"
+                    ],
+                    "dest": "json",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "print only the JSON result, on stdout",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--verbose",
+                      "-v"
+                    ],
+                    "dest": "verbose",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "also say when the control store opens and is ready",
+                    "group": 1
+                  }
+                ]
+              }
+            },
+            {
+              "name": "enable-service-account",
+              "parser": {
+                "prog": "dgn admin enable-service-account",
+                "description": "Accept a disabled service account's keys again.",
+                "groups": [
+                  {
+                    "title": "positional arguments"
+                  },
+                  {
+                    "title": "options"
+                  }
+                ],
+                "actions": [
+                  {
+                    "shared": "help"
+                  },
+                  {
+                    "kind": "store",
+                    "options": [],
+                    "dest": "admin_subject",
+                    "metavar": "NAME",
+                    "required": true,
+                    "help": "service account name",
+                    "group": 0
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--json"
+                    ],
+                    "dest": "json",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "print only the JSON result, on stdout",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--verbose",
+                      "-v"
+                    ],
+                    "dest": "verbose",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "also say when the control store opens and is ready",
+                    "group": 1
+                  }
+                ]
+              }
+            },
+            {
+              "name": "list-service-accounts",
+              "parser": {
+                "prog": "dgn admin list-service-accounts",
+                "description": "List service accounts with their roles and the prefixes of their working keys, never the keys.",
+                "groups": [
+                  {
+                    "title": "positional arguments"
+                  },
+                  {
+                    "title": "options"
+                  }
+                ],
+                "actions": [
+                  {
+                    "shared": "help"
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--json"
+                    ],
+                    "dest": "json",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "print only the JSON result, on stdout",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store_true",
+                    "options": [
+                      "--verbose",
+                      "-v"
+                    ],
+                    "dest": "verbose",
+                    "nargs": 0,
+                    "const": true,
+                    "default": false,
+                    "help": "also say when the control store opens and is ready",
+                    "group": 1
+                  }
+                ]
+              }
+            }
+          ],
+          "choices_help": [
+            {
+              "dest": "create-location",
+              "metavar": "create-location",
+              "help": "register a location with an atomic security audit record"
+            },
+            {
+              "dest": "create-principal",
+              "metavar": "create-principal",
+              "help": "create a person without granting permissions"
+            },
+            {
+              "dest": "set-password",
+              "metavar": "set-password",
+              "help": "set an active person's password without granting permissions"
+            },
+            {
+              "dest": "create-user",
+              "metavar": "create-user",
+              "help": "initialize the first installation administrator once through local store ownership"
+            },
+            {
+              "dest": "issue-location-token",
+              "metavar": "issue-location-token",
+              "help": "issue a bounded location credential, printed once on stdout"
+            },
+            {
+              "dest": "revoke-token",
+              "metavar": "revoke-token",
+              "help": "revoke a credential by UUID"
+            },
+            {
+              "dest": "rotate-token",
+              "metavar": "rotate-token",
+              "help": "replace a live credential without changing its scope or expiry"
+            },
+            {
+              "dest": "create-service-account",
+              "metavar": "create-service-account",
+              "help": "add a service account with a role; its API key is printed once"
+            },
+            {
+              "dest": "rotate-service-account",
+              "metavar": "rotate-service-account",
+              "help": "issue a service account a new API key, printed once"
+            },
+            {
+              "dest": "disable-service-account",
+              "metavar": "disable-service-account",
+              "help": "refuse every key of a service account at once"
+            },
+            {
+              "dest": "enable-service-account",
+              "metavar": "enable-service-account",
+              "help": "accept a disabled service account's keys again"
+            },
+            {
+              "dest": "list-service-accounts",
+              "metavar": "list-service-accounts",
+              "help": "list service accounts and their key prefixes"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "dag",
+    "parser": {
+      "prog": "dgn dag",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "shared": "json"
+        },
+        {
+          "shared": "vars"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--project-dir"
+          ],
+          "dest": "project_dir",
+          "default": {
+            "suppress": true
+          },
+          "help": "DagNet project directory (default: the current directory)",
+          "group": 1
+        },
+        {
+          "kind": "store_true",
+          "options": [
+            "--allow-missing-secrets"
+          ],
+          "dest": "allow_missing_secrets",
+          "nargs": 0,
+          "const": true,
+          "default": false,
+          "help": "Compile without provider secrets: skip the check for missing secret settings, still validating the others",
+          "group": 1
+        },
+        {
+          "shared": "no_color"
+        },
+        {
+          "shared": "debug"
+        }
+      ]
+    }
+  },
+  {
+    "name": "check",
+    "parser": {
+      "prog": "dgn check",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "shared": "json"
+        },
+        {
+          "shared": "target"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--json-output"
+          ],
+          "dest": "json_output",
+          "type": "Path",
+          "group": 1
+        },
+        {
+          "shared": "select"
+        },
+        {
+          "shared": "select_file"
+        },
+        {
+          "shared": "exclude"
+        },
+        {
+          "shared": "positional_select"
+        },
+        {
+          "shared": "vars"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--project-dir"
+          ],
+          "dest": "project_dir",
+          "default": {
+            "suppress": true
+          },
+          "help": "DagNet project directory (default: the current directory)",
+          "group": 1
+        },
+        {
+          "shared": "no_color"
+        },
+        {
+          "shared": "debug"
+        }
+      ]
+    }
+  },
+  {
+    "name": "location",
+    "parser": {
+      "prog": "dgn location",
+      "description": "Serve uploaded snapshots or request a republish.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "kind": "store",
+          "options": [],
+          "dest": "location_command",
+          "required": true,
+          "choices": [
+            "serve",
+            "republish"
+          ],
+          "help": "serve uploaded snapshots or request a republish",
+          "group": 0
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--server"
+          ],
+          "dest": "location_server_url",
+          "required": true,
+          "help": "control API HTTP or HTTPS origin, without credentials",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--location-id"
+          ],
+          "dest": "location_id",
+          "required": true,
+          "help": "registered location UUID",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--target"
+          ],
+          "dest": "target",
+          "required": true,
+          "help": "configured project target to compile",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--reason"
+          ],
+          "dest": "location_reason",
+          "help": "for republish, why, as the audit log and the location record it",
+          "group": 1
+        },
+        {
+          "kind": "store_true",
+          "options": [
+            "--wait"
+          ],
+          "dest": "location_wait",
+          "nargs": 0,
+          "const": true,
+          "default": false,
+          "help": "for republish, wait for the new snapshot or the publish error",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--timeout"
+          ],
+          "dest": "location_timeout",
+          "type": "int",
+          "help": "for republish --wait, seconds to wait (default: 600)",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--ca-cert"
+          ],
+          "dest": "login_ca",
+          "help": "for republish with a dgn login session, an additional trusted PEM CA certificate",
+          "group": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "publish",
+    "parser": {
+      "prog": "dgn publish",
+      "description": "Publish this checkout and wait for the location to compile it.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--server"
+          ],
+          "dest": "location_server_url",
+          "required": true,
+          "help": "control API HTTP or HTTPS origin, without credentials",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--location-id"
+          ],
+          "dest": "location_id",
+          "required": true,
+          "help": "registered location UUID",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--target"
+          ],
+          "dest": "target",
+          "required": true,
+          "help": "configured project target to compile",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--snapshot"
+          ],
+          "dest": "snapshot",
+          "help": "snapshot name (defaults to the Git branch; specify default explicitly)",
+          "group": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "scheduler",
+    "parser": {
+      "prog": "dgn scheduler",
+      "description": "Run the lease-guarded native scheduler against the server's control database.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--database-env"
+          ],
+          "dest": "control_database_env",
+          "help": "environment variable holding the control database URL (default: DAGNET_CONTROL_DATABASE_URL; SQLite when unset)",
+          "group": 1
+        },
+        {
+          "shared": "control_config"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--launchers"
+          ],
+          "dest": "control_launchers",
+          "help": {
+            "suppress": true
+          },
+          "group": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "dev",
+    "parser": {
+      "prog": "dgn dev",
+      "description": "Run the local control API, scheduler and reloadable code location. There is no sign-in, so it listens on loopback and takes only local names unless --host or --allow-host opens it up; triggers start paused.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--project-dir"
+          ],
+          "dest": "project_dir",
+          "default": {
+            "suppress": true
+          },
+          "help": "DagNet project directory",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--target"
+          ],
+          "dest": "target",
+          "help": "target to compile and run (default: configured target)",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--port"
+          ],
+          "dest": "control_port",
+          "default": 8000,
+          "type": "int",
+          "help": "TCP port, or 0 to choose a free port (default: 8000)",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--host"
+          ],
+          "dest": "control_host",
+          "metavar": "ADDRESS",
+          "help": "IP address to listen on (default: 127.0.0.1); beyond loopback, anyone who can reach it has full access without signing in, with your credentials",
+          "group": 1
+        },
+        {
+          "kind": "append",
+          "options": [
+            "--allow-host"
+          ],
+          "dest": "development_allow_host",
+          "default": [],
+          "metavar": "NAME",
+          "help": "also accept this name or IP address, optionally with :port, in Host and Origin (repeatable); anyone who can reach it has full access without signing in, with your credentials",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--control-store-url"
+          ],
+          "dest": "development_store_url",
+          "help": "control store URL or path (default: .dagnet/control.sqlite3 in the project)",
+          "group": 1
+        },
+        {
+          "kind": "store_true",
+          "options": [
+            "--no-scheduler"
+          ],
+          "dest": "control_no_scheduler",
+          "nargs": 0,
+          "const": true,
+          "default": false,
+          "help": "serve and reload without executing scheduled work",
+          "group": 1
+        },
+        {
+          "kind": "store_true",
+          "options": [
+            "--triggers"
+          ],
+          "dest": "development_triggers",
+          "nargs": 0,
+          "const": true,
+          "default": false,
+          "help": "preserve trigger defaults and operator overrides instead of pausing on startup",
+          "group": 1
+        },
+        {
+          "kind": "store_true",
+          "options": [
+            "--plain"
+          ],
+          "dest": "development_plain",
+          "nargs": 0,
+          "const": true,
+          "default": false,
+          "help": "append plain lines instead of redrawing the screen; chosen automatically when stdout or stderr is not a terminal",
+          "group": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "sensor",
+    "parser": {
+      "prog": "dgn sensor",
+      "description": "Try a published sensor's function from this project's code: with no event chosen, list the recent events its condition matches; with --event, --latest or --run, call the function once with that event, using the target's real providers. No run starts and no tick is recorded. Events come from the server through your dgn login session with --server, or from the local dgn dev store.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "mutex_groups": [
+        false
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "kind": "store",
+          "options": [],
+          "dest": "sensor_action",
+          "required": true,
+          "choices": [
+            "try"
+          ],
+          "help": "try: list the sensor's recent events, or call its function with one",
+          "group": 0
+        },
+        {
+          "kind": "store",
+          "options": [],
+          "dest": "sensor_name",
+          "required": true,
+          "help": "the sensor's name, such as orders_failed_sensor",
+          "group": 0
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--event"
+          ],
+          "dest": "sensor_event",
+          "help": "call the function with this event ID, as a tick or the listing shows it",
+          "group": 1,
+          "mutex_group": 0
+        },
+        {
+          "kind": "store_true",
+          "options": [
+            "--latest"
+          ],
+          "dest": "sensor_latest",
+          "nargs": 0,
+          "const": true,
+          "default": false,
+          "help": "call the function with the newest matching event; a polling sensor is called once",
+          "group": 1,
+          "mutex_group": 0
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--run"
+          ],
+          "dest": "sensor_run",
+          "help": "for a run_event sensor, call the function with this run's terminal event",
+          "group": 1,
+          "mutex_group": 0
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--limit"
+          ],
+          "dest": "sensor_limit",
+          "type": "int",
+          "default": 10,
+          "help": "events to list when none is chosen (default: 10)",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--target"
+          ],
+          "dest": "target",
+          "help": "configured project target (default: the project's default target)",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--server"
+          ],
+          "dest": "login_server",
+          "help": "HTTPS DagNet server origin used by dgn login; without it, the local dgn dev store",
+          "group": 1
+        },
+        {
+          "shared": "login_ca"
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--location-id"
+          ],
+          "dest": "person_location",
+          "help": "published location UUID; required with --server",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--control-store-url"
+          ],
+          "dest": "development_store_url",
+          "help": "dgn dev control store URL or path (default: .dagnet/control.sqlite3 in the project)",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--project-dir"
+          ],
+          "dest": "project_dir",
+          "default": {
+            "suppress": true
+          },
+          "help": "DagNet project directory (default: the current directory)",
+          "group": 1
+        }
+      ]
+    }
+  }
+]

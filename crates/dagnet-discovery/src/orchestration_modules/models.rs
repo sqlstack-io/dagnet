@@ -81,8 +81,8 @@ pub enum ConditionSource {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ModuleDeclarations {
     pub declarations: Vec<PythonDeclaration>,
-    /// Each removed authoring name the module imports from its authoring module.
-    pub removed_imports: Vec<(String, SourcePosition)>,
+    /// Each explicit import the host does not export, at its original name.
+    pub unknown_imports: Vec<(String, SourcePosition)>,
 }
 
 /// The names a module's authoring calls resolve against: its imports, imported modules and module-level bindings.
@@ -107,10 +107,10 @@ pub(crate) struct ImportedName<'a> {
     pub(crate) start: TextSize,
 }
 
-/// The module a host's orchestration authoring API is imported from, and the authoring names it no longer offers, which a module still importing them is told about.
+/// The host module and the names it exports for orchestration authoring.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AuthoringModule {
     /// The dotted module name, such as `package.orchestration`.
     pub name: &'static str,
-    pub removed_names: &'static [&'static str],
+    pub exported_names: &'static [&'static str],
 }

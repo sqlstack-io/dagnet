@@ -22,3 +22,49 @@ class IgnoreCase:
     description: str
     pattern: str
     expected_files: list[str]
+
+
+@dataclass(frozen=True)
+class BundleCase:
+    description: str
+    value: str
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class GenerationCase:
+    description: str
+    typed: str
+    expected_roles: dict | None
+
+
+@dataclass(frozen=True)
+class LauncherCase:
+    description: str
+    order_count: int
+    expected_status: str
+    wait_for: str
+    expected_observation: str | int
+
+
+@dataclass(frozen=True)
+class DevelopmentCase:
+    description: str
+    options: tuple[str, ...]
+    expected_status: str
+
+
+@dataclass(frozen=True)
+class PollCase:
+    description: str
+    key: str
+    expected_error: str
+
+
+@dataclass(frozen=True)
+class DeliveryCase:
+    description: str
+    kind: str
+    expected_status: str
+    count: str
+    failed_checks: tuple[str, ...]

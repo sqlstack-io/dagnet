@@ -8,7 +8,7 @@ use crate::orchestration_modules::tests::helpers::{
 use crate::orchestration_modules::tests::test_types::ScanTestCase;
 
 #[test]
-fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed_imports() {
+fn given_orchestration_modules_when_scanning_then_reads_declarations_and_unknown_imports() {
     let test_cases = [
         ScanTestCase {
             description: "a decorated calendar has its literal name and decorator position",
@@ -20,7 +20,7 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
                     at(3, 2),
                     Vec::new(),
                 )],
-                removed_imports: Vec::new(),
+                unknown_imports: Vec::new(),
             }),
         },
         ScanTestCase {
@@ -36,7 +36,7 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
                         ("RunRequest", text("inventory_job", 8, 27)),
                     ],
                 )],
-                removed_imports: Vec::new(),
+                unknown_imports: Vec::new(),
             }),
         },
         ScanTestCase {
@@ -49,7 +49,7 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
                     "poll",
                     vec![("RunRequest", text("y_job", 7, 62))],
                 )],
-                removed_imports: Vec::new(),
+                unknown_imports: Vec::new(),
             }),
         },
         ScanTestCase {
@@ -74,7 +74,7 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
                         ..sensor(text("c_sensor", 13, 5), at(12, 2), "c_sensor", Vec::new())
                     },
                 ],
-                removed_imports: Vec::new(),
+                unknown_imports: Vec::new(),
             }),
         },
         ScanTestCase {
@@ -85,7 +85,7 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
                     sensor(text("a_sensor", 5, 5), at(4, 2), "a_sensor", Vec::new()),
                     sensor(text("b_sensor", 9, 5), at(8, 2), "b_sensor", Vec::new()),
                 ],
-                removed_imports: Vec::new(),
+                unknown_imports: Vec::new(),
             }),
         },
         ScanTestCase {
@@ -122,7 +122,7 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
                         )
                     },
                 ],
-                removed_imports: Vec::new(),
+                unknown_imports: Vec::new(),
             }),
         },
         ScanTestCase {
@@ -152,17 +152,19 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
                         ..sensor(text("r_sensor", 19, 5), at(18, 2), "r_sensor", Vec::new())
                     },
                 ],
-                removed_imports: Vec::new(),
+                unknown_imports: Vec::new(),
             }),
         },
         ScanTestCase {
-            description: "each removed authoring import is reported at its name",
-            contents: "from dagnet.orchestration import (\n    job,\n    job_group as group,\n    sensor,\n)\n",
+            description: "only unknown explicit imports are reported at the original name",
+            contents: "from dagnet.orchestration import (\n    job,\n    job_group as group,\n    sensor as jobb,\n    jobb as sensor,\n    sesnor,\n)\nfrom dagnet.orchestration import *\nfrom .dagnet.orchestration import other\nfrom other import jobb\n",
             expected_module: Some(ModuleDeclarations {
                 declarations: Vec::new(),
-                removed_imports: vec![
+                unknown_imports: vec![
                     ("job".to_owned(), at(2, 5)),
                     ("job_group".to_owned(), at(3, 5)),
+                    ("jobb".to_owned(), at(5, 5)),
+                    ("sesnor".to_owned(), at(6, 5)),
                 ],
             }),
         },
@@ -181,7 +183,7 @@ fn given_orchestration_modules_when_scanning_then_reads_declarations_and_removed
                     at(4, 2),
                     Vec::new(),
                 )],
-                removed_imports: Vec::new(),
+                unknown_imports: Vec::new(),
             }),
         },
     ];

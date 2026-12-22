@@ -1,0 +1,4 @@
+default_target = "local"
+
+[targets.local]
+artifact_store = "file://.dagnet/orders"

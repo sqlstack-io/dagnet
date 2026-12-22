@@ -28,5 +28,7 @@ mod actions;
 mod proxy;
 #[path = "health/reclaim/helpers.rs"]
 mod reclaim;
+#[path = "health/test_changes.rs"]
+mod test_changes;
 #[path = "health/test_reclaim.rs"]
 mod test_reclaim;

@@ -40,7 +40,7 @@ async fn open_skips<A: AcknowledgementHost>(
     let (transaction, rows): (ControlTransaction, Vec<StoredPlatformEvent>) = query_records(
         transaction,
         &format!(
-            "SELECT storage_id,event_id,occurred_at,event_type,payload FROM recall_events \
+            "SELECT storage_id,event_id,occurred_at,event_type,payload FROM {{events}} \
              WHERE storage_id IN ({})",
             Parameter::placeholders(1..=skipped.len())
         ),

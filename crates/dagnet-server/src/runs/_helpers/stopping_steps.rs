@@ -29,7 +29,7 @@ pub(in crate::runs) async fn stopping_steps<E: StopEvent>(
         (transaction, rows) = query(
             transaction,
             &format!(
-                "SELECT invocation_id, occurred_at, payload FROM recall_events WHERE event_type=$1 AND invocation_id IN ({})",
+                "SELECT invocation_id, occurred_at, payload FROM {{events}} WHERE event_type=$1 AND invocation_id IN ({})",
                 Parameter::placeholders(2..=chunk.len() + 1)
             ),
             std::iter::once(Parameter::Text(NODE_STOPPING_EVENT.into()))

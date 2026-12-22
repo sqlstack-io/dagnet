@@ -61,3 +61,4 @@ pub trait Sensor: Clone + Eq + Serialize + DeserializeOwned + Send + Sync + 'sta
         request: &Evaluation<Self>,
     ) -> impl Future<Output = Result<ControlTransaction, ControlError>> + Send;
 }
+pub type AssetEvaluation = Evaluation<crate::sensors::models::AssetSensor>;

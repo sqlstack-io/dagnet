@@ -36,6 +36,11 @@ impl LocalLauncher {
 }
 
 impl LocalSpawn {
+    pub(crate) fn with_output(mut self, output: std::fs::File) -> Self {
+        self.command.stdout(output);
+        self
+    }
+
     /// A child whose ownership could not be completed is killed before the error is returned.
     pub fn spawn(mut self) -> Result<tokio::process::Child, ControlError> {
         let mut child = self.command.spawn()?;

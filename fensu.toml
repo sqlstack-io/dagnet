@@ -12,8 +12,24 @@ require_cacheable = true
 [targets.python.dead_code]
 enabled = true
 
+[[targets.python.dead_code.roots]]
+modules = ["scripts.fensu_policy.rules.liveness"]
+symbols = ["control_writer_free_liveness"]
+reason = "Fensu loads the Rust liveness rule through rule_modules."
+
 [targets.python.thresholds]
 max_positional_args = 1
+
+[[targets.python.rule_exceptions]]
+rule = "FFR402"
+path = "src/dagnet/artifacts/__init__.py"
+reason = "Asset authors import ArtifactDir and ArtifactFile from dagnet.artifacts."
+
+[[targets.python.rule_exceptions]]
+rule = "FFS120"
+path = "src/dagnet/engine/classes/base_python_node_context.py"
+symbols = ["BasePythonNodeContext.results_of"]
+reason = "The asset API takes the upstream function positionally in both result_of(fn) and results_of(fn, limit=N)."
 
 [[targets.python.rule_exceptions]]
 rule = "FFS120"
@@ -49,7 +65,26 @@ roots = ["crates"]
 tests = []
 tooling = []
 rule_packs = ["rust"]
-select = ["FPRS", "FPRSL107"]
+rule_modules = ["scripts.fensu_policy.rules.liveness"]
+select = ["FPRS", "FPRSL107", "XSB084"]
+
+[targets.rust.rule_options.XSB084]
+liveness_paths = [
+    "crates/dagnet-server/src/scheduler/_helpers/cycle/leadership.rs=Renewal must keep running while a scheduler step waits on the writer.",
+    "crates/dagnet-server/src/health/main/probe_control_database.rs=Health checks must not queue behind the control writer.",
+]
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH010"
+path = "crates/dagnet-commands/src/argv/_helpers/table.rs"
+symbols = ["shared_action"]
+reason = "Only embedded command tables reach this lookup. Malformed JSON or a non-string reference is a broken binary and must stop parser construction."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH003"
+path = "crates/dagnet-commands/src/argv/_helpers/table.rs"
+symbols = ["shared_action"]
+reason = "An unresolved embedded action would silently drop a flag. Fail at startup with its name, before parsing any user arguments."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS201"
@@ -204,6 +239,8 @@ crate_names = [
     "dagnet-history",
     "dagnet-planner",
     "dagnet-cli",
+    "dagnet-commands",
+    "dagnet-project",
     "dagnet-process",
     "dagnet-python",
     "dagnet-auth",
@@ -408,6 +445,51 @@ paths = [
     "crates/dagnet-cli/src/workers/main/exit_code.rs",
     "crates/dagnet-cli/src/workers/main/exited.rs",
     "crates/dagnet-cli/src/workers/main/unreported_exit.rs",
+    "crates/dagnet-commands/src/admin/main/name_or_id.rs",
+    "crates/dagnet-commands/src/argv/main/normalize_selection.rs",
+    "crates/dagnet-commands/src/argv/main/parse_arguments.rs",
+    "crates/dagnet-commands/src/argv/main/read_table.rs",
+    "crates/dagnet-commands/src/argv/main/texts.rs",
+    "crates/dagnet-commands/src/dev_session/main/run_dev_session.rs",
+    "crates/dagnet-commands/src/dev_session/main/run_development.rs",
+    "crates/dagnet-commands/src/dev_session/main/supervise_development_roles.rs",
+    "crates/dagnet-commands/src/dispatch/main/attr.rs",
+    "crates/dagnet-commands/src/dispatch/main/class.rs",
+    "crates/dagnet-commands/src/dispatch/main/field.rs",
+    "crates/dagnet-commands/src/dispatch/main/request.rs",
+    "crates/dagnet-commands/src/dispatch/main/routed.rs",
+    "crates/dagnet-commands/src/dispatch/main/same.rs",
+    "crates/dagnet-commands/src/location/main/acknowledge_work.rs",
+    "crates/dagnet-commands/src/location/main/dev_controls.rs",
+    "crates/dagnet-commands/src/location/main/lease_deadline.rs",
+    "crates/dagnet-commands/src/location/main/location_clock.rs",
+    "crates/dagnet-commands/src/location/main/location_generation.rs",
+    "crates/dagnet-commands/src/location/main/location_health.rs",
+    "crates/dagnet-commands/src/location/main/location_heartbeats.rs",
+    "crates/dagnet-commands/src/location/main/poll_work.rs",
+    "crates/dagnet-commands/src/location/main/refuse_rejected_sign_in.rs",
+    "crates/dagnet-commands/src/location/main/report_changed_inputs.rs",
+    "crates/dagnet-commands/src/location/main/request_republish.rs",
+    "crates/dagnet-commands/src/location/main/serve_scope.rs",
+    "crates/dagnet-commands/src/person_login/main/authorized.rs",
+    "crates/dagnet-commands/src/person_login/main/connect.rs",
+    "crates/dagnet-commands/src/person_login/main/load_credential.rs",
+    "crates/dagnet-commands/src/person_login/main/rejection.rs",
+    "crates/dagnet-commands/src/person_login/main/run_login_invocation.rs",
+    "crates/dagnet-commands/src/person_login/main/run_reads_invocation.rs",
+    "crates/dagnet-commands/src/person_login/main/target_path.rs",
+    "crates/dagnet-commands/src/person_login/main/with_person_session.rs",
+    "crates/dagnet-commands/src/roles/main/control_roles.rs",
+    "crates/dagnet-commands/src/roles/main/open_store_waiting.rs",
+    "crates/dagnet-commands/src/roles/main/shutdown_signal.rs",
+    "crates/dagnet-commands/src/roles/main/start_standby.rs",
+    "crates/dagnet-commands/src/roles/main/supervise_control_roles.rs",
+    "crates/dagnet-commands/src/sensor/main/run_sensor_invocation.rs",
+    "crates/dagnet-commands/src/server_config/main/control_url_file.rs",
+    "crates/dagnet-commands/src/server_config/main/read_server_config.rs",
+    "crates/dagnet-commands/src/terminal/main/error_description.rs",
+    "crates/dagnet-commands/src/terminal/main/finish_rejected_parse.rs",
+    "crates/dagnet-commands/src/terminal/main/share_terminal.rs",
     "crates/dagnet-control/src/preferences/main/read_person_preferences.rs",
     "crates/dagnet-control/src/scheduler/main/acquire_lease.rs",
     "crates/dagnet-control/src/scheduler/main/check_lease.rs",
@@ -534,6 +616,16 @@ paths = [
     "crates/dagnet-process/src/ownership/main/stop_worker.rs",
     "crates/dagnet-process/src/ownership/main/worker_exited.rs",
     "crates/dagnet-process/src/terminal/main/controlling_terminal.rs",
+    "crates/dagnet-project/src/debug_report/main/debug_config_files.rs",
+    "crates/dagnet-project/src/debug_report/main/debug_provider_lines.rs",
+    "crates/dagnet-project/src/debug_report/main/debug_runtime_lines.rs",
+    "crates/dagnet-project/src/debug_report/main/project_lines.rs",
+    "crates/dagnet-project/src/debug_report/main/write_report_file.rs",
+    "crates/dagnet-project/src/effective/main/effective_vars.rs",
+    "crates/dagnet-project/src/effective/main/updated.rs",
+    "crates/dagnet-project/src/init_command/main/ignore_env_file.rs",
+    "crates/dagnet-project/src/init_command/main/init_project_name.rs",
+    "crates/dagnet-project/src/init_command/main/scaffold_blank_project.rs",
     "crates/dagnet-selector-syntax/src/selector/main/parse_selector.rs",
     "crates/dagnet-selector-syntax/src/selector/main/token_spans.rs",
     "crates/dagnet-server/src/access/main/authorize_listed_nodes.rs",
@@ -561,7 +653,7 @@ paths = [
     "crates/dagnet-server/src/api/main/transport/serve_standby.rs",
     "crates/dagnet-server/src/api/main/transport/time_request.rs",
     "crates/dagnet-server/src/declarations/main/limits_and_reasons.rs",
-    "crates/dagnet-server/src/declarations/main/validate_triggers.rs",
+    "crates/dagnet-server/src/declarations/main/trigger_timing.rs",
     "crates/dagnet-server/src/dev_events/main/dev_control_line.rs",
     "crates/dagnet-server/src/dev_events/main/dev_event_line.rs",
     "crates/dagnet-server/src/dev_events/main/parse_dev_control.rs",
@@ -755,3 +847,14 @@ rule = "FPRSS130"
 path = "crates/dagnet-server/src/run_output/_helpers/worker/upload.rs"
 symbols = ["attached"]
 reason = "A worker process runs one run, and the bytes it prints reach the uploader through the process-wide output capture, which has no handle to the worker; the uploader is attached once when the run starts and taken once when it finishes."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS201"
+path = "crates/dagnet-commands/src/person_login/models.rs"
+symbols = ["PersonCredential", "LoginFlow"]
+reason = "Person credential and handoff models implement Debug manually to redact bearer, CSRF and approval secrets."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-commands/src/screen_text/main/render_tree_group.rs"
+reason = "The tree renderer ships with the shared screen layout for command hosts. Its contract tests cover grouping and continuation lines."

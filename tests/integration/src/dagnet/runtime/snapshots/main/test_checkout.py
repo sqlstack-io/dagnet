@@ -48,8 +48,20 @@ def test_given_a_dirty_checkout_when_packaged_then_hash_only_published_files(
 ) -> None:
     root: Path = tmp_path / "project"
     root.mkdir()
-    for name in ("dagnet.toml", "pyproject.toml", "project.py", "uv.lock"):
+    (root / "python/nodes").mkdir(parents=True)
+    for name in (
+        "dagnet_project.toml",
+        "pyproject.toml",
+        "python/nodes/orders.py",
+        "uv.lock",
+    ):
         (root / name).write_bytes(b"# source\n")
+    (root / "dagnet_project.toml").write_text(
+        'env_file = "settings"\n[targets.dev]\nenv_file = "orders.env"\n'
+    )
+    (root / "dagnet_local.toml").write_text('env_file = "local.settings"\n')
+    for private in ("settings", "orders.env", "local.settings", ".env"):
+        (root / private).write_text("ORDER_COUNT=17\n")
     (root / ".gitignore").write_text("*.log\n")
     (root / "orders").write_text("old")
     subprocess.run(["git", "init", "-b", test_case.branch], cwd=root, check=True)
@@ -68,12 +80,12 @@ def test_given_a_dirty_checkout_when_packaged_then_hash_only_published_files(
         cwd=root,
         check=True,
     )
-    (root / "project.py").write_bytes(b"# changed\n")
+    (root / "python/nodes/orders.py").write_bytes(b"# changed\n")
     (root / "ignored.log").write_bytes(b"ignore")
     checkout: Checkout = read_checkout(root=root, typed=test_case.typed)
     assert checkout.name == test_case.expected_value
     assert checkout.branch == test_case.branch
-    assert checkout.commit and checkout.changed_files == ("project.py",)
+    assert checkout.commit and checkout.changed_files == ("python/nodes/orders.py",)
     (root / "orders").unlink()
     (root / "orders").mkdir()
     (root / "orders/model.py").write_bytes(b"# replacement\n")
@@ -88,16 +100,16 @@ def test_given_a_dirty_checkout_when_packaged_then_hash_only_published_files(
     ):
         assert archive.getnames() == [
             ".gitignore",
-            "dagnet.toml",
+            "dagnet_project.toml",
             "orders/model.py",
-            "project.py",
             "pyproject.toml",
+            "python/nodes/orders.py",
             "uv.lock",
         ]
     (root / "ignored.log").write_bytes(b"different")
-    (root / "project.py").touch()
+    (root / "python/nodes/orders.py").touch()
     assert pack_bundle(root=root, output=tmp_path / "second") == bundle
-    (root / "project.py").write_bytes(b"# other\n")
+    (root / "python/nodes/orders.py").write_bytes(b"# other\n")
     assert (
         pack_bundle(root=root, output=tmp_path / "third").code_hash != bundle.code_hash
     )
@@ -109,9 +121,9 @@ def test_given_a_dirty_checkout_when_packaged_then_hash_only_published_files(
         selected: list[Path] = [
             Path(name)
             for name in (
-                "dagnet.toml",
+                "dagnet_project.toml",
                 "orders/model.py",
-                "project.py",
+                "python/nodes/orders.py",
                 "pyproject.toml",
                 "uv.lock",
             )
@@ -138,14 +150,15 @@ def test_given_no_git_repository_when_packaging_then_only_an_initial_bang_negate
 ) -> None:
     root: Path = tmp_path / "project"
     root.mkdir()
+    (root / "python/nodes").mkdir(parents=True)
     for name in (
-        "dagnet.toml",
+        "dagnet_project.toml",
         "pyproject.toml",
-        "project.py",
+        "python/nodes/orders.py",
         "uv.lock",
         "orders.log",
     ):
-        (root / name).write_text("example")
+        (root / name).write_text("# example")
     (root / ".gitignore").write_text(f"*.log\n{test_case.pattern}\n")
     output: Path = tmp_path / "code.tar.zst"
     pack_bundle(root=root, output=output)
@@ -156,9 +169,9 @@ def test_given_no_git_repository_when_packaging_then_only_an_initial_bang_negate
     ):
         assert archive.getnames() == [
             ".gitignore",
-            "dagnet.toml",
+            "dagnet_project.toml",
             *test_case.expected_files,
-            "project.py",
             "pyproject.toml",
+            "python/nodes/orders.py",
             "uv.lock",
         ]

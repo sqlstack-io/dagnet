@@ -1,0 +1,161 @@
+//! Bring up the listener before the database, then hand it to the control API.
+use crate::bindings::_helpers::python::store::{log, open, url};
+use axum::Extension;
+use dagnet_api::api::models::ControlContract;
+use dagnet_commands::argv::main::flag::flag;
+use dagnet_commands::argv::models::Namespace;
+use dagnet_commands::roles::main::supervise_control_roles::supervise_control_roles;
+use dagnet_commands::roles::main::{
+    open_store_waiting::open_store_waiting, shutdown_signal::shutdown_signal,
+    start_standby::start_standby,
+};
+use dagnet_commands::server_config::main::{
+    control_address::control_address, read_publication_config::read_publication_config,
+};
+use dagnet_core::redaction::main::redact_text::redact_text;
+use dagnet_server::api::main::transport::publication_routes::publication_routes;
+use dagnet_server::api::main::transport::{
+    health_routes::health_routes, serve_standby::serve_standby,
+};
+use dagnet_server::api::models::{MachineRelease, PublicationStore};
+use dagnet_server::health::main::probe_control_database::probe_control_database;
+use dagnet_server::health::models::{Liveness, ServerHealth};
+use dagnet_server::process::main::{application::application, serve_http::serve_http};
+use dagnet_server::run_output::main::open_output_store::open_output_store;
+use dagnet_server::scheduler::{
+    main::run_scheduler::run_scheduler,
+    models::{AssetScheduler, SchedulerState},
+};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlPool;
+use std::collections::BTreeMap;
+use tokio::sync::watch;
+use tokio::task::JoinSet;
+
+pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), ControlError> {
+    let mut config = read_publication_config(args)?;
+    let scheduler = standalone
+        || !flag(args, "control_no_scheduler") && config.server.scheduler.unwrap_or(true);
+    config.launchers.validate_configuration(scheduler)?;
+    if !config.launchers.docker.is_empty() {
+        return Err(ControlError::Invalid(
+            "Asset runs require a local launcher".into(),
+        ));
+    }
+    dagnet_server::launchers::main::check_executable_releases::check_executable_releases(
+        &config.launchers,
+        ("DagNet", "dgn ", env!("CARGO_PKG_VERSION")),
+    )
+    .await?;
+    let health = ServerHealth::new(env!("CARGO_PKG_VERSION"), scheduler);
+    let standby = match control_address(args, standalone, &config.server)? {
+        None => None,
+        Some(address) => Some(
+            start_standby(address, &health, |listener, health, end| {
+                serve_standby(listener, health, (&[], redact_text), async move {
+                    drop(end.await);
+                })
+            })
+            .await?,
+        ),
+    };
+    let pool = ControlPool::for_server(
+        config.server.database_connections,
+        config.launchers.max_workers(),
+    );
+    let target = url(args, &config)?;
+    let shutdown = shutdown_signal();
+    tokio::pin!(shutdown);
+    let store = tokio::select! {
+        result = &mut shutdown => return result,
+        opened = open_store_waiting(&health, &target, pool.connections, async || open(&url(args, &config)?, pool).await) => opened?,
+    };
+    health.control_succeeded(chrono::Utc::now());
+    let (stop, stopped) = watch::channel(false);
+    let mut roles = JoinSet::new();
+    if scheduler {
+        log("Starting scheduler...");
+        config.launchers.resolve_locations(&store, "dgn").await?;
+        let variable=dagnet_commands::server_config::main::control_database_variable::control_database_variable(args,&config.server,"DAGNET_CONTROL_DATABASE_URL");
+        let grace = config.server.max_cancel_grace.as_deref().map_or(
+            Ok(std::time::Duration::from_secs(600)),
+            dagnet_server::worker::main::parse_max_cancel_grace::parse_max_cancel_grace,
+        )?;
+        let workers = dagnet_server::launchers::models::Workers::<
+            dagnet_server::scheduler::models::AssetWorker,
+        >::new(
+            config.launchers,
+            variable,
+            (config.retention.snapshot_files_days.unwrap_or(7), grace),
+        );
+        let state = SchedulerState::new(health.server_id()).with_health(health.clone());
+        let control = store.clone();
+        let signal = stopped.clone();
+        roles.spawn(async move {
+            run_scheduler::<AssetScheduler>(&control, state, signal, workers).await
+        });
+    }
+    let Some(standby) = standby else {
+        return supervise_control_roles(roles, stop, || {}).await;
+    };
+    let address = standby.listener.local_addr()?;
+    let mut targets: BTreeMap<String, PublicationStore> = BTreeMap::new();
+    for (name, settings) in config.targets.unwrap_or_default() {
+        targets.insert(
+            name,
+            PublicationStore {
+                objects: open_output_store(settings.artifact_store, None)?,
+                allow_named_snapshots: settings.allow_named_snapshots,
+            },
+        );
+    }
+    let release = MachineRelease {
+        product: "DagNet",
+        header: "x-dagnet-version",
+        version: || Some(env!("CARGO_PKG_VERSION")),
+    };
+    let routes = application(
+        health_routes()
+            .layer(Extension(health.clone()))
+            .merge(publication_routes(&store, release, targets.into()))
+            .with_state(store.clone()),
+        (None, address),
+        (health.clone(), redact_text),
+        (&[], || ControlContract::with_csrf_header("x-dgn-csrf")),
+    );
+    let probe = Liveness::server(&store);
+    roles.spawn(async move {
+        probe_control_database(probe, health, stopped).await;
+        Ok(())
+    });
+    let (end, ended) = tokio::sync::oneshot::channel();
+    let result = {
+        let api = serve_http(
+            (standby.listener, routes),
+            (
+                move || {
+                    let _ = standby.end.send(());
+                    log(&format!("Control API ready: {address}"));
+                },
+                async move {
+                    drop(ended.await);
+                },
+                stop,
+            ),
+            &mut roles,
+        );
+        tokio::pin!(api);
+        tokio::select! {
+            result = &mut api => result,
+            result = shutdown => {
+                let _ = end.send(());
+                api.await?;
+                result
+            }
+        }
+    };
+    while let Some(joined) = roles.join_next().await {
+        joined??;
+    }
+    result
+}

@@ -1,4 +1,10 @@
+pub(super) mod asset;
 pub(super) mod attempts;
 pub(super) mod completion;
+pub(super) mod events;
+mod location;
+pub(super) mod publication;
+pub(super) mod requests;
 pub(super) mod resume;
 pub(super) mod schedule;
+pub(super) mod work;

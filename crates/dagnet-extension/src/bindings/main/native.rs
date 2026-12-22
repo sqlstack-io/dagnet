@@ -39,12 +39,38 @@ fn retry_policy_exceptions<'py>(
 #[pymodule]
 pub(crate) fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     dagnet_python::runtime::main::register::register(module)?;
+    crate::bindings::_helpers::python::project::register(module)?;
+    module.add_function(wrap_pyfunction!(
+        crate::bindings::_helpers::python::environment::project_environment,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        crate::bindings::_helpers::python::commands::dispatch_cli_arguments,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        crate::bindings::_helpers::python::commands::effective_config_vars,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        crate::bindings::_helpers::python::selection::asset_order,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
+        crate::bindings::_helpers::python::snapshot::save_snapshot,
+        module
+    )?)?;
     module.add_function(wrap_pyfunction!(retry_policy_exceptions, module)?)?;
+    module.add(
+        "COMPUTE_LOG_FORMAT_VERSION",
+        dagnet_core::compute_logs::constants::COMPUTE_LOG_FORMAT_VERSION,
+    )?;
     module.add(
         "MAX_READ_BYTES",
         dagnet_core::compute_logs::constants::MAX_READ_BYTES,
     )?;
     module.add_class::<crate::bindings::_helpers::python::publication::PublicationClient>()?;
+    module.add_class::<crate::bindings::_helpers::python::verdicts::BuildVerdicts>()?;
     module.add_class::<compute_logs::storage::LocalFilesystemComputeLogStorage>()?;
     module.add("COMMAND_OUTPUT_RECORD_TYPE", COMMAND_OUTPUT_RECORD_TYPE)?;
     module.add(

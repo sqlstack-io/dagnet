@@ -15,7 +15,7 @@ pub async fn recent_servers<S: DeserializeOwned, F: DeserializeOwned>(
     let since = transaction.now - TimeDelta::seconds(SERVER_LISTED_SECONDS);
     let (transaction, rows): (ControlTransaction, Vec<StoredPlatformEvent>) = query_records(
         transaction,
-        "SELECT storage_id,event_id,occurred_at,event_type,payload FROM recall_events \
+        "SELECT storage_id,event_id,occurred_at,event_type,payload FROM {events} \
          WHERE producer='platform' AND invocation_id LIKE 'platform/%' AND event_type='platform_heartbeat' \
          AND occurred_at>=$1 ORDER BY occurred_at DESC, storage_id DESC",
         vec![Parameter::Time(since)],

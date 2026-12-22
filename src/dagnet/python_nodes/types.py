@@ -4,6 +4,13 @@ from enum import StrEnum
 from typing import NotRequired, TypedDict
 
 
+class SkipMode(StrEnum):
+    """Python-node skip propagation mode."""
+
+    SOFT = "soft"
+    HARD = "hard"
+
+
 class PythonNodeColumnSpec(TypedDict):
     """Column declaration accepted by dataset-like Python node decorators."""
 

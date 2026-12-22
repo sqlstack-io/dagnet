@@ -123,3 +123,6 @@ pub trait RepublishHost: Send + Sync + 'static {
         >,
     > + Send;
 }
+
+pub type PublicationTargets =
+    std::sync::Arc<std::collections::BTreeMap<String, crate::api::models::PublicationStore>>;

@@ -10,7 +10,7 @@ use crate::orchestration_modules::_helpers::calls::{authoring_call, imported_nam
 use crate::orchestration_modules::_helpers::declarations::{
     call_declaration, decorated_functions, module_scope,
 };
-use crate::orchestration_modules::constants::{CALENDAR_CALL, SENSOR_CALL};
+use crate::orchestration_modules::constants::{CALENDAR_CALL, SENSOR_CALL, WILDCARD_IMPORT};
 use crate::orchestration_modules::models::{
     AuthoringModule, ModuleDeclarations, ModuleScope, PythonDeclarationKind, SourcePosition,
 };
@@ -24,9 +24,11 @@ pub fn orchestration_module_declarations(
 ) -> Option<ModuleDeclarations> {
     let parsed: ParsedSource = parse_cpython_module(contents, python_version)?;
     let imports: Vec<(String, String, TextSize)> = imported_names(&parsed.module.body, authoring);
-    let removed_imports: Vec<(String, SourcePosition)> = imports
+    let unknown_imports: Vec<(String, SourcePosition)> = imports
         .iter()
-        .filter(|(_, name, _)| authoring.removed_names.contains(&name.as_str()))
+        .filter(|(_, name, _)| {
+            name != WILDCARD_IMPORT && !authoring.exported_names.contains(&name.as_str())
+        })
         .map(|(_, name, start)| (name.clone(), position(&parsed.lines, *start)))
         .collect();
     let scope: ModuleScope<'_> = module_scope(&parsed, contents, (&imports, authoring));
@@ -49,6 +51,6 @@ pub fn orchestration_module_declarations(
         .sort_by_key(|declaration| (declaration.position.line, declaration.position.column));
     Some(ModuleDeclarations {
         declarations,
-        removed_imports,
+        unknown_imports,
     })
 }

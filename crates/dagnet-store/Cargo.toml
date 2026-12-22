@@ -12,6 +12,7 @@ test-support = ["dep:rustix", "dep:dagnet-process"]
 
 [dependencies]
 dagnet-core.workspace = true
+dagnet-history.workspace = true
 chrono.workspace = true
 flate2.workspace = true
 futures-util.workspace = true

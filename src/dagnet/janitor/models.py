@@ -3,22 +3,17 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from pydantic import BaseModel, PositiveInt, StrictBool
+from pydantic import BaseModel, NonNegativeInt, StrictBool
 
 from dagnet.janitor.types import Action
-
-
-class JanitorJob(BaseModel, extra="forbid"):
-    target: str
-    exclude_patterns: tuple[str, ...] = ()
 
 
 class Policy(BaseModel, extra="forbid"):
     enabled: StrictBool = False
     delete_tracked_only: Literal[True] = True
     exclude_patterns: tuple[str, ...] = ()
-    archive_days: PositiveInt = 7
-    jobs: dict[str, JanitorJob] = {}
+    retention_days: NonNegativeInt = 0
+    archive_retention_days: NonNegativeInt = 7
 
 
 @dataclass(frozen=True)

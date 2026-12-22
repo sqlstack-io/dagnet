@@ -13,9 +13,9 @@ import obstore
 import pytest
 from obstore.exceptions import AlreadyExistsError
 
-from dagnet import open_artifact_store
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.artifacts.main.open_artifact_store import open_artifact_store
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import (
     ArchiveMarker,
@@ -36,7 +36,7 @@ from tests.integration.src.dagnet.runtime.asset_io.main._test_types import Paylo
 def test_given_a_missing_index_when_scanning_then_report_and_preserve_the_upload(
     tmp_path: Path, uri: str, test_case: PayloadCase
 ) -> None:
-    project: Path = tmp_path / "dagnet.toml"
+    project: Path = tmp_path / "dagnet_project.toml"
     project.write_text(
         f'[targets.dev]\nartifact_store = "{uri}"\n[janitor]\nenabled = true\n'
     )
@@ -57,8 +57,8 @@ def test_given_a_missing_index_when_scanning_then_report_and_preserve_the_upload
         [
             str(Path(sys.executable).with_name("dgn")),
             "janitor",
-            "--project",
-            str(project),
+            "--project-dir",
+            str(project.parent),
             "--target",
             "dev",
             "--scan-store",
@@ -178,14 +178,14 @@ def test_given_incomplete_uploads_when_one_task_is_lost_then_only_its_files_are_
 def test_given_expired_versions_when_cleaning_then_archive_precedes_deletion(
     tmp_path: Path, uri: str, test_case: PayloadCase
 ) -> None:
-    project: Path = tmp_path / "dagnet.toml"
+    project: Path = tmp_path / "dagnet_project.toml"
     config: str = f'[targets.dev]\nartifact_store = "{uri}"\n'
     project.write_text(config)
     command: list[str] = [
         str(Path(sys.executable).with_name("dgn")),
         "janitor",
-        "--project",
-        str(project),
+        "--project-dir",
+        str(project.parent),
         "--json",
     ]
     disabled: subprocess.CompletedProcess = subprocess.run(
@@ -193,11 +193,13 @@ def test_given_expired_versions_when_cleaning_then_archive_precedes_deletion(
     )
     assert disabled.returncode == 1 and b"enabled = true" in disabled.stderr
     assert not (tmp_path / ".dagnet").exists()
-    project.write_text(
-        config
-        + '[janitor]\nenabled = true\n[janitor.jobs.daily]\ntarget = "dev"\nexclude_patterns = ["transient/excluded/*"]\n'
+    project.write_text(config + "[janitor]\nenabled = true\n")
+    jobs: Path = tmp_path / "orchestration/jobs"
+    jobs.mkdir(parents=True)
+    (jobs / "daily_job.toml").write_text(
+        'name = "daily_job"\ndescription = "Daily cleanup"\ntargets = ["dev"]\n[janitor]\nretention_days = 2\narchive_retention_days = 7\nexclude_patterns = ["transient/excluded/*"]\n'
     )
-    command.extend(["--job", "daily"])
+    command.extend(["--job", "daily_job"])
     store: BlobStore = open_artifact_store(project=project, target="dev")
     old: ArtifactVersion = ArtifactVersion(
         asset="orders",
@@ -268,7 +270,7 @@ def test_given_expired_versions_when_cleaning_then_archive_precedes_deletion(
     with store.index.transaction() as db:
         assert (
             db.execute(
-                "SELECT COUNT(*) FROM dgn_janitor_audit WHERE job='daily'"
+                "SELECT COUNT(*) FROM dgn_janitor_audit WHERE job='daily_job'"
             ).fetchone()[0]
             == 3
         )

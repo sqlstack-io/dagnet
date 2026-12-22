@@ -39,7 +39,7 @@ pub async fn apply_event(
     let body = json!({"change": payload});
     let (transaction, previous) = query(
         transaction,
-        "SELECT invocation_id, payload FROM recall_events WHERE event_id=$1 LIMIT 1",
+        "SELECT invocation_id, payload FROM {events} WHERE event_id=$1 LIMIT 1",
         vec![Parameter::Text(request.event_id.to_string())],
     )
     .await?;

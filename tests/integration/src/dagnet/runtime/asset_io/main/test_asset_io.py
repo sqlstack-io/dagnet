@@ -12,11 +12,14 @@ import pyarrow
 import pytest
 from obstore.exceptions import AlreadyExistsError
 
-from dagnet import ArtifactDir, ArtifactFile, asset, open_artifact_store, run_asset
+from dagnet.artifacts import ArtifactDir, ArtifactFile
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.artifacts.main.open_artifact_store import open_artifact_store
 from dagnet.artifacts.models import ArtifactVersion
+from dagnet.assets import asset
 from dagnet.engine.classes.asset_context import AssetContext
+from dagnet.engine.main._run_asset import run_asset
 from dagnet.runtime.asset_io.main.load_input import load_input
 from dagnet.runtime.asset_io.main.save_output import save_output
 from tests.integration.src.dagnet.runtime.asset_io.main._test_types import (
@@ -39,7 +42,7 @@ _VERSION: ArtifactVersion = ArtifactVersion(
 def test_given_two_targets_when_reusing_version_keys_then_stores_are_isolated(
     tmp_path: Path, bucket: str, test_case: PayloadCase
 ) -> None:
-    project: Path = tmp_path / "dagnet.toml"
+    project: Path = tmp_path / "dagnet_project.toml"
     project.write_text(
         '[targets.local]\nartifact_store = "file://.dagnet/artifacts/"\n'
         f'[targets.shared]\nartifact_store = "{bucket}"\n'
@@ -70,10 +73,11 @@ def test_given_two_assets_when_workers_exchange_files_then_scratch_is_disposable
         (root / "data").write_bytes(b"orders")
         return ArtifactDir.from_path(root)
 
-    @asset(retention="transient")
-    def count(ctx: AssetContext, export: ArtifactDir) -> int:
-        scratch.append(export.download())
-        with export.open("data") as stream:
+    @asset(depends_on=export, retention="transient")
+    def count(ctx: AssetContext) -> int:
+        directory: ArtifactDir = ctx.result_of(export).payload
+        scratch.append(directory.download())
+        with directory.open("data") as stream:
             return len(stream.read())
 
     producer: BlobStore = BlobStore(

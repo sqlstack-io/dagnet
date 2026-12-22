@@ -1,0 +1,177 @@
+"""Person commands use the shared client before project discovery."""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+
+from tests.integration.src.dagnet.runtime.asset_io.main._test_types import (
+    InvalidCase,
+    PayloadCase,
+)
+from tests.integration.src.dagnet.runtime.snapshots.main.helpers import replies
+
+API_KEY_ENV: str = "DAGNET_API_KEY"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        InvalidCase("browser", "login --no-browser", "login failed"),
+        InvalidCase("status", "login status", "login failed"),
+        InvalidCase("logout", "logout", "logout failed"),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_invalid_origin_when_using_person_commands_then_no_project_is_loaded(
+    tmp_path: Path, test_case: InvalidCase
+) -> None:
+    (tmp_path / "dagnet_project.toml").write_text("broken [")
+    result: subprocess.CompletedProcess[str] = subprocess.run(
+        [
+            str(Path(sys.executable).with_name("dgn")),
+            *test_case.item.split(),
+            "--server",
+            "https://orders.example.com/invalid",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert test_case.expected_error in result.stderr
+    assert "origin without credentials, path, query or fragment" in result.stderr
+    assert not (tmp_path / ".dagnet").exists()
+
+
+@pytest.mark.parametrize(
+    "test_case", [PayloadCase("orders", 3)], ids=lambda case: case.description
+)
+def test_given_a_failed_run_when_reading_then_details_and_logs_use_its_location(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: PayloadCase
+) -> None:
+    monkeypatch.delenv(API_KEY_ENV, raising=False)
+    run_id: str = str(uuid4())
+    location: str = str(uuid4())
+    timestamp: str = "2026-01-01T00:00:00Z"
+    run: dict = {
+        "run_id": run_id,
+        "job_key": test_case.description,
+        "kind": "job",
+        "status": "failed",
+        "queued_at": timestamp,
+        "started_at": timestamp,
+        "ended_at": "2026-01-01T00:01:01Z",
+        "status_reason": "missing input",
+        "last_event_storage_id": 4,
+        "priority": test_case.expected_size,
+    }
+    node: str = "asset:orders"
+    line: dict = {
+        "number": 1,
+        "node_key": node,
+        "stream": "stdout",
+        "text": "starting orders",
+        "at": timestamp,
+    }
+    answers: list = [
+        {"runs": [run], "unreadable": []},
+        {"version": 4, "full": True, "run_ids": [run_id], "runs": [run]},
+        [{"node_key": node, "status": "failed"}],
+        [{"job_key": "orders", "node_key": None, "blocked_node_count": 2}],
+        {"node_key": node, "message": "input disappeared"},
+        {"rows": [{"kind": "line", "line": line}], "line_count": 1, "from": 1, "to": 2},
+    ]
+    with replies(answers) as (endpoint, requests):
+        executable: str = str(Path(sys.executable).with_name("dgn"))
+        scope: list[str] = [
+            "--server",
+            endpoint.removesuffix("/control"),
+            "--location-id",
+            location,
+            "--target",
+            "dev",
+        ]
+        listing: str = subprocess.check_output(
+            [executable, "runs", "--json", *scope], cwd=tmp_path, text=True
+        )
+        details: str = subprocess.check_output(
+            [executable, "runs", "show", run_id, *scope], cwd=tmp_path, text=True
+        )
+        logs: str = subprocess.check_output(
+            [executable, "logs", run_id, *scope], cwd=tmp_path, text=True
+        )
+    assert json.loads(listing) == [run]
+    assert "1m 1s" in details
+    assert "before any node  held back 2 nodes" in details
+    assert "input disappeared" in details
+    assert f"Output: dgn logs {run_id} --node {node}" in details
+    assert logs == "starting orders\n"
+    assert not answers
+    assert all(
+        path.startswith(f"/api/control/locations/{location}/targets/dev/runs")
+        for _, path, _ in requests
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [PayloadCase("published", 0), PayloadCase("expired", 1)],
+    ids=lambda case: case.description,
+)
+def test_given_a_pending_republish_when_waiting_then_only_the_submitted_request_is_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: PayloadCase
+) -> None:
+    monkeypatch.setenv(API_KEY_ENV, "local-test-key")
+    location: str = str(uuid4())
+    request: str = str(uuid4())
+    pending: dict = {
+        "request_id": request,
+        "location_id": location,
+        "target": "dev",
+        "state": "pending",
+        "requested_by": "orders",
+        "reason": "refresh orders",
+        "requested_at": "2026-01-01T00:00:00Z",
+        "expires_at": "2026-01-01T00:10:00Z",
+    }
+    with replies([pending, {**pending, "state": test_case.description}]) as (
+        endpoint,
+        requests,
+    ):
+        result: subprocess.CompletedProcess[str] = subprocess.run(
+            [
+                str(Path(sys.executable).with_name("dgn")),
+                "location",
+                "republish",
+                "--server",
+                endpoint.removesuffix("/control"),
+                "--location-id",
+                location,
+                "--target",
+                "dev",
+                "--wait",
+                "--timeout",
+                "10",
+                "--reason",
+                pending["reason"],
+            ],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    assert result.returncode == test_case.expected_size, result.stderr
+    assert json.loads(result.stdout)["state"] == test_case.description
+    path: str = f"/api/control/locations/{location}/targets/dev/republish"
+    submitted: dict = json.loads(requests[0][2])
+    assert [(method, url.partition("?")[0]) for method, url, _ in requests] == [
+        ("POST", path),
+        ("GET", f"{path}/{submitted['request_id']}"),
+    ]
+    assert submitted["reason"] == pending["reason"]
+    assert "local-test-key" not in result.stderr + result.stdout

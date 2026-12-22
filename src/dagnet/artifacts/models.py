@@ -53,11 +53,17 @@ class Manifest(BaseModel, frozen=True, extra="forbid"):
     codec: str
     directory: bool
     files: tuple[Payload, ...]
+    metadata: dict[str, object] = {}
+    materialized: bool | None = None
 
     @property
     def digest(self) -> str:
-        content: bytes = json.dumps(
-            [self.codec, self.directory, [asdict(file) for file in self.files]],
-            sort_keys=True,
-        ).encode()
+        parts: list[object] = [
+            self.codec,
+            self.directory,
+            [asdict(file) for file in self.files],
+        ]
+        if self.metadata or self.materialized is not None:
+            parts.extend((self.metadata, self.materialized))
+        content: bytes = json.dumps(parts, sort_keys=True, allow_nan=False).encode()
         return hashlib.sha256(content).hexdigest()

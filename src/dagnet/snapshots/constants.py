@@ -1,7 +1,18 @@
 """Snapshot names and paths owned by the runtime."""
 
 DEFAULT: str = "default"
-REQUIRED: tuple[str, ...] = ("dagnet.toml", "project.py", "pyproject.toml", "uv.lock")
+PROJECT: str = "dagnet_project.toml"
+LOCAL: str = "dagnet_local.toml"
+REQUIRED: tuple[str, ...] = (PROJECT, "pyproject.toml", "uv.lock")
 EXCLUDED: frozenset[str] = frozenset(
-    {".git", ".dagnet", ".venv", "__pycache__", ".env", "worker.toml", "server.toml"}
+    {
+        LOCAL,
+        ".git",
+        ".dagnet",
+        ".venv",
+        "__pycache__",
+        ".env",
+        "worker.toml",
+        "server.toml",
+    }
 )

@@ -1,0 +1,301 @@
+use crate::proxy::{helpers::owner, test_types::PublicationTestCase};
+use crate::{
+    location_helpers::create_location,
+    store_helpers::{close_test_store, migrate_store, open_test_store, run},
+    store_test_types::Backend,
+};
+use axum::{
+    body::{Body, to_bytes},
+    http::Request,
+};
+use chrono::{Duration, Utc};
+use dagnet_auth::credentials::{main::tokens::issue_token::issue_token, models::CredentialScope};
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
+use dagnet_server::api::{
+    main::transport::publication_routes::publication_routes,
+    models::{MachineRelease, PublicationGrant, PublicationStore},
+};
+use dagnet_server::run_output::main::open_output_store::open_output_store;
+use dagnet_server::scheduler::models::{AssetScheduler, SchedulerState};
+use dagnet_store::store::main::read_records::read_records;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+#[test]
+fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compilation() {
+    let test_cases = [
+        PublicationTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_generation: 1,
+        },
+        PublicationTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_generation: 1,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location_id = create_location(store, "orders", "test-admin")
+                .await
+                .expect("location");
+            let token = issue_token(
+                store,
+                &owner(),
+                CredentialScope::Location { location_id },
+                Utc::now() + Duration::hours(1),
+            )
+            .await
+            .expect("token");
+            let root = tempfile::tempdir().expect("artifacts");
+            let uri = format!("file://{}", root.path().display());
+            let objects = open_output_store(uri.clone(), None).expect("objects");
+            let release = MachineRelease {
+                product: "DagNet",
+                header: "x-dagnet-version",
+                version: || Some("test"),
+            };
+            let targets = [(
+                "dev".into(),
+                PublicationStore {
+                    objects,
+                    allow_named_snapshots: true,
+                },
+            )];
+            let routes = dagnet_server::api::main::transport::health_routes::health_routes()
+                .merge(publication_routes(
+                    store,
+                    release,
+                    std::sync::Arc::new(targets.into()),
+                ))
+                .with_state(store.clone());
+            let base = format!("/api/v1/locations/{location_id}/targets/dev/snapshots");
+            let publisher = PublicationGrant {
+                location_id,
+                target: "dev".into(),
+                scheduled: false,
+            };
+            let send = async |request: Request<Body>| {
+                let response = routes.clone().oneshot(request).await.expect("route");
+                let status = response.status().as_u16();
+                let bytes = to_bytes(response.into_body(), 65536).await.expect("body");
+                (
+                    status,
+                    serde_json::from_slice::<Value>(&bytes).expect("JSON reply"),
+                )
+            };
+            let digest = sha256_hex(b"orders");
+            let key = format!("bundles/{digest}/6");
+            let upload = format!("{base}/review/{key}");
+            assert_eq!(
+                send(Request::get(&upload).body(Body::empty()).expect("request"))
+                    .await
+                    .0,
+                403
+            );
+            assert_eq!(
+                send(
+                    Request::get(format!("{base}/default/{key}"))
+                        .extension(publisher.clone())
+                        .body(Body::empty())
+                        .expect("request")
+                )
+                .await
+                .0,
+                403
+            );
+            let put = |body| {
+                Request::put(&upload)
+                    .extension(publisher.clone())
+                    .body(Body::from(body))
+                    .expect("request")
+            };
+            let probe = || {
+                Request::get(&upload)
+                    .extension(publisher.clone())
+                    .body(Body::empty())
+                    .expect("request")
+            };
+            assert_eq!(send(probe()).await, (200, json!(false)));
+            assert_eq!(send(put("edited")).await.0, 400);
+            assert_eq!(send(put("orders")).await, (200, json!(true)));
+            let object = root.path().join(format!("bundles/{digest}.tar.zst"));
+            let created = std::fs::metadata(&object)
+                .expect("bundle")
+                .modified()
+                .expect("mtime");
+            assert_eq!(send(put("orders")).await, (200, json!(true)));
+            assert_eq!(send(probe()).await, (200, json!(true)));
+            assert_eq!(
+                std::fs::metadata(&object)
+                    .expect("bundle")
+                    .modified()
+                    .expect("mtime"),
+                created
+            );
+            assert_eq!(std::fs::read(&object).expect("stored bytes"), b"orders");
+            let request = format!("{base}/review/requests");
+            let source = json!({"code_hash":digest,"env_hash":"b".repeat(64),"size":6,"uri":"file:///ignored","dirty":true});
+            let (status, id) = send(
+                Request::post(&request)
+                    .header("content-type", "application/json")
+                    .extension(publisher.clone())
+                    .body(Body::from(source.to_string()))
+                    .expect("request"),
+            )
+            .await;
+            assert_eq!(status, 200, "{}: {id}", test_case.description);
+            let result = format!("{request}/{}", id.as_str().expect("id"));
+            let machine = |builder: axum::http::request::Builder| {
+                builder
+                    .header("authorization", format!("Bearer {}", token.bearer))
+                    .header("x-dagnet-version", "test")
+            };
+            let (_, pending) = send(
+                machine(Request::get(format!("{base}/pending")))
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await;
+            assert_eq!(pending["snapshot_id"], id);
+            assert_eq!(
+                pending["source"]["uri"],
+                format!("{uri}/bundles/{digest}.tar.zst")
+            );
+            let graph = json!({"Ok":{"nodes":[{"id":"asset:orders","kind":"asset"}]}});
+            let report = || Request::post(&result).header("content-type", "application/json");
+            assert_eq!(
+                send(
+                    report()
+                        .extension(publisher.clone())
+                        .body(Body::from(graph.to_string()))
+                        .expect("request")
+                )
+                .await
+                .0,
+                401
+            );
+            assert_eq!(
+                send(
+                    machine(report())
+                        .body(Body::from(graph.to_string()))
+                        .expect("request")
+                )
+                .await,
+                (200, json!(test_case.expected_generation))
+            );
+            assert_eq!(
+                send(
+                    Request::get(&result)
+                        .extension(publisher)
+                        .body(Body::empty())
+                        .expect("request")
+                )
+                .await
+                .1["generation"],
+                test_case.expected_generation
+            );
+            for (name, job, selection, expected) in [
+                ("default", "orders_job", "asset:orders", json!(1)),
+                ("review", "review_job", "asset:orders", json!(2)),
+                ("default", "orders_job", "asset:missing", Value::Null),
+                ("default", "orders_job", "asset:orders", json!(2)),
+            ] {
+                let submit = format!("{base}/{name}/requests");
+                let (status, id) = send(
+                    Request::post(&submit)
+                        .header("content-type", "application/json")
+                        .extension(PublicationGrant {
+                            location_id,
+                            target: "dev".into(),
+                            scheduled: name == "default",
+                        })
+                        .body(Body::from(source.to_string()))
+                        .expect("request"),
+                )
+                .await;
+                assert_eq!(status, 200, "{id}");
+                let graph = json!({"Ok":{
+                    "nodes":[{"id":"asset:orders","kind":"asset"}],
+                    "jobs":{(job):{"description":"Read orders", "selection":[selection]}},
+                    "schedules":{(job):{"description":"Read orders", "job_key":job, "starts_at":Utc::now()-Duration::minutes(2), "schedule":{"kind":"cron","expression":"* * * * *","timezone":"UTC"}}}
+                }});
+                let reply = send(
+                    machine(Request::post(format!(
+                        "{submit}/{}",
+                        id.as_str().expect("id")
+                    )))
+                    .header("content-type", "application/json")
+                    .body(Body::from(graph.to_string()))
+                    .expect("request"),
+                )
+                .await;
+                assert_eq!(reply, (200, expected));
+                let rows:Vec<Value>=read_records(store,"SELECT j.job_key,t.snapshot_id FROM dgn_jobs j JOIN dgn_triggers t ON t.snapshot_id=j.snapshot_id AND j.job_key=t.job_key JOIN dgn_trigger_state s ON s.trigger_id=t.trigger_id JOIN dgn_current_snapshots c ON c.snapshot_id=t.snapshot_id WHERE s.next_due_at IS NOT NULL AND t.removed_in_snapshot_id IS NULL",vec![]).await.expect("published schedule");
+                assert_eq!(rows.len(), 1);
+                assert_eq!(rows[0]["job_key"], "orders_job");
+                assert_eq!(
+                    rows[0]["snapshot_id"] == id,
+                    name == "default" && selection == "asset:orders"
+                );
+            }
+            let state = SchedulerState::new(uuid::Uuid::now_v7());
+            let (state, cycle) = SchedulerState::scheduler_cycle::<AssetScheduler>(store, state)
+                .await
+                .expect("schedule");
+            assert!(cycle.leader && cycle.ticks > 0);
+            let (state, _) = SchedulerState::scheduler_cycle::<AssetScheduler>(store, state)
+                .await
+                .expect("repeat");
+            let queued:Vec<Value>=read_records(store,"SELECT r.run_id,r.job_key,n.node_key,e.event_type,e.payload FROM dgn_runs r JOIN dgn_current_snapshots c ON c.snapshot_id=r.snapshot_id JOIN dgn_run_nodes n ON n.run_id=r.run_id JOIN {events} e ON e.run_id=CAST(r.run_id AS TEXT) WHERE r.status='queued' AND n.writes ORDER BY e.storage_id",vec![]).await.expect("run facts");
+            assert_eq!(queued.len(), 2);
+            assert_eq!(queued[0]["event_type"], "run_requested");
+            assert_eq!(queued[1]["event_type"], "run_queued");
+            assert_eq!(
+                queued[1]["payload"]["request"]["run_id"],
+                queued[0]["run_id"]
+            );
+            assert_eq!(queued[1]["job_key"], "orders_job");
+            assert_eq!(queued[1]["node_key"], "asset:orders");
+            use dagnet_server::scheduler::models::AssetClaim;
+            let session = (store, state.lease().expect("leader"));
+            let scope = dagnet_server::launchers::models::LauncherScope {
+                location_id,
+                target: "dev",
+                server_url: "http://localhost",
+                max_workers: std::num::NonZeroUsize::MIN,
+                pool_caps: &Default::default(),
+            };
+            assert!(
+                AssetClaim::next(
+                    session,
+                    dagnet_server::launchers::models::LauncherScope {
+                        target: "other",
+                        ..scope
+                    }
+                )
+                .await
+                .expect("other target")
+                .is_none()
+            );
+            let claim = AssetClaim::next(session, scope)
+                .await
+                .expect("claim")
+                .expect("queued");
+            assert_eq!(claim.request.run_id.to_string(), queued[0]["run_id"]);
+            assert!(
+                AssetClaim::next(session, scope)
+                    .await
+                    .expect("claimed")
+                    .is_none()
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}

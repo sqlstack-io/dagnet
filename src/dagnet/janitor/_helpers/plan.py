@@ -1,6 +1,6 @@
 """Consider metadata first. Never list the store during ordinary cleanup."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from fnmatch import fnmatchcase
 from sqlite3 import Connection, Row
 from uuid import UUID
@@ -39,7 +39,7 @@ def plan(
             fnmatchcase(prefix, pattern) for pattern in policy.exclude_patterns
         ):
             continue
-        action: Action | None = _action(store=store, row=row, now=now)
+        action: Action | None = _action(store=store, row=row, now=now, policy=policy)
         if action is not None and not store.pinned(prefix):
             actions.append(
                 Candidate(
@@ -53,7 +53,9 @@ def plan(
     return actions
 
 
-def _action(*, store: BlobStore, row: Row, now: datetime) -> Action | None:
+def _action(
+    *, store: BlobStore, row: Row, now: datetime, policy: Policy
+) -> Action | None:
     prefix: str = row["prefix"]
     if row["status"] == UPLOADING:
         if not store.index.lost(UUID(row["owner"])):
@@ -84,6 +86,8 @@ def _action(*, store: BlobStore, row: Row, now: datetime) -> Action | None:
         return Action.DELETE_TRANSIENT
     marker: ArchiveMarker | None = store.archive_marker(manifest)
     if marker is None:
+        if manifest.committed_at + timedelta(days=policy.retention_days) > now:
+            return None
         return Action.ARCHIVE if row["archived_at"] is None else None
     if (
         marker.delete_after <= now

@@ -11,9 +11,25 @@ name = "_native"
 crate-type = ["cdylib"]
 
 [dependencies]
+axum.workspace = true
+reqwest.workspace = true
 dagnet-api.workspace = true
+dagnet-auth.workspace = true
+dagnet-server.workspace = true
+dagnet-store.workspace = true
+chrono.workspace = true
+serde.workspace = true
+uuid.workspace = true
+dagnet-cli.workspace = true
+dagnet-commands.workspace = true
+dagnet-project.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+toml.workspace = true
+dagnet-discovery.workspace = true
+dagnet-engine.workspace = true
+dagnet-planner.workspace = true
+dagnet-selector-syntax.workspace = true
 dagnet-python.workspace = true
 dagnet-core.workspace = true
 pyo3.workspace = true

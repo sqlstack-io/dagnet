@@ -10,7 +10,7 @@ pub async fn newest_events<E: serde::de::DeserializeOwned>(
 ) -> Result<(ControlTransaction, Vec<PlatformEventEnvelope<E>>), ControlError> {
     query_records(
         transaction,
-        "SELECT storage_id,event_id,occurred_at,payload FROM recall_events WHERE producer='platform' \
+        "SELECT storage_id,event_id,occurred_at,payload FROM {events} WHERE producer='platform' \
          AND event_type=$2 ORDER BY storage_id DESC LIMIT $1",
         vec![
             Parameter::Integer(SKIPPED_TRIGGER_EVENTS),

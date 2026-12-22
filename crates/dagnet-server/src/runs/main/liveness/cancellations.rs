@@ -25,7 +25,7 @@ pub async fn cancellations<E: StopEvent>(
         (transaction, rows) = query(
             transaction,
             &format!(
-                "SELECT payload FROM recall_events WHERE event_type IN ($1, $2) AND invocation_id IN ({}) ORDER BY storage_id",
+                "SELECT payload FROM {{events}} WHERE event_type IN ($1, $2) AND invocation_id IN ({}) ORDER BY storage_id",
                 Parameter::placeholders(3..=chunk.len() + 2)
             ),
             [CANCEL_REQUESTED_EVENT, FORCE_CANCEL_REQUESTED_EVENT]

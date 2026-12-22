@@ -4,3 +4,5 @@ pub(crate) const BODY_TABLES: [(&str, &str); 3] = [
     ("{prefix}source_texts", "text_hash"),
     ("{prefix}documents", "document_hash"),
 ];
+
+pub const DEFAULT: &str = "default";

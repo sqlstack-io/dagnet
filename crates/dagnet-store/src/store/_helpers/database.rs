@@ -161,6 +161,17 @@ pub(crate) async fn postgres_query(
 
 /// `sql` with every `{prefix}` replaced by the store's table `prefix`; statements without one are passed through unchanged.
 pub(crate) fn prefixed<'a>(sql: &'a str, prefix: &str) -> std::borrow::Cow<'a, str> {
+    if sql.contains("{events}") {
+        let relation = if prefix == crate::migrations::constants::DAGNET_SCHEMA.prefix {
+            "{prefix}recall_events"
+        } else {
+            "recall_events"
+        };
+        return std::borrow::Cow::Owned(
+            sql.replace("{events}", relation)
+                .replace("{prefix}", prefix),
+        );
+    }
     if sql.contains("{prefix}") {
         std::borrow::Cow::Owned(sql.replace("{prefix}", prefix))
     } else {

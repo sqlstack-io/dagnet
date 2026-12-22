@@ -1,19 +1,37 @@
 """Bind immutable versions to graph nodes before requesting worker execution."""
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Set
 from copy import deepcopy
-from graphlib import TopologicalSorter
-from queue import Queue
+from queue import Empty, Queue
+from time import monotonic
 from uuid import UUID
 
+from dagnet._native import BuildVerdicts, redact_diagnostic_text
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
-from dagnet.artifacts.models import ArtifactVersion
+from dagnet.artifacts.models import ArtifactVersion, Manifest
+from dagnet.engine.classes.asset_plan import AssetPlan
 from dagnet.engine.classes.dag_engine import DagEngine
+from dagnet.engine.constants import CANCEL_GRACE_SECONDS
 from dagnet.engine.main._prepare_asset import prepare_asset
-from dagnet.engine.models import EngineGraph, EngineLimits
-from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
-from dagnet.python_nodes.models import AssetDefinition
+from dagnet.engine.main._result_history import result_history
+from dagnet.engine.main.stops_build import stops_build
+from dagnet.engine.models import (
+    EngineGraph,
+    EngineLimits,
+    NodeCompletion,
+    PythonNodeSkipResult,
+)
+from dagnet.python_nodes.types import SkipMode
+from dagnet.runtime.execution_limits.main.cancel_running_statements import (
+    cancel_running_statements,
+    termination,
+)
+from dagnet.runtime.execution_limits.main.current_build_deadline import (
+    current_build_deadline,
+)
+from dagnet.runtime.execution_limits.main.running_step import running_step
+from dagnet.runtime.execution_limits.models import ExecutionDeadline
 
 
 class AssetBuild:
@@ -22,93 +40,171 @@ class AssetBuild:
         *,
         store: BlobStore,
         run_id: UUID,
-        params: dict[str, object],
+        vars: dict[str, object],
         config_fingerprint: str,
-        no_cache: bool,
+        reuse: bool,
     ) -> None:
         self.store = store
         self.run_id = run_id
-        self.params = params
+        self.vars = vars
         self.config_fingerprint = config_fingerprint
-        self.no_cache = no_cache
-        self.functions: dict[str, Callable[..., object]] = {}
-        self.parents: dict[str, list[str]] = {}
-        self.pending: dict[str, Callable[[], ArtifactVersion]] = {}
+        self.reuse = reuse
+        self.pending: dict[
+            str, Callable[[], ArtifactVersion | PythonNodeSkipResult]
+        ] = {}
         self.results: dict[str, ArtifactVersion] = {}
+        self.kept: dict[str, ArtifactVersion | None] = {}
+        self.skipped: dict[str, PythonNodeSkipResult] = {}
+        self.failures: dict[str, str] = {}
 
-    def build(self, functions: Iterable[Callable[..., object]]) -> None:
-        for function in functions:
-            definition: AssetDefinition | None = read_asset_definition(function)
-            if definition is None:
-                continue
-            name: str = definition.name
-            if name in self.functions or definition.for_each or definition.targets:
-                raise ArtifactError(f"Duplicate or non-static asset: {name}")
-            self.functions[name] = function
-            self.parents[name] = []
-            for dependency in definition.depends_on:
-                parent: AssetDefinition | None = (
-                    read_asset_definition(dependency) if callable(dependency) else None
-                )
-                if parent is None:
-                    raise ArtifactError(f"Expected a local asset dependency for {name}")
-                self.parents[name].append(parent.name)
-        if not self.functions:
-            raise ArtifactError("No assets found in project.py")
-        successors: dict[str, list[str]] = {key: [] for key in self.functions}
-        for key, parents in self.parents.items():
-            for upstream in parents:
-                if upstream not in successors:
-                    raise ArtifactError(f"Missing dependency {upstream} for {key}")
-                successors[upstream].append(key)
-        order: tuple[str, ...] = tuple(TopologicalSorter(self.parents).static_order())
+    def build(self, *, plan: AssetPlan, fail_fast: bool, concurrency: int) -> None:
+        self.fail_fast = fail_fast
+        self.verdicts = BuildVerdicts(list(plan.parents.items()))
+        self.plan = plan
+        order: list[str] = plan.order
         slots: Queue[BlobStore] = Queue()
-        slots.put(self.store)
+        concurrency = min(concurrency, max(1, len(order)))
+        for _ in range(concurrency):
+            slots.put(self.store)
         self.engine = DagEngine(
             host=self,
             runners=({"asset": self.execute}, lambda key: "asset"),
             slots=slots,
             recovery=self,
-            graph=EngineGraph(frozenset(order), successors.__getitem__),
-            limits=EngineLimits(1, {}, {}),
+            graph=EngineGraph(frozenset(order), plan.successors.__getitem__),
+            limits=EngineLimits(concurrency, {}, {}),
             claims=(None, str),
             failure=ArtifactError,
         )
         self.engine.start(
-            waits={key: len(value) for key, value in self.parents.items()},
+            waits={
+                key: len(value)
+                for key, value in plan.parents.items()
+                if key in self.engine.selected
+            },
             pass_through=frozenset(),
         )
         self.engine.seed(order)
-        self.engine.run_serial()
+        self.engine.run_concurrent()
+        for key in order:
+            if key not in self.engine.completed:
+                self.record_skipped(key)
+
+    def termination_requested(self) -> bool:
+        return termination.is_set()
+
+    def completion_wait(
+        self, *, in_flight: Set[str], polling_claims: bool
+    ) -> float | None:
+        deadline: ExecutionDeadline | None = current_build_deadline()
+        return None if deadline is None else deadline.remaining_seconds
+
+    def settle_after_cancel(
+        self,
+        *,
+        completions: Queue[NodeCompletion],
+        in_flight: Set[str],
+        finish: Callable[[str], None],
+    ) -> bool:
+        deadline: float = monotonic() + CANCEL_GRACE_SECONDS
+        while in_flight:
+            cancel_running_statements()
+            for name in in_flight:
+                if (
+                    (scope := running_step(node=name))
+                    and scope.ran_callbacks
+                    and (end := scope.deadline())
+                ):
+                    deadline = max(deadline, end + 1)
+            left: float = deadline - monotonic()
+            if left <= 0:
+                return True
+            try:
+                finish(completions.get(timeout=min(1, left)).key)
+            except Empty:
+                continue
+        return False
 
     def pre_dispatch(self, key: str) -> bool:
-        task: ArtifactVersion | Callable[[], ArtifactVersion] = prepare_asset(
-            store=self.store,
-            function=self.functions[key],
-            run_id=self.run_id,
-            inputs={name: self.results[name] for name in self.parents[key]},
-            params=deepcopy(self.params),
-            config_fingerprint=self.config_fingerprint,
-            no_cache=self.no_cache,
+        task: ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult] = (
+            prepare_asset(
+                store=self.store,
+                function=self.plan.functions[key],
+                run_id=self.run_id,
+                inputs=self.inputs(key),
+                vars=deepcopy(self.vars),
+                config_fingerprint=self.config_fingerprint,
+                reuse=self.reuse,
+            )
         )
         if isinstance(task, ArtifactVersion):
             self.results[key] = task
+            self.verdicts.record(key, "success")
             return False
         self.pending[key] = task
         return True
 
-    def execute(self, *, key: str, slot: BlobStore) -> ArtifactVersion:
-        return self.pending.pop(key)()
+    def inputs(self, key: str) -> dict[str, ArtifactVersion]:
+        inputs: dict[str, ArtifactVersion] = {}
+        for name in self.plan.parents[key]:
+            if name in self.results:
+                inputs[name] = self.results[name]
+                continue
+            if name not in self.kept:
+                source: ArtifactVersion = ArtifactVersion(
+                    asset=name,
+                    run_id=self.run_id,
+                    retention=self.plan.assets[name].retention,
+                )
+                history: tuple[Manifest, ...] = result_history(
+                    store=self.store, source=source, limit=1
+                )
+                self.kept[name] = history[0].version if history else None
+            if version := self.kept[name]:
+                inputs[name] = version
+        return inputs
 
-    def complete(self, *, key: str, result: ArtifactVersion) -> None:
-        self.results[key] = result
+    def execute(
+        self, *, key: str, slot: BlobStore
+    ) -> ArtifactVersion | PythonNodeSkipResult | Exception:
+        try:
+            return self.pending.pop(key)()
+        except Exception as error:
+            if stops_build(error):
+                raise
+            return error
+
+    def complete(
+        self, *, key: str, result: ArtifactVersion | PythonNodeSkipResult | Exception
+    ) -> None:
+        if isinstance(result, Exception):
+            self.failures[key] = redact_diagnostic_text(str(result))
+            self.verdicts.record(key, "failed")
+            if self.fail_fast:
+                self.engine.stop = True
+                self.engine.failure_stopped = True
+        elif isinstance(result, PythonNodeSkipResult):
+            self.skipped[key] = result
+            self.verdicts.record(key, result.mode)
+        else:
+            self.results[key] = result
+            self.verdicts.record(key, "success")
         self.engine.mark_complete(key)
 
     def usable(self, connection: BlobStore) -> BlobStore:
         return connection
 
     def holds(self, key: str) -> bool:
-        return False
+        return key in self.plan.off_target or self.verdicts.skip_node(key) is not None
+
+    def record_skipped(self, key: str) -> None:
+        reason: str = self.plan.off_target.get(key, "stopped after failure")
+        mode: SkipMode = SkipMode.HARD
+        if key not in self.plan.off_target and (skip := self.verdicts.skip_node(key)):
+            reason, raw_mode, _ = skip
+            mode = SkipMode(raw_mode)
+        self.skipped[key] = PythonNodeSkipResult(reason=reason, mode=mode)
+        self.verdicts.record(key, mode)
 
     def release_claims(self, keys: Iterable[str]) -> None:
         pass

@@ -1,0 +1,338 @@
+//! Only the location interprets project code. The server verifies objects and stores metadata.
+use crate::api::main::machine::require_location::require_location;
+use crate::api::main::transport::_private_cache_control::private_cache_control;
+use crate::api::models::{BundlePath, CompilePath, PublicationGrant, PublicationPath};
+use crate::api::types::PublicationTargets;
+use crate::declarations::{
+    main::{
+        publish_jobs::publish_jobs, publish_schedules::publish_schedules,
+        validate_triggers::validate_triggers,
+    },
+    models::AssetDeclarations,
+};
+use crate::platform::models::SnapshotRecord;
+use crate::run_output::main::receive_bundle::receive_bundle;
+use axum::{
+    Extension, Json,
+    body::Bytes,
+    extract::{Path, Request, State},
+    http::StatusCode,
+    middleware::Next,
+    response::Response,
+};
+use dagnet_api::api::errors::ApiError;
+use dagnet_auth::credentials::models::TokenIdentity;
+use dagnet_core::{
+    digest::main::sha256_hex::sha256_hex,
+    snapshot::{
+        main::canonical_bytes::canonical_bytes,
+        models::{NodeContent, PreparedNode, PreparedSnapshot},
+    },
+};
+use dagnet_store::snapshots::{
+    constants::DEFAULT,
+    main::{
+        complete_publication::complete_publication, pending_publication::pending_publication,
+        publication_status::publication_status, request_publication::request_publication,
+    },
+    models::{Source, Target},
+};
+use dagnet_store::store::{
+    errors::ControlError, main::compress::compress, models::ControlStore, types::Row,
+};
+use serde::Deserialize;
+use serde_json::Value;
+use std::collections::BTreeMap;
+use uuid::Uuid;
+
+pub(crate) async fn authorize(
+    Path(path): Path<PublicationPath>,
+    Extension(targets): Extension<PublicationTargets>,
+    mut request: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    let grant = request.extensions().get::<PublicationGrant>();
+    if !grant.is_some_and(|g| {
+        g.location_id == path.location_id
+            && g.target == path.target
+            && g.scheduled == (path.name == DEFAULT)
+    }) {
+        return Err(ApiError{status:StatusCode::FORBIDDEN,message:"Publishing default requires confirmation or a publish-only service key. Other names require sign-in.".into(),decision_id:None,code:None,field:None,cause:None});
+    }
+    let target = scope(&targets, path.location_id, path.target)?;
+    target.key(&path.name)?;
+    request.extensions_mut().insert(target);
+    let mut response = next.run(request).await;
+    private_cache_control(&mut response);
+    Ok(response)
+}
+
+fn scope(
+    targets: &PublicationTargets,
+    location_id: Uuid,
+    target: String,
+) -> Result<Target, ControlError> {
+    let settings = targets
+        .get(&target)
+        .ok_or_else(|| ControlError::Invalid("Unknown publication target".into()))?;
+    Ok(Target {
+        location_id,
+        target,
+        allow_named_snapshots: settings.allow_named_snapshots,
+    })
+}
+
+pub(crate) async fn bundle(
+    method: axum::http::Method,
+    Path(path): Path<BundlePath>,
+    (Extension(target), Extension(targets)): (Extension<Target>, Extension<PublicationTargets>),
+    bytes: Bytes,
+) -> Result<Json<bool>, ApiError> {
+    Ok(Json(
+        receive_bundle(
+            &targets[&target.target].objects,
+            (&path.digest, path.size),
+            (method == axum::http::Method::PUT).then_some(bytes),
+        )
+        .await?
+        .is_some(),
+    ))
+}
+
+pub(crate) async fn submit(
+    (State(store), Path(path)): (State<ControlStore>, Path<PublicationPath>),
+    Extension(target): Extension<Target>,
+    Extension(targets): Extension<PublicationTargets>,
+    Json(mut source): Json<Source>,
+) -> Result<Json<Uuid>, ApiError> {
+    (source.uri, source.etag) = receive_bundle(
+        &targets[&target.target].objects,
+        (&source.code_hash, source.size),
+        None,
+    )
+    .await?
+    .ok_or_else(|| {
+        ControlError::Invalid("Upload the snapshot bundle before requesting compilation".into())
+    })?;
+    Ok(Json(
+        request_publication(&store, &target, &path.name, &source).await?,
+    ))
+}
+
+pub(crate) async fn status(
+    State(store): State<ControlStore>,
+    Path(path): Path<CompilePath>,
+    Extension(target): Extension<Target>,
+) -> Result<Json<Option<Row>>, ApiError> {
+    Ok(Json(
+        publication_status(&store, &target, &path.name, path.id).await?,
+    ))
+}
+
+pub(crate) async fn pending(
+    State(store): State<ControlStore>,
+    Path((location, target)): Path<(Uuid, String)>,
+    Extension(identity): Extension<TokenIdentity>,
+    Extension(targets): Extension<PublicationTargets>,
+) -> Result<Json<Option<Row>>, ApiError> {
+    require_location(&identity, location)?;
+    Ok(Json(
+        pending_publication(&store, &scope(&targets, location, target)?).await?,
+    ))
+}
+
+pub(crate) async fn poll(
+    State(store): State<ControlStore>,
+    Path((location, target)): Path<(Uuid, String)>,
+    (Extension(identity), Extension(targets)): (
+        Extension<TokenIdentity>,
+        Extension<PublicationTargets>,
+    ),
+    Json(session): Json<Uuid>,
+) -> Result<Json<Option<Value>>, ApiError> {
+    require_location(&identity, location)?;
+    let target = scope(&targets, location, target)?;
+    Ok(Json(
+        crate::sensors::main::poll_sensor::poll_sensor(&store, (location, &target.target), session)
+            .await?,
+    ))
+}
+
+pub(crate) async fn answer(
+    State(store): State<ControlStore>,
+    Path((location, target, id)): Path<(Uuid, String, Uuid)>,
+    (Extension(identity), Extension(targets)): (
+        Extension<TokenIdentity>,
+        Extension<PublicationTargets>,
+    ),
+    Json(answer): Json<crate::sensors::models::SensorAnswer>,
+) -> Result<Json<bool>, ApiError> {
+    require_location(&identity, location)?;
+    let target = scope(&targets, location, target)?;
+    let rows:Vec<Value>=dagnet_store::store::main::read_records::read_records(&store,"SELECT request_id FROM {prefix}location_work WHERE location_id=$1 AND target=$2 AND request_id=$3",vec![dagnet_store::store::models::Parameter::Id(location),dagnet_store::store::models::Parameter::Text(target.target),dagnet_store::store::models::Parameter::Id(id)]).await?;
+    if rows.is_empty() {
+        return Err(ControlError::Fenced(None).into());
+    }
+    Ok(Json(
+        crate::platform::main::work::complete_location_work::complete_location_work::<
+            crate::sensors::models::SensorWork,
+        >(&store, (location, id), (&answer, &()))
+        .await?,
+    ))
+}
+
+pub(crate) async fn complete(
+    State(store): State<ControlStore>,
+    (Path(path), Path(request)): (Path<PublicationPath>, Path<CompilePath>),
+    (Extension(identity), Extension(targets)): (
+        Extension<TokenIdentity>,
+        Extension<PublicationTargets>,
+    ),
+    Json(outcome): Json<Result<Value, String>>,
+) -> Result<Json<Option<i64>>, ApiError> {
+    require_location(&identity, path.location_id)?;
+    let target = scope(&targets, path.location_id, path.target)?;
+    target.key(&path.name)?;
+    Ok(Json(
+        finish(&store, (&target, &path.name, request.id), outcome).await?,
+    ))
+}
+
+pub(crate) async fn finish(
+    store: &ControlStore,
+    (target, name, id): (&Target, &str, Uuid),
+    outcome: Result<Value, String>,
+) -> Result<Option<i64>, ControlError> {
+    let scheduled = name == DEFAULT;
+    let prepared = match outcome {
+        Ok(graph) => tokio::task::spawn_blocking(move || prepare(graph, scheduled))
+            .await
+            .map_err(ControlError::from)?
+            .map_err(|e| e.to_string()),
+        Err(message) => Err(message),
+    };
+    let (prepared, declarations) = match prepared {
+        Ok((snapshot, declarations)) => (Ok(snapshot), declarations),
+        Err(message) => (Err(message), AssetDeclarations::default()),
+    };
+    let digest = prepared
+        .as_ref()
+        .map(|p| p.manifest_digest.clone())
+        .unwrap_or_default();
+    let target_name = target.target.clone();
+    complete_publication(
+        store,
+        (target, name, id),
+        prepared.as_ref().map_err(String::as_str),
+        |tx, generation| async move {
+            let snapshot = SnapshotRecord {
+                snapshot_id: id,
+                location_id: target.location_id,
+                target: target_name,
+                generation,
+                manifest_digest: digest,
+                published_at: tx.now,
+            };
+            let tx = publish_jobs(tx, &snapshot, &declarations.jobs, &BTreeMap::new()).await?;
+            let (tx, dropped) = publish_schedules(tx, &snapshot, declarations.schedules).await?;
+            if !dropped.is_empty() {
+                return Err(ControlError::Invalid(
+                    "Cannot discard pending calendar ticks".into(),
+                ));
+            }
+            crate::sensors::main::publish_sensors::publish_sensors(
+                tx,
+                &snapshot,
+                &declarations.sensors,
+            )
+            .await
+        },
+    )
+    .await
+}
+
+fn prepare(
+    mut graph: Value,
+    scheduled: bool,
+) -> Result<(PreparedSnapshot, AssetDeclarations), ControlError> {
+    let invalid = || ControlError::Invalid("Expected a compiled asset graph".into());
+    if !scheduled {
+        graph.as_object_mut().ok_or_else(invalid)?.remove("roles");
+    }
+    let mut nodes: BTreeMap<String, PreparedNode> = BTreeMap::new();
+    for node in graph["nodes"].as_array().ok_or_else(invalid)? {
+        let key = node["id"].as_str().ok_or_else(invalid)?;
+        let kind = node["kind"].as_str().ok_or_else(invalid)?;
+        let content = NodeContent::new(kind, node, BTreeMap::new()).map_err(|_| invalid())?;
+        let prepared = PreparedNode {
+            kind: kind.into(),
+            hash: sha256_hex(&content.definition),
+            definition: compress(&content.definition)?,
+            sources: BTreeMap::new(),
+        };
+        if nodes.insert(key.to_owned(), prepared).is_some() {
+            return Err(invalid());
+        }
+    }
+    if nodes.is_empty() {
+        return Err(invalid());
+    }
+    let bytes = canonical_bytes(&graph).map_err(|_| invalid())?;
+    let manifest_digest = sha256_hex(&bytes);
+    let declarations =
+        AssetDeclarations::deserialize(&graph).map_err(|e| ControlError::Invalid(e.to_string()))?;
+    for (name, job) in &declarations.jobs {
+        if name.trim().is_empty()
+            || job.description.trim().is_empty()
+            || job.selection.is_empty()
+            || job.selection.iter().any(|key| !nodes.contains_key(key))
+        {
+            return Err(ControlError::Invalid(format!(
+                "Job {name} needs a description and a selection of known nodes"
+            )));
+        }
+    }
+    for (name, sensor) in &declarations.sensors {
+        if let Some(condition) = &sensor.when {
+            if condition["kind"] != crate::sensors::constants::RUN_EVENT {
+                return Err(ControlError::Invalid(format!(
+                    "Sensor {name} requires polling or run_event; unsupported condition {}",
+                    condition["kind"]
+                )));
+            }
+            if !condition["job"]
+                .as_str()
+                .is_some_and(|key| declarations.jobs.contains_key(key))
+                || !condition["kinds"]
+                    .as_array()
+                    .is_some_and(|kinds| !kinds.is_empty())
+            {
+                return Err(ControlError::Invalid(format!(
+                    "Sensor {name} needs a known job and run event kinds"
+                )));
+            }
+        }
+        if name.trim().is_empty()
+            || sensor.description.trim().is_empty()
+            || sensor.function.trim().is_empty()
+            || sensor.timeout_seconds.get() > crate::sensors::constants::MAX_SENSOR_TIMEOUT_SECONDS
+        {
+            return Err(ControlError::Invalid(format!("Invalid sensor {name}")));
+        }
+    }
+    validate_triggers(&declarations.schedules, |key| {
+        declarations.jobs.contains_key(key)
+    })?;
+    Ok((
+        PreparedSnapshot {
+            nodes,
+            documents: [(
+                "manifest".into(),
+                (manifest_digest.clone(), compress(&bytes)?),
+            )]
+            .into(),
+            manifest_digest,
+        },
+        declarations,
+    ))
+}

@@ -1,0 +1,79 @@
+"""Inspect and apply the configured artifact cleanup policy."""
+
+import json
+import sys
+from dataclasses import asdict
+from types import SimpleNamespace
+
+from dagnet.artifacts.classes.blob_store import BlobStore
+from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.artifacts.main.open_artifact_store import open_artifact_store
+from dagnet.cli.constants import (
+    APPROVAL,
+    EXCLUDE_PATTERNS,
+)
+from dagnet.janitor.main.run_janitor import run_janitor
+from dagnet.janitor.models import Candidate, Policy
+
+
+def cleanup(args: SimpleNamespace) -> int:
+    policy: Policy = Policy.model_validate(args.config.get("janitor", {}))
+    if not policy.enabled:
+        raise ArtifactError("Set enabled = true under [janitor] to allow cleanup")
+    target: str = args.target
+    if args.job is not None:
+        overrides: dict = args.job_config["janitor"]
+        unknown: set[str] = overrides.keys() - {
+            "retention_days",
+            "archive_retention_days",
+            "exclude_patterns",
+        }
+        if unknown:
+            raise ArtifactError(f"Unsupported janitor settings: {sorted(unknown)}")
+        exclusions: tuple[str, ...] = policy.exclude_patterns
+        policy = Policy.model_validate({**policy.model_dump(), **overrides})
+        if EXCLUDE_PATTERNS in overrides:
+            policy.exclude_patterns += exclusions
+    print(f"Inspecting artifacts for {target}...", file=sys.stderr)
+    store: BlobStore = open_artifact_store(
+        project=args.project, target=target, config=args.config
+    )
+    scanned, incomplete = store.scan() if args.scan_store else (0, [])
+    for upload in incomplete:
+        print(
+            f"Incomplete upload for run {upload.run_id}: {store.uri}/{upload.prefix} "
+            f"({upload.age_seconds}s old, {upload.size_bytes} bytes). "
+            "Left untouched. Retry with a new run ID.",
+            file=sys.stderr,
+        )
+
+    def approve(candidates: tuple[Candidate, ...]) -> bool:
+        for candidate in candidates:
+            print(f"{candidate.action} {store.uri}/{candidate.prefix}", file=sys.stderr)
+        if args.auto_approve:
+            return True
+        if args.json or not sys.stdin.isatty():
+            return False
+        print("Apply these actions? [y/N] ", file=sys.stderr, end="", flush=True)
+        return sys.stdin.readline().strip().lower() in APPROVAL
+
+    preview, applied = run_janitor(
+        store=store, policy=policy, approve=approve, job=args.job
+    )
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "store": store.uri,
+                    "indexed": scanned,
+                    "incomplete_uploads": [asdict(upload) for upload in incomplete],
+                    "candidates": [asdict(c) for c in preview],
+                    "applied": applied,
+                }
+            )
+        )
+    print(
+        f"Cleanup complete: {applied} of {len(preview)} actions applied.",
+        file=sys.stderr,
+    )
+    return 0

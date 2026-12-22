@@ -1,4 +1,4 @@
-from dagnet.provider.classes.provider import Provider
+from dagnet.providers import Provider
 
 
 class OrderSource(Provider):

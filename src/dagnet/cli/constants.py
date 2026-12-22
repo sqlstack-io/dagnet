@@ -1,4 +1,20 @@
 """Explicit interactive approval responses."""
 
 APPROVAL: frozenset[str] = frozenset({"y", "yes"})
-BUILD: str = "build"
+DEBUG: str = "debug"
+PAUSED: str = "paused"
+MAX_SENSOR_RUN_REQUESTS: int = 100
+CONTEXT: str = "ctx"
+MISSING: str = "missing"
+INIT: str = "init"
+JANITOR: str = "janitor"
+PUBLISH: str = "publish"
+LOCATION: str = "location"
+LOCATION_TOKEN_ENV: str = "DAGNET_LOCATION_TOKEN"
+CLONE: str = "clone"
+PLAN: str = "plan"
+CHECK: str = "check"
+DAG: str = "dag"
+PACKAGE_INIT: str = "__init__.py"
+EXCLUDE_PATTERNS: str = "exclude_patterns"
+ENV_FILE: str = "env_file"
