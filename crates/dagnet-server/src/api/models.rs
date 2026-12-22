@@ -741,7 +741,7 @@ pub struct PublicationStore {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct PublicationPath {
-    pub location_id: Uuid,
+    pub location_id: String,
     pub target: String,
     pub name: String,
 }
@@ -761,7 +761,7 @@ pub(crate) struct CompilePath {
 #[derive(Debug, Deserialize)]
 pub(crate) struct PublicationStart {
     pub client_hash: String,
-    pub location_id: Uuid,
+    pub location_id: String,
     pub target: String,
     pub checkout: PublicationCheckout,
 }

@@ -18,7 +18,6 @@ from dagnet.snapshots.main.compile_generation import compile_generation
 
 
 def publication_command(args: SimpleNamespace) -> int:
-    location: UUID = UUID(args.location_id)
     token: str | None = None
     if args.command == LOCATION:
         token = os.environ.get(LOCATION_TOKEN_ENV)
@@ -27,7 +26,7 @@ def publication_command(args: SimpleNamespace) -> int:
     client: PublicationClient = PublicationClient.for_target(
         args.location_server_url,
         token,
-        (str(location), args.target),
+        (args.location_id, args.target),
         args.allow_http_login,
     )
     if token is None:
@@ -35,8 +34,10 @@ def publication_command(args: SimpleNamespace) -> int:
             root=Path(getattr(args, "project_dir", ".")).resolve(),
             typed=getattr(args, "snapshot", None),
             client=client,
+            no_browser=args.login_no_browser,
         )
         return 0
+    location: UUID = UUID(args.location_id)
     print(f"Serving location {location} for {args.target}...", file=sys.stderr)
     cache: Path = Path.home() / ".dagnet" / "locations" / str(location)
     cache.mkdir(parents=True, exist_ok=True)

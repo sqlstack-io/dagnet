@@ -54,11 +54,16 @@ pub(crate) async fn start(
     {
         return Ok(StatusCode::TOO_MANY_REQUESTS.into_response());
     }
+    let location_id = crate::api::_helpers::transport::publications::resolve_location(
+        &store,
+        &request.location_id,
+    )
+    .await?;
     let tx = begin(&store, TransactionMode::Write).await?;
     let now = tx.now;
     let (id, exchange) = new_exchange(&request.client_hash, now)?;
     let (tx,_)=query(tx,"DELETE FROM {prefix}publication_approvals WHERE flow_id IN (SELECT flow_id FROM {prefix}publication_approvals WHERE expires_at<=$1 LIMIT 1000)",vec![Parameter::Time(now)]).await?;
-    let (tx,_)=query(tx,"INSERT INTO {prefix}publication_approvals(flow_id,client_hash,browser_hash,location_id,target,checkout,expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7)",vec![Parameter::Id(id),Parameter::Text(request.client_hash),Parameter::Text(sha256_hex(exchange.browser_code.as_bytes())),Parameter::Id(request.location_id),Parameter::Text(request.target),Parameter::Json(json!(request.checkout)),Parameter::Time(exchange.expires_at)]).await?;
+    let (tx,_)=query(tx,"INSERT INTO {prefix}publication_approvals(flow_id,client_hash,browser_hash,location_id,target,checkout,expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7)",vec![Parameter::Id(id),Parameter::Text(request.client_hash),Parameter::Text(sha256_hex(exchange.browser_code.as_bytes())),Parameter::Id(location_id),Parameter::Text(request.target),Parameter::Json(json!(request.checkout)),Parameter::Time(exchange.expires_at)]).await?;
     commit(tx).await?;
     Ok(Json(exchange).into_response())
 }

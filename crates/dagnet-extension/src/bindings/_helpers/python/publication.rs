@@ -110,11 +110,12 @@ impl PublicationClient {
         })
     }
 
-    fn prepare(&mut self, py: Python<'_>, name: &str, checkout: &str) -> PyResult<()> {
+    fn prepare(&mut self, py: Python<'_>, name: &str, confirmation: (bool, &str)) -> PyResult<()> {
         let Caller::Person(client, location, target) = &self.caller else {
             return Ok(());
         };
         if name == dagnet_store::snapshots::constants::DEFAULT {
+            let (no_browser, checkout) = confirmation;
             let details: Value = serde_json::from_str(checkout).map_err(invalid)?;
             let body =
                 serde_json::json!({"location_id":location,"target":target,"checkout":details});
@@ -123,7 +124,7 @@ impl PublicationClient {
                     dagnet_commands::person_login::main::confirm_publication::confirm_publication(
                         LOGIN_HOST.program,
                         client,
-                        body,
+                        (no_browser, body),
                         &|message| {
                             drop(dagnet_commands::terminal::main::write_output::write_output(
                                 &[(dagnet_commands::argv::models::Stream::Stderr, message)],
