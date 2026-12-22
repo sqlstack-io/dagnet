@@ -55,6 +55,8 @@ impl SupervisedWorker for AssetWorker {
             claim,
             child,
             report: None,
+            output: None,
+            capture: None,
             stopping: None,
             exit: None,
             forced: false,
@@ -129,9 +131,21 @@ impl SupervisedWorker for AssetWorker {
             command,
             &local.claim(self.claim.claim_id, Self::WORKER_NAMES),
         )
-        .and_then(|spawn| spawn.with_output(report.try_clone()?).spawn());
+        .and_then(|spawn| {
+            spawn
+                .with_output(report.try_clone()?, self.output.is_some())
+                .spawn()
+        });
         match child {
-            Ok(child) => {
+            Ok(mut child) => {
+                if let (Some(pipe), Some(output)) = (child.stderr.take(), self.output.take()) {
+                    self.capture = Some(tokio::spawn(super::output::capture(
+                        session.0.clone(),
+                        output,
+                        (run.run_id, self.claim.claim_id),
+                        pipe,
+                    )));
+                }
                 self.report = Some(report);
                 self.child = Some(WorkerChild::Local(child));
                 self.claim
@@ -158,6 +172,19 @@ impl SupervisedWorker for AssetWorker {
         state: &RunObservation,
         event: &str,
     ) -> Result<(), ControlError> {
+        if let Some(mut task) = self.capture.take()
+            && tokio::time::timeout(std::time::Duration::from_secs(3), &mut task)
+                .await
+                .is_err()
+        {
+            task.abort();
+            use std::io::Write;
+            let _ = writeln!(
+                std::io::stderr(),
+                "Run output drain timed out for {}",
+                self.claim.request.run_id
+            );
+        }
         let report = self.outcomes();
         let invalid = report.as_ref().err().copied();
         let outcomes = report.unwrap_or_default();

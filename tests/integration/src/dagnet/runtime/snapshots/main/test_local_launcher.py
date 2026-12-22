@@ -234,6 +234,39 @@ server_url="http://localhost"
                 ("check:counted", "check", test_case.expected_status),
             ]
             assert f"verified {test_case.order_count} orders" in log.read_text()
+            reader: dict[str, str] = {**env, "DAGNET_API_KEY": ordinary}
+            scope: list[str] = [
+                "--server",
+                origin,
+                "--location-id",
+                location,
+                "--target",
+                "local",
+            ]
+            details: dict = json.loads(
+                subprocess.check_output(
+                    [executable, "runs", "show", row[2], *scope, "--json"],
+                    cwd=checkout,
+                    env=reader,
+                    timeout=15,
+                )
+            )
+            assert details["run"]["status"] == test_case.expected_status
+            assert len(details["nodes"]) == 3
+            assert details["errors"] == []
+            assert bool(details.get("errors_withheld")) == (
+                test_case.expected_status == "failed"
+            )
+            denied = subprocess.run(
+                [executable, "logs", row[2], *scope],
+                cwd=checkout,
+                env=reader,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            assert denied.returncode != 0 and not denied.stdout
+            assert "view.evidence" in denied.stderr
         finally:
             server.terminate()
             server.wait(timeout=15)

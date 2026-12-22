@@ -223,6 +223,7 @@ pub struct StoppingWorker<'a> {
 pub struct Workers<C> {
     pub(super) configuration: Launchers,
     pub(super) active: Vec<C>,
+    pub(super) output: Option<crate::launchers::types::WorkerOutput<C>>,
     pub(super) control_variable: String,
     pub(super) recovered_epoch: Option<i64>,
     /// Days a local location keeps an older snapshot's file copy, and when this owner last pruned them.
