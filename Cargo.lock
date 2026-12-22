@@ -1051,6 +1051,7 @@ version = "0.6.0"
 name = "dagnet-extension"
 version = "0.6.0"
 dependencies = [
+ "chrono",
  "dagnet-api",
  "dagnet-cli",
  "dagnet-commands",
@@ -1061,9 +1062,12 @@ dependencies = [
  "dagnet-project",
  "dagnet-python",
  "dagnet-selector-syntax",
+ "dagnet-server",
  "pyo3",
+ "serde",
  "serde_json",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

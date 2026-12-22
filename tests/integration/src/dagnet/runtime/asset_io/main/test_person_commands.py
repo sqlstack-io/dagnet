@@ -1,12 +1,18 @@
 """Person commands use the shared client before project discovery."""
 
+import json
 import subprocess
 import sys
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
-from tests.integration.src.dagnet.runtime.asset_io.main._test_types import InvalidCase
+from tests.integration.src.dagnet.runtime.asset_io.main._test_types import (
+    InvalidCase,
+    PayloadCase,
+)
+from tests.integration.src.dagnet.runtime.snapshots.main.helpers import replies
 
 
 @pytest.mark.parametrize(
@@ -38,3 +44,73 @@ def test_given_an_invalid_origin_when_using_person_commands_then_no_project_is_l
     assert test_case.expected_error in result.stderr
     assert "origin without credentials, path, query or fragment" in result.stderr
     assert not (tmp_path / ".dagnet").exists()
+
+
+@pytest.mark.parametrize(
+    "test_case", [PayloadCase("orders", 3)], ids=lambda case: case.description
+)
+def test_given_a_failed_run_when_reading_then_details_and_logs_use_its_location(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: PayloadCase
+) -> None:
+    monkeypatch.delenv("DAGNET_API_KEY", raising=False)
+    run_id: str = str(uuid4())
+    location: str = str(uuid4())
+    timestamp: str = "2026-01-01T00:00:00Z"
+    run: dict = {
+        "run_id": run_id,
+        "job_key": test_case.description,
+        "kind": "job",
+        "status": "failed",
+        "queued_at": timestamp,
+        "started_at": timestamp,
+        "ended_at": "2026-01-01T00:01:01Z",
+        "status_reason": "missing input",
+        "last_event_storage_id": 4,
+        "priority": test_case.expected_size,
+    }
+    node: str = "asset:orders"
+    line: dict = {
+        "number": 1,
+        "node_key": node,
+        "stream": "stdout",
+        "text": "starting orders",
+        "at": timestamp,
+    }
+    answers: list = [
+        {"runs": [run], "unreadable": []},
+        {"version": 4, "full": True, "run_ids": [run_id], "runs": [run]},
+        [{"node_key": node, "status": "failed"}],
+        [{"job_key": "orders", "node_key": None, "blocked_node_count": 2}],
+        {"node_key": node, "message": "input disappeared"},
+        {"rows": [{"kind": "line", "line": line}], "line_count": 1, "from": 1, "to": 2},
+    ]
+    with replies(answers) as (endpoint, requests):
+        executable: str = str(Path(sys.executable).with_name("dgn"))
+        scope: list[str] = [
+            "--server",
+            endpoint.removesuffix("/control"),
+            "--location-id",
+            location,
+            "--target",
+            "dev",
+        ]
+        listing: str = subprocess.check_output(
+            [executable, "runs", "--json", *scope], cwd=tmp_path, text=True
+        )
+        details: str = subprocess.check_output(
+            [executable, "runs", "show", run_id, *scope], cwd=tmp_path, text=True
+        )
+        logs: str = subprocess.check_output(
+            [executable, "logs", run_id, *scope], cwd=tmp_path, text=True
+        )
+    assert json.loads(listing) == [run]
+    assert "1m 1s" in details
+    assert "before any node  held back 2 nodes" in details
+    assert "input disappeared" in details
+    assert f"Output: dgn logs {run_id} --node {node}" in details
+    assert logs == "starting orders\n"
+    assert not answers
+    assert all(
+        path.startswith(f"/api/control/locations/{location}/targets/dev/runs")
+        for _, path, _ in requests
+    )

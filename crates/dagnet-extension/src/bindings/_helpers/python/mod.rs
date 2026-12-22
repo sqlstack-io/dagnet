@@ -3,6 +3,7 @@ pub(crate) mod commands;
 pub(crate) mod environment;
 pub(crate) mod project;
 pub(crate) mod publication;
+pub(crate) mod runs;
 pub(crate) mod selection;
 pub(crate) mod text;
 pub(crate) mod text_units;
