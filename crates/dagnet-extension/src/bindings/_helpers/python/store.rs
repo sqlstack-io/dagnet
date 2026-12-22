@@ -21,7 +21,7 @@ use dagnet_store::migrations::models::StorePlan;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::open_server_store::open_server_store;
 use dagnet_store::store::main::open_store_with::open_store_with;
-use dagnet_store::store::models::{ControlPool, StoreHost};
+use dagnet_store::store::models::{ControlPool, ControlStore, StoreHost};
 use dagnet_store::writer_summary::main::log_long_writer_hold::log_long_writer_hold;
 
 const ADMIN: &str = "admin";
@@ -34,14 +34,22 @@ const HOST: StoreHost = StoreHost {
     log_line: log,
 };
 
-fn log(line: &str) {
+pub(super) fn log(line: &str) {
     drop(write_output(&[(Stream::Stderr, &format!("{line}\n"))]));
 }
 
-fn url(args: &Namespace) -> Result<String, ControlError> {
-    let config = read_server_config(args)?;
+pub(super) fn url(
+    args: &Namespace,
+    config: &dagnet_commands::server_config::models::ServerConfig,
+) -> Result<String, ControlError> {
     let variable = control_database_variable(args, &config.server, "DAGNET_CONTROL_DATABASE_URL");
     control_database(args, &variable, ".dagnet/control.sqlite3")
+}
+
+pub(super) async fn open(url: &str, pool: ControlPool) -> Result<ControlStore, ControlError> {
+    let store = open_server_store(url, (pool, HOST)).await?;
+    migrate(&store, &DAGNET_SCHEMA).await?;
+    Ok(store)
 }
 
 async fn apply(url: &str, dry_run: bool) -> Result<StorePlan, ControlError> {
@@ -58,19 +66,15 @@ async fn action(
     command: &str,
 ) -> Result<Option<AdminDone<NoWorkRecord>>, ControlError> {
     if command != ADMIN {
-        return Err(ControlError::Invalid("a server command is required".into()));
+        return super::server::run(args).await.map(|()| None);
     }
     let operation = control_admin(
         args,
         |_, ids, job, reason| Ok((ids, job, reason)),
         |ids, target, reason| (ids, target, reason),
     )?;
-    let opening = async {
-        let store =
-            open_server_store(&url(args)?, (ControlPool::for_server(None, 0), HOST)).await?;
-        migrate(&store, &DAGNET_SCHEMA).await?;
-        Ok(store)
-    };
+    let target = url(args, &read_server_config(args)?)?;
+    let opening = open(&target, ControlPool::for_server(None, 0));
     let store = open_admin_store(opening, flag(args, "verbose")).await?;
     run_admin::<Action, _, _, _>(&store, "dgnk_", operation, async |_, _, _| {
         Err(ControlError::Invalid(
@@ -85,7 +89,14 @@ pub(crate) fn control(args: &Namespace) -> Option<i32> {
     run_control_invocation(
         args,
         || dagnet_api::api::models::ControlContract::with_csrf_header("x-dgn-csrf"),
-        |runtime| run_store_migration(args, runtime, || url(args), apply),
+        |runtime| {
+            run_store_migration(
+                args,
+                runtime,
+                || url(args, &read_server_config(args)?),
+                apply,
+            )
+        },
         (action, |record: &NoWorkRecord, _| match *record {}),
     )
 }

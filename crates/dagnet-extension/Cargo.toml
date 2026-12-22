@@ -11,6 +11,7 @@ name = "_native"
 crate-type = ["cdylib"]
 
 [dependencies]
+axum.workspace = true
 dagnet-api.workspace = true
 dagnet-auth.workspace = true
 dagnet-server.workspace = true

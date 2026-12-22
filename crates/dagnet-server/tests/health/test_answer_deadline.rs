@@ -1,7 +1,8 @@
 //! A silent database must be visible in server health even without an incoming request.
 use crate::silence::silenceable_store;
 use crate::store_helpers::{close_test_store, run};
-use crate::test_types::{Liveness, SilentProbeTestCase};
+use crate::test_types::SilentProbeTestCase;
+use dagnet_server::health::models::Liveness;
 use dagnet_server::health::models::ServerHealth;
 use dagnet_store::causes::models::ControlCauseCase;
 use dagnet_store::store::main::begin::begin;
@@ -28,7 +29,7 @@ fn given_a_control_database_that_stops_answering_when_the_health_probe_reads_it_
             let (_stop, stopped) = tokio::sync::watch::channel(false);
 
             tokio::select! {
-                () = dagnet_server::health::main::probe_control_database::probe_control_database(Liveness(store), health.clone(), stopped) => {},
+                () = dagnet_server::health::main::probe_control_database::probe_control_database(Liveness::from(store), health.clone(), stopped) => {},
                 () = tokio::time::sleep(Duration::from_secs(4)) => {},
             }
 

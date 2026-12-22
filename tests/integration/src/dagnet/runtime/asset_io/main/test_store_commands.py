@@ -1,15 +1,62 @@
 """The installed command migrates only the store selected by the server settings."""
 
 import json
+import os
 import sqlite3
 import subprocess
 import sys
+import time
 from contextlib import closing
 from pathlib import Path
+from urllib.request import urlopen
 
 import pytest
 
 from tests.integration.src.dagnet.runtime.asset_io.main._test_types import PayloadCase
+
+
+@pytest.mark.skipif(os.name == "nt", reason="SIGTERM drains the Unix listener")
+@pytest.mark.parametrize(
+    "test_case", [PayloadCase("core", 1)], ids=lambda case: case.description
+)
+def test_given_a_new_store_when_serving_then_health_answers_and_shutdown_drains(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: PayloadCase
+) -> None:
+    store: Path = tmp_path / "control.sqlite3"
+    monkeypatch.setenv("DAGNET_CONTROL_DATABASE_URL", str(store))
+    monkeypatch.delenv("DAGNET_CONTROL_DATABASE_URL_FILE", raising=False)
+    (tmp_path / "dagnet_project.toml").write_text("broken [")
+    log: Path = tmp_path / "server.log"
+    with log.open("w") as output:
+        server: subprocess.Popen[bytes] = subprocess.Popen(
+            [str(Path(sys.executable).with_name("dgn")), "server", "--port", "0"],
+            cwd=tmp_path,
+            stderr=output,
+        )
+        try:
+            deadline: float = time.monotonic() + 15
+            while "Control API ready: " not in (messages := log.read_text()):
+                assert server.poll() is None and time.monotonic() < deadline, messages
+                time.sleep(0.05)
+            address: str = messages.split("Control API ready: ", 1)[1].splitlines()[0]
+            assert address.startswith("127.0.0.1:")
+            with closing(sqlite3.connect(store)) as connection:
+                assert connection.execute(
+                    "SELECT COUNT(*) FROM dgn_schema_components WHERE component = ?",
+                    (test_case.description,),
+                ).fetchone() == (test_case.expected_size,)
+                connection.execute("BEGIN IMMEDIATE")
+                with urlopen(f"http://{address}/livez", timeout=3) as response:
+                    assert response.read() == b"ok\n"
+                with urlopen(f"http://{address}/api/health", timeout=3) as response:
+                    assert response.headers["Cache-Control"] == "no-store"
+                    assert json.load(response)["status"] == "healthy"
+            server.terminate()
+            assert server.wait(timeout=10) == 0, log.read_text()
+            assert "Control service stopped successfully" in log.read_text()
+        finally:
+            server.kill()
+            server.wait()
 
 
 @pytest.mark.parametrize(

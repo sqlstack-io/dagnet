@@ -5,6 +5,7 @@ pub(crate) mod project;
 pub(crate) mod publication;
 pub(crate) mod runs;
 pub(crate) mod selection;
+pub(crate) mod server;
 pub(crate) mod store;
 pub(crate) mod text;
 pub(crate) mod text_units;

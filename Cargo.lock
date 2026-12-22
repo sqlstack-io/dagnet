@@ -1051,6 +1051,7 @@ version = "0.6.0"
 name = "dagnet-extension"
 version = "0.6.0"
 dependencies = [
+ "axum",
  "chrono",
  "dagnet-api",
  "dagnet-auth",

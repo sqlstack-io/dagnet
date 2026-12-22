@@ -562,3 +562,73 @@ pub struct WatchdogTrigger<D> {
     pub definition_json: D,
     pub next_due_at: Option<chrono::DateTime<chrono::Utc>>,
 }
+use dagnet_store::store::errors::ControlError;
+#[derive(Clone, Debug)]
+pub struct Liveness {
+    store: ControlStore,
+    reads: ControlStore,
+}
+
+impl From<&ControlStore> for Liveness {
+    fn from(store: &ControlStore) -> Self {
+        Self::from(store.clone())
+    }
+}
+
+impl From<ControlStore> for Liveness {
+    fn from(store: ControlStore) -> Self {
+        Self {
+            reads: store.clone(),
+            store,
+        }
+    }
+}
+
+impl Liveness {
+    pub fn server(store: &ControlStore) -> Self {
+        Self {
+            store: store.clone(),
+            reads: crate::health::_helpers::reserved_reads::reserved_reads(store),
+        }
+    }
+
+    /// Follow the server's current login options when reconnecting after a URL rotation.
+    fn reads(&self) -> &ControlStore {
+        if let (ControlStore::Postgres(pool), ControlStore::Postgres(reads)) =
+            (&self.store, &self.reads)
+            && !std::sync::Arc::ptr_eq(&pool.connect_options(), &reads.connect_options())
+        {
+            reads.set_connect_options((*pool.connect_options()).clone());
+        }
+        &self.reads
+    }
+}
+impl crate::health::types::ControlProbe for Liveness {
+    fn attach(&self, health: &ServerHealth) {
+        health.attach_store(&self.store);
+    }
+    async fn locations(
+        &self,
+    ) -> Result<Vec<crate::health::models::StoredLocationReport>, ControlError> {
+        ControlStore::answered_within(
+            crate::health::constants::HEALTH_PROBE_ANSWER_LIMIT,
+            crate::health::main::active_locations::active_locations(self.reads()),
+        )
+        .await
+    }
+    async fn diagnose(&self, health: &ServerHealth) {
+        crate::health::main::diagnose_pool_wait::diagnose_pool_wait(&self.store, health).await;
+    }
+}
+impl crate::api::types::WorkerTokenRead for Liveness {
+    async fn authenticate(
+        &self,
+        token: &str,
+    ) -> Result<Option<dagnet_auth::credentials::models::TokenIdentity>, ControlError> {
+        dagnet_auth::credentials::main::tokens::authenticate_token::authenticate_token(
+            self.reads(),
+            token,
+        )
+        .await
+    }
+}

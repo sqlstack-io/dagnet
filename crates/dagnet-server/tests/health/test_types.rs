@@ -1,25 +1,4 @@
-use dagnet_server::health::models::ServerHealth;
 use dagnet_store::causes::models::ControlCauseCase;
-use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::models::ControlStore;
-pub(crate) struct Liveness(pub(crate) ControlStore);
-impl dagnet_server::health::types::ControlProbe for Liveness {
-    fn attach(&self, health: &ServerHealth) {
-        health.attach_store(&self.0);
-    }
-    async fn locations(
-        &self,
-    ) -> Result<Vec<dagnet_server::health::models::StoredLocationReport>, ControlError> {
-        ControlStore::answered_within(
-            dagnet_server::health::constants::HEALTH_PROBE_ANSWER_LIMIT,
-            dagnet_server::health::main::active_locations::active_locations(&self.0),
-        )
-        .await
-    }
-    async fn diagnose(&self, health: &ServerHealth) {
-        dagnet_server::health::main::diagnose_pool_wait::diagnose_pool_wait(&self.0, health).await;
-    }
-}
 pub(super) struct SilentProbeTestCase {
     pub(super) description: &'static str,
     pub(super) expected_cause: Option<ControlCauseCase>,

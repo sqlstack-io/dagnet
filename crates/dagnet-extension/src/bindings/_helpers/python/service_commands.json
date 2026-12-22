@@ -195,7 +195,7 @@
     "name": "server",
     "parser": {
       "prog": "dgn server",
-      "description": "Manage the control database.",
+      "description": "Serve the control API or manage the control database.",
       "groups": [
         {
           "title": "positional arguments"
@@ -221,10 +221,29 @@
           "shared": "control_config"
         },
         {
+          "kind": "store",
+          "options": [
+            "--host"
+          ],
+          "dest": "control_host",
+          "help": "IP address to listen on (default: 127.0.0.1)",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--port"
+          ],
+          "dest": "control_port",
+          "type": "int",
+          "help": "TCP port, or 0 to choose a free port (default: 8000)",
+          "group": 1
+        },
+        {
           "kind": "parsers",
           "dest": "server_command",
           "nargs": "A...",
-          "required": true,
+          "required": false,
           "group": 0,
           "parsers": [
             {
