@@ -821,10 +821,25 @@
                       "viewer",
                       "operator",
                       "developer",
-                      "admin"
+                      "admin",
+                      "publisher"
                     ],
                     "required": true,
-                    "help": "built-in role everywhere",
+                    "help": "built-in role everywhere or publisher for one location and target",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store",
+                    "options": ["--location-id"],
+                    "dest": "publish_location",
+                    "help": "location UUID for a publish-only key",
+                    "group": 1
+                  },
+                  {
+                    "kind": "store",
+                    "options": ["--target"],
+                    "dest": "publish_target",
+                    "help": "target for a publish-only key",
                     "group": 1
                   },
                   {

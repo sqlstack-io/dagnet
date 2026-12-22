@@ -32,13 +32,13 @@ pub async fn set_service_account_role<A: AccessAction>(
     let transaction = require_service_account(transaction, principal_id).await?;
     let (transaction, enabled) = query(
         transaction,
-        "SELECT principal_id FROM {prefix}principals WHERE principal_id=$1 AND disabled_at IS NULL",
+        "SELECT principal_id FROM {prefix}principals WHERE principal_id=$1 AND disabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM {prefix}service_accounts WHERE principal_id=$1 AND publish_location IS NOT NULL)",
         vec![Parameter::Id(principal_id)],
     )
     .await?;
     if enabled.is_empty() {
         return Err(ControlError::Invalid(
-            "enable the service account before changing its role".into(),
+            "only enabled non-publisher service accounts can change role".into(),
         ));
     }
     let transaction = revoke_other_roles(transaction, &authorized, (principal_id, role)).await?;

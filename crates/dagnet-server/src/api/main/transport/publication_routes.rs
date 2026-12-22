@@ -38,7 +38,10 @@ pub fn publication_routes(
         )
         .route("/{name}/requests", post(publications::submit))
         .route("/{name}/requests/{id}", get(publications::status))
-        .route_layer(middleware::from_fn(publications::authorize));
+        .route_layer(middleware::from_fn_with_state(
+            store.clone(),
+            publications::authorize,
+        ));
     Router::new()
         .nest(
             "/api/v1/locations/{location_id}/targets/{target}/snapshots",

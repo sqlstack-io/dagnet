@@ -422,6 +422,8 @@ CREATE INDEX {prefix}sessions_person ON {prefix}sessions(principal_id);
 CREATE TABLE {prefix}service_accounts (
     principal_id {uuid} PRIMARY KEY REFERENCES {prefix}principals(principal_id),
     description TEXT,
+    publish_location {uuid} REFERENCES {prefix}locations(location_id),
+    publish_target TEXT,
     created_by TEXT NOT NULL
 );
 CREATE TABLE {prefix}service_account_keys (

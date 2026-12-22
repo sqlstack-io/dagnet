@@ -9,7 +9,7 @@ use dagnet_store::migrations::testing::component_digest;
 use dagnet_store::store::main::{begin::begin, commit::commit, query::query};
 use dagnet_store::store::models::TransactionMode;
 
-const CHECKSUM: &str = "8408f8301b39b63bb5ace0b28b95ba0475ad0798a771fc621442fc96e90ed05c";
+const CHECKSUM: &str = "c3699590165ef8976bd4b008988cb2a7697f99f4c054de10093343102007ffa3";
 
 #[test]
 fn given_a_run_before_component_migrations_when_upgraded_then_its_request_survives() {
@@ -17,12 +17,12 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
         MigrationTestCase {
             description: "SQLite",
             backend: Backend::Sqlite,
-            expected_version: 37,
+            expected_version: 38,
         },
         MigrationTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
-            expected_version: 37,
+            expected_version: 38,
         },
     ];
     for test_case in test_cases {
@@ -33,6 +33,7 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
             let store = &fixture.store;
             // Restore the pre-component schema before applying all upgrades.
             let old = CORE.schema.replace("\r\n", "\n")
+                .replace("    publish_location {uuid} REFERENCES {prefix}locations(location_id),\n    publish_target TEXT,\n", "")
                 .replace("    cli_idle_minutes BIGINT CHECK (cli_idle_minutes >= 5),\n", "")
                 .replace("    request_json {json} NOT NULL,\n    authored_json", "    rewrite_history BOOLEAN NOT NULL DEFAULT FALSE,\n    request_json {json} NOT NULL,\n    authored_json")
                 .replace("    kind TEXT NOT NULL,\n    text_hash", "    kind TEXT NOT NULL CHECK (kind IN ('source')),\n    text_hash")
@@ -67,7 +68,8 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
                             names: vec![
                                 "0035_rewrite_history_in_request".into(),
                                 "0036_registered_kinds".into(),
-                                "0037_cli_session_idle".into()
+                                "0037_cli_session_idle".into(),
+                                "0038_publisher_scope".into()
                             ]
                         }
                     ),
@@ -114,13 +116,13 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
             description: "SQLite",
             backend: Backend::Sqlite,
             tables: "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
-            expected_version: 37,
+            expected_version: 38,
         },
         CoreTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             tables: "SELECT table_name AS name FROM information_schema.tables WHERE table_schema=current_schema() AND table_type='BASE TABLE'",
-            expected_version: 37,
+            expected_version: 38,
         },
     ];
     for test_case in test_cases {

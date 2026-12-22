@@ -57,6 +57,28 @@ pub(crate) async fn run_service_account_admin<Action: AccessAction, R>(
 ) -> Result<AdminDone<R>, ControlError> {
     let owner = (context, ServiceAccountAuthority::Owner);
     match action {
+        ServiceAccountAdmin::Publisher {
+            name,
+            description,
+            location,
+            target,
+            key,
+        } => {
+            let issued =
+                dagnet_auth::access::main::service_accounts::create_publisher::create_publisher::<
+                    Action,
+                >(
+                    store,
+                    context,
+                    (&name, description.as_deref(), key.as_deref()),
+                    (prefix, location, &target),
+                )
+                .await?;
+            Ok(AdminDone::AccountCreated {
+                account: issued.account,
+                key: key.is_none().then_some(issued.key.0),
+            })
+        }
         ServiceAccountAdmin::Create { request, key } => {
             let issued =
                 create_service_account::<Action>(store, owner, (&request, key.as_deref()), prefix)

@@ -1,3 +1,4 @@
+pub mod create_publisher;
 pub mod create_service_account;
 pub mod find_service_account;
 pub mod list_service_accounts;

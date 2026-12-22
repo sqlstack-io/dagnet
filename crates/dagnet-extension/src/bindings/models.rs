@@ -31,6 +31,8 @@ pub(crate) enum Action {
     RunAdhoc,
     #[serde(rename = "location.republish")]
     LocationRepublish,
+    #[serde(rename = "snapshot.publish")]
+    SnapshotPublish,
     #[serde(rename = "user.manage")]
     UserManage,
     #[serde(rename = "role.assign")]
@@ -55,6 +57,7 @@ impl AccessAction for Action {
             Action::SensorResetCursor,
             Action::RunAdhoc,
             Action::LocationRepublish,
+            Action::SnapshotPublish,
             Action::UserManage,
             Action::RoleAssign,
             Action::AuditView,

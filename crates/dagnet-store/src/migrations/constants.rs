@@ -35,6 +35,13 @@ pub const CORE: Component<'static> = Component {
             step: None,
             rebuilds_views: false,
         },
+        Migration {
+            name: "publisher_scope",
+            sqlite: include_str!("sql/0038_publisher_scope.sqlite.sql"),
+            postgres: include_str!("sql/0038_publisher_scope.postgres.sql"),
+            step: None,
+            rebuilds_views: false,
+        },
     ],
     leading_statements: |_| Vec::new(),
 };

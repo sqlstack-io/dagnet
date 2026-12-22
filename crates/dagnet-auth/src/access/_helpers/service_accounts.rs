@@ -132,6 +132,7 @@ pub(crate) async fn add_service_principal(
     transaction: ControlTransaction,
     context: &AuditContext,
     (name, description): (&str, Option<&str>),
+    publisher: Option<(Uuid, &str)>,
 ) -> Result<(ControlTransaction, Uuid), ControlError> {
     let (transaction, taken) = query(
         transaction,
@@ -152,10 +153,12 @@ pub(crate) async fn add_service_principal(
         .map(str::to_owned);
     let (transaction, _) = query(
         transaction,
-        "INSERT INTO {prefix}service_accounts (principal_id, description, created_by) VALUES ($1,$2,$3)",
+        "INSERT INTO {prefix}service_accounts (principal_id, description, publish_location, publish_target, created_by) VALUES ($1,$2,$3,$4,$5)",
         vec![
             Parameter::Id(principal_id),
             Parameter::OptionalText(description),
+            Parameter::OptionalId(publisher.map(|(id,_)| id)),
+            Parameter::OptionalText(publisher.map(|(_,target)|target.into())),
             Parameter::Text(context.actor.clone()),
         ],
     )

@@ -8,15 +8,11 @@ import subprocess
 import sys
 import time
 from contextlib import closing
-from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from uuid import uuid4
 
 import pytest
 
-from dagnet.snapshots.main.pack_bundle import pack_bundle
-from dagnet.snapshots.models import Bundle
 from tests.integration.src.dagnet.runtime.snapshots.main._test_types import LauncherCase
 
 
@@ -96,19 +92,27 @@ def returns(ctx):
     """No returns to process."""
     return ctx.skip(reason="empty")
 ''')
-    archive: Path = tmp_path / "project.tar.zst"
-    bundle: Bundle = pack_bundle(root=project, output=archive)
-    path: Path = tmp_path / "bundles" / f"{bundle.code_hash}.tar.zst"
-    path.parent.mkdir()
-    archive.rename(path)
+    checkout: Path = shutil.copytree(project, tmp_path / "checkout")
+    account: list[str] = [
+        "create-service-account",
+        "orders-deploy",
+        "--role",
+        "publisher",
+        "--location-id",
+        location,
+        "--target",
+        "local",
+    ]
+    key: str = admin(*account)["key"]
+    ordinary: str = admin(
+        "create-service-account", "orders-reader", "--role", "operator"
+    )["key"]
     (project / "python/nodes/orders.py").write_text(
         'raise RuntimeError("wrong checkout")'
     )
     (project / "orchestration/watch.py").write_text(
         'raise RuntimeError("wrong checkout")'
     )
-    snapshot: str = str(uuid4())
-    source: dict = {**asdict(bundle), "uri": path.as_uri(), "dirty": True}
     config: Path = tmp_path / "server.toml"
     config.write_text(f'''[targets.local]
 artifact_store="{tmp_path.as_uri()}"
@@ -122,18 +126,6 @@ server_url="http://localhost"
 ''')
     log: Path = tmp_path / "server.log"
     with closing(sqlite3.connect(database)) as db, log.open("w") as output:
-        db.execute(
-            "INSERT INTO dgn_publications(location_id,target,name,snapshot_id,source,requested_at) VALUES (?,?,?,?,?,?)",
-            (
-                location,
-                "local",
-                "default",
-                snapshot,
-                json.dumps(source),
-                datetime.now(UTC).isoformat(),
-            ),
-        )
-        db.commit()
         server: subprocess.Popen = subprocess.Popen(
             [executable, "server", "--config", config, "--port", "0"],
             cwd=project,
@@ -164,6 +156,53 @@ server_url="http://localhost"
                 env={**env, "DAGNET_LOCATION_TOKEN": token},
             )
             try:
+
+                def publish(
+                    credential: str, name: str, target: str
+                ) -> subprocess.CompletedProcess[str]:
+                    return subprocess.run(
+                        [
+                            executable,
+                            "publish",
+                            "--server",
+                            origin,
+                            "--location-id",
+                            location,
+                            "--target",
+                            target,
+                            "--snapshot",
+                            name,
+                        ],
+                        cwd=checkout,
+                        env={**env, "DAGNET_API_KEY": credential},
+                        capture_output=True,
+                        text=True,
+                        timeout=20,
+                    )
+
+                for credential, name, target in [
+                    (ordinary, "default", "local"),
+                    (key, "review", "local"),
+                    (key, "default", "other"),
+                ]:
+                    denied: subprocess.CompletedProcess[str] = publish(
+                        credential, name, target
+                    )
+                    assert denied.returncode != 0 and "HTTP 403" in denied.stderr
+                    assert credential not in denied.stderr + denied.stdout
+                assert db.execute(
+                    "SELECT count(*) FROM dgn_publications"
+                ).fetchone() == (0,)
+                result: subprocess.CompletedProcess[str] = publish(
+                    key, "default", "local"
+                )
+                assert result.returncode == 0, result.stderr
+                assert "Published snapshot default, generation 1" in result.stdout
+                snapshot: str = db.execute(
+                    "SELECT snapshot_id FROM dgn_publications"
+                ).fetchone()[0]
+                admin("disable-service-account", "orders-deploy")
+                assert publish(key, "default", "local").returncode != 0
                 while not (
                     observed := db.execute(test_case.wait_for, (snapshot,)).fetchone()
                 ):
