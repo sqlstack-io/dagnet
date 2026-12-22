@@ -27,8 +27,14 @@ pub(super) async fn routes(
     store: &ControlStore,
     authentication: ApiAuthentication,
     address: SocketAddr,
+    targets: dagnet_server::api::types::PublicationTargets,
 ) -> Result<axum::Router<ControlStore>, ControlError> {
-    let people = access_routes::<Action>(PAGE.browser.key_prefix);
+    let publisher = dagnet_server::api::main::transport::publisher_routes::publisher_routes(store)
+        .layer(axum::Extension(targets));
+    let people = access_routes::<Action>(PAGE.browser.key_prefix).nest(
+        "/api/v1/locations/{location_id}/targets/{target}/session-snapshots",
+        publisher,
+    );
     let (_, routes, groups) = configure::<Action, ()>(
         (people, Default::default(), PAGE),
         store,

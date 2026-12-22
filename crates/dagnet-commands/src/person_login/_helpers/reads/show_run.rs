@@ -15,7 +15,7 @@ use crate::person_login::models::RunDetails;
 /// One run with its related runs, nodes, root failures, and failed nodes' errors where the reader may see them.
 pub(crate) fn show_run<V: RunViews>(
     host: (LoginHost, dagnet_api::api::models::ClientRelease),
-    (server, key): ((&str, Option<&Path>), Option<&str>),
+    (server, key): ((&str, Option<&Path>, bool), Option<&str>),
     (scope, run_id): ((Uuid, &str), Uuid),
 ) -> Result<crate::person_login::types::DetailsFor<V>, Error> {
     with_run_reader(host, server, key, async |reader| {

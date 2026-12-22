@@ -52,7 +52,13 @@ pub(crate) async fn authorize(
     next: Next,
 ) -> Result<Response, ApiError> {
     let grant = request.extensions().get::<PublicationGrant>();
-    let allowed = if request
+    let allowed = if crate::api::main::browser::_session_header::session_header(request.headers()) {
+        path.name != DEFAULT
+            && request
+                .extensions()
+                .get::<dagnet_auth::credentials::models::SessionIdentity>()
+                .is_some()
+    } else if request
         .headers()
         .contains_key(axum::http::header::AUTHORIZATION)
     {

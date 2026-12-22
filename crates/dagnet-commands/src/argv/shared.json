@@ -243,7 +243,6 @@
       "--location-id"
     ],
     "dest": "person_location",
-    "required": true,
     "help": "published location UUID",
     "group": 1
   },
@@ -253,7 +252,6 @@
       "--target"
     ],
     "dest": "target",
-    "required": true,
     "help": "exact published target",
     "group": 1
   },

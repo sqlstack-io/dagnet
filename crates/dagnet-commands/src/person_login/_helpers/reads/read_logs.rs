@@ -17,7 +17,7 @@ use crate::person_login::models::LogsRequest;
 /// The run's last output lines as `request` asks, each handed to `emit`, then, when following, each new line until the run ends and its output is read.
 pub(crate) fn read_logs<V: RunViews>(
     host: (LoginHost, dagnet_api::api::models::ClientRelease),
-    (server, key): ((&str, Option<&Path>), Option<&str>),
+    (server, key): ((&str, Option<&Path>, bool), Option<&str>),
     (scope, request): ((Uuid, &str), &LogsRequest),
     mut emit: impl FnMut(&OutputRow) -> Result<(), Error>,
 ) -> Result<(), Error> {
