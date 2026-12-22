@@ -13,6 +13,7 @@ from dagnet.artifacts.models import ArtifactVersion, Manifest
 from dagnet.engine.classes.asset_plan import AssetPlan
 from dagnet.engine.classes.dag_engine import DagEngine
 from dagnet.engine.constants import CANCEL_GRACE_SECONDS
+from dagnet.engine.classes.node_output import NodeOutput
 from dagnet.engine.main._prepare_asset import prepare_asset
 from dagnet.engine.main._result_history import result_history
 from dagnet.engine.main.stops_build import stops_build
@@ -168,7 +169,8 @@ class AssetBuild:
         self, *, key: str, slot: BlobStore
     ) -> ArtifactVersion | PythonNodeSkipResult | Exception:
         try:
-            return self.pending.pop(key)()
+            with NodeOutput.scope(f"asset:{key}"):
+                return self.pending.pop(key)()
         except Exception as error:
             if stops_build(error):
                 raise

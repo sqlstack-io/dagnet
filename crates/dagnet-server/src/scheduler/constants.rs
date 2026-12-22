@@ -1,5 +1,6 @@
 //! How the scheduler cycle retries, backs off, prunes ticks and words a skipped trigger.
 
+pub(crate) const OUTPUT_RETRIES: u64 = 3;
 /// The same step fenced this many times in a row fails the Scheduler row of server health and backs off.
 pub(crate) const REPEATED_FENCES: u32 = 3;
 /// Covered and skipped ticks older than this are deleted.

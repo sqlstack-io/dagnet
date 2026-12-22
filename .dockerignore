@@ -1,0 +1,8 @@
+**
+!deploy/server.toml
+!dist/test/dagnet-*.whl
+!crates/dagnet-cli/tests/dispatch/orders/**
+**/.dagnet
+**/.venv
+**/.env*
+**/__pycache__

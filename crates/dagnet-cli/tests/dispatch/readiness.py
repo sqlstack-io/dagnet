@@ -276,6 +276,9 @@ trusted_peers = ["127.0.0.1"]
         assert run_record["run_id"] == run_id and run_record["status"] == "success"
         print("PASS run record")
         assert "verified 17 orders" in invoke("logs", run_id, *scope)
+        check = ["logs", run_id, *scope, "--node", "check:counted", "--stream"]
+        assert "verified 17 orders" in invoke(*check, "stdout")
+        assert "verified 17 orders" not in invoke(*check, "stderr")
         print("PASS compute log")
 
 

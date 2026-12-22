@@ -12,6 +12,8 @@ from scripts.clutter_guard.constants import (
     BEFORE_LINE_START_ASSIGNMENT_PATTERN,
     BINARY_PROBE_BYTES,
     CLASSES_NOT_COUNTED_IN_RECORD_DATA,
+    COMPOSE_EXAMPLES,
+    COMPOSE_EXPORT_PATTERN,
     CONTENT_PATTERNS,
     ENVIRONMENT_VARIABLE_PROSE_PATTERN,
     PULL_REQUEST_TRIGGER_PATTERN,
@@ -49,6 +51,7 @@ def text_findings(*, path: str, text: str) -> list[Finding]:
         (SECRET_VARIABLE_NAME, *span)
         for span in _secret_variables(text)
         if not _workflow_secret(path=path, name=text[span[0] : span[1]], text=text)
+        and not _compose_export(path=path, text=text, start=span[0])
     )
     found: dict[tuple[int, str], Finding] = {}
     line: int = 1
@@ -129,6 +132,14 @@ def _is_secret_variable(*, text: str, start: int, end: int) -> bool:
         )
         or re.search(ENVIRONMENT_VARIABLE_PROSE_PATTERN, text[line_start:line_end]) is not None
     )
+
+
+def _compose_export(*, path: str, text: str, start: int) -> bool:
+    """Allow only the example's exact references to credentials issued at runtime."""
+    if path not in COMPOSE_EXAMPLES:
+        return False
+    line: str = text[text.rfind("\n", 0, start) + 1 :].partition("\n")[0]
+    return re.fullmatch(COMPOSE_EXPORT_PATTERN, line) is not None
 
 
 def _workflow_secret(*, path: str, name: str, text: str) -> bool:
