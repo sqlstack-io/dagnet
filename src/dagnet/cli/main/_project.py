@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.cli._helpers.build_settings import build_settings
-from dagnet.cli.constants import CLONE, JANITOR
+from dagnet.cli.constants import CLONE, DEBUG, JANITOR
 
 
 def configure_project(args: SimpleNamespace) -> SimpleNamespace:
@@ -19,7 +19,9 @@ def configure_project(args: SimpleNamespace) -> SimpleNamespace:
             config=args.config, local=tomllib.loads(local.read_text(encoding="utf-8"))
         )
     janitor: bool = args.command == JANITOR
-    if not janitor:
+    if args.command == DEBUG:
+        args.job = None
+    elif not janitor:
         names: list[str] = [s[4:] for s in args.select if s.startswith("job:")]
         if names and len(args.select) != 1:
             raise ArtifactError("Expected one job selector")
@@ -40,7 +42,7 @@ def configure_project(args: SimpleNamespace) -> SimpleNamespace:
     if target not in args.config.get("targets", {}):
         raise ArtifactError(f"Unknown target: {target}")
     args.target = target
-    if janitor:
+    if janitor or args.command == DEBUG:
         return args
     return build_settings(args)
 

@@ -39,6 +39,7 @@ fn retry_policy_exceptions<'py>(
 #[pymodule]
 pub(crate) fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     dagnet_python::runtime::main::register::register(module)?;
+    crate::bindings::_helpers::python::project::register(module)?;
     module.add_function(wrap_pyfunction!(
         crate::bindings::_helpers::python::environment::project_environment,
         module

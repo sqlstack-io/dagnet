@@ -13,6 +13,8 @@ use serde_json::json;
 use std::sync::OnceLock;
 
 const JANITOR: &str = "janitor";
+const INIT: &str = "init";
+const DEBUG: &str = "debug";
 const VARS: &str = "vars";
 const ZERO: &str = "0";
 const TERMINATOR: &str = "--";
@@ -48,16 +50,19 @@ fn command_table() -> ParserSpec {
     let groups = json!([{"title":"positional arguments"},{"title":"options"}]);
     let directory = json!({"kind":"store","options":["--project-dir"],"dest":"project_dir","default":{"suppress":true},"group":1});
     let mut commands: Vec<serde_json::Value> = Vec::new();
-    for command in ["build", "plan", JANITOR] {
+    for command in ["build", "plan", JANITOR, INIT, DEBUG] {
         let mut actions = vec![directory.clone()];
-        for name in ["help", "json", "target", "debug", "no_color"] {
+        for name in ["help", "debug", "no_color"] {
             actions.push(json!({"shared":name}));
+        }
+        if command != INIT {
+            actions.extend([json!({"shared":"json"}), json!({"shared":"target"})]);
         }
         if command == JANITOR {
             actions.push(
                 json!({"kind":"store","options":["--job"],"dest":"job","default":null,"group":1}),
             );
-        } else {
+        } else if !matches!(command, INIT | DEBUG) {
             for name in [
                 "select",
                 "select_file",
@@ -71,10 +76,11 @@ fn command_table() -> ParserSpec {
                 actions.push(json!({"shared":name}));
             }
         }
-        let switches: &[&str] = if command == JANITOR {
-            &["auto-approve", "scan-store"]
-        } else {
-            &["reuse", "no-audits"]
+        let switches: &[&str] = match command {
+            INIT => &[],
+            DEBUG => &["verbose"],
+            JANITOR => &["auto-approve", "scan-store"],
+            _ => &["reuse", "no-audits"],
         };
         for flag in switches {
             actions.push(json!({"kind":"store_true","options":[format!("--{flag}")],"dest":flag.replace('-',"_"),"nargs":0,"const":true,"default":false,"group":1}));
