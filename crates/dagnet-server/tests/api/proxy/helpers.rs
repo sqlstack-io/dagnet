@@ -1,0 +1,129 @@
+use crate::actions::Action;
+use axum::{
+    Extension, Router,
+    extract::ConnectInfo,
+    routing::{get, post},
+};
+use dagnet_auth::access::main::service_accounts::create_service_account::create_service_account;
+use dagnet_auth::access::models::BuiltinRole;
+use dagnet_auth::access::models::{IssuedServiceKey, NewServiceAccount, ServiceAccountAuthority};
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_auth::credentials::models::AuthenticatedPerson;
+use dagnet_server::api::{
+    main::identity::configure::configure,
+    models::{ApiAuthentication, BrowserNames, HumanLogin, LoginPage},
+};
+use dagnet_store::store::{
+    main::{begin::begin, commit::commit, query::query},
+    models::{ControlStore, Parameter, TransactionMode},
+};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+use uuid::Uuid;
+pub(crate) const ORIGIN: &str = "http://control.example.com";
+pub(crate) const PUBLIC_HOST: &str = "control.example.com";
+pub(crate) const USER_HEADER: &str = "x-example-user";
+const PAGE: LoginPage = LoginPage {
+    product: "SQLBuild",
+    command: "sqb",
+    browser: BrowserNames {
+        session_cookie: "__Host-sqb-session",
+        csrf_cookie: "__Host-sqb-csrf",
+        csrf_header: "x-sqb-csrf",
+        key_prefix: "sqbk_",
+    },
+    return_cookie: "__Host-sqb-cli-return",
+    flow_cookie: "__Host-sqb-oidc",
+    username_header: "x-sqb-user",
+    principal_prefix: b"sqlbuild:trusted-proxy-principal:",
+};
+pub(crate) fn proxy_login(allowed_hosts: &[&str]) -> HumanLogin {
+    HumanLogin::TrustedProxy(
+        serde_json::from_value(json!({
+            "origin": ORIGIN,
+            "username_header": USER_HEADER,
+            "allowed_hosts": allowed_hosts,
+        }))
+        .expect("proxy settings with the default peers"),
+    )
+}
+
+/// Sends `request` through the sign-in routes `login` configures, as if it arrived from `peer`.
+pub(crate) async fn send_from_peer(
+    store: &ControlStore,
+    login: HumanLogin,
+    (peer, mut request): (&str, axum::http::Request<axum::body::Body>),
+) -> axum::response::Response {
+    let person = Router::new()
+        .route(
+            "/api/control/bootstrap",
+            get(|_: Extension<AuthenticatedPerson>| async {}),
+        )
+        .route(
+            "/api/control/runs",
+            post(|_: Extension<AuthenticatedPerson>| async {}),
+        );
+    let (_, routes, _) = configure::<crate::actions::Action, ()>(
+        (person, Default::default(), PAGE),
+        store,
+        (
+            ApiAuthentication {
+                login,
+                ..ApiAuthentication::default()
+            },
+            Default::default(),
+        ),
+        "127.0.0.1:8080".parse().expect("listener"),
+    )
+    .await
+    .expect("sign-in routes");
+    let peer = std::net::SocketAddr::new(peer.parse().expect("peer IP"), 40_000);
+    request.extensions_mut().insert(ConnectInfo(peer));
+    routes
+        .with_state(store.clone())
+        .layer(Extension(()))
+        .oneshot(request)
+        .await
+        .expect("response")
+}
+
+pub(crate) async fn rows(store: &ControlStore, sql: &str, parameters: Vec<Parameter>) -> Value {
+    let (transaction, rows) = query(
+        begin(store, TransactionMode::Read).await.expect("read"),
+        sql,
+        parameters,
+    )
+    .await
+    .expect("query");
+    commit(transaction).await.expect("read complete");
+    json!(rows)
+}
+pub(crate) fn owner() -> AuditContext {
+    AuditContext {
+        actor: "local-control-store-owner".into(),
+        granting_role: "control-store-owner".into(),
+        request_id: Uuid::now_v7(),
+        ip_address: None,
+    }
+}
+
+/// A service account `name` with `role`, made by the owner, and its key.
+pub(crate) async fn service_account(
+    store: &ControlStore,
+    name: &str,
+    role: BuiltinRole,
+) -> IssuedServiceKey {
+    let request = NewServiceAccount {
+        name: name.into(),
+        description: None,
+        role,
+    };
+    create_service_account::<Action>(
+        store,
+        (&owner(), ServiceAccountAuthority::Owner),
+        (&request, None),
+        PAGE.browser.key_prefix,
+    )
+    .await
+    .expect("service account")
+}

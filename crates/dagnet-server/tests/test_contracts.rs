@@ -21,3 +21,8 @@ mod test_checkpoint;
 
 #[path = "../../dagnet-auth/tests/access/locations/helpers.rs"]
 mod location_helpers;
+
+#[path = "../../dagnet-auth/tests/access/test_actions.rs"]
+mod actions;
+#[path = "api/proxy/test_contracts.rs"]
+mod proxy;
