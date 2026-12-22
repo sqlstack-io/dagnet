@@ -1105,6 +1105,8 @@ dependencies = [
  "serde_path_to_error",
  "sqlx-core",
  "sqlx-postgres",
+ "stacker",
+ "tempfile",
  "tokio",
  "tower",
  "tower-http",

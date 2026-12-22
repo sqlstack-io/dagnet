@@ -25,5 +25,9 @@ mod test_types;
 #[path = "store/url_file/test_contracts.rs"]
 mod url_file;
 
+#[path = "store/silence/helpers.rs"]
+mod silence;
+#[path = "store/silence/test_types.rs"]
+mod silence_types;
 #[path = "store/writer_queue/test_contracts.rs"]
 mod writer_queue;

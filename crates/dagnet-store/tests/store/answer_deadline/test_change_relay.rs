@@ -4,8 +4,9 @@ use std::time::Duration;
 
 use futures_util::StreamExt;
 
-use crate::answer_deadline::helpers::{notify_change, silencing_proxy};
+use crate::answer_deadline::helpers::notify_change;
 use crate::answer_deadline::test_types::ChangeRelayTestCase;
+use crate::silence::silencing_proxy;
 use crate::store_helpers::{close_test_store, migrate_store, open_test_store, run};
 use crate::store_test_types::Backend;
 use dagnet_store::store::main::relay_changes::relay_changes;
