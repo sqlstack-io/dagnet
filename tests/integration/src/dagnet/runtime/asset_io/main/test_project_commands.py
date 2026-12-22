@@ -42,6 +42,12 @@ def test_given_a_new_project_when_diagnosing_then_only_setting_names_are_visible
     config: Path = root / "dagnet_project.toml"
     assert tomllib.loads(config.read_text())["name"] == "orders_catalog"
     assert ".env" in (root / ".gitignore").read_text().splitlines()
+    for verb, empty in (("plan", []), ("build", {})):
+        empty_run: subprocess.CompletedProcess[str] = subprocess.run(
+            [*command, verb, "--json"], capture_output=True, text=True, check=True
+        )
+        assert json.loads(empty_run.stdout)["assets"] == empty
+    assert subprocess.run([*command, "build", "missing"], check=False).returncode != 0
     (root / "python/nodes/orders.py").write_text(
         "from dagnet.assets import asset\n@asset()\ndef orders(ctx): return 1\n"
     )
