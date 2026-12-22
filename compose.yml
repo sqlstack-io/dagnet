@@ -1,0 +1,49 @@
+name: dagnet
+
+x-build: &build
+  context: .
+  dockerfile: deploy/Dockerfile
+  args:
+    DAGNET_SOURCE: ${DAGNET_SOURCE:-release}
+    DAGNET_VERSION: ${DAGNET_VERSION:-}
+
+services:
+  server:
+    build:
+      <<: *build
+      target: server
+    environment:
+      DAGNET_CONTROL_DATABASE_URL: /control/control.sqlite3
+      ORDER_COUNT: "17"
+    volumes:
+      - control:/control
+      - objects:/objects
+      - work:/project
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/openapi.json', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  location:
+    build:
+      <<: *build
+      target: location
+    network_mode: service:server
+    depends_on:
+      server:
+        condition: service_healthy
+    command: [location, serve, --target, local, --location-id, "${DAGNET_LOCATION_ID:-}"]
+    environment:
+      DAGNET_CONTROL_SERVER: http://127.0.0.1:8000
+      DAGNET_LOCATION_TOKEN:
+      ORDER_COUNT: "17"
+    volumes:
+      - objects:/objects:ro
+
+volumes:
+  control:
+  objects:
+  work:

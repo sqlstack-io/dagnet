@@ -45,6 +45,9 @@ class LauncherCase:
     expected_status: str
     wait_for: str
     expected_observation: str | int
+    existing_files: tuple[str, ...] = ()
+    expected_incomplete: bool = False
+    expected_streams: tuple[tuple[str], ...] = (("stdout",),)
 
 
 @dataclass(frozen=True)

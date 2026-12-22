@@ -1,0 +1,70 @@
+# Build and publish a Python project
+
+Run the [orders example](../crates/dagnet-cli/tests/dispatch/orders) locally before
+publishing it. From the root of a release checkout, use Python 3.12 and uv:
+
+```bash
+uv tool install dagnet --python 3.12
+cd crates/dagnet-cli/tests/dispatch/orders
+export ORDER_COUNT=17
+dgn build --json
+```
+
+Look for `checks.counted.status` equal to `pass`. Set `ORDER_COUNT=16` and run
+the build again to see the check fail. Restore `17` before running the job again.
+
+## Choose what runs together
+
+The [provider](../crates/dagnet-cli/tests/dispatch/orders/python/providers/order_source/provider.py)
+reads `ORDER_COUNT`. The [asset](../crates/dagnet-cli/tests/dispatch/orders/python/nodes/orders.py)
+requests `order_source` by name and saves the count in its result. The
+[check](../crates/dagnet-cli/tests/dispatch/orders/python/nodes/verify.py) depends
+on that asset and reads its result with `ctx.result_of(orders)`.
+
+Both use the `daily` tag. In `orchestration/jobs/orders_job.toml`, `select`
+chooses the tagged nodes and `schedule` sets the frequency independently of the tag:
+
+```toml
+name = "orders_job"
+description = "Verify the order count."
+select = "tag:daily"
+schedule = { cron = "* * * * *", timezone = "UTC" }
+```
+
+Use `0 6 * * *` for a daily run at 06:00 UTC. Publish `default` again to apply a
+changed schedule. Set `ORDER_COUNT` on the worker host too. The snapshot carries
+the code, not the value from your shell.
+
+## Publish to a configured server
+
+Ask the administrator for the server URL, location ID and target. For a local
+example with no existing server, follow [Run a scheduled job](standalone.md).
+For an existing installation, set `DAGNET_CONTROL_SERVER` to its HTTPS URL and
+`DAGNET_LOCATION_ID` to your location ID. Use the target configured for that location.
+
+```bash
+dgn login --server "$DAGNET_CONTROL_SERVER"
+dgn publish --location-id "$DAGNET_LOCATION_ID" --target local --snapshot default
+dgn runs --location-id "$DAGNET_LOCATION_ID" --target local --json
+```
+
+Confirm the sign-in in your browser. Publishing `default` requires a separate
+confirmation and `snapshot.publish` permission. Check the location and target
+before approving. A pipeline uses a publisher key in `DAGNET_API_KEY` instead.
+Give it the server URL separately from the project and never pass the key as a flag.
+
+## Inspect a scheduled check
+
+Set `RUN_ID` to the `run_id` from `dgn runs`. Read the run before interpreting
+an empty log. If the server couldn't store all the output, `runs show` reports
+`Run output incomplete` even when the check passed. Reading logs requires
+`view.evidence` for every node in the run.
+
+```bash
+dgn runs show "$RUN_ID" --location-id "$DAGNET_LOCATION_ID" --target local
+dgn logs "$RUN_ID" --location-id "$DAGNET_LOCATION_ID" --target local --node check:counted --stream stdout
+```
+
+The scheduler keeps finished output for 14 days by default. Set `run_output_days`
+under `[retention]` in the server configuration to change it. If you set only
+`run_log_days`, output uses that value. Expiring output leaves the run record intact.

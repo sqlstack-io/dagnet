@@ -10,6 +10,7 @@ from dagnet.engine.constants import CHECK_FAILURE
 from dagnet.engine.main._normalize_python_check_return import (
     normalize_python_check_return,
 )
+from dagnet.engine.classes.node_output import NodeOutput
 from dagnet.engine.main.stops_build import stops_build
 from dagnet.engine.models import PythonCheckResult
 from dagnet.provider.main.runtime import invoke_with_providers
@@ -39,7 +40,7 @@ def run_checks(build: AssetBuild) -> dict[str, dict[str, object]]:
             continue
         definition: CheckDefinition = build.plan.checks[key]
         try:
-            with ExitStack() as downloads:
+            with NodeOutput.scope(f"check:{key}"), ExitStack() as downloads:
                 context: CheckContext = CheckContext(
                     store=build.store,
                     inputs=build.inputs(key),
