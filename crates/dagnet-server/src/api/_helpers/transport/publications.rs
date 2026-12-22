@@ -3,6 +3,14 @@ use crate::api::main::machine::require_location::require_location;
 use crate::api::main::transport::_private_cache_control::private_cache_control;
 use crate::api::models::{BundlePath, CompilePath, PublicationGrant, PublicationPath};
 use crate::api::types::PublicationTargets;
+use crate::declarations::{
+    main::{
+        publish_jobs::publish_jobs, publish_schedules::publish_schedules,
+        validate_triggers::validate_triggers,
+    },
+    models::AssetDeclarations,
+};
+use crate::platform::models::SnapshotRecord;
 use crate::run_output::main::receive_bundle::receive_bundle;
 use axum::{
     Extension, Json,
@@ -32,6 +40,7 @@ use dagnet_store::snapshots::{
 use dagnet_store::store::{
     errors::ControlError, main::compress::compress, models::ControlStore, types::Row,
 };
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -152,18 +161,48 @@ pub(crate) async fn complete(
             .map_err(|e| e.to_string()),
         Err(message) => Err(message),
     };
+    let (prepared, declarations) = match prepared {
+        Ok((snapshot, declarations)) => (Ok(snapshot), declarations),
+        Err(message) => (Err(message), AssetDeclarations::default()),
+    };
+    let digest = prepared
+        .as_ref()
+        .map(|p| p.manifest_digest.clone())
+        .unwrap_or_default();
+    let target_name = target.target.clone();
     Ok(Json(
         complete_publication(
             &store,
-            &target,
-            (&path.name, request.id),
+            (&target, &path.name, request.id),
             prepared.as_ref().map_err(String::as_str),
+            |tx, generation| async move {
+                let snapshot = SnapshotRecord {
+                    snapshot_id: request.id,
+                    location_id: path.location_id,
+                    target: target_name,
+                    generation,
+                    manifest_digest: digest,
+                    published_at: tx.now,
+                };
+                let tx = publish_jobs(tx, &snapshot, &declarations.jobs, &BTreeMap::new()).await?;
+                let (tx, dropped) =
+                    publish_schedules(tx, &snapshot, declarations.schedules).await?;
+                if !dropped.is_empty() {
+                    return Err(ControlError::Invalid(
+                        "Cannot discard pending calendar ticks".into(),
+                    ));
+                }
+                Ok(tx)
+            },
         )
         .await?,
     ))
 }
 
-fn prepare(mut graph: Value, scheduled: bool) -> Result<PreparedSnapshot, ControlError> {
+fn prepare(
+    mut graph: Value,
+    scheduled: bool,
+) -> Result<(PreparedSnapshot, AssetDeclarations), ControlError> {
     let invalid = || ControlError::Invalid("Expected a compiled asset graph".into());
     if !scheduled {
         graph.as_object_mut().ok_or_else(invalid)?.remove("roles");
@@ -188,13 +227,32 @@ fn prepare(mut graph: Value, scheduled: bool) -> Result<PreparedSnapshot, Contro
     }
     let bytes = canonical_bytes(&graph).map_err(|_| invalid())?;
     let manifest_digest = sha256_hex(&bytes);
-    Ok(PreparedSnapshot {
-        nodes,
-        documents: [(
-            "manifest".into(),
-            (manifest_digest.clone(), compress(&bytes)?),
-        )]
-        .into(),
-        manifest_digest,
-    })
+    let declarations =
+        AssetDeclarations::deserialize(&graph).map_err(|e| ControlError::Invalid(e.to_string()))?;
+    for (name, job) in &declarations.jobs {
+        if name.trim().is_empty()
+            || job.description.trim().is_empty()
+            || job.selection.is_empty()
+            || job.selection.iter().any(|key| !nodes.contains_key(key))
+        {
+            return Err(ControlError::Invalid(format!(
+                "Job {name} needs a description and a selection of known nodes"
+            )));
+        }
+    }
+    validate_triggers(&declarations.schedules, |key| {
+        declarations.jobs.contains_key(key)
+    })?;
+    Ok((
+        PreparedSnapshot {
+            nodes,
+            documents: [(
+                "manifest".into(),
+                (manifest_digest.clone(), compress(&bytes)?),
+            )]
+            .into(),
+            manifest_digest,
+        },
+        declarations,
+    ))
 }

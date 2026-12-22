@@ -96,32 +96,43 @@ fn given_two_names_when_compilation_fails_or_repeats_then_generations_stay_indep
                     manifest_digest: "digest".into(),
                 };
                 assert_eq!(
-                    complete_publication(store, &target, (name, id), Ok(&graph))
-                        .await
-                        .expect("compile"),
+                    complete_publication(store, (&target, name, id), Ok(&graph), |tx, _| async {
+                        Ok(tx)
+                    })
+                    .await
+                    .expect("compile"),
                     Some(test_case.expected_generations[index]),
                     "{}",
                     test_case.description
                 );
                 assert_eq!(
-                    complete_publication(store, &target, (name, id), Err("late"))
-                        .await
-                        .expect("retry"),
+                    complete_publication(store, (&target, name, id), Err("late"), |tx, _| async {
+                        Ok(tx)
+                    })
+                    .await
+                    .expect("retry"),
                     Some(test_case.expected_generations[index])
                 );
                 let bad = request_publication(store, &target, name, &source)
                     .await
                     .expect("bad");
                 assert_eq!(
-                    complete_publication(store, &target, (name, bad), Err("broken"))
-                        .await
-                        .expect("failure"),
+                    complete_publication(
+                        store,
+                        (&target, name, bad),
+                        Err("broken"),
+                        |tx, _| async { Ok(tx) }
+                    )
+                    .await
+                    .expect("failure"),
                     None
                 );
                 assert_eq!(
-                    complete_publication(store, &target, (name, bad), Ok(&graph))
-                        .await
-                        .expect("late success"),
+                    complete_publication(store, (&target, name, bad), Ok(&graph), |tx, _| async {
+                        Ok(tx)
+                    })
+                    .await
+                    .expect("late success"),
                     None
                 );
                 assert_eq!(

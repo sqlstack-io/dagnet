@@ -114,5 +114,11 @@ def test_given_uploaded_checkout_when_location_compiles_then_only_default_suppli
     assert nodes["asset:orders"]["source_hash"] == expected_hash
     assert nodes["check:counted"]["depends_on"] == ["asset:orders"]
     assert graph["jobs"]["orders_job"]["select"] == "tag:daily"
+    assert "asset:orders" in graph["jobs"]["orders_job"]["selection"]
+    assert graph["schedules"]["orders_job"]["schedule"] == {
+        "kind": "cron",
+        "expression": "* * * * *",
+        "timezone": "UTC",
+    }
     assert graph["edges"] == [{"from_id": "asset:orders", "to_id": "check:counted"}]
     assert graph.get("roles") == test_case.expected_roles

@@ -13,6 +13,7 @@ from dagnet.cli._helpers.discover_plan import discover_plan
 from dagnet.cli._helpers.discovery import project_imports
 from dagnet.cli.constants import DAG
 from dagnet.cli.main._project import configure_project
+from dagnet.engine.classes.asset_plan import AssetPlan
 from dagnet.snapshots.constants import DEFAULT
 from dagnet.snapshots.exceptions import SnapshotError
 
@@ -34,17 +35,63 @@ def compile_snapshot() -> None:
                 ).hexdigest()
             node["source_hash"] = hashes[path]
             node["depends_on"] = [f"asset:{key}" for key in plan.parents[node["name"]]]
-        root: Path = args.project.parent / "orchestration"
-        for folder in ("jobs", "schedules", "sensors", "calendars", "job_groups"):
-            declarations: dict = {}
-            for path in sorted((root / folder).rglob("*.toml")):
-                declaration: dict = tomllib.loads(path.read_text(encoding="utf-8"))
-                key: str = declaration["name"]
-                if key in declarations:
-                    raise SnapshotError(f"Duplicate declaration: {key}")
-                declarations[key] = declaration
-            result[folder] = declarations
+        result.update(_declarations(args=args, plan=plan))
         roles: Path = Path("roles.toml")
         if name == DEFAULT and roles.is_file():
             result["roles"] = tomllib.loads(roles.read_text(encoding="utf-8"))
     print(json.dumps(result, default=str, allow_nan=False))
+
+
+def _declarations(*, args: SimpleNamespace, plan: AssetPlan) -> dict:
+    result: dict = {}
+    root: Path = args.project.parent / "orchestration"
+    for folder in ("jobs", "schedules", "sensors", "calendars", "job_groups"):
+        declarations: dict = {}
+        for path in sorted((root / folder).rglob("*.toml")):
+            declaration: dict = tomllib.loads(path.read_text(encoding="utf-8"))
+            key: str = declaration["name"]
+            if key in declarations:
+                raise SnapshotError(f"Duplicate declaration: {key}")
+            declarations[key] = declaration
+        result[folder] = declarations
+    targets: set[str] = set(args.config["targets"])
+    jobs: dict = result["jobs"]
+    for name, job in list(jobs.items()):
+        job.pop("name")
+        allowed: set[str] = set(job.get("targets", []))
+        if allowed - targets:
+            raise SnapshotError(
+                f"Job {name}: unknown targets {sorted(allowed - targets)}"
+            )
+        if allowed and args.target not in allowed:
+            del jobs[name]
+            continue
+        if not job.get("select"):
+            raise SnapshotError(f"Missing select in {name}")
+        selected: AssetPlan = AssetPlan(
+            plan.functions.values(),
+            select=job["select"],
+            exclude=job.get("exclude", ""),
+            no_audits=False,
+            target=args.target,
+            targets=targets,
+        )
+        job["selection"] = [f"asset:{key}" for key in selected.order] + [
+            f"check:{key}" for key in selected.check_order
+        ]
+        schedule: dict | None = job.pop("schedule", None)
+        if schedule is not None:
+            if name in result["schedules"]:
+                raise SnapshotError(f"Duplicate schedule: {name}")
+            result["schedules"][name] = {
+                "description": job["description"],
+                "job_key": name,
+                "targets": sorted(allowed),
+                "schedule": {
+                    "kind": "cron",
+                    "expression": schedule.pop("cron"),
+                    "timezone": schedule.pop("timezone", "UTC"),
+                },
+                **schedule,
+            }
+    return result

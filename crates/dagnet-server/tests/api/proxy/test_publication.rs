@@ -199,6 +199,50 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
                 .1["generation"],
                 test_case.expected_generation
             );
+            for (name, job, selection, expected) in [
+                ("default", "orders_job", "asset:orders", json!(1)),
+                ("review", "review_job", "asset:orders", json!(2)),
+                ("default", "orders_job", "asset:missing", Value::Null),
+                ("default", "orders_job", "asset:orders", json!(2)),
+            ] {
+                let submit = format!("{base}/{name}/requests");
+                let (status, id) = send(
+                    Request::post(&submit)
+                        .header("content-type", "application/json")
+                        .extension(PublicationGrant {
+                            location_id,
+                            target: "dev".into(),
+                            scheduled: name == "default",
+                        })
+                        .body(Body::from(source.to_string()))
+                        .expect("request"),
+                )
+                .await;
+                assert_eq!(status, 200, "{id}");
+                let graph = json!({"Ok":{
+                    "nodes":[{"id":"asset:orders","kind":"asset"}],
+                    "jobs":{(job):{"description":"Read orders", "selection":[selection]}},
+                    "schedules":{(job):{"description":"Read orders", "job_key":job, "schedule":{"kind":"cron","expression":"* * * * *","timezone":"UTC"}}}
+                }});
+                let reply = send(
+                    machine(Request::post(format!(
+                        "{submit}/{}",
+                        id.as_str().expect("id")
+                    )))
+                    .header("content-type", "application/json")
+                    .body(Body::from(graph.to_string()))
+                    .expect("request"),
+                )
+                .await;
+                assert_eq!(reply, (200, expected));
+                let rows:Vec<Value>=dagnet_store::store::main::read_records::read_records(store,"SELECT j.job_key,t.snapshot_id FROM dgn_jobs j JOIN dgn_triggers t ON t.snapshot_id=j.snapshot_id AND j.job_key=t.job_key JOIN dgn_trigger_state s ON s.trigger_id=t.trigger_id JOIN dgn_current_snapshots c ON c.snapshot_id=t.snapshot_id WHERE s.next_due_at IS NOT NULL AND t.removed_in_snapshot_id IS NULL",vec![]).await.expect("published schedule");
+                assert_eq!(rows.len(), 1);
+                assert_eq!(rows[0]["job_key"], "orders_job");
+                assert_eq!(
+                    rows[0]["snapshot_id"] == id,
+                    name == "default" && selection == "asset:orders"
+                );
+            }
             close_test_store(fixture).await;
         });
     }
