@@ -1,3 +1,6 @@
+pub const CLI_LOGIN_PAGE: &str = "/auth/cli";
+pub const HTTP_LOGIN_HEADER: &str = "dagnet-http-login";
+pub const HTTP_LOGIN_ALLOWED: &str = "allowed";
 pub const HTTPS_SCHEME: &str = "https";
 /// The port a browser leaves out of an HTTP authority.
 pub const HTTP_PORT: u16 = 80;

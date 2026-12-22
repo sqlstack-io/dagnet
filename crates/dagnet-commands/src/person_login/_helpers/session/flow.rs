@@ -1,5 +1,6 @@
 //! A CLI-only random secret can be exchanged only after an explicit browser decision.
 
+use dagnet_server::api::constants::{CLI_LOGIN_PAGE, HTTP_LOGIN_ALLOWED, HTTP_LOGIN_HEADER};
 use std::fmt::Write;
 use std::time::{Duration, Instant};
 
@@ -30,10 +31,29 @@ pub(crate) async fn login(
         .json(&json!({"client_hash":sha256_hex(secret.as_bytes())}))
         .send()
         .await
-        .map_err(|_| std::io::Error::other("could not start browser sign-in"))?;
+        .map_err(|_| {
+            let scheme = if client.origin.starts_with("http://") {
+                "HTTP"
+            } else {
+                "HTTPS"
+            };
+            std::io::Error::other(format!(
+                "server not reachable over {scheme}; check the address and connection"
+            ))
+        })?;
     if response.status() == reqwest::StatusCode::NOT_FOUND && keys_only(client).await {
         return Err(std::io::Error::other(
             "this server has no sign-in for people: scripts call it with a service account key",
+        ));
+    }
+    if client.origin.starts_with("http://")
+        && response
+            .headers()
+            .get(HTTP_LOGIN_HEADER)
+            .is_none_or(|value| value != HTTP_LOGIN_ALLOWED)
+    {
+        return Err(std::io::Error::other(
+            "this server does not allow plain-HTTP sign-in",
         ));
     }
     if !response.status().is_success() {
@@ -56,12 +76,12 @@ pub(crate) async fn login(
             "server returned an invalid CLI handoff",
         ));
     }
-    let url = format!("{}/auth/cli#{}", client.origin, flow.browser_code);
+    let url = format!("{}{CLI_LOGIN_PAGE}#{}", client.origin, flow.browser_code);
     report(&format!(
         "Open {url}\nVerification code: {}\nWaiting for browser authorization…\n",
         code[..8].to_ascii_uppercase()
     ));
-    if !no_browser && !open_browser(&url) {
+    if !no_browser && desktop() && !open_browser(&url) {
         report("Could not open a browser automatically. Open the URL above manually.\n");
     }
     let started = Instant::now();
@@ -96,6 +116,16 @@ pub(crate) async fn login(
     Err(std::io::Error::other(format!(
         "CLI sign-in expired; start {program} login again"
     )))
+}
+
+fn desktop() -> bool {
+    let present = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    !["SSH_CLIENT", "SSH_CONNECTION", "SSH_TTY"]
+        .into_iter()
+        .any(present)
+        && (cfg!(any(windows, target_os = "macos"))
+            || present("DISPLAY")
+            || present("WAYLAND_DISPLAY"))
 }
 
 /// Whether the server answers that only service account keys call it.

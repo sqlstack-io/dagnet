@@ -145,8 +145,7 @@
             "--server"
           ],
           "dest": "login_server",
-          "required": true,
-          "help": "HTTPS DagNet server origin",
+          "help": "DagNet server origin; overrides DAGNET_CONTROL_SERVER and the selected target",
           "group": 1
         },
         {
@@ -154,6 +153,12 @@
         },
         {
           "shared": "login_no_browser"
+        },
+        {
+          "shared": "target"
+        },
+        {
+          "shared": "allow_http_login"
         }
       ]
     }
@@ -181,12 +186,17 @@
             "--server"
           ],
           "dest": "login_server",
-          "required": true,
-          "help": "HTTPS DagNet server origin",
+          "help": "DagNet server origin; overrides DAGNET_CONTROL_SERVER and the selected target",
           "group": 1
         },
         {
           "shared": "login_ca"
+        },
+        {
+          "shared": "target"
+        },
+        {
+          "shared": "allow_http_login"
         }
       ]
     }

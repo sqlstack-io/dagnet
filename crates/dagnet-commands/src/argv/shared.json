@@ -368,5 +368,17 @@
     "default": false,
     "help": "list the migrations that would run without changing the store",
     "group": 1
+  },
+  "allow_http_login": {
+    "kind": "store_true",
+    "options": [
+      "--allow-http-login"
+    ],
+    "dest": "allow_http_login",
+    "nargs": 0,
+    "const": true,
+    "default": false,
+    "help": "allow plain HTTP outside a project when the trusted proxy server also allows it",
+    "group": 1
   }
 }
