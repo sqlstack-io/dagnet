@@ -94,7 +94,7 @@ fn project_report(
         python_path,
         os_info,
     };
-    let files = debug_config_files(&root, (PROJECT, None), (LOCAL, None));
+    let files = debug_config_files(&root, PROJECT, LOCAL);
     let providers: Vec<_> = providers
         .into_iter()
         .map(|(name, secrets)| DebugProvider {
