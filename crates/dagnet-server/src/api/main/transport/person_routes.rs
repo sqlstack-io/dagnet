@@ -1,9 +1,6 @@
 //! Mount behind the person sign-in middleware, never on the public exchange router.
 use crate::access::types::AuditAccess;
-use crate::api::_helpers::{
-    browser::cli_login::approve,
-    transport::{audit::read, server_health::details},
-};
+use crate::api::_helpers::transport::{audit::read, server_health::details};
 use axum::{
     Router,
     routing::{get, post},
@@ -96,7 +93,6 @@ where
             "/api/admin/server",
             get(crate::api::_helpers::transport::settings::server::<A, F>),
         )
-        .route("/api/auth/cli/approve", post(approve))
         .route("/api/health/details", get(details::<A>))
         .route("/api/control/audit", get(read::<A>))
 }

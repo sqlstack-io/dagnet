@@ -153,6 +153,13 @@ pub struct BrowserNames {
 }
 #[derive(Clone, Debug)]
 pub struct BrowserOrigin(pub String);
+/// Trusted listener settings. A project cannot enable HTTP on the server.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CliLoginPolicy {
+    pub allow_http_login: bool,
+    pub session_minutes: Option<u16>,
+}
+
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CliLoginStartRequest {
@@ -734,7 +741,7 @@ pub struct PublicationStore {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct PublicationPath {
-    pub location_id: Uuid,
+    pub location_id: String,
     pub target: String,
     pub name: String,
 }
@@ -749,4 +756,28 @@ pub(crate) struct BundlePath {
 pub(crate) struct CompilePath {
     pub name: String,
     pub id: Uuid,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct PublicationStart {
+    pub client_hash: String,
+    pub location_id: String,
+    pub target: String,
+    pub checkout: PublicationCheckout,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(crate) struct PublicationCheckout {
+    pub source: dagnet_store::snapshots::models::Source,
+    pub changed_files: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(crate) struct PublicationApproval {
+    pub flow_id: Uuid,
+    pub location_id: Uuid,
+    pub target: String,
+    pub checkout: PublicationCheckout,
+    pub approved_by: Option<Uuid>,
+    pub snapshot_id: Option<Uuid>,
 }

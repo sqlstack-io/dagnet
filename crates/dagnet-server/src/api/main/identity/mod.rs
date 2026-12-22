@@ -6,3 +6,4 @@ pub(in crate::api) mod _oidc_client;
 pub(in crate::api) mod _service_key_routes;
 pub(in crate::api) mod _verify_oidc_code;
 pub mod configure;
+pub mod publish_group_roles;

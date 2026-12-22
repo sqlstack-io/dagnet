@@ -1,3 +1,7 @@
+pub const CLI_LOGIN_PAGE: &str = "/auth/cli";
+pub(crate) const PUBLICATION_RESULT_WINDOW: chrono::Duration = chrono::Duration::minutes(5);
+pub const HTTP_LOGIN_HEADER: &str = "dagnet-http-login";
+pub const HTTP_LOGIN_ALLOWED: &str = "allowed";
 pub const HTTPS_SCHEME: &str = "https";
 /// The port a browser leaves out of an HTTP authority.
 pub const HTTP_PORT: u16 = 80;

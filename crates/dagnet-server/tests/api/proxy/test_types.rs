@@ -5,6 +5,12 @@ use dagnet_auth::access::{
     types::{AccessAction, AmbientGrant},
 };
 use dagnet_server::api::models::DefaultRole;
+pub(crate) struct HttpLoginTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) enabled: bool,
+    pub(crate) expected_status: reqwest::StatusCode,
+}
+
 impl AmbientGrant<Action> for DefaultRole {
     fn ambient_grant(&self, action: Action) -> Option<String> {
         (*self == DefaultRole::Viewer && Action::builtin_allows(BuiltinRole::Viewer, action))
@@ -133,4 +139,30 @@ pub(crate) struct PublicationTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
     pub(crate) expected_generation: i64,
+}
+pub(crate) struct OidcApiTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_authentications: usize,
+}
+
+pub(crate) struct OidcGroupsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_granting_role: &'static str,
+    pub(crate) expected_rejected_mappings: usize,
+}
+
+pub(crate) struct OidcThrottleTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_allowed: usize,
+}
+
+pub(crate) struct AnonymousTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) allowed: bool,
+    pub(crate) evidence: bool,
+    pub(crate) expected_default: reqwest::StatusCode,
+    pub(crate) expected_output: reqwest::StatusCode,
 }

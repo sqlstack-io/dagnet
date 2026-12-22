@@ -8,7 +8,9 @@ from threading import Thread
 
 
 @contextmanager
-def replies(values: list) -> Iterator[tuple[str, list]]:
+def replies(
+    values: list, *, headers: tuple[tuple[str, str], ...] = ()
+) -> Iterator[tuple[str, list]]:
     requests: list = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -17,6 +19,8 @@ def replies(values: list) -> Iterator[tuple[str, list]]:
             requests.append((self.command, self.path, body))
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
+            for name, value in headers:
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(json.dumps(values.pop(0)).encode())
 

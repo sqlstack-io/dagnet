@@ -7,6 +7,7 @@ pub(crate) mod runs;
 pub(crate) mod selection;
 pub(crate) mod sensor;
 pub(crate) mod server;
+pub(crate) mod sign_in;
 pub(crate) mod snapshot;
 pub(crate) mod store;
 pub(crate) mod text;

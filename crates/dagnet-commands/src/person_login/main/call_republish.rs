@@ -14,7 +14,7 @@ use crate::person_login::models::LoginHost;
 
 pub fn call_republish(
     host: LoginHost,
-    server: (&str, Option<&Path>),
+    server: (&str, Option<&Path>, bool),
     scope: (Uuid, &str),
     call: RepublishCall<'_>,
 ) -> Result<Option<RepublishStatus>, std::io::Error> {

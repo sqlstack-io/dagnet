@@ -35,6 +35,33 @@ pub(crate) fn service_account_admin(
         }
     };
     let admin = match action {
+        Some("create-service-account")
+            if text(namespace, "admin_role").as_deref() == Some("publisher") =>
+        {
+            let missing = || {
+                ControlError::Invalid(
+                    "--role publisher requires --location-id UUID and --target".into(),
+                )
+            };
+            ServiceAccountAdmin::Publisher {
+                name: named()?,
+                description: text(namespace, "admin_description"),
+                location: text(namespace, "publish_location")
+                    .ok_or_else(missing)?
+                    .parse()
+                    .map_err(|_| missing())?,
+                target: text(namespace, "publish_target").ok_or_else(missing)?,
+                key: imported_key(namespace)?,
+            }
+        }
+        Some("create-service-account")
+            if text(namespace, "publish_location").is_some()
+                || text(namespace, "publish_target").is_some() =>
+        {
+            return Err(ControlError::Invalid(
+                "--location-id and --target require --role publisher".into(),
+            ));
+        }
         Some("create-service-account") => ServiceAccountAdmin::Create {
             request: NewServiceAccount {
                 name: named()?,

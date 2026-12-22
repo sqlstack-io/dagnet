@@ -9,7 +9,7 @@ use dagnet_store::migrations::testing::component_digest;
 use dagnet_store::store::main::{begin::begin, commit::commit, query::query};
 use dagnet_store::store::models::TransactionMode;
 
-const CHECKSUM: &str = "e33ed21e80a6cf6d4fdfd4ceae758c5a74f2a0c70e2211ce3ae469cd4489e2d3";
+const CHECKSUM: &str = "131e1ac22bca4a365a5e8ca12b52ba3ac57505928b9f4e09228259057962f15c";
 
 #[test]
 fn given_a_run_before_component_migrations_when_upgraded_then_its_request_survives() {
@@ -17,12 +17,12 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
         MigrationTestCase {
             description: "SQLite",
             backend: Backend::Sqlite,
-            expected_version: 36,
+            expected_version: 38,
         },
         MigrationTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
-            expected_version: 36,
+            expected_version: 38,
         },
     ];
     for test_case in test_cases {
@@ -31,14 +31,22 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
                 return;
             };
             let store = &fixture.store;
-            // Restore the three version-34 columns affected by the two component migrations.
+            // Restore the pre-component schema before applying all upgrades.
             let old = CORE.schema.replace("\r\n", "\n")
+                .replace("    publish_location {uuid} REFERENCES {prefix}locations(location_id),\n    publish_target TEXT,\n", "")
+                .replace("    cli_idle_minutes BIGINT CHECK (cli_idle_minutes >= 5),\n", "")
                 .replace("    request_json {json} NOT NULL,\n    authored_json", "    rewrite_history BOOLEAN NOT NULL DEFAULT FALSE,\n    request_json {json} NOT NULL,\n    authored_json")
                 .replace("    kind TEXT NOT NULL,\n    text_hash", "    kind TEXT NOT NULL CHECK (kind IN ('source')),\n    text_hash")
                 .replace("    kind TEXT NOT NULL,\n    document_hash", "    kind TEXT NOT NULL CHECK (kind IN ('manifest')),\n    document_hash");
             let baseline = Schema {
                 components: &[Component {
                     schema: &old,
+                    indexes: &CORE
+                        .indexes
+                        .lines()
+                        .filter(|line| !line.contains("publish_location"))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
                     migrations: &[],
                     ..CORE
                 }],
@@ -65,7 +73,9 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
                             to: test_case.expected_version,
                             names: vec![
                                 "0035_rewrite_history_in_request".into(),
-                                "0036_registered_kinds".into()
+                                "0036_registered_kinds".into(),
+                                "0037_cli_session_idle".into(),
+                                "0038_publisher_scope".into()
                             ]
                         }
                     ),
@@ -73,8 +83,11 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
                         "publications",
                         MigrationPlan::Upgrade {
                             from: 34,
-                            to: 35,
-                            names: vec!["0035_publications".into()]
+                            to: 36,
+                            names: vec![
+                                "0035_publications".into(),
+                                "0036_publication_approvals".into()
+                            ]
                         }
                     ),
                     (
@@ -112,13 +125,13 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
             description: "SQLite",
             backend: Backend::Sqlite,
             tables: "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
-            expected_version: 36,
+            expected_version: 38,
         },
         CoreTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             tables: "SELECT table_name AS name FROM information_schema.tables WHERE table_schema=current_schema() AND table_type='BASE TABLE'",
-            expected_version: 36,
+            expected_version: 38,
         },
     ];
     for test_case in test_cases {
@@ -147,7 +160,7 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
                             version: test_case.expected_version
                         }
                     ),
-                    ("publications", MigrationPlan::Create { version: 35 }),
+                    ("publications", MigrationPlan::Create { version: 36 }),
                     ("events", MigrationPlan::Create { version: 35 })
                 ]
             );
@@ -162,7 +175,7 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
                             version: test_case.expected_version
                         }
                     ),
-                    ("publications", MigrationPlan::Current { version: 35 }),
+                    ("publications", MigrationPlan::Current { version: 36 }),
                     ("events", MigrationPlan::Current { version: 35 })
                 ]
             );
@@ -178,8 +191,8 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
             commit(tx).await.expect("finish");
             assert_eq!(
                 rows.len(),
-                55,
-                "{}: 50 core tables, two publication tables, one event log and two version tables",
+                56,
+                "{}: 50 core tables, three publication tables, one event log and two version tables",
                 test_case.description
             );
             assert!(rows.iter().all(|row| {

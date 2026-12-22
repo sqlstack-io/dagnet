@@ -1,3 +1,4 @@
+pub(crate) mod control;
 pub(crate) mod credentials;
 pub(crate) mod flow;
 pub(crate) mod plain_origin;

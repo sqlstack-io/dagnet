@@ -205,11 +205,52 @@ fn given_browser_approved_cli_login_when_exchange_races_or_authority_changes_the
                 .expect("one session");
             assert_eq!(issued.identity.principal_id, person);
             assert_eq!(
-                authenticate_session(store, &issued.bearer, SessionAccess::Read)
+                authenticate_session(store, &browser.bearer, SessionAccess::Read)
                     .await
-                    .expect("authenticate"),
-                Some(issued.identity)
+                    .expect("fixed browser expiry"),
+                Some(browser.identity.clone())
             );
+            let tx = begin(store, TransactionMode::Write).await.expect("writer");
+            let now = tx.now;
+            let (tx, _) = query(
+                tx,
+                "UPDATE dgn_sessions SET expires_at=$2 WHERE session_id=$1",
+                vec![
+                    Parameter::Id(issued.identity.session_id),
+                    Parameter::Time(now + chrono::Duration::minutes(1)),
+                ],
+            )
+            .await
+            .expect("near expiry");
+            commit(tx).await.expect("commit");
+            let invalid = format!("{}.{}", issued.identity.session_id, "0".repeat(64));
+            assert!(
+                authenticate_session(&replica, &invalid, SessionAccess::Read)
+                    .await
+                    .expect("invalid bearer")
+                    .is_none()
+            );
+            let tx = begin(store, TransactionMode::Read).await.expect("reader");
+            let (tx, rows) = query(
+                tx,
+                "SELECT session_id FROM dgn_sessions WHERE session_id=$1 AND expires_at<$2",
+                vec![
+                    Parameter::Id(issued.identity.session_id),
+                    Parameter::Time(now + chrono::Duration::minutes(2)),
+                ],
+            )
+            .await
+            .expect("failed authentication did not refresh");
+            commit(tx).await.expect("commit");
+            assert_eq!(rows.len(), 1);
+            let refreshed = authenticate_session(store, &issued.bearer, SessionAccess::Read)
+                .await
+                .expect("authenticate")
+                .expect("still active");
+            assert_eq!(refreshed.session_id, issued.identity.session_id);
+            assert_eq!(refreshed.principal_id, person);
+            assert!(refreshed.expires_at >= now + chrono::Duration::minutes(59));
+            assert!(refreshed.expires_at <= now + chrono::Duration::minutes(61));
             let revoked = start_login(store, &context, &digest)
                 .await
                 .expect("start")

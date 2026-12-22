@@ -43,6 +43,9 @@ tempfile.workspace = true
 rustix.workspace = true
 
 [dev-dependencies]
+axum-server.workspace = true
+rcgen.workspace = true
+rusqlite.workspace = true
 dagnet-store = { workspace = true, features = ["test-support"] }
 stacker.workspace = true
 

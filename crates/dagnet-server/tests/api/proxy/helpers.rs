@@ -26,7 +26,7 @@ use uuid::Uuid;
 pub(crate) const ORIGIN: &str = "http://control.example.com";
 pub(crate) const PUBLIC_HOST: &str = "control.example.com";
 pub(crate) const USER_HEADER: &str = "x-example-user";
-const PAGE: LoginPage = LoginPage {
+pub(crate) const PAGE: LoginPage = LoginPage {
     product: "SQLBuild",
     command: "sqb",
     browser: BrowserNames {
@@ -51,7 +51,7 @@ pub(crate) fn proxy_login(allowed_hosts: &[&str]) -> HumanLogin {
     )
 }
 
-async fn application(
+pub(crate) async fn application(
     store: &ControlStore,
     authentication: ApiAuthentication,
     address: SocketAddr,
@@ -71,7 +71,7 @@ async fn application(
         "/api/control/locations/{location_id}/targets/{target}/runs",
         get(crate::proxy::runs::list),
     );
-    let (scope, routes, _) = configure::<crate::actions::Action, ()>(
+    let (scope, routes, groups) = configure::<crate::actions::Action, ()>(
         (person, Default::default(), PAGE),
         store,
         (authentication, Default::default()),
@@ -79,6 +79,9 @@ async fn application(
     )
     .await
     .expect("sign-in routes");
+    dagnet_server::api::main::identity::publish_group_roles::publish_group_roles(store, &groups)
+        .await
+        .expect("publish configured groups");
     dagnet_server::process::main::application::application(
         routes
             .merge(crate::proxy::machine::routes(store))

@@ -28,6 +28,20 @@ pub const CORE: Component<'static> = Component {
             step: None,
             rebuilds_views: false,
         },
+        Migration {
+            name: "cli_session_idle",
+            sqlite: include_str!("sql/0037_cli_session_idle.sqlite.sql"),
+            postgres: include_str!("sql/0037_cli_session_idle.postgres.sql"),
+            step: None,
+            rebuilds_views: false,
+        },
+        Migration {
+            name: "publisher_scope",
+            sqlite: include_str!("sql/0038_publisher_scope.sqlite.sql"),
+            postgres: include_str!("sql/0038_publisher_scope.postgres.sql"),
+            step: None,
+            rebuilds_views: false,
+        },
     ],
     leading_statements: |_| Vec::new(),
 };
@@ -35,15 +49,28 @@ pub const CORE: Component<'static> = Component {
 /// Only the standalone host accepts checkout uploads. SQLBuild uses the core component alone here.
 const PUBLICATIONS: Component<'static> = Component {
     name: "publications",
-    schema: include_str!("publications.sql"),
+    schema: concat!(
+        include_str!("publications.sql"),
+        "\n",
+        include_str!("publication_approvals.sql")
+    ),
     indexes: "",
-    migrations: &[Migration {
-        name: "publications",
-        sqlite: include_str!("publications.sql"),
-        postgres: include_str!("publications.sql"),
-        step: None,
-        rebuilds_views: false,
-    }],
+    migrations: &[
+        Migration {
+            name: "publications",
+            sqlite: include_str!("publications.sql"),
+            postgres: include_str!("publications.sql"),
+            step: None,
+            rebuilds_views: false,
+        },
+        Migration {
+            name: "publication_approvals",
+            sqlite: include_str!("publication_approvals.sql"),
+            postgres: include_str!("publication_approvals.sql"),
+            step: None,
+            rebuilds_views: false,
+        },
+    ],
     leading_statements: |_| Vec::new(),
 };
 

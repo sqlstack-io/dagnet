@@ -5,7 +5,6 @@ use crate::person_login::_helpers::session::{credentials, flow, transport};
 use crate::person_login::models::LoginHost;
 use crate::person_login::models::{LoginAction, LoginOptions};
 use dagnet_auth::credentials::models::SessionIdentity;
-use dagnet_server::api::main::transport::parse_origin_with::parse_origin_with;
 
 pub(crate) fn run_login(
     host: LoginHost,
@@ -14,7 +13,12 @@ pub(crate) fn run_login(
 ) -> Result<Option<SessionIdentity>, std::io::Error> {
     let program = host.program;
     let product = host.product;
-    let origin = parse_origin_with(&options.server, "CLI", false).map_err(std::io::Error::other)?;
+    let origin = options.server;
+    if origin.starts_with("http://") {
+        report(
+            "Warning: plain HTTP exposes your CLI session to anyone who can read network traffic.\n",
+        );
+    }
     let (logout_credential, cleanup) = if options.action == LoginAction::Logout {
         report(&format!("Signing out of {product} CLI…\n"));
         let credential = credentials::load(host, &origin);

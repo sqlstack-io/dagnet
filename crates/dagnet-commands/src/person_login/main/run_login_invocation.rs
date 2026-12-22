@@ -21,18 +21,25 @@ pub fn run_login_invocation(host: LoginHost, namespace: &Namespace) -> Option<i3
         _ => return None,
     };
     Some(
-        match run_login(
-            host,
-            LoginOptions {
-                action,
-                server: text(namespace, "login_server").unwrap_or_default(),
-                ca: text(namespace, "login_ca").map(Into::into),
-                no_browser: flag(namespace, "login_no_browser"),
-            },
-            |message| {
-                drop(write_output(&[(Stream::Stderr, message)]));
-            },
-        ) {
+        match crate::person_login::main::resolve_control::resolve_control(host, namespace.clone())
+            .and_then(|args| {
+                let server = crate::person_login::main::resolve_origin::resolve_origin(
+                    &text(&args, "login_server").unwrap_or_default(),
+                    flag(&args, "allow_http_login"),
+                )?;
+                run_login(
+                    host,
+                    LoginOptions {
+                        action,
+                        server,
+                        ca: text(namespace, "login_ca").map(Into::into),
+                        no_browser: flag(namespace, "login_no_browser"),
+                    },
+                    |message| {
+                        drop(write_output(&[(Stream::Stderr, message)]));
+                    },
+                )
+            }) {
             Ok(Some(identity)) => match serde_json::to_string(&identity) {
                 Ok(identity) => {
                     let lost = write_output(&[(Stream::Stdout, &format!("{identity}\n"))]);

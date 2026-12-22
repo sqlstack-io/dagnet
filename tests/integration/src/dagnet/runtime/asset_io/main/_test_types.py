@@ -1,6 +1,8 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
+API_KEY_ENV: str = "DAGNET_API_KEY"
+
 
 @dataclass(frozen=True)
 class CodecCase:

@@ -14,7 +14,7 @@ from dagnet.cli._helpers.sensors import sensor_definitions
 from dagnet.cli.constants import DAG
 from dagnet.cli.main._project import configure_project
 from dagnet.engine.classes.asset_plan import AssetPlan
-from dagnet.snapshots.constants import DEFAULT
+from dagnet.snapshots.constants import DEFAULT, ROLES
 from dagnet.snapshots.exceptions import SnapshotError
 
 
@@ -37,8 +37,35 @@ def compile_snapshot(*, name: str, target: str) -> dict:
         result.update(_declarations(args=args, plan=plan))
         roles: Path = Path("roles.toml")
         if name == DEFAULT and roles.is_file():
-            result["roles"] = tomllib.loads(roles.read_text(encoding="utf-8"))
+            document: dict = tomllib.loads(roles.read_text(encoding="utf-8"))
+            if set(document) != {ROLES}:
+                raise SnapshotError("Expected [roles.<name>] in roles.toml")
+            result[ROLES] = document[ROLES]
+            for role in result[ROLES].values():
+                for grant in role["grants"]:
+                    grant["resolved_nodes"] = {
+                        selector: _selection(
+                            plan=plan, args=args, select=selector, exclude=""
+                        )
+                        for selector in grant["nodes"]
+                    }
     return result
+
+
+def _selection(
+    *, plan: AssetPlan, args: SimpleNamespace, select: str, exclude: str
+) -> list[str]:
+    selected: AssetPlan = AssetPlan(
+        plan.functions.values(),
+        select=select,
+        exclude=exclude,
+        no_audits=False,
+        target=args.target,
+        targets=set(args.config["targets"]),
+    )
+    return [f"asset:{key}" for key in selected.order] + [
+        f"check:{key}" for key in selected.check_order
+    ]
 
 
 def _declarations(*, args: SimpleNamespace, plan: AssetPlan) -> dict:
@@ -70,17 +97,9 @@ def _declarations(*, args: SimpleNamespace, plan: AssetPlan) -> dict:
             continue
         if not job.get("select"):
             raise SnapshotError(f"Missing select in {name}")
-        selected: AssetPlan = AssetPlan(
-            plan.functions.values(),
-            select=job["select"],
-            exclude=job.get("exclude", ""),
-            no_audits=False,
-            target=args.target,
-            targets=targets,
+        job["selection"] = _selection(
+            plan=plan, args=args, select=job["select"], exclude=job.get("exclude", "")
         )
-        job["selection"] = [f"asset:{key}" for key in selected.order] + [
-            f"check:{key}" for key in selected.check_order
-        ]
         schedule: dict | None = job.pop("schedule", None)
         if schedule is not None:
             if name in result["schedules"]:

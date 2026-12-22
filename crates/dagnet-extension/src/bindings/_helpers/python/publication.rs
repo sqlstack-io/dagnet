@@ -5,10 +5,9 @@ use dagnet_api::api::main::{client_response::client_response, connect_client::co
 use dagnet_api::api::models::ClientRelease;
 use dagnet_commands::person_login::main::{
     authorized::authorized, connect::connect, environment_api_key::environment_api_key,
-    load_credential::load_credential,
+    load_credential::load_credential, resolve_origin::resolve_origin,
 };
 use dagnet_commands::person_login::models::{PersonClient, PersonCredential};
-use dagnet_server::api::main::transport::parse_origin_with::parse_origin_with;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{PyErr, PyResult, Python, pyclass, pymethods};
 use reqwest::{Method, Url};
@@ -25,6 +24,8 @@ pub(crate) struct PublicationClient {
 
 enum Caller {
     Key(reqwest::Client),
+    Person(PersonClient, String, String),
+    Confirmed(reqwest::Client, String),
     Session(PersonClient, Box<PersonCredential>),
 }
 
@@ -33,6 +34,18 @@ impl PublicationClient {
     #[new]
     #[pyo3(signature=(origin, credential, location, target))]
     fn new(origin: &str, credential: Option<&str>, location: &str, target: &str) -> PyResult<Self> {
+        Self::for_target(origin, credential, (location, target), false)
+    }
+
+    #[staticmethod]
+    #[pyo3(signature=(origin, credential, scope, allow_http_login))]
+    fn for_target(
+        origin: &str,
+        credential: Option<&str>,
+        scope: (&str, &str),
+        allow_http_login: bool,
+    ) -> PyResult<Self> {
+        let (location, target) = scope;
         let key = match credential {
             Some(token) => Some(token.to_owned()),
             None => environment_api_key(LOGIN_HOST.key_env)?,
@@ -57,12 +70,18 @@ impl PublicationClient {
             }
             (connection.base_url, Caller::Key(connection.client))
         } else {
-            let origin = parse_origin_with(origin, "CLI", false).map_err(invalid)?;
-            let credential = load_credential(LOGIN_HOST, &origin)?
-                .ok_or_else(|| invalid("Not signed in; run dgn login or set DAGNET_API_KEY"))?;
+            let origin = resolve_origin(origin, allow_http_login).map_err(invalid)?;
+            if origin.starts_with("http://") {
+                drop(dagnet_commands::terminal::main::write_output::write_output(
+                    &[(
+                        dagnet_commands::argv::models::Stream::Stderr,
+                        "Warning: plain HTTP exposes your CLI session to anyone who can read network traffic.\n",
+                    )],
+                ));
+            }
             (
                 Url::parse(&origin).map_err(invalid)?,
-                Caller::Session(connect(&origin, None)?, Box::new(credential)),
+                Caller::Person(connect(&origin, None)?, location.into(), target.into()),
             )
         };
         let runtime = Builder::new_current_thread().enable_all().build()?;
@@ -85,6 +104,43 @@ impl PublicationClient {
         })
     }
 
+    fn prepare(&mut self, py: Python<'_>, name: &str, confirmation: (bool, &str)) -> PyResult<()> {
+        let Caller::Person(client, location, target) = &self.caller else {
+            return Ok(());
+        };
+        if name == dagnet_store::snapshots::constants::DEFAULT {
+            let (no_browser, checkout) = confirmation;
+            let details: Value = serde_json::from_str(checkout).map_err(invalid)?;
+            let body =
+                serde_json::json!({"location_id":location,"target":target,"checkout":details});
+            let secret = py.detach(|| {
+                self.runtime.block_on(
+                    dagnet_commands::person_login::main::confirm_publication::confirm_publication(
+                        LOGIN_HOST.program,
+                        client,
+                        (no_browser, body),
+                        &|message| {
+                            drop(dagnet_commands::terminal::main::write_output::write_output(
+                                &[(dagnet_commands::argv::models::Stream::Stderr, message)],
+                            ));
+                        },
+                    ),
+                )
+            })?;
+            self.caller = Caller::Confirmed(client.client.clone(), secret);
+        } else {
+            let credential = load_credential(LOGIN_HOST, &client.origin)?
+                .ok_or_else(|| invalid("Not signed in; run dgn login or set DAGNET_API_KEY"))?;
+            self.base
+                .path_segments_mut()
+                .map_err(|()| invalid("Invalid server origin"))?
+                .pop()
+                .push("session-snapshots");
+            self.caller = Caller::Session(connect(&client.origin, None)?, Box::new(credential));
+        }
+        Ok(())
+    }
+
     #[pyo3(signature=(segments, body=None, upload=None))]
     fn request(
         &self,
@@ -100,6 +156,13 @@ impl PublicationClient {
         let send = |method| -> PyResult<_> {
             Ok(match &self.caller {
                 Caller::Key(client) => client.request(method, url),
+                Caller::Person(..) => {
+                    return Err(invalid("Confirm the checkout before publishing"));
+                }
+                Caller::Confirmed(client, secret) => client.request(method, url).header(
+                    reqwest::header::AUTHORIZATION,
+                    format!("Publication {secret}"),
+                ),
                 Caller::Session(client, credential) => {
                     authorized(client, method, url.path(), credential)?
                 }

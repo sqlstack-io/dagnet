@@ -40,6 +40,7 @@ pub(crate) fn republished(
         host.0,
         text(namespace, "location_server_url").unwrap_or_default(),
         text(namespace, "login_ca").map(std::path::PathBuf::from),
+        crate::argv::main::flag::flag(namespace, "allow_http_login"),
     )?;
     let request = PersonWorkRequest {
         request_id: Uuid::now_v7(),

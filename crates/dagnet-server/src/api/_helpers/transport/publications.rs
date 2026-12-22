@@ -1,7 +1,9 @@
 //! Only the location interprets project code. The server verifies objects and stores metadata.
 use crate::api::main::machine::require_location::require_location;
 use crate::api::main::transport::_private_cache_control::private_cache_control;
-use crate::api::models::{BundlePath, CompilePath, PublicationGrant, PublicationPath};
+use crate::api::models::{
+    BundlePath, CompilePath, PublicationApproval, PublicationGrant, PublicationPath,
+};
 use crate::api::types::PublicationTargets;
 use crate::declarations::{
     main::{
@@ -33,7 +35,7 @@ use dagnet_store::snapshots::{
     constants::DEFAULT,
     main::{
         complete_publication::complete_publication, pending_publication::pending_publication,
-        publication_status::publication_status, request_publication::request_publication,
+        publication_status::publication_status, queue_publication::queue_publication,
     },
     models::{Source, Target},
 };
@@ -45,21 +47,84 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
+pub(crate) async fn resolve_location(
+    store: &ControlStore,
+    input: &str,
+) -> Result<Uuid, ControlError> {
+    if let Ok(id) = Uuid::parse_str(input) {
+        return Ok(id);
+    }
+    dagnet_auth::credentials::main::locations::location_named::location_named(store, input)
+        .await?
+        .ok_or_else(|| ControlError::Invalid("Expected an active location name or UUID".into()))
+}
+
 pub(crate) async fn authorize(
-    Path(path): Path<PublicationPath>,
+    (State(store), Path(path)): (State<ControlStore>, Path<PublicationPath>),
     Extension(targets): Extension<PublicationTargets>,
     mut request: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
     let grant = request.extensions().get::<PublicationGrant>();
-    if !grant.is_some_and(|g| {
-        g.location_id == path.location_id
-            && g.target == path.target
-            && g.scheduled == (path.name == DEFAULT)
-    }) {
+    let location_id = resolve_location(&store, &path.location_id).await?;
+    let allowed = if let Some(secret) = crate::api::main::transport::_single_header::single_header(
+        request.headers(),
+        "authorization",
+    )
+    .and_then(|v| v.strip_prefix("Publication "))
+    {
+        if let Some(row) = crate::api::_helpers::browser::approvals::lookup(&store, secret)
+            .await?
+            .filter(|row| {
+                path.name == DEFAULT
+                    && row.location_id == location_id
+                    && row.target == path.target
+                    && row.approved_by.is_some()
+            })
+        {
+            request.extensions_mut().insert(row);
+            true
+        } else {
+            false
+        }
+    } else if crate::api::main::browser::_session_header::session_header(request.headers()) {
+        path.name != DEFAULT
+            && request
+                .extensions()
+                .get::<dagnet_auth::credentials::models::SessionIdentity>()
+                .is_some()
+    } else if request
+        .headers()
+        .contains_key(axum::http::header::AUTHORIZATION)
+    {
+        use dagnet_auth::credentials::{
+            main::service_keys::{
+                check_key::check_key, record_service_key_use::record_service_key_use,
+            },
+            models::ServiceKeyCheck,
+        };
+        let now = chrono::Utc::now();
+        if path.name == DEFAULT
+            && let Some(key) = super::presented_key::presented_key(request.headers(), "dgnk_")
+            && let ServiceKeyCheck::Accepted(identity) =
+                check_key(&store, key, now, Some((location_id, &path.target))).await?
+        {
+            drop(record_service_key_use(&store, identity, now).await);
+            true
+        } else {
+            false
+        }
+    } else {
+        grant.is_some_and(|g| {
+            g.location_id == location_id
+                && g.target == path.target
+                && g.scheduled == (path.name == DEFAULT)
+        })
+    };
+    if !allowed {
         return Err(ApiError{status:StatusCode::FORBIDDEN,message:"Publishing default requires confirmation or a publish-only service key. Other names require sign-in.".into(),decision_id:None,code:None,field:None,cause:None});
     }
-    let target = scope(&targets, path.location_id, path.target)?;
+    let target = scope(&targets, location_id, path.target)?;
     target.key(&path.name)?;
     request.extensions_mut().insert(target);
     let mut response = next.run(request).await;
@@ -83,11 +148,18 @@ fn scope(
 }
 
 pub(crate) async fn bundle(
-    method: axum::http::Method,
-    Path(path): Path<BundlePath>,
+    (method, Path(path)): (axum::http::Method, Path<BundlePath>),
     (Extension(target), Extension(targets)): (Extension<Target>, Extension<PublicationTargets>),
+    approval: Option<Extension<PublicationApproval>>,
     bytes: Bytes,
 ) -> Result<Json<bool>, ApiError> {
+    if let Some(Extension(row)) = approval
+        && (row.snapshot_id.is_some()
+            || row.checkout.source.code_hash != path.digest
+            || row.checkout.source.size != path.size)
+    {
+        return Err(ControlError::Invalid("Bundle does not match confirmation".into()).into());
+    }
     Ok(Json(
         receive_bundle(
             &targets[&target.target].objects,
@@ -102,9 +174,24 @@ pub(crate) async fn bundle(
 pub(crate) async fn submit(
     (State(store), Path(path)): (State<ControlStore>, Path<PublicationPath>),
     Extension(target): Extension<Target>,
-    Extension(targets): Extension<PublicationTargets>,
+    (Extension(targets), approval): (
+        Extension<PublicationTargets>,
+        Option<Extension<PublicationApproval>>,
+    ),
     Json(mut source): Json<Source>,
 ) -> Result<Json<Uuid>, ApiError> {
+    let flow = if let Some(Extension(row)) = approval {
+        if row.snapshot_id.is_some()
+            || row.checkout.source.code_hash != source.code_hash
+            || row.checkout.source.size != source.size
+        {
+            return Err(ControlError::Invalid("Request does not match confirmation".into()).into());
+        }
+        source = row.checkout.source;
+        Some(row.flow_id)
+    } else {
+        None
+    };
     (source.uri, source.etag) = receive_bundle(
         &targets[&target.target].objects,
         (&source.code_hash, source.size),
@@ -115,7 +202,7 @@ pub(crate) async fn submit(
         ControlError::Invalid("Upload the snapshot bundle before requesting compilation".into())
     })?;
     Ok(Json(
-        request_publication(&store, &target, &path.name, &source).await?,
+        queue_publication(&store, (&target, &path.name), &source, flow).await?,
     ))
 }
 
@@ -123,7 +210,11 @@ pub(crate) async fn status(
     State(store): State<ControlStore>,
     Path(path): Path<CompilePath>,
     Extension(target): Extension<Target>,
+    approval: Option<Extension<PublicationApproval>>,
 ) -> Result<Json<Option<Row>>, ApiError> {
+    if approval.is_some_and(|Extension(row)| row.snapshot_id != Some(path.id)) {
+        return Err(ControlError::Invalid("Request does not match confirmation".into()).into());
+    }
     Ok(Json(
         publication_status(&store, &target, &path.name, path.id).await?,
     ))
@@ -190,8 +281,9 @@ pub(crate) async fn complete(
     ),
     Json(outcome): Json<Result<Value, String>>,
 ) -> Result<Json<Option<i64>>, ApiError> {
-    require_location(&identity, path.location_id)?;
-    let target = scope(&targets, path.location_id, path.target)?;
+    let location_id = resolve_location(&store, &path.location_id).await?;
+    require_location(&identity, location_id)?;
+    let target = scope(&targets, location_id, path.target)?;
     target.key(&path.name)?;
     Ok(Json(
         finish(&store, (&target, &path.name, request.id), outcome).await?,
@@ -233,6 +325,12 @@ pub(crate) async fn finish(
                 manifest_digest: digest,
                 published_at: tx.now,
             };
+            let tx = crate::access::main::publish_custom_roles::publish_custom_roles(
+                tx,
+                &snapshot,
+                declarations.roles,
+            )
+            .await?;
             let tx = publish_jobs(tx, &snapshot, &declarations.jobs, &BTreeMap::new()).await?;
             let (tx, dropped) = publish_schedules(tx, &snapshot, declarations.schedules).await?;
             if !dropped.is_empty() {
@@ -279,8 +377,22 @@ fn prepare(
     }
     let bytes = canonical_bytes(&graph).map_err(|_| invalid())?;
     let manifest_digest = sha256_hex(&bytes);
-    let declarations =
+    let mut declarations =
         AssetDeclarations::deserialize(&graph).map_err(|e| ControlError::Invalid(e.to_string()))?;
+    declarations.roles = crate::access::_helpers::custom_roles::decode_roles(graph.get("roles"))?;
+    for grant in declarations.roles.values().flatten() {
+        if grant.resolved_nodes.keys().ne(grant.nodes.iter())
+            || grant
+                .resolved_nodes
+                .values()
+                .flatten()
+                .any(|key| !nodes.contains_key(key))
+        {
+            return Err(ControlError::Invalid(
+                "Role selectors must resolve to known snapshot nodes".into(),
+            ));
+        }
+    }
     for (name, job) in &declarations.jobs {
         if name.trim().is_empty()
             || job.description.trim().is_empty()

@@ -1,4 +1,4 @@
-//! Who `location republish` calls as: an API key over any transport, a saved HTTPS session, or no one where the server allows anonymous republish.
+//! Who `location republish` calls as: an API key over any transport, a saved session on a permitted origin, or no one where the server allows anonymous republish.
 
 use std::io::Error;
 
@@ -18,9 +18,14 @@ pub(crate) fn republish_caller(
     host: LoginHost,
     server: String,
     ca: Option<std::path::PathBuf>,
+    allow_http: bool,
 ) -> Result<RepublishCaller, Error> {
     let Some(key) = environment_api_key(host.key_env)? else {
-        return Ok(RepublishCaller::Session { server, ca });
+        return Ok(RepublishCaller::Session {
+            server,
+            ca,
+            allow_http,
+        });
     };
     if ca.is_some() {
         return Err(Error::other(format!(
@@ -44,9 +49,11 @@ pub(crate) fn call_as(
             .build()?
             .block_on(call_remote_republish((server, key, release()), scope, call))
             .map_err(Error::other)?,
-        RepublishCaller::Session { server, ca } => {
-            call_republish(host, (server, ca.as_deref()), scope, call)?
-        }
+        RepublishCaller::Session {
+            server,
+            ca,
+            allow_http,
+        } => call_republish(host, (server, ca.as_deref(), *allow_http), scope, call)?,
     };
     status.ok_or_else(|| Error::other("the server has no such republish request"))
 }
