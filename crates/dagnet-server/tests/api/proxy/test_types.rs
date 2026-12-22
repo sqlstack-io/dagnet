@@ -50,3 +50,27 @@ pub(crate) struct KeyOnlyTestCase {
     pub(crate) expected_status: reqwest::StatusCode,
     pub(crate) expected_cache_control: &'static str,
 }
+pub(crate) struct PasswordPersonTestCase {
+    pub(crate) description: &'static str,
+    /// Whose session asks, signed in with the shared password; none asks signed out.
+    pub(crate) signed_in_as: &'static [&'static str],
+    pub(crate) body: serde_json::Value,
+    pub(crate) expected_status: reqwest::StatusCode,
+    /// Whether the new person can then sign in with the password given.
+    pub(crate) expected_sign_in: bool,
+    /// The built-in roles the new person holds everywhere afterwards.
+    pub(crate) expected_roles: &'static [&'static str],
+}
+
+/// A way people sign in other than passwords, built for the development person.
+pub(crate) struct NoPasswordPeopleTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) login: fn(uuid::Uuid) -> dagnet_server::api::models::HumanLogin,
+    pub(crate) expected_status: reqwest::StatusCode,
+}
+
+pub(crate) struct TestApi {
+    pub(crate) url: String,
+    pub(crate) shutdown: tokio::sync::oneshot::Sender<()>,
+    pub(crate) task: tokio::task::JoinHandle<std::io::Result<()>>,
+}

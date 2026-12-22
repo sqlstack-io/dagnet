@@ -1,4 +1,5 @@
 use crate::actions::Action;
+use crate::proxy::test_types::TestApi;
 use axum::{
     Extension, Router,
     extract::ConnectInfo,
@@ -18,7 +19,9 @@ use dagnet_store::store::{
     models::{ControlStore, Parameter, TransactionMode},
 };
 use serde_json::{Value, json};
+use std::net::SocketAddr;
 use tower::ServiceExt;
+use utoipa::OpenApi;
 use uuid::Uuid;
 pub(crate) const ORIGIN: &str = "http://control.example.com";
 pub(crate) const PUBLIC_HOST: &str = "control.example.com";
@@ -48,14 +51,13 @@ pub(crate) fn proxy_login(allowed_hosts: &[&str]) -> HumanLogin {
     )
 }
 
-/// Sends `request` through the sign-in routes `login` configures, as if it arrived from `peer`.
-pub(crate) async fn send_from_peer(
+async fn application(
     store: &ControlStore,
-    login: HumanLogin,
-    (peer, mut request): (&str, axum::http::Request<axum::body::Body>),
-) -> axum::response::Response {
+    authentication: ApiAuthentication,
+    address: SocketAddr,
+) -> Router {
     let person =
-        Router::new()
+        dagnet_api::api::main::access_routes::access_routes::<Action>(PAGE.browser.key_prefix)
             .route(
                 "/api/control/bootstrap",
                 get(
@@ -68,28 +70,42 @@ pub(crate) async fn send_from_peer(
                 "/api/control/runs",
                 post(|_: Extension<AuthenticatedPerson>| async {}),
             );
-    let (_, routes, _) = configure::<crate::actions::Action, ()>(
+    let (scope, routes, _) = configure::<crate::actions::Action, ()>(
         (person, Default::default(), PAGE),
         store,
-        (
-            ApiAuthentication {
-                login,
-                ..ApiAuthentication::default()
-            },
-            Default::default(),
-        ),
-        "127.0.0.1:8080".parse().expect("listener"),
+        (authentication, Default::default()),
+        address,
     )
     .await
     .expect("sign-in routes");
+    dagnet_server::process::main::application::application(
+        routes.with_state(store.clone()).layer(Extension(())),
+        (scope, address),
+        (
+            dagnet_server::health::models::ServerHealth::new("test", false),
+            str::to_owned,
+        ),
+        (&[], dagnet_server::api::models::LoginContract::openapi),
+    )
+}
+/// Sends `request` through the sign-in routes `login` configures, as if it arrived from `peer`.
+pub(crate) async fn send_from_peer(
+    store: &ControlStore,
+    login: HumanLogin,
+    (peer, mut request): (&str, axum::http::Request<axum::body::Body>),
+) -> axum::response::Response {
+    let routes = application(
+        store,
+        ApiAuthentication {
+            login,
+            ..ApiAuthentication::default()
+        },
+        "127.0.0.1:8080".parse().expect("listener"),
+    )
+    .await;
     let peer = std::net::SocketAddr::new(peer.parse().expect("peer IP"), 40_000);
     request.extensions_mut().insert(ConnectInfo(peer));
-    routes
-        .with_state(store.clone())
-        .layer(Extension(()))
-        .oneshot(request)
-        .await
-        .expect("response")
+    routes.oneshot(request).await.expect("response")
 }
 
 pub(crate) async fn rows(store: &ControlStore, sql: &str, parameters: Vec<Parameter>) -> Value {
@@ -148,4 +164,39 @@ pub(crate) fn bootstrap(
         })
         .body(axum::body::Body::empty())
         .expect("request")
+}
+
+pub(crate) async fn start_api_with_authentication(
+    store: &ControlStore,
+    authentication: ApiAuthentication,
+) -> TestApi {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("isolated API socket");
+    let address = listener.local_addr().expect("API address");
+    let routes = application(store, authentication, address).await;
+    let (shutdown, signal) = tokio::sync::oneshot::channel();
+    let task = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            routes.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(async {
+            let _ = signal.await;
+        })
+        .await
+    });
+    TestApi {
+        url: format!("http://{address}"),
+        shutdown,
+        task,
+    }
+}
+pub(crate) async fn stop_api(api: TestApi) {
+    api.shutdown.send(()).expect("request API shutdown");
+    tokio::time::timeout(std::time::Duration::from_secs(2), api.task)
+        .await
+        .expect("prompt API shutdown")
+        .expect("join API server")
+        .expect("API server stopped cleanly");
 }
