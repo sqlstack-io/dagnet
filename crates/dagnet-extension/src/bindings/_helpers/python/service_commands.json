@@ -1238,5 +1238,106 @@
         }
       ]
     }
+  },
+  {
+    "name": "location",
+    "parser": {
+      "prog": "dgn location",
+      "description": "Ask a location to republish its current project.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "kind": "store",
+          "options": [],
+          "dest": "location_command",
+          "required": true,
+          "choices": [
+            "republish"
+          ],
+          "help": "request a new snapshot",
+          "group": 0
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--server"
+          ],
+          "dest": "location_server_url",
+          "required": true,
+          "help": "control API HTTP or HTTPS origin, without credentials",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--location-id"
+          ],
+          "dest": "location_id",
+          "required": true,
+          "help": "registered location UUID",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--target"
+          ],
+          "dest": "target",
+          "required": true,
+          "help": "configured project target to compile",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--reason"
+          ],
+          "dest": "location_reason",
+          "help": "for republish, why, as the audit log and the location record it",
+          "group": 1
+        },
+        {
+          "kind": "store_true",
+          "options": [
+            "--wait"
+          ],
+          "dest": "location_wait",
+          "nargs": 0,
+          "const": true,
+          "default": false,
+          "help": "for republish, wait for the new snapshot or the publish error",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--timeout"
+          ],
+          "dest": "location_timeout",
+          "type": "int",
+          "help": "for republish --wait, seconds to wait (default: 600)",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--ca-cert"
+          ],
+          "dest": "login_ca",
+          "help": "for republish with a dgn login session, an additional trusted PEM CA certificate",
+          "group": 1
+        }
+      ]
+    }
   }
 ]

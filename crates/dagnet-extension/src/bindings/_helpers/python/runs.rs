@@ -1,7 +1,9 @@
 //! Preserve the server's complete records in JSON while projecting the fields used by text views.
 use chrono::{DateTime, Utc};
 use dagnet_api::api::models::ClientRelease;
+use dagnet_commands::argv::main::text::text;
 use dagnet_commands::argv::models::Namespace;
+use dagnet_commands::location::main::run_republish::run_republish;
 use dagnet_commands::person_login::main::run_reads_invocation::run_reads_invocation;
 use dagnet_commands::person_login::models::LoginHost;
 use dagnet_commands::person_login::types::RunViews;
@@ -109,10 +111,16 @@ impl RunViews for Views {
     }
 }
 
-pub(super) fn read(host: LoginHost, args: &Namespace) -> Option<i32> {
-    let release = ClientRelease {
+fn release() -> ClientRelease {
+    ClientRelease {
         header: "x-dagnet-version",
         version: Some(env!("CARGO_PKG_VERSION")),
-    };
-    run_reads_invocation::<Views>((host, release), args)
+    }
+}
+
+pub(super) fn read(host: LoginHost, args: &Namespace) -> Option<i32> {
+    if text(args, "location_command").as_deref() == Some("republish") {
+        return Some(run_republish((host, release), args));
+    }
+    run_reads_invocation::<Views>((host, release()), args)
 }

@@ -458,7 +458,6 @@ paths = [
     "crates/dagnet-commands/src/location/main/refuse_rejected_sign_in.rs",
     "crates/dagnet-commands/src/location/main/report_changed_inputs.rs",
     "crates/dagnet-commands/src/location/main/request_republish.rs",
-    "crates/dagnet-commands/src/location/main/run_republish.rs",
     "crates/dagnet-commands/src/location/main/serve_scope.rs",
     "crates/dagnet-commands/src/person_login/main/authorized.rs",
     "crates/dagnet-commands/src/person_login/main/connect.rs",

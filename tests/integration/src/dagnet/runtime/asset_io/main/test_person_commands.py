@@ -114,3 +114,62 @@ def test_given_a_failed_run_when_reading_then_details_and_logs_use_its_location(
         path.startswith(f"/api/control/locations/{location}/targets/dev/runs")
         for _, path, _ in requests
     )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [PayloadCase("published", 0), PayloadCase("expired", 1)],
+    ids=lambda case: case.description,
+)
+def test_given_a_pending_republish_when_waiting_then_only_the_submitted_request_is_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: PayloadCase
+) -> None:
+    monkeypatch.setenv("DAGNET_API_KEY", "local-test-key")
+    location: str = str(uuid4())
+    request: str = str(uuid4())
+    pending: dict = {
+        "request_id": request,
+        "location_id": location,
+        "target": "dev",
+        "state": "pending",
+        "requested_by": "orders",
+        "reason": "refresh orders",
+        "requested_at": "2026-01-01T00:00:00Z",
+        "expires_at": "2026-01-01T00:10:00Z",
+    }
+    with replies([pending, {**pending, "state": test_case.description}]) as (
+        endpoint,
+        requests,
+    ):
+        result: subprocess.CompletedProcess[str] = subprocess.run(
+            [
+                str(Path(sys.executable).with_name("dgn")),
+                "location",
+                "republish",
+                "--server",
+                endpoint.removesuffix("/control"),
+                "--location-id",
+                location,
+                "--target",
+                "dev",
+                "--wait",
+                "--timeout",
+                "10",
+                "--reason",
+                pending["reason"],
+            ],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    assert result.returncode == test_case.expected_size, result.stderr
+    assert json.loads(result.stdout)["state"] == test_case.description
+    path: str = f"/api/control/locations/{location}/targets/dev/republish"
+    submitted: dict = json.loads(requests[0][2])
+    assert [(method, url.partition("?")[0]) for method, url, _ in requests] == [
+        ("POST", path),
+        ("GET", f"{path}/{submitted['request_id']}"),
+    ]
+    assert submitted["reason"] == pending["reason"]
+    assert "local-test-key" not in result.stderr + result.stdout
