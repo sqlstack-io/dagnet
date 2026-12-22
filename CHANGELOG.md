@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/sqlstack-io/dagnet/compare/v0.4.1...v0.5.0) (2026-12-22)
+
+
+### Features
+
+* share Python runtime sessions and fixture execution across hosts ([#26](https://github.com/sqlstack-io/dagnet/issues/26)) ([5528ddd](https://github.com/sqlstack-io/dagnet/commit/5528ddd8b90d2a1c84ca8112aadc6e3d837afb15))
+
 ## [0.4.1](https://github.com/sqlstack-io/dagnet/compare/v0.4.0...v0.4.1) (2026-12-21)
 
 
