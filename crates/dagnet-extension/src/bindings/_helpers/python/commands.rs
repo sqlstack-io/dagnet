@@ -166,7 +166,7 @@ pub(crate) fn dispatch_cli_arguments<'py>(
     if let Some(code) = py.detach(|| {
         run_login_invocation(LOGIN_HOST, &args)
             .or_else(|| super::runs::read(LOGIN_HOST, &args))
-            .or_else(|| super::store::migration(&args))
+            .or_else(|| super::store::control(&args))
     }) {
         return Ok((None, Some(i64::from(code))));
     }
