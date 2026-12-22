@@ -28,9 +28,10 @@ from tests.integration.src.dagnet.runtime.asset_io.main._test_types import Paylo
 def test_given_a_cached_parent_when_building_then_readers_receive_the_original_output(
     tmp_path: Path, test_case: PayloadCase
 ) -> None:
-    project: Path = tmp_path / "dagnet.toml"
+    project: Path = tmp_path / "dagnet_project.toml"
     project.write_text('[targets.dev]\nartifact_store = "file://outputs"\n')
-    project.with_name("project.py").write_text("""
+    (tmp_path / "python/nodes").mkdir(parents=True)
+    (tmp_path / "python/nodes/orders.py").write_text("""
 from contextlib import contextmanager
 from dagnet.assets import asset
 
@@ -56,8 +57,8 @@ def summary(ctx, orders):
     command: list[str] = [
         str(Path(sys.executable).with_name("dgn")),
         "build",
-        "--project",
-        str(project),
+        "--project-dir",
+        str(project.parent),
         "--target",
         "dev",
         "--json",
@@ -94,7 +95,7 @@ def summary(ctx, orders):
     )
     assert b"executing orders" in unread.stderr and b"read 7" in unread.stderr
     assert not json.loads(unread.stdout)["assets"]["orders"]["cached"]
-    source: Path = project.with_name("project.py")
+    source: Path = tmp_path / "python/nodes/orders.py"
     source.write_text(
         source.read_text().replace(
             'return values["quantity"]', 'return values["quantity"] * 2'

@@ -9,10 +9,11 @@ from dagnet.artifacts.exceptions import ArtifactError
 
 
 def open_artifact_store(
-    *, project: Path, target: str, cache: Path | None = None
+    *, project: Path, target: str, cache: Path | None = None, config: dict | None = None
 ) -> BlobStore:
-    with project.open("rb") as stream:
-        config: dict = tomllib.load(stream)
+    if config is None:
+        with project.open("rb") as stream:
+            config = tomllib.load(stream)
     uri: str | None = config.get("targets", {}).get(target, {}).get("artifact_store")
     if not isinstance(uri, str) or not uri:
         raise ArtifactError(f"Set artifact_store under [targets.{target}]")

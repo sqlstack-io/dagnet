@@ -53,7 +53,11 @@ fn command_table() -> ParserSpec {
         for name in ["help", "json", "target", "debug", "no_color"] {
             actions.push(json!({"shared":name}));
         }
-        if command != JANITOR {
+        if command == JANITOR {
+            actions.push(
+                json!({"kind":"store","options":["--job"],"dest":"job","default":null,"group":1}),
+            );
+        } else {
             for name in [
                 "select",
                 "select_file",
@@ -165,6 +169,19 @@ pub(crate) fn parse_cli_arguments<'py>(
                 ));
             }
         }
+    }
+    if let (Some(files), Some(selected)) =
+        (fields.get_item("select_file")?, fields.get_item("select")?)
+    {
+        let mut selectors = selected.extract::<Vec<String>>()?;
+        for file in files.extract::<Vec<String>>()? {
+            let text = std::fs::read_to_string(&file)
+                .map_err(|e| pyo3::exceptions::PyOSError::new_err(format!("{file}: {e}")))?;
+            selectors.extend(
+                dagnet_cli::dispatch::main::selector_file_selectors::selector_file_selectors(&text),
+            );
+        }
+        fields.set_item("select", selectors)?;
     }
     Ok((Some(fields), None))
 }

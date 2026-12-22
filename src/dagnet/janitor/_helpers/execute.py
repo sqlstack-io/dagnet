@@ -30,7 +30,7 @@ def execute(
             asset=manifest.version.asset,
             run_id=manifest.version.run_id,
             archived_at=now,
-            delete_after=now + timedelta(days=policy.archive_days),
+            delete_after=now + timedelta(days=policy.archive_retention_days),
         )
         obstore.put(
             store.backend,

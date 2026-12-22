@@ -7,15 +7,11 @@ from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.main.read_check_definition import read_check_definition
 from dagnet.python_nodes.main.read_discover_definition import read_discover_definition
 from dagnet.python_nodes.main.read_factory_definition import read_factory_definition
-from dagnet.python_nodes.main.read_hook_definition import read_hook_definition
-from dagnet.python_nodes.main.read_loader_definition import read_loader_definition
 from dagnet.python_nodes.models import (
     AssetDefinition,
     CheckDefinition,
     DiscoverDefinition,
-    LoaderDefinition,
     FactoryDefinition,
-    HookDefinition,
 )
 
 
@@ -25,21 +21,22 @@ def asset_declarations(
     assets: list[tuple[Callable[..., object], AssetDefinition]] = []
     errors: list[str] = []
     for function in functions:
+        for kind, attribute in (
+            ("hook", "__sqlbuild_hook__"),
+            ("loader", "__sqlbuild_loader__"),
+        ):
+            attached: object | None = getattr(function, attribute, None)
+            if attached is not None:
+                name: str = getattr(attached, "name", function.__name__)
+                errors.append(f"{name}: @{kind} is not supported by dgn build yet")
         for kind, read in (
             ("check", read_check_definition),
             ("discover", read_discover_definition),
-            ("loader", read_loader_definition),
             ("factory", read_factory_definition),
-            ("hook", read_hook_definition),
         ):
-            node: (
-                CheckDefinition
-                | DiscoverDefinition
-                | LoaderDefinition
-                | FactoryDefinition
-                | HookDefinition
-                | None
-            ) = read(function)
+            node: CheckDefinition | DiscoverDefinition | FactoryDefinition | None = (
+                read(function)
+            )
             if node is not None:
                 errors.append(f"{node.name}: @{kind} is not supported by dgn build yet")
         asset: AssetDefinition | None = read_asset_definition(function)

@@ -42,7 +42,7 @@ _VERSION: ArtifactVersion = ArtifactVersion(
 def test_given_two_targets_when_reusing_version_keys_then_stores_are_isolated(
     tmp_path: Path, bucket: str, test_case: PayloadCase
 ) -> None:
-    project: Path = tmp_path / "dagnet.toml"
+    project: Path = tmp_path / "dagnet_project.toml"
     project.write_text(
         '[targets.local]\nartifact_store = "file://.dagnet/artifacts/"\n'
         f'[targets.shared]\nartifact_store = "{bucket}"\n'
