@@ -13,11 +13,6 @@ from tests.integration.src.dagnet.runtime.asset_io.main._test_types import Inval
     "test_case",
     [
         InvalidCase(
-            "check",
-            "@check(depends_on=orders)",
-            "summary: @check is not supported by dgn build yet",
-        ),
-        InvalidCase(
             "discover",
             "@discover()",
             "summary: @discover is not supported by dgn build yet",

@@ -6,6 +6,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from dagnet.python_nodes.types import PythonCheckSeverity
+
 
 @dataclass(frozen=True)
 class NodeCompletion[KeyT, ResultT]:
@@ -58,6 +60,16 @@ class NodeResultEnvelope:
     error_message: str | None
     materialized: bool | None
     ts: datetime
+
+
+@dataclass(frozen=True)
+class PythonCheckResult:
+    """User-facing result returned by a Python check node."""
+
+    passed: bool
+    message: str | None = None
+    metadata: dict[str, object] = field(default_factory=dict)
+    severity: PythonCheckSeverity | None = None
 
 
 @dataclass(frozen=True)

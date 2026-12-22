@@ -106,32 +106,10 @@ def main() -> None:
 
         assert "build" in invoke("--help")
         print("PASS installed dgn", flush=True)
-        project_ticket = (
-            "dgn build runs checks, providers, retries and a project folder"
-        )
-        has_check = hasattr(dagnet, "check")
-        print(
-            "PASS check export"
-            if has_check
-            else f"XFAIL check export: {project_ticket}"
-        )
-        result = run("build", "--target", "local", "--json")
-        if result.returncode == 1 and result.stderr.splitlines()[-1:] == [
-            "Build failed: No assets found in project.py"
-        ]:
-            print(f"XFAIL project build: {project_ticket} (missing discovery)")
-        elif (
-            not has_check
-            and result.returncode == 1
-            and "cannot import name 'check' from 'dagnet'" in result.stderr
-        ):
-            print(f"XFAIL project build: {project_ticket} (missing check)")
-        else:
-            result.check_returncode()
-            build = json.loads(result.stdout)
-            assert "orders" in build["assets"]
-            assert build["checks"]["counted"]["status"] == "pass"
-            print("PASS project discovery and execution")
+        build = json.loads(invoke("build", "--json"))
+        assert "orders" in build["assets"]
+        assert build["checks"]["counted"]["status"] == "pass"
+        print("PASS project discovery and execution")
 
         # Only a missing command is expected. A registered command that fails is a regression.
         missing = set()

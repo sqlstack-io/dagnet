@@ -1,0 +1,60 @@
+"""Run checks after their selected assets have committed."""
+
+from contextlib import ExitStack
+from copy import deepcopy
+
+from dagnet._native import redact_diagnostic_text
+from dagnet.engine.constants import CHECK_FAILURE
+from dagnet.engine.classes.asset_build import AssetBuild
+from dagnet.engine.classes.check_context import CheckContext
+from dagnet.engine.main._normalize_python_check_return import (
+    normalize_python_check_return,
+)
+from dagnet.engine.main.stops_build import stops_build
+from dagnet.engine.models import PythonCheckResult
+from dagnet.provider.main.runtime import invoke_with_providers
+from dagnet.python_nodes.models import CheckDefinition
+from dagnet.python_nodes.types import PythonCheckSeverity
+
+
+def run_checks(build: AssetBuild) -> dict[str, dict[str, object]]:
+    results: dict[str, dict[str, object]] = {}
+    for key in build.plan.check_order:
+        definition: CheckDefinition = build.plan.checks[key]
+        try:
+            with ExitStack() as downloads:
+                context: CheckContext = CheckContext(
+                    store=build.store,
+                    inputs={
+                        name: build.results[name] for name in build.plan.parents[key]
+                    },
+                    vars=deepcopy(build.vars),
+                    downloads=downloads,
+                )
+                result: PythonCheckResult = normalize_python_check_return(
+                    returned=invoke_with_providers(
+                        function=build.plan.functions[key],
+                        context=context,
+                        providers=context.providers,
+                    ),
+                    default_severity=definition.severity,
+                )
+        except Exception as error:
+            if stops_build(error):
+                raise
+            result = PythonCheckResult(
+                passed=False,
+                message=redact_diagnostic_text(str(error)),
+                severity=PythonCheckSeverity.ERROR,
+            )
+        severity: PythonCheckSeverity = result.severity or definition.severity
+        results[key] = {
+            "status": "pass"
+            if result.passed
+            else "warn"
+            if severity == PythonCheckSeverity.WARN
+            else CHECK_FAILURE,
+            "message": result.message,
+            "metadata": result.metadata,
+        }
+    return results

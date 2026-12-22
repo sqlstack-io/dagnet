@@ -74,7 +74,7 @@ fn command_table() -> ParserSpec {
         let switches: &[&str] = if command == JANITOR {
             &["auto-approve", "scan-store"]
         } else {
-            &["reuse"]
+            &["reuse", "no-audits"]
         };
         for flag in switches {
             actions.push(json!({"kind":"store_true","options":[format!("--{flag}")],"dest":flag.replace('-',"_"),"nargs":0,"const":true,"default":false,"group":1}));

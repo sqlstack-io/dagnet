@@ -15,6 +15,8 @@ from dagnet.cli._helpers.discovery import node_functions, project_providers
 from dagnet.cli.constants import PLAN
 from dagnet.engine.classes.asset_build import AssetBuild
 from dagnet.engine.classes.asset_plan import AssetPlan
+from dagnet.engine.constants import CHECK_FAILURE
+from dagnet.engine.main.run_checks import run_checks
 from dagnet.provider.classes.session import ProviderSession
 from dagnet.provider.main.session import build_provider_session, provider_session_scope
 from dagnet.provider.models import DiscoveredProvider
@@ -30,13 +32,22 @@ def build_assets(args: SimpleNamespace) -> int:
             node_functions(args.project.parent),
             select=" ".join(args.select),
             exclude=" ".join(args.exclude),
+            no_audits=args.no_audits,
         )
     print(f"Plan complete: {len(plan.order)} assets.", file=sys.stderr)
     if args.command == PLAN:
         print(
-            json.dumps({"assets": plan.order}) if args.json else "\n".join(plan.order)
+            json.dumps({"assets": plan.order, "checks": plan.check_order})
+            if args.json
+            else "\n".join(plan.order + plan.check_order)
         )
         return 0
+    return _execute(args=args, plan=plan, providers=providers)
+
+
+def _execute(
+    *, args: SimpleNamespace, plan: AssetPlan, providers: tuple[DiscoveredProvider, ...]
+) -> int:
     print(f"Building assets for {args.target}...", file=sys.stderr)
     store: BlobStore = open_artifact_store(
         project=args.project, target=args.target, config=args.config
@@ -60,11 +71,13 @@ def build_assets(args: SimpleNamespace) -> int:
     )
     with redirect_stdout(sys.stderr), session, provider_session_scope(session):
         build.build(plan)
-    _report(build=build, as_json=args.json)
-    return 0
+        checks: dict[str, dict[str, object]] = run_checks(build)
+    return _report(build=build, checks=checks, as_json=args.json)
 
 
-def _report(*, build: AssetBuild, as_json: bool) -> None:
+def _report(
+    *, build: AssetBuild, checks: dict[str, dict[str, object]], as_json: bool
+) -> int:
     outputs: dict[str, dict[str, object]] = {}
     for key, version in build.results.items():
         uri: str = f"{build.store.uri}/{version_prefix(version)}"
@@ -73,5 +86,16 @@ def _report(*, build: AssetBuild, as_json: bool) -> None:
         if not as_json:
             print(f"{key} {'cached' if cached else 'built'} {uri}")
     if as_json:
-        print(json.dumps({"run_id": str(build.run_id), "assets": outputs}))
+        print(
+            json.dumps(
+                {"run_id": str(build.run_id), "assets": outputs, "checks": checks}
+            )
+        )
+    else:
+        for name, result in checks.items():
+            print(f"{name} {result['status']} {result['message'] or ''}".rstrip())
+    if any(result["status"] == CHECK_FAILURE for result in checks.values()):
+        print("Build failed: Python checks failed.", file=sys.stderr)
+        return 1
     print(f"Build complete: {len(outputs)} assets.", file=sys.stderr)
+    return 0

@@ -11,28 +11,40 @@ use pyo3::prelude::{PyResult, pyfunction};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 const ASSET: &str = "asset";
+const CHECK: &str = "check";
 type Rows = Vec<(String, Vec<String>)>;
 
 #[pyfunction]
 pub(crate) fn asset_order(
     parents: Rows,
     tags: HashMap<String, Vec<String>>,
-    select: &str,
-    exclude: &str,
+    checks: HashSet<String>,
+    selectors: (&str, &str),
 ) -> PyResult<Vec<String>> {
+    let (select, exclude) = selectors;
     let downstream = downstream_edges(&parents);
     let graph = Graph {
         up: index(&parents),
         down: index(&downstream),
         tags,
+        checks,
     };
     let mut selected = if select.is_empty() {
         graph.tags.keys().cloned().collect()
     } else {
         graph.matches(select)?
     };
-    for key in graph.matches(exclude)? {
-        selected.remove(&key);
+    let excluded = graph.matches(exclude)?;
+    for key in &excluded {
+        selected.remove(key);
+    }
+    for (name, inputs) in &parents {
+        if graph.checks.contains(name)
+            && !excluded.contains(name)
+            && inputs.iter().all(|key| selected.contains(key))
+        {
+            selected.insert(name.clone());
+        }
     }
     if selected.is_empty() {
         return Err(PyValueError::new_err("Empty asset selection"));
@@ -89,6 +101,7 @@ struct Graph<'a> {
     up: Direction<'a>,
     down: Direction<'a>,
     tags: HashMap<String, Vec<String>>,
+    checks: HashSet<String>,
 }
 
 impl Graph<'_> {
@@ -109,7 +122,11 @@ impl Graph<'_> {
                             .tags
                             .iter()
                             .filter(|(name, tags)| match kind.as_str() {
-                                ASSET | NAME_KIND => glob_match(name, &value),
+                                NAME_KIND => glob_match(name, &value),
+                                ASSET | CHECK => {
+                                    self.checks.contains(*name) == (kind == CHECK)
+                                        && glob_match(name, &value)
+                                }
                                 TAG_KIND => tags.contains(&value),
                                 _ => false,
                             })

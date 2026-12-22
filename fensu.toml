@@ -22,8 +22,8 @@ reason = "Asset authors import ArtifactDir and ArtifactFile from dagnet.artifact
 
 [[targets.python.rule_exceptions]]
 rule = "FFS120"
-path = "src/dagnet/engine/classes/asset_context.py"
-symbols = ["AssetContext.results_of"]
+path = "src/dagnet/engine/classes/base_python_node_context.py"
+symbols = ["BasePythonNodeContext.results_of"]
 reason = "The asset API takes the upstream function positionally in both result_of(fn) and results_of(fn, limit=N)."
 
 [[targets.python.rule_exceptions]]

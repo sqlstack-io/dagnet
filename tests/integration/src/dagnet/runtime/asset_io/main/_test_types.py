@@ -20,3 +20,11 @@ class InvalidCase:
     description: str
     item: str
     expected_error: str
+
+
+@dataclass(frozen=True)
+class CheckCase:
+    description: str
+    item: str
+    expected_status: str
+    severity: str = "error"

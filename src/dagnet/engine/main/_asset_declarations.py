@@ -17,8 +17,8 @@ from dagnet.python_nodes.models import (
 
 def asset_declarations(
     functions: Iterable[Callable[..., object]],
-) -> list[tuple[Callable[..., object], AssetDefinition]]:
-    assets: list[tuple[Callable[..., object], AssetDefinition]] = []
+) -> list[tuple[Callable[..., object], AssetDefinition | CheckDefinition]]:
+    assets: list[tuple[Callable[..., object], AssetDefinition | CheckDefinition]] = []
     errors: list[str] = []
     for function in functions:
         for kind, attribute in (
@@ -30,16 +30,20 @@ def asset_declarations(
                 name: str = getattr(attached, "name", function.__name__)
                 errors.append(f"{name}: @{kind} is not supported by dgn build yet")
         for kind, read in (
-            ("check", read_check_definition),
             ("discover", read_discover_definition),
             ("factory", read_factory_definition),
         ):
-            node: CheckDefinition | DiscoverDefinition | FactoryDefinition | None = (
-                read(function)
-            )
+            node: DiscoverDefinition | FactoryDefinition | None = read(function)
             if node is not None:
                 errors.append(f"{node.name}: @{kind} is not supported by dgn build yet")
         asset: AssetDefinition | None = read_asset_definition(function)
+        check: CheckDefinition | None = read_check_definition(function)
+        if check is not None:
+            if check.targets:
+                errors.append(
+                    f"{check.name}: targets is not supported by dgn build yet"
+                )
+            assets.append((function, check))
         if asset is None:
             continue
         for parameter, declared in (
