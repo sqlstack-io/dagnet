@@ -35,5 +35,6 @@ mod test_types;
 mod oidc_helpers;
 #[path = "oidc/test_types.rs"]
 mod oidc_test_types;
+mod test_anonymous;
 mod test_oidc;
 mod test_oidc_groups;

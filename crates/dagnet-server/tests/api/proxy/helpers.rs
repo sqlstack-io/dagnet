@@ -26,7 +26,7 @@ use uuid::Uuid;
 pub(crate) const ORIGIN: &str = "http://control.example.com";
 pub(crate) const PUBLIC_HOST: &str = "control.example.com";
 pub(crate) const USER_HEADER: &str = "x-example-user";
-const PAGE: LoginPage = LoginPage {
+pub(crate) const PAGE: LoginPage = LoginPage {
     product: "SQLBuild",
     command: "sqb",
     browser: BrowserNames {

@@ -158,3 +158,11 @@ pub(crate) struct OidcThrottleTestCase {
     pub(crate) backend: Backend,
     pub(crate) expected_allowed: usize,
 }
+
+pub(crate) struct AnonymousTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) allowed: bool,
+    pub(crate) evidence: bool,
+    pub(crate) expected_default: reqwest::StatusCode,
+    pub(crate) expected_output: reqwest::StatusCode,
+}
