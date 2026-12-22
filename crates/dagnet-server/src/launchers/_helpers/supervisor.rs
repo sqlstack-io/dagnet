@@ -12,6 +12,12 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use std::io::Write;
 use std::time::{Duration, Instant};
+impl Workers<crate::scheduler::models::AssetWorker> {
+    pub fn with_output(mut self, store: crate::run_output::models::OutputStore) -> Self {
+        self.output = Some((store, |worker, output| worker.output = Some(output)));
+        self
+    }
+}
 impl<C> Workers<C> {
     pub fn new(
         configuration: Launchers,
@@ -22,6 +28,7 @@ impl<C> Workers<C> {
             configuration,
             control_variable,
             active: Vec::new(),
+            output: None,
             recovered_epoch: None,
             snapshot_files: (days, None),
             max_cancel_grace,
@@ -188,6 +195,9 @@ impl<C: SupervisedWorker> Workers<C> {
                 ));
                 let index = self.active.len();
                 self.active.push(C::pending(claim));
+                if let Some((store, attach)) = &self.output {
+                    attach(&mut self.active[index], store.clone());
+                }
                 match self.active[index]
                     .launch((store, lease), (location, &self.control_variable))
                     .await?

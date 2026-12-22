@@ -79,6 +79,34 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         opened = open_store_waiting(&health, &target, pool.connections, async || open(&url(args, &config)?, pool).await) => opened?,
     };
     health.control_succeeded(chrono::Utc::now());
+    let output = open_output_store(
+        match config.output.store {
+            Some(url) => url,
+            None => {
+                let folder = match &store {
+                    dagnet_store::store::models::ControlStore::Sqlite(db) => {
+                        db.path.with_file_name("output")
+                    }
+                    dagnet_store::store::models::ControlStore::Postgres(_) => {
+                        std::env::var_os("XDG_STATE_HOME")
+                            .map(std::path::PathBuf::from)
+                            .filter(|path| path.is_absolute())
+                            .or_else(|| std::env::home_dir().map(|home| home.join(".local/state")))
+                            .ok_or_else(|| {
+                                ControlError::Invalid("Set [output] store in server.toml".into())
+                            })?
+                            .join("dagnet/output")
+                    }
+                };
+                format!("file://{}", folder.display())
+            }
+        },
+        dagnet_cli::server_config::main::bytes_setting::bytes_setting(
+            &config.output.max_bytes_per_run,
+            "[output] max_bytes_per_run",
+        )
+        .map_err(ControlError::Invalid)?,
+    )?;
     let (stop, stopped) = watch::channel(false);
     let mut roles = JoinSet::new();
     if scheduler {
@@ -95,7 +123,8 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
             config.launchers,
             variable,
             (config.retention.snapshot_files_days.unwrap_or(7), grace),
-        );
+        )
+        .with_output(output.clone());
         let state = SchedulerState::new(health.server_id()).with_health(health.clone());
         let control = store.clone();
         let signal = stopped.clone();
@@ -133,6 +162,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
     let routes = application(
         health_routes()
             .merge(people.layer(Extension(policy)))
+            .layer(Extension(Some(output)))
             .layer(Extension(health.clone()))
             .merge(publication_routes(&store, release, targets))
             .with_state(store.clone()),

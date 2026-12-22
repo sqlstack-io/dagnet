@@ -6,6 +6,11 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use std::future::Future;
 
+pub(super) type WorkerOutput<C> = (
+    crate::run_output::models::OutputStore,
+    fn(&mut C, crate::run_output::models::OutputStore),
+);
+
 /// A scheduler holds the claim until its worker exits or a live container passes to the next leader.
 pub trait SupervisedWorker: Send + Sized {
     const WORKER_NAMES: dagnet_process::ownership::models::WorkerNames;

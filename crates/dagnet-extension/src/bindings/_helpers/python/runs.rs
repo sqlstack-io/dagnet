@@ -1,4 +1,5 @@
 //! Preserve the server's complete records in JSON while projecting the fields used by text views.
+use crate::bindings::models::Run;
 use chrono::{DateTime, Utc};
 use dagnet_api::api::models::ClientRelease;
 use dagnet_commands::argv::main::text::text;
@@ -16,21 +17,6 @@ use uuid::Uuid;
 const GROUP: &str = "job_group";
 const ADHOC: &str = "adhoc";
 const FAILED: &str = "failed";
-
-#[derive(Debug, Deserialize, Serialize)]
-struct Run {
-    run_id: Uuid,
-    kind: String,
-    status: RunStatus,
-    job_key: Option<String>,
-    queued_at: DateTime<Utc>,
-    started_at: Option<DateTime<Utc>>,
-    ended_at: Option<DateTime<Utc>>,
-    status_reason: Option<String>,
-    last_event_storage_id: i64,
-    #[serde(flatten)]
-    fields: Map<String, Value>,
-}
 
 impl FamilyMember for Run {
     fn run_id(&self) -> Uuid {
