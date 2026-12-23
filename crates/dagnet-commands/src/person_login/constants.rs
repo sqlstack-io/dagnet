@@ -18,3 +18,6 @@ pub(super) const FOLLOW_POLL_MILLIS: u64 = 1_000;
 /// The commands that read runs and their output from the control server.
 pub(crate) const RUNS_COMMAND: &str = "runs";
 pub(crate) const LOGS_COMMAND: &str = "logs";
+pub(crate) const BUILD_COMMAND: &str = "build";
+/// The selector prefix that names a published job.
+pub(crate) const JOB_SELECTOR: &str = "job:";

@@ -16,3 +16,4 @@ pub mod run_login_invocation;
 
 pub mod environment_api_key;
 pub mod run_reads_invocation;
+pub mod run_snapshot_build;

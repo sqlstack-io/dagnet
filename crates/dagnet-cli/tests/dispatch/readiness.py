@@ -478,12 +478,26 @@ trusted_peers = ["127.0.0.1"]
         ), unpublished
         invoke("publish", "--snapshot", "my_branch", *scope)
         stop(location_process)
-        assert launch(named) == (200, {"applied": True})
+        unnamed = run("build", "--snapshot", "my_branch", *scope)
+        assert unnamed.returncode == 2 and "job:<name>" in unnamed.stderr, unnamed
+        queued = json.loads(
+            invoke(
+                "build",
+                "job:orders_job",
+                "--exclude",
+                "check:counted",
+                "--snapshot",
+                "my_branch",
+                "--json",
+                *scope,
+            )
+        )
+        assert queued["snapshot"] == "my_branch", queued
         wait_for(
             lambda: db.execute(
                 "SELECT 1 FROM dgn_runs r JOIN dgn_publications p ON p.snapshot_id=r.snapshot_id "
-                "WHERE r.run_id=? AND r.status='success' AND p.name='my_branch'",
-                (named["run_id"],),
+                "WHERE r.run_id=? AND r.status='success' AND p.name='my_branch' AND r.origin='manual'",
+                (queued["run_id"],),
             ).fetchone(),
             server,
             seconds=150,
