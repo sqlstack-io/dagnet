@@ -1,16 +1,18 @@
 // What the runs list reads of `dgn server`: its asset runs, a window at a time, and the change signals that say
 // when to read again.
 import { ApiError } from '@sqlstack/dagnet-ui/api-errors';
+import { outputLive, pageQuery, SEARCH_PARTS, toNodeOutputIndex, toNodeOutputPage, type NodeOutputAt, type OutputWire as Wire } from '@sqlstack/dagnet-ui/output-wire';
+import type { NodeOutputMatches, NodeOutputSearch } from '@sqlstack/dagnet-ui/node-output';
 import { RUN_WINDOW, runRowPageOver, runTabCountsOf, toRun, windowEnd, type RunListingWire, type RunRowPage, type RunWire } from '@sqlstack/dagnet-ui/run-wire';
-import type { RunRowQuery, RunTabCounts } from '@sqlstack/dagnet-ui/runs';
+import type { RunNode, RunRowQuery, RunTabCounts } from '@sqlstack/dagnet-ui/runs';
 
 type Scope = { locationId: string; target: string };
 
 /** The windows of runs read so far for one scope and node filter, newest first. */
 const windows = new Map<string, RunListingWire[]>();
 
-async function read<T>(path: string): Promise<T> {
-	const response = await fetch(`/api/control${path}`, { credentials: 'same-origin', headers: { accept: 'application/json' } });
+async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
+	const response = await fetch(`/api/control${path}`, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal });
 	if (!response.ok) throw new ApiError((await response.text()) || response.statusText, response.status);
 	return (await response.json()) as T;
 }
@@ -71,3 +73,42 @@ export function watchChanges(scope: Scope, handler: (channel: string) => void): 
 	});
 	return () => feed.close();
 }
+
+/** A run's path under the scope's target. */
+function runPath(scope: Scope, runId: string): string {
+	return `/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}/runs/${encodeURIComponent(runId)}`;
+}
+
+function queryOf(values: Record<string, string | number | boolean | undefined>): string {
+	return new URLSearchParams(Object.entries(values).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]]))).toString();
+}
+
+/** What a node's output page reads of the server's output store. */
+export const outputClient = {
+	supports: () => true,
+	async getNodeOutputIndex(scope: Scope, runId: string, nodeKey: string) {
+		const [index, nodes] = await Promise.all([
+			read<Wire['RunOutputIndex']>(`${runPath(scope, runId)}/output/index?${queryOf({ node: nodeKey })}`),
+			read<{ node_key: string; status: string }[]>(`${runPath(scope, runId)}/nodes`)
+		]);
+		return toNodeOutputIndex(index, nodeKey, outputLive(nodes.map((n) => ({ nodeKey: n.node_key, status: n.status as RunNode['status'] })), nodeKey));
+	},
+	async getNodeOutputPage(scope: Scope, runId: string, nodeKey: string, at: NodeOutputAt) {
+		return toNodeOutputPage(await read<Wire['OutputPage']>(`${runPath(scope, runId)}/output/lines?${queryOf(pageQuery(nodeKey, at))}`));
+	},
+	async searchNodeOutput(scope: Scope, runId: string, nodeKey: string, query: string, from: number, direction: 'forward' | 'backward', signal?: AbortSignal): Promise<NodeOutputSearch> {
+		// A large output is searched a bounded part at a time: carry on from where each part stopped, for a few parts,
+		// then hand back where to search on. A newer search aborts this one.
+		const searchFrom = (start: number) => read<Wire['OutputSearch']>(`${runPath(scope, runId)}/output/search?${queryOf({ node: nodeKey, text: query, from: start, direction })}`, signal);
+		let found = await searchFrom(from);
+		for (let part = 1; part < SEARCH_PARTS && found.line == null && found.continue_from != null; part++) found = await searchFrom(found.continue_from);
+		return { line: found.line ?? null, count: found.count ?? null, rank: found.rank ?? null, continueFrom: found.line == null ? (found.continue_from ?? null) : null };
+	},
+	async countNodeOutputMatches(scope: Scope, runId: string, nodeKey: string, query: string, from: number, signal?: AbortSignal): Promise<NodeOutputMatches> {
+		const data = await read<Wire['OutputMatches']>(`${runPath(scope, runId)}/output/matches?${queryOf({ node: nodeKey, text: query, from })}`, signal);
+		return { count: data.count, continueFrom: data.continue_from ?? null };
+	},
+	nodeOutputDownloadUrl(scope: Scope, runId: string, nodeKey: string): string {
+		return `/api/control${runPath(scope, runId)}/output/download?${queryOf({ node: nodeKey })}`;
+	}
+};

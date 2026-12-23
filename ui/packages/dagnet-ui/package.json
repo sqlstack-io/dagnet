@@ -87,6 +87,7 @@
 		"./runs-list/status-line": "./src/runs-list/status-line.ts",
 		"./runs-list/types": "./src/runs-list/types.ts",
 		"./run-wire": "./src/run-wire.ts",
+		"./output-wire": "./src/output-wire.ts",
 		"./runs": "./src/runs.ts",
 		"./selector-suggest": "./src/selector-suggest.ts",
 		"./stamps": "./src/stamps.ts",
