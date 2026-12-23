@@ -497,7 +497,7 @@ impl OutputCaptureDispatcher {
                             let buffer =
                                 std::mem::replace(&mut state.buffer, OutputBuffer::new(limit));
                             let (buffer, draft) =
-                                output_loss_summary(buffer, &state.queue, "Dagnet");
+                                output_loss_summary(buffer, &state.queue, host().product_name);
                             state.buffer = buffer;
                             Some(draft)
                         }

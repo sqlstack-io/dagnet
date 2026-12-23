@@ -15,6 +15,7 @@ pub const DAGNET_HOST: BindingHost = BindingHost {
     log_base: project_base,
     accepted_output: ignore_output,
     output_room: no_wait,
+    product_name: "Dagnet",
     diagnostics: DAGNET_DIAGNOSTIC_NAMES,
 };
 

@@ -12,6 +12,7 @@ pub mod probe_control_database;
 pub mod read_installation;
 pub mod reclaim_sqlite_space;
 pub mod report_session_cut_offs;
+pub mod reserved_reads;
 pub mod running_schedules;
 pub mod scan_health_pages;
 pub mod store_bytes;

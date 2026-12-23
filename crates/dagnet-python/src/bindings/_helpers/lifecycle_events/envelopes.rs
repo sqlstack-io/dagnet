@@ -1,6 +1,7 @@
 //! Lifecycle event and diagnostic log envelopes, run bounds and operation field rules.
 
 use crate::bindings::_helpers::python::bridge::optional_text;
+use crate::bindings::_helpers::python::host::host;
 use dagnet_core::lifecycle_events::constants::INVOCATION_SEQUENCE_PROBLEM;
 use dagnet_core::lifecycle_events::main::diagnostic_severity_problem::diagnostic_severity_problem;
 use dagnet_core::lifecycle_events::main::diagnostic_version_problem::diagnostic_version_problem;
@@ -277,7 +278,7 @@ pub(crate) fn validated_operation_hook_fields<'py>(
     Ok(result)
 }
 
-/// Validate that a producer other than Dagnet names its version.
+/// Validate that a producer other than the host's own names its version.
 #[pyfunction(name = "validate_lifecycle_producer")]
 #[pyo3(signature = (*, producer, producer_version))]
 pub(crate) fn producer_check(
@@ -287,8 +288,9 @@ pub(crate) fn producer_check(
     match producer_version_problem(
         optional_text(producer)?.as_deref(),
         !producer_version.is_none(),
+        host().diagnostics.producer,
     ) {
-        Some(problem) => Err(validation_error(producer.py(), problem)),
+        Some(problem) => Err(validation_error(producer.py(), &problem)),
         None => Ok(()),
     }
 }

@@ -161,6 +161,11 @@ rule = "FPRSL105"
 path = "crates/dagnet-python/src/bindings/main/invocation_context.rs"
 reason = "Host extensions such as SQLBuild read the invocation context natively for their own run history and command payloads; those hosts live outside this workspace."
 
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/health/main/reserved_reads.rs"
+reason = "Host extensions such as SQLBuild share the server's liveness read connection through it; those hosts live outside this workspace."
+
 [targets.rust.rule_options.FPRSR311]
 allowed_entries = [
     "Cargo.toml",

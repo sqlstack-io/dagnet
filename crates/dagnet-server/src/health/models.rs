@@ -588,7 +588,7 @@ impl Liveness {
     pub fn server(store: &ControlStore) -> Self {
         Self {
             store: store.clone(),
-            reads: crate::health::_helpers::reserved_reads::reserved_reads(store),
+            reads: crate::health::main::reserved_reads::reserved_reads(store),
         }
     }
 
