@@ -7,6 +7,7 @@ pub(crate) mod events;
 pub(crate) mod finished_nodes;
 pub(crate) mod missing_secrets;
 pub(crate) mod nodes;
+pub(crate) mod person_run_read;
 pub(crate) mod projection;
 pub(crate) mod publish_change;
 pub(crate) mod queued;

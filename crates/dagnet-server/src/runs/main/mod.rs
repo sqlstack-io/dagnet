@@ -5,6 +5,7 @@ pub mod groups;
 pub mod history;
 pub mod lifecycle;
 pub mod liveness;
+pub mod person;
 pub mod queue;
 pub mod recall_delivery;
 pub mod requests;

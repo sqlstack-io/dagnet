@@ -63,7 +63,7 @@ impl AssetRun {
         insert_pending_nodes(tx, nodes).await
     }
 
-    fn project(&self) -> QueuedRun<'_> {
+    pub(super) fn project(&self) -> QueuedRun<'_> {
         QueuedRun {
             admission: self.admission(),
             image_id: None,
@@ -78,7 +78,7 @@ impl AssetRun {
             trigger_id: Some(self.trigger_id),
             tick_id: self.tick_id,
             rerun_of_run_id: None,
-            requested_by: "system:scheduler",
+            requested_by: crate::scheduler::constants::SCHEDULER_ACTOR,
             selection: &self.selection,
             pending: self.selection.len(),
             stored: json!(self),

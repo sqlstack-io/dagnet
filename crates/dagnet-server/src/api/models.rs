@@ -590,6 +590,35 @@ pub struct CachedJson {
 pub struct ReadQuery {
     pub limit: Option<u32>,
 }
+/// A page of runs, newest first; the `before_*` pair names the last run of the previous page, and `node` keeps the runs that select that node. `queued` lists the queue instead.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunsQuery {
+    pub limit: Option<u32>,
+    #[serde(default)]
+    pub queued: bool,
+    pub before_queued_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub before_run_id: Option<Uuid>,
+    pub node: Option<String>,
+}
+
+/// The version of a run's nodes a page holds, from the last answer it applied.
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(deny_unknown_fields)]
+pub struct RunNodeChangesQuery {
+    /// The `version` of the last answer; without it, every node.
+    pub since: Option<i64>,
+}
+
+/// The version of a run's family a page holds, from the last answer it applied.
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(deny_unknown_fields)]
+pub struct RunFamilyQuery {
+    /// The `version` of the last answer; without it, every run.
+    pub since: Option<i64>,
+}
 /// The server's version, storage, sign-in and retention, for administrators.
 #[derive(Clone, Debug, Serialize, utoipa::ToSchema)]
 pub struct ServerSettings {
@@ -783,13 +812,24 @@ pub(crate) struct PublicationApproval {
 }
 /// The schemas the shared routes reference that `dgn server` supplies.
 #[derive(Debug, utoipa::OpenApi)]
-#[openapi(components(schemas(
-    crate::access::models::PersonAccess,
-    crate::access::models::LocationAccess,
-    crate::api::types::StandaloneBootstrap,
-    crate::api::types::StandaloneChangeNotice,
-    crate::api::types::StandalonePlatformEvent,
-    crate::api::types::StandalonePersonPlatformEvent,
-    crate::api::types::StandalonePersonPlatformEventPage
-)))]
+#[openapi(
+    paths(
+        crate::api::_helpers::transport::asset_runs::runs,
+        crate::api::_helpers::transport::asset_runs::run_nodes,
+        crate::api::_helpers::transport::asset_runs::run_node_changes,
+        crate::api::_helpers::transport::asset_runs::run_family,
+        crate::api::_helpers::transport::asset_runs::run_root_failures,
+        crate::api::_helpers::transport::asset_runs::run_edges,
+        crate::api::_helpers::transport::asset_runs::node_runs
+    ),
+    components(schemas(
+        crate::access::models::PersonAccess,
+        crate::access::models::LocationAccess,
+        crate::api::types::StandaloneBootstrap,
+        crate::api::types::StandaloneChangeNotice,
+        crate::api::types::StandalonePlatformEvent,
+        crate::api::types::StandalonePersonPlatformEvent,
+        crate::api::types::StandalonePersonPlatformEventPage
+    ))
+)]
 pub struct StandaloneContract;

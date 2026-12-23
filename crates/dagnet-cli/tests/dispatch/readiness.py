@@ -336,6 +336,49 @@ trusted_peers = ["127.0.0.1"]
         run_record = json.loads(invoke("runs", "show", run_id, *scope, "--json"))["run"]
         assert run_record["run_id"] == run_id and run_record["status"] == "success"
         print("PASS run record")
+        base = f"{origin}/api/control/locations/{location}/targets/local"
+
+        def read(path):
+            with urlopen(Request(base + path, headers=headers), timeout=5) as reply:
+                return json.loads(reply.read())
+
+        listed = read("/runs?limit=5")
+        (row,) = [row for row in listed["runs"] if row["run_id"] == run_id]
+        assert row["kind"] == "job" and row["origin"] == "schedule"
+        assert row["job_key"] == "orders_job" and row["status"] == "success"
+        assert {"asset:orders", "check:counted"} <= set(row["selection"]), row
+        assert listed["unreadable"] == []
+        assert read("/runs?node=asset:orders&limit=5")["runs"][0]["run_id"] == run_id
+        family = read(f"/runs/{run_id}/family")
+        assert family["full"] and run_id in family["run_ids"], family
+        nodes = {node["node_key"]: node["status"] for node in read(f"/runs/{run_id}/nodes")}
+        assert nodes["asset:orders"] == "success", nodes
+        assert nodes.get("check:counted", "success") == "success", nodes
+        changes = read(f"/runs/{run_id}/node-changes")
+        assert changes["full"] and changes["runs"][0]["run_id"] == run_id, changes
+        assert {"from": "asset:orders", "to": "check:counted"} in read(f"/runs/{run_id}/edges")
+        assert read(f"/runs/{run_id}/root-failures") == []
+        assert read("/nodes/asset:orders/runs")[0]["run_id"] == run_id
+        try:
+            with urlopen(Request(base + f"/runs/{UUID(int=1)}/nodes", headers=headers), timeout=5):
+                raise AssertionError("an unknown run must not be found")
+        except HTTPError as error:
+            assert error.code == 404
+        try:
+            with urlopen(
+                Request(
+                    origin + "/api/control/runs/cancel",
+                    data=json.dumps({"run_id": run_id}).encode(),
+                    headers=headers,
+                ),
+                timeout=5,
+            ):
+                raise AssertionError("dgn server must refuse run changes")
+        except HTTPError as error:
+            assert error.code == 400
+            assert "cannot change runs yet" in error.read().decode()
+        assert "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/edges" in contract["paths"]
+        print("PASS run reads")
         assert "verified 17 orders" in invoke("logs", run_id, *scope)
         check = ["logs", run_id, *scope, "--node", "check:counted", "--stream"]
         assert "verified 17 orders" in invoke(*check, "stdout")

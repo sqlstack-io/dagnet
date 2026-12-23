@@ -528,3 +528,24 @@ pub trait RunRequestFields:
 
 /// A queued member that ends skipped, with the job it depends on that ended without success, the root cause first.
 pub(crate) type MemberSkip<'a, R> = (&'a R, crate::groups::models::JobGroupMember<'a>);
+
+/// What a host adds to the run core's reads for a person: the runs as that person may see them, and the lineage between a run's nodes.
+pub trait RunReadHost: RunHost {
+    /// `runs` as the person sees them on the target, whose current nodes are `nodes`.
+    fn shown_runs(
+        transaction: ControlTransaction,
+        principal_id: Uuid,
+        target: (Uuid, &str, BTreeSet<String>),
+        runs: Vec<Self::Record>,
+    ) -> impl Future<Output = Result<(ControlTransaction, Vec<Self::Record>), ControlError>> + Send;
+    /// Edges between the nodes of the run and its member runs.
+    fn run_edges(
+        transaction: ControlTransaction,
+        run_id: Uuid,
+    ) -> impl Future<
+        Output = Result<
+            (ControlTransaction, Vec<crate::runs::models::RunEdgeRecord>),
+            ControlError,
+        >,
+    > + Send;
+}

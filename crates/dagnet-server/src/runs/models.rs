@@ -203,11 +203,16 @@ pub struct UnreadableRun {
     pub error: String,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+/// A run and the runs its page shows beside it (its group run, member runs, the run it reruns and its reruns), changed since a version.
+#[derive(Debug, Deserialize, Serialize, utoipa::ToSchema)]
 pub struct FamilyPage<R> {
+    /// The version this answer brings the page to: the newest storage ID of an event of any of these runs. Pass it as `since` on the next read.
     pub version: i64,
+    /// Whether `runs` holds every run of the family: the answer to a read without `since`, or with one newer than `version`.
     pub full: bool,
+    /// Every run of the family, newest first; a run the page holds that is not here is gone.
     pub run_ids: Vec<Uuid>,
+    /// Newest first: every run in a full answer, otherwise each run whose version moved past `since`.
     pub runs: Vec<R>,
 }
 
@@ -823,4 +828,40 @@ pub struct AppendedEvent {
     pub storage_id: Option<i64>,
     /// The store already held a different fact under the event's ID.
     pub conflicting: bool,
+}
+
+/// A listing of runs: those it read, and a marker for each row in the same window it couldn't read.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunListing<R> {
+    /// Newest first, or the queue in claim order.
+    pub runs: Vec<R>,
+    /// Rows of the same window that couldn't be read, in the same order; together with `runs` they hold at most the listing's limit.
+    pub unreadable: Vec<UnreadableRun>,
+}
+
+/// A run's and its member runs' nodes changed since a version, by run, oldest run first.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunNodeChanges<N> {
+    /// The version this answer brings the page to: the newest storage ID of an event that changed these runs' nodes. Pass it as `since` on the next read.
+    pub version: i64,
+    /// Whether this is every node of every run, which replaces all the page holds.
+    pub full: bool,
+    /// Every run in a full answer; otherwise only the runs with changes.
+    pub runs: Vec<N>,
+}
+
+/// One build attempt of a node by a run in this target; the same metadata as the run's node list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct NodeRunRecord {
+    pub run_id: Uuid,
+    pub job_key: Option<String>,
+    pub queued_at: DateTime<Utc>,
+    pub status: String,
+    pub started_at: Option<DateTime<Utc>>,
+    pub ended_at: Option<DateTime<Utc>>,
+    pub rows_affected: Option<i64>,
+    /// Rows in a table the build rebuilt, counted after it; None for other builds.
+    pub table_rows: Option<i64>,
+    pub error_code: Option<String>,
+    pub skipped_because_of: Option<String>,
 }

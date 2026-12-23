@@ -837,6 +837,7 @@ paths = [
 rules = ["FPRSL105"]
 reason = "SQLBuild's run host calls these generic run core entry points; the fake-host contract tests in dagnet-server cover them here."
 paths = [
+    "crates/dagnet-server/src/api/main/transport/runs_listing.rs",
     "crates/dagnet-server/src/group_outcomes/main/held_back.rs",
     "crates/dagnet-server/src/group_outcomes/main/standing_seeds.rs",
     "crates/dagnet-server/src/runs/main/execution/advance_groups.rs",

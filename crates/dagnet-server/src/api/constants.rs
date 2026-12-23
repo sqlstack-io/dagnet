@@ -116,3 +116,15 @@ pub const STANDALONE_UNMOUNTED_PATHS: [&str; 7] = [
     "/api/locations/{location_id}/work/{request_id}/progress",
     "/api/runs/{run_id}/output/batches",
 ];
+
+/// The run changes the shared contract names, which `dgn server` refuses until it runs them through the run core.
+pub(crate) const STANDALONE_RUN_CHANGES: [&str; 8] = [
+    "/api/control/runs",
+    "/api/control/runs/adhoc",
+    "/api/control/runs/adhoc/check",
+    "/api/control/runs/cancel",
+    "/api/control/runs/rerun",
+    "/api/control/runs/retry-member",
+    "/api/control/runs/cancel-member",
+    "/api/control/runs/{run_id}/confirm-stopped",
+];
