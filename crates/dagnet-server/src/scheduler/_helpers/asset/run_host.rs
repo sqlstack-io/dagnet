@@ -80,14 +80,16 @@ impl RunRequestFields for AssetRun {
         self.write_set = write_set;
     }
     fn requested_by(&self) -> &str {
-        crate::scheduler::constants::SCHEDULER_ACTOR
+        self.requested_by
+            .as_deref()
+            .unwrap_or(crate::scheduler::constants::SCHEDULER_ACTOR)
     }
     fn set_requested_by(&mut self, _: String) {}
     fn kind(&self) -> RunKind {
         RunKind::Job
     }
     fn priority(&self) -> i64 {
-        0
+        self.priority
     }
     fn chain_run_id(&self) -> Option<Uuid> {
         None
@@ -96,7 +98,9 @@ impl RunRequestFields for AssetRun {
         None
     }
     fn origin(&self) -> RunOrigin {
-        if self.tick_id.is_some() {
+        if self.requested_by.is_some() {
+            RunOrigin::Manual
+        } else if self.tick_id.is_some() {
             RunOrigin::Schedule
         } else {
             RunOrigin::Sensor

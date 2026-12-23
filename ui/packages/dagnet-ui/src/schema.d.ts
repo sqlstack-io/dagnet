@@ -777,6 +777,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refuses each change to a run: the asset scheduler starts, cancels and retries runs itself until `dgn server` can. */
+        post: operations["requestJobRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/triggers": {
         parameters: {
             query?: never;
@@ -907,6 +924,25 @@ export interface components {
          * @enum {string}
          */
         ApiErrorCode: "invalid_request" | "malformed_body" | "wrong_shape" | "body_too_large" | "unsupported_media_type" | "conflict" | "not_checking_in" | "unregistered_instance" | "unreadable_snapshot" | "rate_limited" | "release_mismatch" | "other";
+        /** @description A person asks `dgn server` to run a published job now; the server resolves the selectors, never the caller. */
+        AssetJobRunRequest: {
+            /** @description Leave nodes out of the job with `dgn build` selectors. */
+            exclude?: string[];
+            job_key: string;
+            /** Format: uuid */
+            location_id: string;
+            /** Format: int64 */
+            priority: number;
+            reason: string;
+            /**
+             * Format: uuid
+             * @description A new random (UUID v4) or time-ordered (UUID v7) ID; resending it with the same request changes nothing.
+             */
+            run_id: string;
+            /** @description Narrow the job with `dgn build` selectors; only nodes already in the job can remain. */
+            select?: string[];
+            target: string;
+        };
         /** @description One node of an asset run. */
         AssetNodeRecord: {
             /** Format: date-time */
@@ -4853,6 +4889,56 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    requestJobRun: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetJobRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the run was queued now; false when the same run ID already queued the same request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            /** @description No such job, a run ID reused for another request, or selectors that leave nothing or drop an upstream asset */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
             };
         };
     };

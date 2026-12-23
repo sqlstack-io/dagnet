@@ -1,0 +1,191 @@
+//! Read, refuse and narrow the published job a person asks `dgn server` to run.
+
+use std::collections::{BTreeSet, HashMap};
+
+use uuid::Uuid;
+
+use crate::access::models::Action;
+use crate::api::models::DefaultRole;
+use crate::declarations::models::JobDefinition;
+use crate::scheduler::constants::CHECK_KIND;
+use crate::scheduler::models::{AssetJobRunRequest, AssetNode};
+use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
+use dagnet_auth::access::models::PermissionScope;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::{decompress::decompress, query::query};
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+
+/// The job as the target's current snapshot publishes it, with that snapshot's ID.
+pub(crate) async fn current_job(
+    transaction: ControlTransaction,
+    request: &AssetJobRunRequest,
+) -> Result<
+    (
+        ControlTransaction,
+        Option<(Uuid, JobDefinition<serde_json::Value>)>,
+    ),
+    ControlError,
+> {
+    let (transaction, rows) = query(transaction,
+        "SELECT j.snapshot_id, j.definition_json FROM {prefix}jobs j JOIN {prefix}current_snapshots c ON c.location_id=j.location_id \
+         AND c.target=j.target AND c.snapshot_id=j.snapshot_id WHERE j.location_id=$1 AND j.target=$2 AND j.job_key=$3 AND j.kind='job'",
+        vec![Parameter::Id(request.location_id), Parameter::Text(request.target.clone()), Parameter::Text(request.job_key.clone())]).await?;
+    let invalid = |error: serde_json::Error| ControlError::Invalid(error.to_string());
+    let job = rows
+        .into_iter()
+        .next()
+        .map(|row| {
+            Ok::<_, ControlError>((
+                serde_json::from_value(row["snapshot_id"].clone()).map_err(invalid)?,
+                serde_json::from_value(row["definition_json"].clone()).map_err(invalid)?,
+            ))
+        })
+        .transpose()?;
+    Ok((transaction, job))
+}
+
+/// An unknown job is refused like a forbidden one unless the person may run every node of the target.
+pub(crate) async fn refuse_unknown_job(
+    transaction: ControlTransaction,
+    (context, principal): (&AuditContext, Uuid),
+    (request, default_role): (&AssetJobRunRequest, DefaultRole),
+) -> Result<(ControlTransaction, bool), ControlError> {
+    let (transaction, rows) = query(transaction,
+        "SELECT n.node_key FROM {prefix}snapshot_nodes n JOIN {prefix}current_snapshots c ON c.snapshot_id=n.snapshot_id \
+         WHERE c.location_id=$1 AND c.target=$2",
+        vec![Parameter::Id(request.location_id), Parameter::Text(request.target.clone())]).await?;
+    let nodes: BTreeSet<String> = rows
+        .iter()
+        .filter_map(|row| row["node_key"].as_str().map(str::to_owned))
+        .collect();
+    authorize_person(
+        transaction,
+        (context, principal),
+        &PermissionScope {
+            nodes,
+            ..PermissionScope::action(Action::JobRun, Some((request.location_id, &request.target)))
+        },
+        default_role,
+    )
+    .await?;
+    Err(ControlError::Invalid(format!(
+        "no job {} is published in this location and target",
+        request.job_key
+    )))
+}
+
+/// The job's nodes `request`'s selectors keep, resolved over every asset and check of the job's snapshot.
+pub(crate) async fn narrowed_selection(
+    transaction: ControlTransaction,
+    (snapshot_id, job): (Uuid, &JobDefinition<serde_json::Value>),
+    request: &AssetJobRunRequest,
+) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
+    let (transaction, nodes) = asset_nodes(transaction, snapshot_id).await?;
+    let selection = narrow(
+        &nodes,
+        &job.selection,
+        (&request.select.join(" "), &request.exclude.join(" ")),
+    )
+    .map_err(ControlError::Invalid)?;
+    Ok((transaction, selection))
+}
+
+/// The nodes of `job_selection` that `select` (or everything) less `exclude` keeps, as `dgn build` resolves them over `nodes`; refused when that leaves nothing or drops an asset's upstream asset.
+pub(crate) fn narrow(
+    nodes: &[AssetNode],
+    job_selection: &BTreeSet<String>,
+    (select, exclude): (&str, &str),
+) -> Result<BTreeSet<String>, String> {
+    let keys: HashMap<String, &AssetNode> = nodes
+        .iter()
+        .map(|node| (bare_name(&node.key), node))
+        .collect();
+    let order = dagnet_planner::plan::main::asset_order::asset_order(
+        nodes
+            .iter()
+            .map(|node| {
+                let parents = node.depends_on.iter().map(|key| bare_name(key)).collect();
+                (bare_name(&node.key), parents)
+            })
+            .collect(),
+        nodes
+            .iter()
+            .map(|node| (bare_name(&node.key), node.tags.clone()))
+            .collect(),
+        nodes
+            .iter()
+            .filter(|node| node.check)
+            .map(|node| bare_name(&node.key))
+            .collect(),
+        (select, exclude, false),
+    )?;
+    let kept: Vec<&AssetNode> = order
+        .iter()
+        .filter_map(|name| keys.get(name).copied())
+        .filter(|node| job_selection.contains(&node.key))
+        .collect();
+    let selection: BTreeSet<String> = kept.iter().map(|node| node.key.clone()).collect();
+    if selection.is_empty() {
+        return Err("the selectors leave nothing of the job to run".into());
+    }
+    for node in kept {
+        if let Some(missing) = node
+            .depends_on
+            .iter()
+            .find(|parent| !selection.contains(*parent))
+        {
+            return Err(format!(
+                "Include upstream {} with +{}",
+                bare_name(missing),
+                bare_name(&node.key)
+            ));
+        }
+    }
+    Ok(selection)
+}
+
+/// Every asset and check of one snapshot, with its upstream keys and tags.
+async fn asset_nodes(
+    transaction: ControlTransaction,
+    snapshot_id: Uuid,
+) -> Result<(ControlTransaction, Vec<AssetNode>), ControlError> {
+    let body = transaction.hex_column("d.body");
+    let (transaction, rows) = query(
+        transaction,
+        &format!(
+            "SELECT n.node_key, n.node_kind, {body} AS body FROM {{prefix}}snapshot_nodes n \
+             JOIN {{prefix}}node_definitions d ON d.node_hash=n.node_hash \
+             WHERE n.snapshot_id=$1 AND n.node_kind IN ('asset','check')"
+        ),
+        vec![Parameter::Id(snapshot_id)],
+    )
+    .await?;
+    let mut nodes: Vec<AssetNode> = Vec::new();
+    for row in rows {
+        let key = row["node_key"].as_str().unwrap_or_default().to_owned();
+        let node: serde_json::Value = serde_json::from_slice(&decompress(&row["body"])?)
+            .map_err(|error| ControlError::Schema(format!("stored node {key}: {error}")))?;
+        let strings = |field: &str| -> Vec<String> {
+            node["definition"][field]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(serde_json::Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        };
+        nodes.push(AssetNode {
+            check: row["node_kind"] == CHECK_KIND,
+            depends_on: strings("depends_on"),
+            tags: strings("tags"),
+            key,
+        });
+    }
+    Ok((transaction, nodes))
+}
+
+/// A node key without its kind, as selectors name it.
+fn bare_name(key: &str) -> String {
+    key.split_once(':').map_or(key, |(_, name)| name).to_owned()
+}

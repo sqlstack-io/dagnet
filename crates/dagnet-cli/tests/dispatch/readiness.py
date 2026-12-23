@@ -17,7 +17,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-from uuid import UUID
+from uuid import UUID, uuid4
 
 
 def stop(process):
@@ -416,6 +416,48 @@ trusted_peers = ["127.0.0.1"]
         assert "verified 17 orders" in invoke(*check, "stdout")
         assert "verified 17 orders" not in invoke(*check, "stderr")
         print("PASS compute log")
+
+        def launch(request):
+            try:
+                with urlopen(
+                    Request(
+                        origin + "/api/control/runs",
+                        data=json.dumps(request).encode(),
+                        headers=headers,
+                    ),
+                    timeout=5,
+                ) as reply:
+                    return 200, json.loads(reply.read())
+            except HTTPError as error:
+                return error.code, json.loads(error.read())
+
+        manual = {
+            "run_id": str(uuid4()),
+            "location_id": location,
+            "target": "local",
+            "job_key": "orders_job",
+            "reason": "readiness",
+            "priority": 0,
+            "exclude": ["check:counted"],
+        }
+        assert launch(manual) == (200, {"applied": True})
+        assert launch(manual) == (200, {"applied": False})
+        assert launch({**manual, "reason": "another"})[0] == 400
+        unknown = launch({**manual, "run_id": str(uuid4()), "job_key": "missing_job"})
+        assert unknown[0] == 400 and "no job missing_job" in json.dumps(unknown[1]), unknown
+        orphaned = launch({**manual, "run_id": str(uuid4()), "exclude": ["asset:orders"]})
+        assert orphaned[0] == 400 and "Include upstream orders" in json.dumps(orphaned[1]), orphaned
+        wait_for(
+            lambda: db.execute(
+                "SELECT 1 FROM dgn_runs WHERE run_id=? AND origin='manual' AND status='success' AND requested_by LIKE 'principal:%' AND trigger_id IS NULL",
+                (manual["run_id"],),
+            ).fetchone(),
+            server,
+            seconds=150,
+        )
+        nodes = read(f"/runs/{manual['run_id']}/nodes")
+        assert [node["node_key"] for node in nodes] == ["asset:orders"], nodes
+        print("PASS manual launch")
 
 
 if __name__ == "__main__":

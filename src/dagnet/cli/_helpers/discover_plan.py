@@ -13,14 +13,17 @@ from dagnet.provider.models import DiscoveredProvider
 def discover_plan(
     args: SimpleNamespace,
 ) -> tuple[AssetPlan, tuple[DiscoveredProvider, ...]]:
+    claim: dict | None = getattr(args, "claim", None)
+    claimed: list[str] | None = None if claim is None else list(claim["selection"])
     with redirect_stdout(sys.stderr):
         providers: tuple[DiscoveredProvider, ...] = project_providers(
             args.project.parent
         )
         plan: AssetPlan = AssetPlan(
             node_functions(args.project.parent),
-            select=" ".join(args.select),
-            exclude=" ".join(args.exclude),
+            select=" ".join(args.select if claimed is None else claimed),
+            exclude="" if claimed is not None else " ".join(args.exclude),
+            only=None if claimed is None else {key.split(":", 1)[1] for key in claimed},
             no_audits=args.no_audits,
             target=args.target,
             targets=set(args.config["targets"]),

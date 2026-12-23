@@ -1221,6 +1221,7 @@ dependencies = [
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-engine",
+ "dagnet-planner",
  "dagnet-process",
  "dagnet-store",
  "dagnet-worker",
