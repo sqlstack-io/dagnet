@@ -15,7 +15,9 @@ from scripts.clutter_guard.constants import (
     COMPOSE_EXAMPLES,
     COMPOSE_EXPORT_PATTERN,
     CONTENT_PATTERNS,
+    DECISION_NUMBER_PATTERN,
     ENVIRONMENT_VARIABLE_PROSE_PATTERN,
+    ERROR_CODE_DECLARATION_PATTERN,
     PULL_REQUEST_TRIGGER_PATTERN,
     RECORD_DATA_FIELD_PATTERN,
     SECRET_PART_PAIRS,
@@ -31,22 +33,31 @@ from scripts.clutter_guard.constants import (
 from scripts.clutter_guard.models import Finding
 
 
-def file_findings(*, root: Path, path: str) -> list[Finding]:
-    """The content rules the tracked file `path` breaks; none for a binary or missing file."""
+def file_text(*, root: Path, path: str) -> str | None:
+    """The tracked file `path` as text; none for a binary or missing file."""
     file: Path = root / path
     if not file.is_file():
-        return []
+        return None
     data: bytes = file.read_bytes()
     if b"\0" in data[:BINARY_PROBE_BYTES]:
-        return []
-    return text_findings(path=path, text=data.decode("utf-8", errors="replace"))
+        return None
+    return data.decode("utf-8", errors="replace")
 
 
-def text_findings(*, path: str, text: str) -> list[Finding]:
-    """One finding per line and class for every content rule `text` breaks."""
+def declared_error_codes(text: str) -> frozenset[str]:
+    """The `D` error codes `text` declares as Rust `*_CODE` string constants: the product's error-code table."""
+    return frozenset(re.findall(ERROR_CODE_DECLARATION_PATTERN, text))
+
+
+def text_findings(*, path: str, text: str, error_codes: frozenset[str]) -> list[Finding]:
+    """One finding per line and class for every content rule `text` breaks; a declared error code is not a decision reference."""
     spans: list[tuple[str, int, int]] = []
     for clutter_class, pattern in CONTENT_PATTERNS:
-        spans.extend(_pattern_spans(text=text, clutter_class=clutter_class, pattern=pattern))
+        spans.extend(
+            span
+            for span in _pattern_spans(text=text, clutter_class=clutter_class, pattern=pattern)
+            if not (pattern == DECISION_NUMBER_PATTERN and text[span[1] : span[2]] in error_codes)
+        )
     spans.extend(
         (SECRET_VARIABLE_NAME, *span)
         for span in _secret_variables(text)

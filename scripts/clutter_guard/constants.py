@@ -67,8 +67,17 @@ PROCESS_NOTE_PATTERNS: tuple[str, ...] = (
 )
 RUN_RECORD_NAMES: frozenset[str] = frozenset({"runs.toml"})
 SOURCE_FILE_SUFFIXES: tuple[str, ...] = (".rs", ".py")
+CODE_FILE_SUFFIXES: tuple[str, ...] = (".rs", ".py", ".ts", ".js", ".svelte")
+CODE_PATH_PROCESS_NOTE_PATTERNS: tuple[str, ...] = (
+    PROCESS_NOTE_WORD_PATTERN,
+    REVIEW_RECORD_PREFIX_PATTERN,
+)
 
 DECISION_NUMBER_PATTERN: str = r"(?<![A-Za-z0-9])D[0-9]{2,4}(?![A-Za-z0-9])"
+ERROR_CODE_DECLARATION_PATTERN: str = (
+    r"\bconst\s+[A-Z][A-Z0-9_]*_CODE\s*:\s*&(?:'static\s+)?str\s*=\s*\"(D[0-9]{3})\"\s*;"
+)
+ERROR_CODE_SOURCE_SUFFIX: str = ".rs"
 LOWER_CASE_DECISION_NAME_PATTERN: str = (
     r"(?<![A-Za-z0-9_.(:/#=-])d[0-9]{2,4}[a-z]?(?=[-_:]|\s+[a-z])"
     r"|(?<=[(])d[0-9]{2,4}(?=-[a-z])"
@@ -80,7 +89,7 @@ REVIEWER_WORD_PATTERN: str = (
 )
 NUMBERED_RULING_PATTERN: str = r"(?<![A-Za-z0-9])[Rr]uling[s]? [0-9]+"
 NUMBERED_DECISION_PATTERN: str = r"(?<![A-Za-z0-9])[Dd]ecisions? [0-9]+(?![0-9-])"
-NUMBERED_BATCH_PATTERN: str = r"(?<![A-Za-z0-9])[Bb]atch(?:es)? [0-9]+(?![0-9-])"
+NUMBERED_BATCH_PATTERN: str = r"(?<![A-Za-z0-9])Batch(?:es)? [0-9]+(?![0-9-])"
 ABSOLUTE_HOME_PATTERN: str = r"/(?<![\w.~-]/)(?:home|Users)/(?!test/)[A-Za-z0-9._-]+/"
 CONTENT_PATTERNS: tuple[tuple[str, str], ...] = (
     (DECISION_REFERENCE, DECISION_NUMBER_PATTERN),
