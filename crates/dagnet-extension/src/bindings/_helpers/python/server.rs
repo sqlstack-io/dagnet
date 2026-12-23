@@ -219,6 +219,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         Ok(())
     });
     let (end, ended) = tokio::sync::oneshot::channel();
+    let halt = stop.clone();
     let result = {
         let api = serve_http(
             (standby.listener, routes),
@@ -244,6 +245,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
             }
         }
     };
+    halt.send_replace(true);
     while let Some(joined) = roles.join_next().await {
         joined??;
     }
