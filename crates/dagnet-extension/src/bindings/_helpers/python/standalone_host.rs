@@ -98,6 +98,7 @@ impl dagnet_server::api::types::ChangeWatch for StandaloneWatch {
 }
 
 /// `people` with the change feed the store's committed changes reach through `roles`, the server's facts, and `snooze`, read from `[server] attention_snooze`.
+/// The relay never ends by itself, so its role ends when `stopped` turns true: the server waits for every role before it exits.
 pub(crate) async fn person_layers(
     people: axum::Router<ControlStore>,
     store: &ControlStore,
@@ -123,7 +124,6 @@ pub(crate) async fn person_layers(
             ChangeMessage::Resync,
         ),
     );
-    // The relay never ends by itself, and the server waits for every role before it exits.
     let mut stopping = stopped.clone();
     roles.spawn(async move {
         tokio::select! {
