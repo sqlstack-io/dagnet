@@ -69,6 +69,9 @@ pub struct Source {
     pub branch: Option<String>,
     pub commit: Option<String>,
     pub dirty: bool,
+    /// Runs already waiting on the snapshot's name stay on the generation they were queued on instead of moving to this one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pin_queued: bool,
 }
 
 #[derive(Debug)]

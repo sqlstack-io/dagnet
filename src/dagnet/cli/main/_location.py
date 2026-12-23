@@ -35,6 +35,7 @@ def publication_command(args: SimpleNamespace) -> int:
             typed=getattr(args, "snapshot", None),
             client=client,
             no_browser=args.login_no_browser,
+            pin_queued=getattr(args, "pin_queued", False),
         )
         return 0
     location: UUID = UUID(args.location_id)

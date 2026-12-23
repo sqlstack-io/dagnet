@@ -21,6 +21,7 @@ def publish_checkout(
     typed: str | None,
     client: PublicationClient,
     no_browser: bool = False,
+    pin_queued: bool = False,
 ) -> int:
     checkout: Checkout = read_checkout(root=root, typed=typed)
     print(f"Publishing snapshot {checkout.name}...", file=sys.stderr)
@@ -32,6 +33,7 @@ def publish_checkout(
             "branch": checkout.branch,
             "commit": checkout.commit,
             "dirty": bool(checkout.changed_files),
+            **({"pin_queued": True} if pin_queued else {}),
         }
         client.prepare(
             checkout.name,

@@ -2,6 +2,8 @@
 
 use std::collections::BTreeSet;
 
+use chrono::{DateTime, Utc};
+
 use uuid::Uuid;
 
 use crate::access::models::Action;
@@ -21,6 +23,7 @@ use dagnet_store::snapshots::constants::DEFAULT;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::{decompress::decompress, query::query};
 use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::types::Row;
 use serde_json::json;
 
 /// The job as the newest completed publication of snapshot `name` declares it in its manifest, with that publication's snapshot ID.
@@ -58,7 +61,7 @@ pub(crate) async fn waiting_twin(
     };
     let (transaction, rows) = query(
         transaction,
-        "SELECT request_json FROM {prefix}runs WHERE status='queued' AND kind='job' \
+        "SELECT request_json, queued_at FROM {prefix}runs WHERE status='queued' AND kind='job' \
          AND cancel_requested_at IS NULL AND worker_instance IS NULL \
          AND location_id=$1 AND target=$2 AND job_key=$3 ORDER BY queued_at, run_id",
         vec![
@@ -75,10 +78,18 @@ pub(crate) async fn waiting_twin(
         )
     };
     let asked = selectors(&request.select, &request.exclude);
+    let scope = (request.location_id, request.target.as_str(), name);
+    let (transaction, pins) = pinning_publications(transaction, scope).await?;
+    let pinned_at = pins.into_iter().map(|(_, completed_at)| completed_at).max();
     for row in rows {
         let run: AssetRun = serde_json::from_value(row["request_json"].clone())
             .map_err(|error| ControlError::Invalid(format!("queued run: {error}")))?;
-        if run.snapshot.as_deref() == Some(name) && selectors(&run.select, &run.exclude) == asked {
+        let queued_at = time_of(&row, "queued_at")?;
+        let held = pinned_at.is_some_and(|pinned_at| pinned_at > queued_at);
+        if run.snapshot.as_deref() == Some(name)
+            && selectors(&run.select, &run.exclude) == asked
+            && !held
+        {
             return Ok((transaction, Some(run.run_id)));
         }
     }
@@ -95,16 +106,27 @@ pub(crate) async fn named_on_newest(
     };
     let (transaction, rows) = query(
         transaction,
-        "SELECT generation FROM {prefix}publications WHERE snapshot_id=$1",
-        vec![Parameter::Id(run.snapshot_id)],
+        "SELECT p.generation, r.queued_at FROM {prefix}runs r \
+         LEFT JOIN {prefix}publications p ON p.snapshot_id=r.snapshot_id WHERE r.run_id=$1",
+        vec![Parameter::Id(run.run_id)],
     )
     .await?;
-    let own: i64 = rows
-        .first()
-        .and_then(|row| row["generation"].as_i64())
-        .unwrap_or_default();
+    let Some(row) = rows.first() else {
+        return Ok((transaction, None));
+    };
+    let own: i64 = row["generation"].as_i64().unwrap_or_default();
+    let queued_at = time_of(row, "queued_at")?;
     let scope = (run.location_id, run.target.as_str(), name);
-    let (mut transaction, newer) = newer_publications(transaction, scope, (own, i64::MAX)).await?;
+    let (transaction, pins) = pinning_publications(transaction, scope).await?;
+    let wall = pins
+        .into_iter()
+        .filter(|(_, completed_at)| *completed_at > queued_at)
+        .map(|(generation, _)| generation)
+        .min()
+        .unwrap_or(i64::MAX);
+    let (mut transaction, mut newer) =
+        newer_publications(transaction, scope, (own, i64::MAX)).await?;
+    newer.retain(|publication| publication.generation < wall);
     if newer.is_empty() {
         return Ok((transaction, None));
     }
@@ -212,6 +234,41 @@ async fn may_run(
         GrantDecision::Granted(_)
     );
     Ok((transaction, granted))
+}
+
+/// The generation and completion time of each completed publication of snapshot `name` that keeps the runs already waiting on it where they are (`dgn publish --pin-queued`).
+async fn pinning_publications(
+    transaction: ControlTransaction,
+    (location_id, target, name): (Uuid, &str, &str),
+) -> Result<(ControlTransaction, Vec<(i64, DateTime<Utc>)>), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT generation, completed_at, source FROM {prefix}publications \
+         WHERE location_id=$1 AND target=$2 AND name=$3 AND generation IS NOT NULL",
+        vec![
+            Parameter::Id(location_id),
+            Parameter::Text(target.to_owned()),
+            Parameter::Text(name.to_owned()),
+        ],
+    )
+    .await?;
+    let mut pins: Vec<(i64, DateTime<Utc>)> = Vec::new();
+    for row in rows
+        .iter()
+        .filter(|row| row["source"]["pin_queued"] == true)
+    {
+        pins.push((
+            row["generation"].as_i64().unwrap_or_default(),
+            time_of(row, "completed_at")?,
+        ));
+    }
+    Ok((transaction, pins))
+}
+
+/// The time in column `column` of `row`.
+fn time_of(row: &Row, column: &str) -> Result<DateTime<Utc>, ControlError> {
+    serde_json::from_value(row[column].clone())
+        .map_err(|error| ControlError::Invalid(format!("{column}: {error}")))
 }
 
 /// The completed publications of snapshot `name` after generation `after`, newest first and at most `limit`, each with its manifest.

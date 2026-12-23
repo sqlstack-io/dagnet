@@ -571,6 +571,44 @@ trusted_peers = ["127.0.0.1"]
         assert built == {"asset:orders"}, built
         print("PASS waiting run moves to the newest generation")
         print("PASS identical waiting runs join")
+        config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
+        stop(server)
+        server, _ = start("server", "--config", str(config))
+        wait_for(lambda: serving(origin), server)
+        same = ("build", "job:orders_job", "--exclude", "check:counted", "--snapshot", "my_branch", "--json", *scope)
+        pinned = json.loads(invoke(*same))
+        (project / "python/nodes/returns.py").write_text(
+            "from dagnet.assets import asset\n\n\n"
+            '@asset(tags=["daily"])\ndef returns(ctx):\n    """Count returns."""\n    return 4\n'
+        )
+        env[LOCATION_TOKEN_ENV] = json.loads(
+            invoke(
+                "admin", "issue-location-token", location, "--expires-at",
+                (datetime.now(UTC) + timedelta(hours=1)).isoformat(), "--json",
+            )
+        )["bearer"]
+        location_process, _ = start("location", "serve", *scope)
+        del env[LOCATION_TOKEN_ENV]
+        invoke("publish", "--snapshot", "my_branch", "--pin-queued", *scope)
+        stop(location_process)
+        newest = json.loads(invoke(*same))
+        assert not newest["joined"] and newest["run_id"] != pinned["run_id"], newest
+        config.write_text(launched)
+        stop(server)
+        server, _ = start("server", "--config", str(config))
+        wait_for(lambda: serving(origin), server)
+        finished = "SELECT snapshot_id FROM dgn_runs WHERE run_id=? AND status='success'"
+        wait_for(lambda: db.execute(finished, (newest["run_id"],)).fetchone(), server, seconds=150)
+        wait_for(lambda: db.execute(finished, (pinned["run_id"],)).fetchone(), server, seconds=150)
+        on = {
+            run: db.execute(
+                "SELECT p.generation FROM dgn_runs r JOIN dgn_publications p ON p.snapshot_id=r.snapshot_id WHERE r.run_id=?",
+                (run,),
+            ).fetchone()[0]
+            for run in (waiting["run_id"], pinned["run_id"], newest["run_id"])
+        }
+        assert on[pinned["run_id"]] == on[waiting["run_id"]] < on[newest["run_id"]], on
+        print("PASS publish --pin-queued keeps waiting runs")
 
 
 if __name__ == "__main__":
