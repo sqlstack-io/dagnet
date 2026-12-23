@@ -119,13 +119,14 @@ jobs:
         env:
           DAGNET_TEST_CONTROL_POSTGRES_URL: postgres://postgres:test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
           DAGNET_TEST_POSTGRES_CHECKS_PASSWORDS: "1"
-      - name: Check API types and render the fixture host's job
+      - name: Check API types, type-check the UI packages and render the fixture host's job
         working-directory: ui
         env:
           DAGNET_FIXTURE_HOST: ${{ github.workspace }}/target/debug/fixture-host
         run: |
           npm ci
           npm run generate -- --check
+          npm run check
           npm test
       - name: Test the installed Python package
         run: make test
