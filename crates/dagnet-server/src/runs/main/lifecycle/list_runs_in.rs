@@ -19,7 +19,7 @@ pub async fn list_runs_in<H: RunHost>(
             transaction,
             (location_id, target),
             &listing,
-            H::RUN_FIELDS,
+            (H::RUN_FIELDS, H::LISTED_NODE_KINDS),
         )
         .await?;
     let queue = matches!(listing, RunsListing::Queue(_));

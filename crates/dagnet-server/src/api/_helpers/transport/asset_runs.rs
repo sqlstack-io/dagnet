@@ -204,7 +204,7 @@ pub(crate) async fn node_runs(
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<NodeRunRecord>>, ApiError> {
     Ok(Json(
-        read_person_node_runs::<Action>(
+        read_person_node_runs::<AssetRunHost, Action>(
             &store,
             (&context, principal),
             (location_id, &target, &node_key),

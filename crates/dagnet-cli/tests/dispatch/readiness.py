@@ -362,6 +362,8 @@ trusted_peers = ["127.0.0.1"]
         assert {"from": "asset:orders", "to": "check:counted"} in read(f"/runs/{run_id}/edges")
         assert read(f"/runs/{run_id}/root-failures") == []
         assert read("/nodes/asset:orders/runs")[0]["run_id"] == run_id
+        assert read("/nodes/check:counted/runs")[0]["run_id"] == run_id
+        assert read("/runs?node=check:counted&limit=5")["runs"][0]["run_id"] == run_id
         try:
             with urlopen(Request(base + f"/runs/{UUID(int=1)}/nodes", headers=headers), timeout=5):
                 raise AssertionError("an unknown run must not be found")
