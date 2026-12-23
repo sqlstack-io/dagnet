@@ -30,3 +30,7 @@ node_modules/
 dist/
 *.so
 .fensu/
+
+# The built web UI and SvelteKit's generated files
+ui/app/build/
+ui/app/.svelte-kit/

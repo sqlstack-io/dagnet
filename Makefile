@@ -5,8 +5,11 @@ fensu: ## Check Python and Rust structure without building the native extension.
 PYTHON ?= 3.12
 WHEEL_DIR ?= dist/test
 
+# UI=1 embeds the web UI in the wheel, and fails the build when `npm ci && npm run build` has not run in ui/.
+UI ?=
+
 test: ## Build the native wheel and run the standalone suite without SQLBuild.
-	uvx maturin@1.16.0 build --locked --release -i $(PYTHON) --out $(WHEEL_DIR)
+	$(if $(UI),DAGNET_UI_REQUIRED=1) uvx maturin@1.16.0 build --locked --release $(if $(UI),--features ui) -i $(PYTHON) --out $(WHEEL_DIR)
 	$(MAKE) test-wheel
 
 readiness: ## Exercise only the wheel and its declared dependencies.

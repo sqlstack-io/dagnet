@@ -1146,6 +1146,7 @@ dependencies = [
  "dagnet-selector-syntax",
  "dagnet-server",
  "dagnet-store",
+ "dagnet-ui-assets",
  "pyo3",
  "reqwest 0.13.5",
  "serde",
@@ -1285,6 +1286,13 @@ dependencies = [
  "tokio",
  "utoipa",
  "uuid",
+]
+
+[[package]]
+name = "dagnet-ui-assets"
+version = "0.9.1"
+dependencies = [
+ "tempfile",
 ]
 
 [[package]]

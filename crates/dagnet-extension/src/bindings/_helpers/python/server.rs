@@ -1,6 +1,6 @@
 //! Bring up the listener before the database, then hand it to the control API.
 use crate::bindings::_helpers::python::store::{log, open, url};
-use crate::bindings::constants::UI_ASSETS;
+use crate::bindings::_helpers::python::ui_assets::ui_assets;
 use axum::Extension;
 use dagnet_api::api::models::ControlContract;
 use dagnet_commands::argv::main::flag::flag;
@@ -62,7 +62,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         None => None,
         Some(address) => Some(
             start_standby(address, &health, |listener, health, end| {
-                serve_standby(listener, health, (UI_ASSETS, redact_text), async move {
+                serve_standby(listener, health, (ui_assets(), redact_text), async move {
                     drop(end.await);
                 })
             })
@@ -196,7 +196,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
             .with_state(store.clone()),
         (None, address),
         (health.clone(), redact_text),
-        (UI_ASSETS, || {
+        (ui_assets(), || {
             ControlContract::with_csrf_header("x-dgn-csrf")
         }),
     );

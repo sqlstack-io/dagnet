@@ -59,7 +59,8 @@ jobs:
           while IFS= read -r path; do
             case "${path}" in
               "" | README.md | CONTRIBUTING.md | NOTICE | docs/* | .github/dagnet-logo-dark.png | .github/dagnet-logo-light.png) ;;
-              pyproject.toml | src/dagnet/* | crates/* | Cargo.toml | Cargo.lock | .github/workflows/build-distributions.yml | .github/workflows/ci.yml | tests/* | Makefile | scripts/test_sqlbuild.sh)
+              # The app and the UI's dependencies are built into every platform's wheel.
+              pyproject.toml | src/dagnet/* | crates/* | Cargo.toml | Cargo.lock | ui/app/* | ui/package.json | ui/package-lock.json | .github/workflows/build-distributions.yml | .github/workflows/ci.yml | tests/* | Makefile | scripts/test_sqlbuild.sh)
                 code=true
                 package=true ;;
               *) code=true ;;
@@ -119,7 +120,7 @@ jobs:
         env:
           DAGNET_TEST_CONTROL_POSTGRES_URL: postgres://postgres:test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
           DAGNET_TEST_POSTGRES_CHECKS_PASSWORDS: "1"
-      - name: Check API types, type-check the UI packages and render the fixture host's job
+      - name: Check API types, type-check the UI, render the fixture host's job and build the app
         working-directory: ui
         env:
           DAGNET_FIXTURE_HOST: ${{ github.workspace }}/target/debug/fixture-host
@@ -128,8 +129,10 @@ jobs:
           npm run generate -- --check
           npm run check
           npm test
+          npm run build
+      # The wheel embeds the app built above, so the readiness check below opens it from `dgn server`.
       - name: Test the installed Python package
-        run: make test
+        run: make test UI=1
       - name: Check readiness with the installed dgn only
         run: make readiness
       - name: Run a scheduled job with the packaged server and location

@@ -70,12 +70,27 @@ jobs:
         if: matrix.platform.macos-target
         shell: bash
         run: echo "MACOSX_DEPLOYMENT_TARGET=${{ matrix.platform.macos-target }}" >> "${GITHUB_ENV}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      # The wheel embeds these files. Linux wheels build in a container that sees this checkout.
+      - name: Build the web UI
+        working-directory: ui
+        shell: bash
+        run: |
+          npm ci
+          npm run build
       - uses: PyO3/maturin-action@v1
+        env:
+          DAGNET_UI_REQUIRED: "1"
         with:
           command: build
-          args: --release --compression-level 9 --locked --out dist
+          args: --release --compression-level 9 --locked --features ui --out dist
           target: ${{ matrix.platform.target }}
           manylinux: "2_28"
+          docker-options: -e DAGNET_UI_REQUIRED=1
           maturin-version: ${{ env.MATURIN_VERSION }}
       - name: Smoke test the installed wheel
         shell: bash
@@ -90,6 +105,8 @@ jobs:
           # Install this exact wheel, resolving only its dependencies from the index.
           "${bin}/python" -m pip install dist/dagnet-*.whl
           "${bin}/python" -I tests/integration/src/dagnet/__root__/test_wheel.py
+          # A released wheel serves the web UI.
+          "${bin}/python" -I -c "from dagnet import _native; assert _native._UI_ASSET_COUNT > 0"
       - uses: actions/upload-artifact@v4
         with:
           name: dist-wheel-${{ matrix.platform.name }}

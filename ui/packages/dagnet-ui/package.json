@@ -99,6 +99,17 @@
 		"./run-page/picks": "./src/run-page/picks.ts",
 		"./run-page/run-view": "./src/run-page/run-view.ts",
 		"./run-page/state.svelte": "./src/run-page/state.svelte.ts",
+		"./shell/boot-failure": "./src/shell/boot-failure.ts",
+		"./shell/capabilities": "./src/shell/capabilities.ts",
+		"./shell/health-reads": "./src/shell/health-reads.ts",
+		"./shell/nav-drawer.svelte": "./src/shell/nav-drawer.svelte.ts",
+		"./shell/nav": "./src/shell/nav.ts",
+		"./shell/next": "./src/shell/next.ts",
+		"./shell/page-title": "./src/shell/page-title.ts",
+		"./shell/paths": "./src/shell/paths.ts",
+		"./shell/session": "./src/shell/session.ts",
+		"./shell/theme.svelte": "./src/shell/theme.svelte.ts",
+		"./views.css": "./src/views.css",
 		"./*.svelte": "./src/*.svelte"
 	},
 	"dependencies": {

@@ -74,6 +74,7 @@ dagnet-server = { path = "crates/dagnet-server" }
 dagnet-selector-syntax = { path = "crates/dagnet-selector-syntax" }
 dagnet-cursor = { path = "crates/dagnet-cursor" }
 dagnet-process = { path = "crates/dagnet-process" }
+dagnet-ui-assets = { path = "crates/dagnet-ui-assets" }
 subtle = "2"
 tempfile = "3"
 proptest = "1"

@@ -1,0 +1,400 @@
+/* The classes the shared views are drawn with: list tables, tags, status labels, checkboxes, toggles, placeholder
+   bars, run state marks and pressed filters. An app imports this after the kit's theme. */
+
+/* The lighter bracketed part of a button label, e.g. the "(+65)" of "Build 30 changed (+65)". */
+.label-extra {
+	opacity: 0.72;
+	font-weight: 400;
+}
+
+/* Shared list-table treatment (Catalog/Runs/Jobs/Triggers/Checks/Providers).
+   Dagster-like: row dividers only, muted sentence-case header, one text scale,
+   mono only for genuinely code-y values (.code / <code>). */
+.sb-list {
+	width: 100%;
+	font-family: var(--font-sans);
+	font-size: 12.5px;
+	border-collapse: separate !important;
+	border-spacing: 0;
+}
+.sb-list thead th {
+	position: sticky;
+	top: 0;
+	z-index: 5;
+	height: 36px;
+	padding: 0 16px;
+	border-bottom: 1px solid var(--border);
+	background: var(--background);
+	color: var(--muted-foreground);
+	font-size: 12px;
+	font-weight: 500;
+	text-align: left;
+	white-space: nowrap;
+}
+/* While the loading rows show, the header keeps its height but not its text: its columns are sized from
+   the header alone until the rows arrive, so it would visibly reflow. Header and rows then appear together. */
+.sb-list:has(tr.load-row[role='status']) thead th {
+	color: transparent;
+}
+.sb-list tbody td {
+	padding: 10px 16px;
+	border-bottom: 1px solid var(--border);
+	vertical-align: middle;
+}
+.sb-list th:first-child,
+.sb-list td:first-child {
+	padding-left: 20px;
+}
+.sb-list th:last-child,
+.sb-list td:last-child {
+	padding-right: 20px;
+}
+.sb-list tbody tr {
+	cursor: pointer;
+}
+.sb-list tbody tr:hover {
+	background: var(--sb-hover);
+}
+/* A list whose rows open nothing. */
+.sb-list.static tbody tr {
+	cursor: default;
+}
+/* A row that opens in place: a click anywhere on it toggles it, its chevron brightens on hover,
+   and a name that drills in underlines. */
+.sb-list tbody tr.expandable {
+	cursor: pointer;
+}
+.sb-list tbody tr.expandable:hover {
+	background: var(--sb-hover);
+}
+.sb-list tbody tr.expandable:hover .chevron,
+.sb-list tbody tr.expandable:hover .chev {
+	color: var(--foreground);
+}
+.sb-list tbody tr.expandable:hover .row-name:not(.plain) {
+	text-decoration: underline;
+}
+/* A short list inside a page section, such as a plan's nodes: tighter rows. */
+.sb-list.compact tbody td {
+	padding-top: 5px;
+	padding-bottom: 5px;
+}
+/* A list inside a panel, under the panel's own heading. */
+.sb-list.framed {
+	border-top: 1px solid var(--border);
+}
+.sb-list .code,
+.sb-list code {
+	font-family: var(--font-mono);
+	font-size: 12px;
+}
+.sb-list .num {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+.sb-list .muted {
+	color: var(--muted-foreground);
+}
+.sb-list .cell-name {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+.sb-list .cell-name > svg {
+	flex: 0 0 auto;
+	color: var(--muted-foreground);
+}
+.sb-list .cell-name a,
+.sb-list .cell-name strong {
+	color: var(--foreground);
+	font-size: 13px;
+	font-weight: 500;
+}
+.sb-list .cell-name a:hover {
+	color: var(--primary);
+}
+/* A name too long for its column ends in an ellipsis, with its full text on hover, instead of being cut. */
+.sb-list .cell-name > .min-w-0 > a,
+.sb-list .cell-name > .min-w-0 > button {
+	display: block;
+	width: fit-content;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+/* Descriptions don't wrap; the width limit stops one long description widening its column and
+   pushing the rest of the table off-screen. */
+.sb-list .cell-desc {
+	max-width: 480px;
+	margin-top: 1px;
+	overflow: hidden;
+	color: var(--muted-foreground);
+	font-size: 12px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* A warning under a cell's value, with an icon: it wraps instead of clipping, since the whole warning matters. */
+.sb-list .cell-desc.cell-warning {
+	display: flex;
+	align-items: flex-start;
+	gap: 4px;
+	color: var(--sb-warning);
+	white-space: normal;
+}
+.sb-list .cell-desc.cell-warning > svg {
+	flex-shrink: 0;
+	margin-top: 0.3em;
+}
+.sb-list .link {
+	color: var(--primary);
+}
+.sb-list .link:hover {
+	text-decoration: underline;
+}
+.sb-list .empty {
+	padding: 48px 20px;
+	color: var(--muted-foreground);
+	text-align: center;
+	cursor: default;
+}
+.sb-list-wrap {
+	min-height: 0;
+	flex: 1;
+	overflow: auto;
+}
+/* table pill (Dagster-style): wrap discrete values so cells read as objects */
+.sb-tag {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	background: var(--sb-hover);
+	border: 0;
+	border-radius: var(--radius);
+	padding: 2px 7px;
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--muted-foreground);
+	white-space: nowrap;
+}
+.sb-tag .sb-tag-ico {
+	color: var(--sb-text-faint);
+}
+/* A tag that flags something to look at, e.g. "warnings". */
+.sb-tag.warn {
+	background: color-mix(in srgb, var(--sb-warning) 14%, transparent);
+	color: var(--sb-warning);
+}
+/* status label: coloured dot + plain label (no tinted pill) */
+.sb-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	color: var(--foreground);
+	font-size: 12.5px;
+	font-weight: 500;
+	white-space: nowrap;
+	text-transform: capitalize;
+}
+.sb-status > span:first-child {
+	width: 8px !important;
+	height: 8px !important;
+	border-radius: 50% !important;
+	background: var(--tone) !important;
+}
+/* styled checkbox (replaces the chunky native accent-color box) */
+.sb-check {
+	appearance: none;
+	-webkit-appearance: none;
+	width: 14px;
+	height: 14px;
+	border: 1.5px solid var(--border-strong);
+	border-radius: var(--radius);
+	background: transparent;
+	cursor: pointer;
+	position: relative;
+	vertical-align: middle;
+	transition:
+		background 0.12s,
+		border-color 0.12s;
+}
+.sb-check:hover {
+	border-color: var(--muted-foreground);
+}
+.sb-check:checked {
+	background: var(--primary);
+	border-color: var(--primary);
+}
+.sb-check:checked::after {
+	content: '';
+	position: absolute;
+	left: 4px;
+	top: 1px;
+	width: 4px;
+	height: 8px;
+	border: solid #fff;
+	border-width: 0 2px 2px 0;
+	transform: rotate(45deg);
+}
+.sb-check:indeterminate {
+	background: var(--primary);
+	border-color: var(--primary);
+}
+.sb-check:indeterminate::after {
+	content: '';
+	position: absolute;
+	left: 2px;
+	top: 4.5px;
+	width: 7px;
+	height: 2px;
+	background: #fff;
+}
+.sb-check:disabled {
+	cursor: not-allowed;
+	opacity: 0.45;
+}
+/* paused/disabled row: dim the row content (toggle keeps its own colour) */
+.sb-row-off td {
+	opacity: 0.6;
+}
+.sb-toggle {
+	position: relative;
+	width: 28px;
+	height: 16px;
+	flex: 0 0 28px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--border-strong);
+	transition: background 0.15s;
+}
+.sb-toggle.on {
+	background: var(--sb-success);
+}
+.sb-toggle::after {
+	content: '';
+	position: absolute;
+	top: 2px;
+	left: 2px;
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	background: #fff;
+	transition: left 0.15s;
+}
+.sb-toggle.on::after {
+	left: 14px;
+}
+.sb-toggle:disabled {
+	cursor: not-allowed;
+	opacity: 0.55;
+}
+/* Moved on the click, waiting for the server to answer. */
+.sb-toggle[aria-busy='true'] {
+	cursor: progress;
+	animation: sb-toggle-pending 0.8s ease-in-out infinite alternate;
+}
+@keyframes sb-toggle-pending {
+	to {
+		opacity: 0.5;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.sb-toggle[aria-busy='true'] {
+		animation: none;
+		opacity: 0.6;
+	}
+}
+
+/* Placeholder bars a page shows while a read has nothing to show yet. */
+.sb-skeleton {
+	display: block;
+	height: 10px;
+	border-radius: var(--radius);
+	/* Mixed from the text colour, so the bar and its sheen stand out from any surface in both themes. */
+	background: linear-gradient(
+		90deg,
+		color-mix(in srgb, var(--foreground) 8%, transparent) 0%,
+		color-mix(in srgb, var(--foreground) 18%, transparent) 50%,
+		color-mix(in srgb, var(--foreground) 8%, transparent) 100%
+	);
+	background-size: 200% 100%;
+	animation: sb-shimmer 1.2s ease-in-out infinite;
+}
+@keyframes sb-shimmer {
+	from {
+		background-position: 100% 0;
+	}
+	to {
+		background-position: -100% 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.sb-skeleton {
+		animation: none;
+	}
+}
+
+/* A run state's mark, alike in the run tree and on graph cards. Colour is never the only cue: running
+   pulses (the one thing that moves), waiting is a hollow ring, skipped a struck-through ring, and not
+   run (its run stopped first) a dashed ring. */
+.sb-mark {
+	width: 8px;
+	height: 8px;
+	flex: none;
+	border-radius: 50%;
+	background: var(--tone);
+}
+.sb-mark[data-state='running'] {
+	background: var(--sb-running);
+	animation: sb-pulse 1.6s ease-in-out infinite;
+}
+/* Every node done while its run goes on: filled as built, or as failed when a node failed or didn't run, and
+   pulsing as running until the run ends. */
+.sb-mark[data-state='finishing'] {
+	background: var(--sb-success);
+	animation: sb-pulse 1.6s ease-in-out infinite;
+}
+.sb-mark[data-state='finishing_failed'] {
+	background: var(--sb-error);
+	animation: sb-pulse 1.6s ease-in-out infinite;
+}
+.sb-mark[data-state='waiting'] {
+	background: transparent;
+	box-shadow: inset 0 0 0 1.5px var(--sb-text-faint);
+}
+.sb-mark[data-state='not_run'] {
+	background: transparent;
+	border: 1.5px dashed var(--sb-error);
+}
+.sb-mark[data-state='skipped'] {
+	background: linear-gradient(135deg, transparent 42%, var(--muted-foreground) 42% 58%, transparent 58%);
+	box-shadow: inset 0 0 0 1.5px var(--muted-foreground);
+}
+@keyframes sb-pulse {
+	0%,
+	100% {
+		box-shadow: 0 0 0 0 color-mix(in srgb, var(--sb-running) 60%, transparent);
+	}
+	50% {
+		box-shadow: 0 0 0 4px color-mix(in srgb, var(--sb-running) 0%, transparent);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.sb-mark[data-state='running'],
+	.sb-mark[data-state='finishing'],
+	.sb-mark[data-state='finishing_failed'] {
+		animation: none;
+	}
+}
+
+/* A filter control while its filter is on (a run's header figure, the log's Errors chip): held down,
+   in its own colour (`--pressed-tone`). One class, so every filter control reads as pressed alike. */
+.sb-pressed {
+	--pressed-tone: var(--primary);
+	border-radius: var(--radius);
+	background: color-mix(in srgb, var(--pressed-tone) 18%, transparent);
+	box-shadow:
+		inset 0 0 0 1px color-mix(in srgb, var(--pressed-tone) 55%, transparent),
+		inset 0 1px 3px color-mix(in srgb, black 35%, transparent);
+	/* Pressed is a background and an inset line only: never a border or a weight, so nothing moves. */
+}

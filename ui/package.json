@@ -4,11 +4,13 @@
   "version": "0.0.1",
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "app"
   ],
   "scripts": {
+    "build": "npm run build --workspace app",
     "test": "vitest run --config packages/dagnet-ui/vitest.config.ts",
-    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "check": "svelte-check --tsconfig ./tsconfig.json && npm run check --workspace app",
     "generate": "node scripts/generate.mjs",
     "postinstall": "node scripts/patch-dagre.mjs"
   },

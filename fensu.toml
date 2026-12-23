@@ -166,6 +166,11 @@ rule = "FPRSL105"
 path = "crates/dagnet-server/src/health/main/reserved_reads.rs"
 reason = "Host extensions such as SQLBuild share the server's liveness read connection through it; those hosts live outside this workspace."
 
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-ui-assets/src/embedding/main/embed_ui.rs"
+reason = "Build scripts call it: dagnet-extension's build.rs here, and host servers that embed their own UI. This policy reads crate sources, not build scripts."
+
 [targets.rust.rule_options.FPRSR311]
 allowed_entries = [
     "Cargo.toml",
@@ -262,6 +267,7 @@ crate_names = [
     "dagnet-smoke",
     "dagnet-store",
     "dagnet-extension",
+    "dagnet-ui-assets",
 ]
 
 [[targets.python.rule_exceptions]]
