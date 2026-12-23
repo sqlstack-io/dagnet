@@ -28,9 +28,9 @@ use crate::bindings::_helpers::python::bridge::call_with;
 use crate::bindings::_helpers::python::bridge::field as native_field;
 use crate::bindings::_helpers::python::bridge::host_entry;
 use crate::bindings::_helpers::python::bridge::imported;
-use dagnet_python::runtime::main::pass_text::pass_text;
-use dagnet_python::runtime::main::python_text::python_text;
-use dagnet_python::runtime::main::unencodable::unencodable;
+use crate::runtime::main::pass_text::pass_text;
+use crate::runtime::main::python_text::python_text;
+use crate::runtime::main::unencodable::unencodable;
 
 const THREAD_NAME: &str = "dagnet-output-exporter";
 /// Attribute naming a capture thread's worker, for the exit hook.
