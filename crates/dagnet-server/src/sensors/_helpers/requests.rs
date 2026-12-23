@@ -79,6 +79,8 @@ pub(crate) async fn queue_sensor_run(
         requested_by: None,
         priority: 0,
         snapshot: None,
+        select: Vec::new(),
+        exclude: Vec::new(),
         location_id: evaluation.location_id,
         target: evaluation.target.clone(),
         snapshot_id: evaluation.snapshot_id,

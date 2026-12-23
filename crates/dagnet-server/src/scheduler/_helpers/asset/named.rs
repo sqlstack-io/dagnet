@@ -1,0 +1,219 @@
+//! A run on a named snapshot takes its job from the name's newest publication, and moves to a newer one when it starts.
+
+use std::collections::BTreeSet;
+
+use uuid::Uuid;
+
+use crate::access::models::Action;
+use crate::api::models::DefaultRole;
+use crate::declarations::models::JobDefinition;
+use crate::runs::models::SkippedVersion;
+use crate::runs::types::NewerStart;
+use crate::scheduler::_helpers::asset::manual::{asset_nodes, narrow};
+use crate::scheduler::constants::PRINCIPAL_ACTOR;
+use crate::scheduler::models::{AssetJobRunRequest, AssetRun, NamedPublication};
+use dagnet_auth::access::main::decisions::decide_grant::decide_grant;
+use dagnet_auth::access::main::decisions::person_role_rows::person_role_rows;
+use dagnet_auth::access::models::{GrantDecision, PermissionScope};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::{decompress::decompress, query::query};
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+
+/// The job as the newest completed publication of snapshot `name` declares it in its manifest, with that publication's snapshot ID.
+pub(crate) async fn named_job(
+    transaction: ControlTransaction,
+    request: &AssetJobRunRequest,
+    name: &str,
+) -> Result<
+    (
+        ControlTransaction,
+        Option<(Uuid, JobDefinition<serde_json::Value>)>,
+    ),
+    ControlError,
+> {
+    let scope = (request.location_id, request.target.as_str(), name);
+    let (transaction, publications) = newer_publications(transaction, scope, (0, 1)).await?;
+    let Some(mut publication) = publications.into_iter().next() else {
+        return Ok((transaction, None));
+    };
+    let Some(job) = publication.manifest["jobs"].get_mut(&request.job_key) else {
+        return Ok((transaction, None));
+    };
+    let job: JobDefinition<serde_json::Value> = serde_json::from_value(job.take())
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    Ok((transaction, Some((publication.snapshot_id, job))))
+}
+
+/// The request `run`, on a named snapshot, starts with on the newest generation of its name that can still serve it, frozen again from it, with each newer generation it passed over; none for a run on `default` or with nothing newer.
+pub(crate) async fn named_on_newest(
+    transaction: ControlTransaction,
+    run: &AssetRun,
+) -> Result<(ControlTransaction, NewerStart<AssetRun>), ControlError> {
+    let Some(name) = run.snapshot.as_deref() else {
+        return Ok((transaction, None));
+    };
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT generation FROM {prefix}publications WHERE snapshot_id=$1",
+        vec![Parameter::Id(run.snapshot_id)],
+    )
+    .await?;
+    let own: i64 = rows
+        .first()
+        .and_then(|row| row["generation"].as_i64())
+        .unwrap_or_default();
+    let scope = (run.location_id, run.target.as_str(), name);
+    let (mut transaction, newer) = newer_publications(transaction, scope, (own, i64::MAX)).await?;
+    if newer.is_empty() {
+        return Ok((transaction, None));
+    }
+    let mut skipped: Vec<SkippedVersion> = Vec::new();
+    for publication in newer {
+        let fit;
+        (transaction, fit) = refit(transaction, run, &publication).await?;
+        match fit {
+            Ok(moved) => return Ok((transaction, Some((moved, skipped)))),
+            Err((reason_code, message)) => skipped.push(SkippedVersion {
+                generation: publication.generation,
+                reason_code: reason_code.into(),
+                message,
+                job_key: run.job_key.clone(),
+            }),
+        }
+    }
+    Ok((transaction, Some((run.clone(), skipped))))
+}
+
+/// `run` frozen again from `publication`: its job and selectors resolved on it, for a requester who may still run what they resolve to; otherwise why the publication can't serve it.
+async fn refit(
+    transaction: ControlTransaction,
+    run: &AssetRun,
+    publication: &NamedPublication,
+) -> Result<(ControlTransaction, Result<AssetRun, (&'static str, String)>), ControlError> {
+    let Some(job) = publication.manifest["jobs"].get(&run.job_key) else {
+        return Ok((
+            transaction,
+            Err(("member_removed", format!("removes job {}", run.job_key))),
+        ));
+    };
+    let job: JobDefinition<serde_json::Value> = serde_json::from_value(job.clone())
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let (transaction, nodes) = asset_nodes(transaction, publication.snapshot_id).await?;
+    let selection: BTreeSet<String> = if run.select.is_empty() && run.exclude.is_empty() {
+        job.selection.clone()
+    } else {
+        match narrow(
+            &nodes,
+            &job.selection,
+            (&run.select.join(" "), &run.exclude.join(" ")),
+        ) {
+            Ok(selection) => selection,
+            Err(message) => return Ok((transaction, Err(("selection_removed", message)))),
+        }
+    };
+    if selection.is_empty() {
+        return Ok((
+            transaction,
+            Err(("selection_removed", "selects nothing".into())),
+        ));
+    }
+    let (transaction, allowed) = may_run(transaction, run, &selection).await?;
+    if !allowed {
+        return Ok((
+            transaction,
+            Err((
+                "access_denied",
+                "holds nodes the requester can't run".into(),
+            )),
+        ));
+    }
+    let moved = AssetRun {
+        snapshot_id: publication.snapshot_id,
+        write_set: selection
+            .iter()
+            .filter(|key| key.starts_with("asset:"))
+            .cloned()
+            .collect(),
+        selection,
+        settings: job.settings,
+        pools: job.pools,
+        ..run.clone()
+    };
+    Ok((transaction, Ok(moved)))
+}
+
+/// Whether the person who asked for `run` may still run every node of `selection`; a run nobody asked for always may.
+async fn may_run(
+    transaction: ControlTransaction,
+    run: &AssetRun,
+    selection: &BTreeSet<String>,
+) -> Result<(ControlTransaction, bool), ControlError> {
+    let Some(id) = run
+        .requested_by
+        .as_deref()
+        .and_then(|actor| actor.strip_prefix(PRINCIPAL_ACTOR))
+    else {
+        return Ok((transaction, true));
+    };
+    let principal = Uuid::parse_str(id)
+        .map_err(|error| ControlError::Invalid(format!("requester {id}: {error}")))?;
+    let (transaction, rows) =
+        person_role_rows(transaction, principal, Some(run.target.clone())).await?;
+    let Some(rows) = rows else {
+        return Ok((transaction, false));
+    };
+    let scope = PermissionScope {
+        nodes: selection.clone(),
+        ..PermissionScope::action(Action::JobRun, Some((run.location_id, &run.target)))
+    };
+    let granted = matches!(
+        decide_grant(&rows, &scope, DefaultRole::None),
+        GrantDecision::Granted(_)
+    );
+    Ok((transaction, granted))
+}
+
+/// The completed publications of snapshot `name` after generation `after`, newest first and at most `limit`, each with its manifest.
+async fn newer_publications(
+    transaction: ControlTransaction,
+    (location_id, target, name): (Uuid, &str, &str),
+    (after, limit): (i64, i64),
+) -> Result<(ControlTransaction, Vec<NamedPublication>), ControlError> {
+    let body = transaction.hex_column("b.body");
+    let (transaction, rows) = query(
+        transaction,
+        &format!(
+            "SELECT p.snapshot_id, p.generation, {body} AS body FROM {{prefix}}publications p \
+             JOIN {{prefix}}snapshot_documents d ON d.snapshot_id=p.snapshot_id AND d.kind='manifest' \
+             JOIN {{prefix}}documents b ON b.document_hash=d.document_hash \
+             WHERE p.location_id=$1 AND p.target=$2 AND p.name=$3 AND p.generation>$4 \
+             ORDER BY p.generation DESC LIMIT $5"
+        ),
+        vec![
+            Parameter::Id(location_id),
+            Parameter::Text(target.to_owned()),
+            Parameter::Text(name.to_owned()),
+            Parameter::Integer(after),
+            Parameter::Integer(limit),
+        ],
+    )
+    .await?;
+    let invalid = |error: serde_json::Error| ControlError::Invalid(error.to_string());
+    let mut publications: Vec<NamedPublication> = Vec::new();
+    for row in rows {
+        let snapshot_id: Uuid =
+            serde_json::from_value(row["snapshot_id"].clone()).map_err(invalid)?;
+        let manifest: serde_json::Value = serde_json::from_slice(&decompress(&row["body"])?)
+            .map_err(|error| {
+                ControlError::Schema(format!(
+                    "stored manifest of snapshot {snapshot_id}: {error}"
+                ))
+            })?;
+        publications.push(NamedPublication {
+            snapshot_id,
+            generation: row["generation"].as_i64().unwrap_or_default(),
+            manifest,
+        });
+    }
+    Ok((transaction, publications))
+}

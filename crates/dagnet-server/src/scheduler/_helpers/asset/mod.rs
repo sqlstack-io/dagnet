@@ -2,6 +2,7 @@ pub(crate) mod claims;
 pub(crate) mod events;
 pub(crate) mod jobs;
 pub(crate) mod manual;
+pub(crate) mod named;
 pub(crate) mod outcomes;
 pub(crate) mod output;
 pub(crate) mod progress;

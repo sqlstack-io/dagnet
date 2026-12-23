@@ -30,7 +30,9 @@ pub(crate) async fn requested_job(
         .as_deref()
         .filter(|name| *name != dagnet_store::snapshots::constants::DEFAULT);
     let (transaction, published) = match named {
-        Some(name) => named_job(transaction, request, name).await?,
+        Some(name) => {
+            crate::scheduler::_helpers::asset::named::named_job(transaction, request, name).await?
+        }
         None => current_job(transaction, request).await?,
     };
     let Some((snapshot_id, job)) = published else {
@@ -70,56 +72,6 @@ async fn current_job(
             ))
         })
         .transpose()?;
-    Ok((transaction, job))
-}
-
-/// The job as the newest completed publication of snapshot `name` declares it in its manifest, with that publication's snapshot ID.
-async fn named_job(
-    transaction: ControlTransaction,
-    request: &AssetJobRunRequest,
-    name: &str,
-) -> Result<
-    (
-        ControlTransaction,
-        Option<(Uuid, JobDefinition<serde_json::Value>)>,
-    ),
-    ControlError,
-> {
-    let body = transaction.hex_column("b.body");
-    let (transaction, rows) = query(
-        transaction,
-        &format!(
-            "SELECT p.snapshot_id, {body} AS body FROM {{prefix}}publications p \
-             JOIN {{prefix}}snapshot_documents d ON d.snapshot_id=p.snapshot_id AND d.kind='manifest' \
-             JOIN {{prefix}}documents b ON b.document_hash=d.document_hash \
-             WHERE p.location_id=$1 AND p.target=$2 AND p.name=$3 AND p.generation IS NOT NULL \
-             ORDER BY p.generation DESC LIMIT 1"
-        ),
-        vec![
-            Parameter::Id(request.location_id),
-            Parameter::Text(request.target.clone()),
-            Parameter::Text(name.to_owned()),
-        ],
-    )
-    .await?;
-    let Some(row) = rows.into_iter().next() else {
-        return Ok((transaction, None));
-    };
-    let invalid = |error: serde_json::Error| ControlError::Invalid(error.to_string());
-    let snapshot_id: Uuid = serde_json::from_value(row["snapshot_id"].clone()).map_err(invalid)?;
-    let mut manifest: serde_json::Value = serde_json::from_slice(&decompress(&row["body"])?)
-        .map_err(|error| {
-            ControlError::Schema(format!(
-                "stored manifest of snapshot {snapshot_id}: {error}"
-            ))
-        })?;
-    let job = match manifest["jobs"].get_mut(&request.job_key) {
-        Some(job) => Some((
-            snapshot_id,
-            serde_json::from_value(job.take()).map_err(invalid)?,
-        )),
-        None => None,
-    };
     Ok((transaction, job))
 }
 
@@ -225,7 +177,7 @@ pub(crate) fn narrow(
 }
 
 /// Every asset and check of one snapshot, with its upstream keys and tags.
-async fn asset_nodes(
+pub(crate) async fn asset_nodes(
     transaction: ControlTransaction,
     snapshot_id: Uuid,
 ) -> Result<(ControlTransaction, Vec<AssetNode>), ControlError> {

@@ -391,6 +391,14 @@ pub struct AssetJobRunRequest {
     pub snapshot: Option<String>,
 }
 
+/// One completed publication of a named snapshot, with its manifest.
+#[derive(Debug)]
+pub(crate) struct NamedPublication {
+    pub(crate) snapshot_id: Uuid,
+    pub(crate) generation: i64,
+    pub(crate) manifest: serde_json::Value,
+}
+
 /// One asset or check of a published snapshot, as a manual run's selectors resolve over it.
 #[derive(Debug)]
 pub(crate) struct AssetNode {
@@ -426,6 +434,11 @@ pub struct AssetRun {
     /// The named snapshot whose outputs the run writes and reads; null for `default`.
     #[serde(default)]
     pub snapshot: Option<String>,
+    /// The selectors a person narrowed the job with, which a run on a named snapshot resolves again on the generation it starts on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub select: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude: Vec<String>,
     pub selection: std::collections::BTreeSet<String>,
     pub write_set: std::collections::BTreeSet<String>,
     pub settings: std::collections::BTreeMap<String, serde_json::Value>,

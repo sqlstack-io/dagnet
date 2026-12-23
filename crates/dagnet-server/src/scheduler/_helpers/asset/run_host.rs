@@ -10,6 +10,7 @@ use crate::runs::types::{
     ListedRunNodesFields, NodeFailure, NodeMaterializations, NodeReport, NodeScope, RunChangeKind,
     RunHost, RunRecordFields, RunRequestFields, SchedulerEvent,
 };
+use crate::scheduler::_helpers::asset::events::append;
 use crate::scheduler::models::{
     AssetChange, AssetChangeRequest, AssetClaim, AssetNodeRecord, AssetRun, AssetRunEvent,
     AssetRunHost, AssetRunNodes, AssetRunOutput, AssetRunRecord,
@@ -485,6 +486,12 @@ impl RunHost for AssetRunHost {
     ) -> Result<(ControlTransaction, VersionFit<AssetRun>), ControlError> {
         Ok((transaction, VersionFit::Own))
     }
+    async fn start_on_newest(
+        transaction: ControlTransaction,
+        request: &AssetRun,
+    ) -> Result<(ControlTransaction, crate::runs::types::NewerStart<AssetRun>), ControlError> {
+        crate::scheduler::_helpers::asset::named::named_on_newest(transaction, request).await
+    }
     async fn version_policy(
         transaction: ControlTransaction,
         _: &AssetRun,
@@ -670,11 +677,27 @@ impl RunHost for AssetRunHost {
     ) -> Result<(ControlTransaction, BTreeMap<Uuid, String>), ControlError> {
         Ok((transaction, BTreeMap::new()))
     }
+    /// The asset event log marks the run changed itself when the event is new, so the outcome never asks for it again.
     async fn append_event(
-        _: ControlTransaction,
-        _: crate::events::models::ControlEvent<'_>,
+        transaction: ControlTransaction,
+        event: crate::events::models::ControlEvent<'_>,
     ) -> Result<(ControlTransaction, AppendedEvent), ControlError> {
-        refused()
+        let run = event
+            .run_id
+            .ok_or_else(|| ControlError::Invalid("an asset run event names no run".into()))?;
+        let (transaction, cursors) = append(
+            transaction,
+            vec![((run, event.event_id), event.event_type, event.payload)],
+        )
+        .await?;
+        Ok((
+            transaction,
+            AppendedEvent {
+                inserted: false,
+                storage_id: cursors.first().copied(),
+                conflicting: false,
+            },
+        ))
     }
     async fn append_events<'a>(
         _: ControlTransaction,

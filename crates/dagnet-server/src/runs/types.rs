@@ -288,6 +288,15 @@ pub trait RunHost: Send + Sync + 'static {
             ControlError,
         >,
     > + Send;
+    /// The request run `request`, outside any group, starts with on a newer published version, with each newer version it passed over, newest first; none to start as queued.
+    fn start_on_newest(
+        transaction: ControlTransaction,
+        request: &Self::Request,
+    ) -> impl Future<Output = Result<(ControlTransaction, NewerStart<Self::Request>), ControlError>> + Send
+    {
+        let _ = request;
+        async move { Ok((transaction, None)) }
+    }
     /// The version policy of group run `group`; none for every other run or when its snapshot can't be read.
     fn version_policy(
         transaction: ControlTransaction,
@@ -578,3 +587,6 @@ pub trait RunReadHost: RunHost {
         >,
     > + Send;
 }
+
+/// The request a run starts with on a newer version, with each newer version it passed over; none to start as queued.
+pub type NewerStart<R> = Option<(R, Vec<crate::runs::models::SkippedVersion>)>;

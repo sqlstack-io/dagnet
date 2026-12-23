@@ -4,10 +4,11 @@ use crate::runs::main::claims::{
     commit_claim::commit_claim, publish_claim::publish_claim, reserve_claims::reserve_claims,
     waiting_nodes::waiting_nodes,
 };
+use crate::runs::main::groups::member_on_newest::member_on_newest;
 use crate::runs::main::queue::queued_page::queued_page;
 use crate::runs::types::WorkerClaim;
 use crate::scheduler::_helpers::asset::events::append;
-use crate::scheduler::models::{AssetClaim, AssetRun};
+use crate::scheduler::models::{AssetClaim, AssetRun, AssetRunHost};
 use dagnet_control::scheduler::{main::check_lease::check_lease, models::SchedulerLease};
 use dagnet_store::store::{
     errors::ControlError,
@@ -70,14 +71,16 @@ impl AssetClaim {
                     ));
                 }
                 (tx, _) = query(tx, "SAVEPOINT candidate_claim", vec![]).await?;
+                let starting;
+                (tx, starting) = member_on_newest::<AssetRunHost>(tx, request).await?;
                 let reserved;
-                (tx, reserved) = reserve_claims(tx, request, scope.pool_caps, None).await?;
+                (tx, reserved) = reserve_claims(tx, &starting, scope.pool_caps, None).await?;
                 if reserved {
-                    let run = request.run_id;
+                    let run = starting.run_id;
                     let claim;
                     (tx, claim) = publish_claim::<Self, ()>(
                         tx,
-                        candidate.request_json,
+                        starting,
                         async |tx, _| Ok((tx, vec![])),
                         async |tx, ids, kind, payload| {
                             let (tx, cursors) = append(tx, vec![(ids, kind, payload)]).await?;

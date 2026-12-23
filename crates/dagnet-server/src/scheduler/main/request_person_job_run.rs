@@ -103,6 +103,8 @@ async fn queue(
         requested_by: Some(context.actor.clone()),
         priority: request.priority,
         snapshot: request.snapshot.clone().filter(|name| name != DEFAULT),
+        select: request.select.clone(),
+        exclude: request.exclude.clone(),
         write_set: selection
             .iter()
             .filter(|key| key.starts_with("asset:"))

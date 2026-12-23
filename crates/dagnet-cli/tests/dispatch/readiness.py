@@ -505,6 +505,48 @@ trusted_peers = ["127.0.0.1"]
         written = {path.name for path in root.rglob("snapshot=*") if path.is_dir()}
         assert written == {"snapshot=default", "snapshot=my_branch"}, written
         print("PASS named snapshot launch")
+        launched = config.read_text()
+        config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
+        stop(server)
+        server, _ = start("server", "--config", str(config))
+        wait_for(lambda: serving(origin), server)
+        waiting = json.loads(
+            invoke(
+                "build", "job:orders_job", "--exclude", "check:counted",
+                "--snapshot", "my_branch", "--json", *scope,
+            )
+        )
+        (project / "python/nodes/returns.py").write_text(
+            "from dagnet.assets import asset\n\n\n"
+            '@asset(tags=["daily"])\ndef returns(ctx):\n    """Count returns."""\n    return 3\n'
+        )
+        env[LOCATION_TOKEN_ENV] = json.loads(
+            invoke(
+                "admin", "issue-location-token", location, "--expires-at",
+                (datetime.now(UTC) + timedelta(hours=1)).isoformat(), "--json",
+            )
+        )["bearer"]
+        location_process, _ = start("location", "serve", *scope)
+        del env[LOCATION_TOKEN_ENV]
+        invoke("publish", "--snapshot", "my_branch", *scope)
+        stop(location_process)
+        config.write_text(launched)
+        stop(server)
+        server, _ = start("server", "--config", str(config))
+        wait_for(lambda: serving(origin), server)
+        wait_for(
+            lambda: db.execute(
+                "SELECT 1 FROM dgn_runs r JOIN dgn_publications p ON p.snapshot_id=r.snapshot_id "
+                "WHERE r.run_id=? AND r.status='success' AND p.name='my_branch' "
+                "AND r.snapshot_id<>(SELECT snapshot_id FROM dgn_runs WHERE run_id=?)",
+                (waiting["run_id"], queued["run_id"]),
+            ).fetchone(),
+            server,
+            seconds=150,
+        )
+        built = {node["node_key"] for node in read(f"/runs/{waiting['run_id']}/nodes")}
+        assert built == {"asset:orders", "asset:returns"}, built
+        print("PASS waiting run moves to the newest generation")
 
 
 if __name__ == "__main__":

@@ -147,6 +147,8 @@ impl SchedulerHost for AssetScheduler {
             requested_by: None,
             priority: 0,
             snapshot: None,
+            select: Vec::new(),
+            exclude: Vec::new(),
             location_id: trigger.location_id,
             target: trigger.target.clone(),
             snapshot_id: trigger.snapshot_id,
