@@ -10,4 +10,5 @@ pub(crate) mod server;
 pub(crate) mod sign_in;
 pub(crate) mod snapshot;
 pub(crate) mod store;
+pub(crate) mod ui_assets;
 pub(crate) mod verdicts;

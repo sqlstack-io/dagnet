@@ -6,7 +6,7 @@ pub(crate) fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     dagnet_python::runtime::main::register::register(module)?;
     module.add(
         "_UI_ASSET_COUNT",
-        crate::bindings::constants::UI_ASSETS.len(),
+        crate::bindings::_helpers::python::ui_assets::ui_assets().len(),
     )?;
     crate::bindings::_helpers::python::project::register(module)?;
     module.add_function(wrap_pyfunction!(

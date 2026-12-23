@@ -1,6 +1,6 @@
 //! Local-only control roles. Project discovery runs in a fresh interpreter on each reload.
 use crate::bindings::_helpers::python::store::open;
-use crate::bindings::constants::UI_ASSETS;
+use crate::bindings::_helpers::python::ui_assets::ui_assets;
 use dagnet_api::api::models::ControlContract;
 use dagnet_auth::credentials::{
     main::locations::development_location::development_location, models::AuditContext,
@@ -105,7 +105,7 @@ pub(super) async fn serve(
         health_routes().layer(axum::Extension(health.clone())),
         (Some(scope), address),
         (health.clone(), redact_text),
-        (UI_ASSETS, || {
+        (ui_assets(), || {
             ControlContract::with_csrf_header("x-dgn-csrf")
         }),
     );
