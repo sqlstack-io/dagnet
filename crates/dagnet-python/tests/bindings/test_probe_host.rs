@@ -31,6 +31,15 @@ static PROBE_HOST: BindingHost = BindingHost {
 
 const SETUP: &str = r#"
 import logging
+import sys
+import types
+
+# The probe's interpreter has no dagnet package; validation errors resolve to this stand-in.
+for package in ("dagnet", "dagnet.runtime", "dagnet.runtime.observability"):
+    sys.modules.setdefault(package, types.ModuleType(package))
+exceptions = types.ModuleType("dagnet.runtime.observability.exceptions")
+exceptions.ObservabilityValidationError = type("ObservabilityValidationError", (ValueError,), {})
+sys.modules[exceptions.__name__] = exceptions
 
 message, fields = native.sql_log_record(
     sql="select secret from orders",
@@ -56,6 +65,14 @@ def route(name, include_sql_text):
         allow_internal=True,
         include_sql_text=include_sql_text,
     )
+
+
+def producer_problem(producer):
+    try:
+        native.validate_lifecycle_producer(producer=producer, producer_version=None)
+    except Exception as error:
+        return str(error)
+    return None
 
 
 retained = native.compute_diagnostic_log_fields(
@@ -100,6 +117,16 @@ fn given_a_probe_host_when_logging_sql_then_records_carry_only_its_names() {
             description: "retained producer and logger",
             expression: "(retained['producer'], retained['logger'])",
             expected_repr: "('probe', 'probe.sql')",
+        },
+        ProbeHostTestCase {
+            description: "the host's own producer needs no version",
+            expression: "producer_problem('probe')",
+            expected_repr: "None",
+        },
+        ProbeHostTestCase {
+            description: "another producer, Dagnet included, must name its version",
+            expression: "producer_problem('dagnet')",
+            expected_repr: "\"producer_version is required when producer is not 'probe'\"",
         },
         ProbeHostTestCase {
             description: "no Dagnet name leaks",

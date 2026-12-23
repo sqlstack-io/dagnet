@@ -18,9 +18,6 @@ pub const CURRENT_DIAGNOSTIC_LOG_SCHEMA_VERSION: i64 = 1;
 pub const DIAGNOSTIC_SEVERITIES: [&str; 6] =
     ["critical", "debug", "error", "info", "trace", "warning"];
 
-/// The producer whose version Dagnet supplies itself.
-pub const DEFAULT_PRODUCER: &str = "dagnet";
-
 /// The message for an invalid invocation sequence.
 pub const INVOCATION_SEQUENCE_PROBLEM: &str =
     "invocation_sequence must be a non-negative integer excluding bool";

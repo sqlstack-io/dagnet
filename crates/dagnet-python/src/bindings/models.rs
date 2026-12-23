@@ -28,7 +28,9 @@ pub struct BindingHost {
     pub accepted_output: for<'py> fn(Option<&Bound<'py, PyAny>>, &str, usize, &[u8]),
     /// Wait, without the GIL, until the host has room for more stdout or stderr.
     pub output_room: fn(),
-    /// The logger and record field names of the host's diagnostics.
+    /// The product name output messages use, such as `Dagnet` in "Dagnet output export dropped 3 record(s)".
+    pub product_name: &'static str,
+    /// The logger and record field names of the host's diagnostics; `producer` is also the lifecycle producer whose version the host supplies itself.
     pub diagnostics: DiagnosticNames,
 }
 
