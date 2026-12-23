@@ -1,0 +1,23 @@
+@import 'tailwindcss';
+@import "tw-animate-css";
+@import "shadcn-svelte/tailwind.css";
+@import "@sqlstack/ui-kit/layout.css";
+@import "@sqlstack/dagnet-ui/views.css";
+@source "../../../packages/ui-kit/src";
+@source "../../../packages/dagnet-ui/src";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Dagnet's accent, the violet of its logo, over the kit's theme. */
+:root {
+	--primary: #6a40ec;
+	--ring: #6a40ec;
+	--sidebar-primary: #6a40ec;
+	--sidebar-ring: #6a40ec;
+}
+.dark {
+	--primary: #8b67ff;
+	--ring: #8b67ff;
+	--sidebar-primary: #8b67ff;
+	--sidebar-ring: #8b67ff;
+}
