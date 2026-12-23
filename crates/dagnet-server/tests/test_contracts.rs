@@ -33,6 +33,8 @@ mod test_changes;
 #[path = "health/test_reclaim.rs"]
 mod test_reclaim;
 
+#[path = "evidence/test_contracts.rs"]
+mod evidence;
 #[path = "../../dagnet-auth/tests/credentials/store/faults/helpers.rs"]
 mod fault_helpers;
 #[path = "../../dagnet-auth/tests/credentials/store/faults/test_types.rs"]
