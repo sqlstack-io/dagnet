@@ -8,6 +8,7 @@
   ],
   "scripts": {
     "test": "vitest run --config packages/dagnet-ui/vitest.config.ts",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
     "generate": "node scripts/generate.mjs",
     "postinstall": "node scripts/patch-dagre.mjs"
   },
@@ -16,6 +17,7 @@
     "@types/node": "^20.19.43",
     "openapi-typescript": "7.13.0",
     "svelte": "^5.55.2",
+    "svelte-check": "^4.8.2",
     "typescript": "5.9.3",
     "vite": "^8.0.7",
     "vitest": "^4.1.12"
