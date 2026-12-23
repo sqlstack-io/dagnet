@@ -15,3 +15,10 @@ pub const DAGNET_HOST: BindingHost = BindingHost {
     accepted_output: ignore_output,
     output_room: no_wait,
 };
+
+/// Classes each host owns: `__module__`, `repr` and pickling by reference name the host's module.
+pub(crate) const SHARED_CLASSES: [&str; 3] = [
+    "LocalFilesystemComputeLogStorage",
+    "OutputCaptureDispatcher",
+    "OutputDeliveryWorker",
+];

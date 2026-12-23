@@ -2,6 +2,7 @@
 
 import json
 import logging
+import pickle
 import sys
 from datetime import UTC, datetime
 from importlib import import_module
@@ -93,6 +94,13 @@ assert OrderStore(batch_size=17).batch_size == 17
 assert COMMAND_OUTPUT_PRODUCER_VERSION == version("dagnet")
 calendar: Calendar = Calendar(name="daily", description="Daily orders", horizon="1d")
 assert calendar._declared_at[0] == __file__
+for shared_class in (
+    _native.LocalFilesystemComputeLogStorage,
+    _native.OutputCaptureDispatcher,
+    _native.OutputDeliveryWorker,
+):
+    assert shared_class.__module__ == _native.__name__ == "dagnet._native"
+    assert pickle.loads(pickle.dumps(shared_class)) is shared_class
 assert _native.chunk_command_output_text(text="a雪🙂x", max_bytes=4) == (
     "a雪",
     "🙂",
