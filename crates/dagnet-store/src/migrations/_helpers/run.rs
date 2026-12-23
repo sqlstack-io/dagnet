@@ -77,7 +77,8 @@ pub(crate) async fn migrate_with(
         }
     }
     commit(transaction).await?;
-    build_concurrent_indexes(store, &builds).await
+    build_concurrent_indexes(store, &builds).await;
+    Ok(())
 }
 
 /// Create the history record at `version` and every component at its current version.

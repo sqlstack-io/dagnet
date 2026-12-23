@@ -63,3 +63,11 @@ pub(crate) struct MalformedConcurrentIndexTestCase {
     pub(crate) backend: Backend,
     pub(crate) expected_still_pending: bool,
 }
+pub(crate) struct FailedConcurrentBuildTestCase {
+    pub(crate) description: &'static str,
+    /// Rows that make the build fail, written before the open, and the statement that clears them after it.
+    pub(crate) blocking_rows: &'static str,
+    pub(crate) clearing: &'static str,
+    pub(crate) expected_valid_after_failure: Vec<&'static str>,
+    pub(crate) expected_valid_after_retry: Vec<&'static str>,
+}

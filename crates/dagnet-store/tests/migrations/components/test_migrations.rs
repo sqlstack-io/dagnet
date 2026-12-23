@@ -2,8 +2,8 @@ use crate::migration_helpers::{listed_names, run_outside_transaction, while_held
 use crate::store_helpers::{close_store, close_test_store, open_store, open_test_store, run};
 use crate::store_test_types::Backend;
 use crate::test_types::{
-    ConcurrentIndexTestCase, HeldConcurrentIndexTestCase, MalformedConcurrentIndexTestCase,
-    MigrationTestCase,
+    ConcurrentIndexTestCase, FailedConcurrentBuildTestCase, HeldConcurrentIndexTestCase,
+    MalformedConcurrentIndexTestCase, MigrationTestCase,
 };
 use dagnet_store::migrations::constants::{CORE, DAGNET_SCHEMA};
 use dagnet_store::migrations::main::{migrate::migrate, plan_migration::plan_migration};
@@ -539,6 +539,57 @@ fn given_another_session_holding_the_table_or_the_build_when_a_postgresql_store_
                     names(&test_case.expected_valid_after)
                 ),
                 "{}",
+                test_case.description
+            );
+        });
+    }
+}
+
+#[test]
+fn given_a_concurrent_build_that_fails_when_a_postgresql_store_opens_then_the_open_succeeds_and_a_later_open_builds_it()
+ {
+    let test_cases = [FailedConcurrentBuildTestCase {
+        description: "a unique index over duplicate notes",
+        blocking_rows: "INSERT INTO dgn_orders (id, note) VALUES (1, 'same'), (2, 'same')",
+        clearing: "DELETE FROM dgn_orders WHERE id = 2",
+        expected_valid_after_failure: vec![],
+        expected_valid_after_retry: vec!["dgn_orders_note"],
+    }];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(Backend::Postgres).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate(store, &NEXT).await.expect("store before the index");
+            let blocked = run_outside_transaction(store, &[test_case.blocking_rows]).await;
+            let opened = migrate(store, &NOTED).await.is_ok();
+            let after_failure = listed_names(store, POSTGRES_VALID_ORDER_INDEXES).await;
+            let cleared = run_outside_transaction(store, &[test_case.clearing]).await;
+            let reopened = migrate(store, &NOTED).await.is_ok();
+            let after_retry = listed_names(store, POSTGRES_VALID_ORDER_INDEXES).await;
+            close_test_store(fixture).await;
+            let names = |expected: &[&str]| -> Vec<String> {
+                expected.iter().map(|name| (*name).to_owned()).collect()
+            };
+            assert_eq!(
+                (
+                    blocked,
+                    opened,
+                    after_failure,
+                    cleared,
+                    reopened,
+                    after_retry
+                ),
+                (
+                    Vec::new(),
+                    true,
+                    names(&test_case.expected_valid_after_failure),
+                    Vec::new(),
+                    true,
+                    names(&test_case.expected_valid_after_retry)
+                ),
+                "{}: the open that can't build the index still succeeds, and a later one builds it",
                 test_case.description
             );
         });
