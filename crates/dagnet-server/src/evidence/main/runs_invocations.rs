@@ -1,15 +1,17 @@
 //! Many runs' Recall invocations in one statement per chunk: each scheduler's and, once claimed, its worker's.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
 use crate::evidence::constants::RUNS_PER_STATEMENT;
+use crate::runs::constants::RUN_CLAIMED_EVENT;
+use crate::runs::main::claims::claim_id::claim_id;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
-/// Each run's `scheduler/<run>`, then `worker/<claim>` when its scheduler's latest claim names one.
+/// Each run's `scheduler/<run>`, then `worker/<claim>` once its `run_claimed` event, keyed by the claim, is stored. Events are read by key alone, one lookup per run however many claims the store holds; filtering the type in SQL lets a planner walk every claim instead.
 pub async fn runs_invocations(
     mut transaction: ControlTransaction,
     run_ids: &[Uuid],
@@ -18,38 +20,34 @@ pub async fn runs_invocations(
         .iter()
         .map(|run_id| (*run_id, vec![format!("scheduler/{run_id}")]))
         .collect();
-    let mut latest: BTreeSet<Uuid> = BTreeSet::new();
     for chunk in run_ids.chunks(RUNS_PER_STATEMENT) {
-        let placeholders: Vec<String> =
-            (1..=chunk.len()).map(|index| format!("${index}")).collect();
-        let claims;
-        (transaction, claims) = query(
+        let claims: BTreeMap<String, Uuid> = chunk
+            .iter()
+            .map(|run_id| (claim_id(*run_id).to_string(), *run_id))
+            .collect();
+        let placeholders: Vec<String> = (1..=claims.len())
+            .map(|index| format!("${index}"))
+            .collect();
+        let claimed;
+        (transaction, claimed) = query(
             transaction,
             &format!(
-                "SELECT invocation_id, payload FROM {{events}} WHERE invocation_id IN ({}) \
-                 AND event_type='run_claimed' ORDER BY invocation_sequence DESC",
+                "SELECT event_id, event_type FROM {{events}} WHERE event_id IN ({})",
                 placeholders.join(", ")
             ),
-            chunk
-                .iter()
-                .map(|run_id| Parameter::Text(format!("scheduler/{run_id}")))
-                .collect(),
+            claims.keys().cloned().map(Parameter::Text).collect(),
         )
         .await?;
-        for claim in claims {
-            let invocation = claim["invocation_id"].as_str().unwrap_or_default();
-            let run_id =
-                Uuid::parse_str(invocation.trim_start_matches("scheduler/")).map_err(|error| {
-                    ControlError::Schema(format!("stored scheduler invocation: {error}"))
-                })?;
-            if !latest.insert(run_id) {
+        for row in claimed {
+            let event_id = row["event_id"].as_str().unwrap_or_default();
+            if row["event_type"] != RUN_CLAIMED_EVENT {
                 continue;
             }
-            if let Some(claim_id) = claim["payload"]["claim"]["claim_id"].as_str() {
+            if let Some(run_id) = claims.get(event_id) {
                 namespaces
-                    .entry(run_id)
+                    .entry(*run_id)
                     .or_default()
-                    .push(format!("worker/{claim_id}"));
+                    .push(format!("worker/{event_id}"));
             }
         }
     }
