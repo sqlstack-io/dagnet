@@ -22,3 +22,5 @@ pub(crate) const STEP_TIMEOUT: std::time::Duration = std::time::Duration::from_s
 pub(crate) const RESTART_WINDOW: std::time::Duration = std::time::Duration::from_secs(600);
 /// Stalls within `RESTART_WINDOW` after which the scheduler fails health instead of restarting again.
 pub(crate) const MAX_RESTARTS: usize = 3;
+/// Who asks for the runs the scheduler queues.
+pub(crate) const SCHEDULER_ACTOR: &str = "system:scheduler";

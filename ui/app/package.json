@@ -10,6 +10,7 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
 	},
 	"dependencies": {
+		"@lucide/svelte": "^1.17.0",
 		"@sqlstack/dagnet-ui": "0.0.1",
 		"@sqlstack/ui-kit": "0.0.1"
 	},

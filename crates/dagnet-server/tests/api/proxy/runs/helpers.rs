@@ -36,7 +36,7 @@ pub(crate) async fn list(
         transaction,
         (location, &target),
         &RunsListing::Newest(100, None),
-        "r.run_id AS id",
+        ("r.run_id AS id", "'node'"),
     )
     .await?;
     commit(transaction).await?;

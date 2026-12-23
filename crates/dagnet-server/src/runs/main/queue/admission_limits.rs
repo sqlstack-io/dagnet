@@ -1,4 +1,4 @@
-use crate::runs::_helpers::slots::{file_slot_key, slot_key};
+use crate::runs::_helpers::state::slots::{file_slot_key, slot_key};
 use crate::runs::types::AdmissionRequest;
 use std::collections::BTreeSet;
 /// Slots a run takes on admission; group children share their parent's, one child per limit at a time.

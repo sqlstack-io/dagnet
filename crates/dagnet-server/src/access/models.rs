@@ -48,7 +48,9 @@ pub enum TargetRow {
 use dagnet_auth::access::models::BuiltinRole;
 use dagnet_auth::access::types::AccessAction;
 /// Closed permission vocabulary; unknown actions fail deserialization.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
+)]
 pub enum Action {
     #[serde(rename = "view")]
     View,
@@ -141,6 +143,93 @@ impl crate::run_output::types::OutputAccess for Action {
     fn view_evidence() -> Self {
         Self::ViewEvidence
     }
+}
+
+impl crate::access::types::AuditAccess for Action {
+    fn audit_view() -> Self {
+        Self::AuditView
+    }
+}
+
+/// The standalone server passes stored platform events through as written, so it reads their location states and run failures as plain JSON.
+impl crate::acknowledgements::types::AcknowledgementHost for Action {
+    fn run_changed(run_id: uuid::Uuid) -> dagnet_store::store::models::ChangeKey {
+        crate::changes::models::Change::Run(run_id).into()
+    }
+    fn attention_changed(
+        location_id: uuid::Uuid,
+        target: &str,
+    ) -> dagnet_store::store::models::ChangeKey {
+        crate::changes::models::Change::Attention(location_id, target.into()).into()
+    }
+    type LocationState = serde_json::Value;
+    type RunFailure = serde_json::Value;
+}
+
+/// The standalone server reads triggers but cannot change them yet; every change is refused before it is authorized or recorded.
+impl crate::scheduler::types::TriggerOperator for Action {
+    async fn authorize(
+        _transaction: dagnet_store::store::models::ControlTransaction,
+        _who: (&dagnet_auth::credentials::models::AuditContext, uuid::Uuid),
+        _request: &crate::scheduler::models::TriggerChangeRequest,
+    ) -> Result<
+        (
+            dagnet_store::store::models::ControlTransaction,
+            (
+                dagnet_auth::credentials::models::AuditContext,
+                crate::scheduler::models::TriggerChangeRequest,
+            ),
+        ),
+        dagnet_store::store::errors::ControlError,
+    > {
+        Err(dagnet_store::store::errors::ControlError::Invalid(
+            crate::access::constants::TRIGGER_CHANGES_UNAVAILABLE.into(),
+        ))
+    }
+    async fn choice_needed(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        _request: &crate::scheduler::models::TriggerChangeRequest,
+    ) -> Result<
+        (
+            dagnet_store::store::models::ControlTransaction,
+            Option<crate::scheduler::models::SensorChoiceNeeded>,
+        ),
+        dagnet_store::store::errors::ControlError,
+    > {
+        Ok((transaction, None))
+    }
+    async fn apply(
+        _transaction: dagnet_store::store::models::ControlTransaction,
+        _context: &dagnet_auth::credentials::models::AuditContext,
+        _request: &crate::scheduler::models::TriggerChangeRequest,
+    ) -> Result<
+        (dagnet_store::store::models::ControlTransaction, bool),
+        dagnet_store::store::errors::ControlError,
+    > {
+        Err(dagnet_store::store::errors::ControlError::Invalid(
+            crate::access::constants::TRIGGER_CHANGES_UNAVAILABLE.into(),
+        ))
+    }
+}
+
+/// What a person may do, for display only: every request still checks its own authorization.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+pub struct PersonAccess {
+    pub principal_id: Uuid,
+    pub name: String,
+    /// The actions the person holds outside any one location.
+    pub actions: Vec<Action>,
+    /// The current targets the person may view, ordered by location name, then target.
+    pub locations: Vec<LocationAccess>,
+}
+
+/// One current target a person may view, with the actions they hold on it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+pub struct LocationAccess {
+    pub location_id: Uuid,
+    pub name: String,
+    pub target: String,
+    pub actions: Vec<Action>,
 }
 
 #[derive(Debug, Deserialize)]

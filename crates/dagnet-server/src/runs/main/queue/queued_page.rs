@@ -1,4 +1,4 @@
-use crate::runs::_helpers::history::decode_failure;
+use crate::runs::_helpers::state::history::decode_failure;
 use crate::runs::main::queue::unreadable_run_id::unreadable_run_id;
 use crate::runs::models::QueueCandidate;
 use crate::runs::types::AdmissionRequest;

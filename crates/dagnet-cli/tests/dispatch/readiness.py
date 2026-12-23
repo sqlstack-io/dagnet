@@ -35,7 +35,12 @@ def wait_for(read, process, seconds=20):
     while time.monotonic() < deadline:
         if value := read():
             return value
-        assert process.poll() is None, "dgn exited before the requested state"
+        if process.poll() is not None:
+            log = getattr(process, "log", None)
+            raise AssertionError(
+                "dgn exited before the requested state"
+                + (f":\n{log.read_text(errors='replace')}" if log else "")
+            )
         time.sleep(0.1)
     raise TimeoutError("dgn did not reach the requested state")
 
@@ -103,6 +108,7 @@ def main() -> None:
                     stdout=log,
                     stderr=subprocess.STDOUT,
                 )
+            process.log = output
             cleanup.callback(stop, process)
             return process, output
 
@@ -259,6 +265,60 @@ trusted_peers = ["127.0.0.1"]
             >= 2
         )
         print("PASS snapshot")
+        with urlopen(
+            Request(origin + "/api/control/bootstrap", headers=headers), timeout=5
+        ) as response:
+            access = json.loads(response.read())["access"]
+        assert access["principal_id"] == person and access["name"] == "orders"
+        assert [(row["location_id"], row["target"]) for row in access["locations"]] == [
+            (location, "local")
+        ]
+        assert "view" in access["locations"][0]["actions"]
+        with urlopen(
+            Request(origin + "/api/admin/server", headers=headers), timeout=5
+        ) as response:
+            retention = json.loads(response.read())["retention"]
+        assert retention["run_log_days"] == 14 and retention["audit_days"] is None
+        (trigger,) = db.execute(
+            "SELECT trigger_id FROM dgn_triggers WHERE location_id=? AND target='local'",
+            (location,),
+        ).fetchone()
+        change = {
+            "event_id": "0190a000-0000-7000-8000-000000000001",
+            "trigger_id": trigger,
+            "actor": "orders",
+            "reason": "readiness",
+            "change": {"kind": "pause"},
+        }
+        try:
+            with urlopen(
+                Request(
+                    origin + "/api/control/triggers",
+                    data=json.dumps(change).encode(),
+                    headers=headers,
+                ),
+                timeout=5,
+            ):
+                raise AssertionError("dgn server must refuse trigger changes")
+        except HTTPError as error:
+            assert error.code == 400
+            assert "cannot change triggers yet" in error.read().decode()
+        feed = urlopen(
+            Request(
+                f"{origin}/api/control/locations/{location}/targets/local/changes",
+                headers=headers,
+            ),
+            timeout=5,
+        )
+        with closing(feed):
+            lines = [feed.readline().decode().strip() for _ in range(2)]
+        assert lines == ["event: changed", 'data: {"topic":"all"}'], lines
+        with urlopen(origin + "/api/openapi.json", timeout=5) as response:
+            contract = json.load(response)
+        assert "/api/control/bootstrap" in contract["paths"]
+        assert not any("republish" in path for path in contract["paths"])
+        assert "PersonAccess" in contract["components"]["schemas"]
+        print("PASS signed-in shell")
         (run_id,) = wait_for(
             lambda: db.execute(
                 "SELECT run_id FROM dgn_runs WHERE snapshot_id=? AND job_key='orders_job' AND origin='schedule' AND status='success' AND started_at IS NOT NULL AND ended_at IS NOT NULL AND worker_instance IS NULL",
@@ -276,6 +336,81 @@ trusted_peers = ["127.0.0.1"]
         run_record = json.loads(invoke("runs", "show", run_id, *scope, "--json"))["run"]
         assert run_record["run_id"] == run_id and run_record["status"] == "success"
         print("PASS run record")
+        base = f"{origin}/api/control/locations/{location}/targets/local"
+
+        def read(path):
+            with urlopen(Request(base + path, headers=headers), timeout=5) as reply:
+                return json.loads(reply.read())
+
+        listed = read("/runs?limit=5")
+        (row,) = [row for row in listed["runs"] if row["run_id"] == run_id]
+        assert row["kind"] == "job" and row["origin"] == "schedule"
+        assert row["job_key"] == "orders_job" and row["status"] == "success"
+        assert {"asset:orders", "check:counted"} <= set(row["selection"]), row
+        assert listed["unreadable"] == []
+        assert read("/runs?node=asset:orders&limit=5")["runs"][0]["run_id"] == run_id
+        family = read(f"/runs/{run_id}/family")
+        assert family["full"] and run_id in family["run_ids"], family
+        nodes = {node["node_key"]: node["status"] for node in read(f"/runs/{run_id}/nodes")}
+        assert nodes["asset:orders"] == "success", nodes
+        assert nodes["check:counted"] == "success", nodes
+        changes = read(f"/runs/{run_id}/node-changes")
+        assert changes["full"] and changes["runs"][0]["run_id"] == run_id, changes
+        assert {"asset:orders", "check:counted"} <= {
+            node["node_key"] for node in changes["runs"][0]["nodes"]
+        }, changes
+        assert {"from": "asset:orders", "to": "check:counted"} in read(f"/runs/{run_id}/edges")
+        assert read(f"/runs/{run_id}/root-failures") == []
+        assert read("/nodes/asset:orders/runs")[0]["run_id"] == run_id
+        assert read("/nodes/check:counted/runs")[0]["run_id"] == run_id
+        assert read("/runs?node=check:counted&limit=5")["runs"][0]["run_id"] == run_id
+        try:
+            with urlopen(Request(base + f"/runs/{UUID(int=1)}/nodes", headers=headers), timeout=5):
+                raise AssertionError("an unknown run must not be found")
+        except HTTPError as error:
+            assert error.code == 404
+        try:
+            with urlopen(
+                Request(
+                    origin + "/api/control/runs/cancel",
+                    data=json.dumps({"run_id": run_id}).encode(),
+                    headers=headers,
+                ),
+                timeout=5,
+            ):
+                raise AssertionError("dgn server must refuse run changes")
+        except HTTPError as error:
+            assert error.code == 400
+            assert "cannot change runs yet" in error.read().decode()
+        assert "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/edges" in contract["paths"]
+        events = read(f"/runs/{run_id}/events")
+        assert any(
+            event["event_type"] == "run_finished" and event["outcome"] == "success"
+            for event in events
+        ), events
+        assert any(event.get("node_key") == "asset:orders" for event in events), events
+        assert read(f"/runs/{run_id}/events?types=run_started")[0]["event_type"] == "run_started"
+        assert read(f"/runs/{run_id}/output") == {"errors": []}
+        followed = read(f"/runs/{run_id}/follow?output=true")
+        assert len(followed["events"]) == len(events)
+        assert followed["output"]["state"] == "read", followed["output"]
+        assert "verified 17 orders" in json.dumps(followed["output"]["page"])
+        assert read(f"/runs/{run_id}/nodes/asset:orders/error")["node_key"] == "asset:orders"
+        assert read(f"/runs/{run_id}/nodes/check:counted/error")["node_key"] == "check:counted"
+        asked = {
+            "nodes": [
+                {"run_id": run_id, "node_key": "asset:orders"},
+                {"run_id": str(UUID(int=1)), "node_key": "asset:orders"},
+            ]
+        }
+        with urlopen(
+            Request(base + "/node-errors", data=json.dumps(asked).encode(), headers=headers),
+            timeout=5,
+        ) as reply:
+            first, unknown = json.loads(reply.read())
+        assert first["error"]["node_key"] == "asset:orders" and first["refusal"] is None
+        assert unknown["error"] is None and unknown["refusal"] is None
+        print("PASS run reads")
         assert "verified 17 orders" in invoke("logs", run_id, *scope)
         check = ["logs", run_id, *scope, "--node", "check:counted", "--stream"]
         assert "verified 17 orders" in invoke(*check, "stdout")

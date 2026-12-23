@@ -376,7 +376,7 @@ pub struct AssetClaim {
 }
 
 /// Frozen inputs of a scheduled asset run, pinned to the published bundle.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AssetRun {
     pub run_id: Uuid,
     pub location_id: Uuid,
@@ -391,14 +391,36 @@ pub struct AssetRun {
     pub pools: std::collections::BTreeMap<String, crate::declarations::models::PoolSlots>,
 }
 
-#[derive(Debug, Deserialize)]
+/// A change to an asset run, as its events store it.
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AssetChangeRequest {
     pub(crate) run_id: Uuid,
+    #[serde(default)]
+    pub(crate) event_id: Uuid,
+    #[serde(default)]
+    pub(crate) claim_id: Option<Uuid>,
     pub(crate) change: AssetChange,
 }
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub(crate) enum AssetChange {
+pub enum AssetChange {
+    RunStarted,
+    RunFinished {
+        outcome: Option<crate::runs::models::RunOutcome>,
+        reason: String,
+        #[serde(default)]
+        reason_code: Option<crate::runs::models::RunReasonCode>,
+    },
+    NodeFinished {
+        node_key: String,
+        status: crate::runs::models::RunOutcome,
+    },
+    CheckFinished {
+        node_key: String,
+        status: crate::runs::models::RunOutcome,
+    },
+    Unresponsive,
+    Recovered,
     CancelRequested {
         actor: String,
         reason: String,
@@ -411,6 +433,141 @@ pub(crate) enum AssetChange {
         node_key: String,
         grace_seconds: u32,
     },
+    AuditFailuresIgnored {
+        count: u32,
+    },
+    StatementsConfirmedStopped {
+        node_keys: std::collections::BTreeSet<String>,
+    },
     #[serde(other)]
     Other,
+}
+
+/// The run core over asset runs: they read through it, and no route changes them through it yet.
+#[derive(Debug)]
+pub struct AssetRunHost;
+
+/// An asset run as listings show it.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AssetRunRecord {
+    pub run_id: Uuid,
+    pub location_id: Uuid,
+    pub target: String,
+    pub snapshot_id: Uuid,
+    #[serde(default)]
+    pub snapshot_generation: Option<i64>,
+    #[serde(default)]
+    pub git_revision: Option<String>,
+    #[serde(default)]
+    pub git_dirty: Option<bool>,
+    pub job_key: Option<String>,
+    /// The nodes the run selected when it was queued.
+    #[serde(default)]
+    pub selection: std::collections::BTreeSet<String>,
+    pub kind: crate::runs::models::RunKind,
+    pub origin: crate::runs::models::RunOrigin,
+    pub parent_run_id: Option<Uuid>,
+    pub root_run_id: Uuid,
+    pub trigger_id: Option<Uuid>,
+    pub trigger_name: Option<String>,
+    pub tick_id: Option<Uuid>,
+    pub rerun_of_run_id: Option<Uuid>,
+    pub requested_by: String,
+    pub requester_name: Option<String>,
+    pub priority: i64,
+    pub status: crate::groups::models::RunStatus,
+    pub status_reason: Option<String>,
+    pub queued_at: DateTime<Utc>,
+    pub launched_at: Option<DateTime<Utc>>,
+    pub started_at: Option<DateTime<Utc>>,
+    pub ended_at: Option<DateTime<Utc>>,
+    pub cancel_requested_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub cancelled_by: Option<String>,
+    #[serde(default)]
+    pub canceller_name: Option<String>,
+    #[serde(default)]
+    pub cancel_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cancel_forced: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopping_until: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub last_heartbeat_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub worker_stop: Option<crate::runs::models::WorkerStop>,
+    pub node_counts_json: std::collections::BTreeMap<String, i64>,
+    pub last_event_storage_id: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<crate::runs::models::RunQueueState>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting_for: Vec<crate::runs::models::NodeWait>,
+    #[serde(default)]
+    pub reason_code: Option<crate::runs::models::RunReasonCode>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_waited_for: Vec<crate::group_outcomes::models::NotWaitedFor>,
+}
+
+/// One node of an asset run.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AssetNodeRecord {
+    pub node_key: String,
+    pub status: String,
+    #[serde(default)]
+    pub started_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub ended_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub error_code: Option<String>,
+    #[serde(default)]
+    pub warning_count: i64,
+    #[serde(default)]
+    pub skipped_because_of: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missing_secret: Option<String>,
+}
+
+/// One asset run's listed nodes.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AssetRunNodes {
+    pub run_id: Uuid,
+    /// Every node of the run, rather than only those changed since the version asked about.
+    pub full: bool,
+    pub nodes: Vec<AssetNodeRecord>,
+}
+
+/// One event of an asset run, without its payload beyond the node, outcome and reason it names.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AssetRunEvent {
+    pub storage_id: i64,
+    pub event_id: String,
+    pub invocation_id: String,
+    pub occurred_at: DateTime<Utc>,
+    pub event_type: String,
+    #[serde(default)]
+    pub producer: Option<String>,
+    /// The node or check the event is about.
+    #[serde(default)]
+    pub node_key: Option<String>,
+    /// How the node, check or run ended, for an event that ends one.
+    #[serde(default)]
+    pub outcome: Option<String>,
+    /// The reason a run ended or a cancel gave.
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+/// What an asset run recorded about how it ended; its nodes' printed output is in the run's output index.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AssetRunOutput {
+    /// The reasons the run's events gave for its ending without success, oldest first.
+    pub errors: Vec<AssetRunEvent>,
+}
+
+/// What a run's page follows of one asset run in one read: its events since the cursor given, and its output when asked.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct AssetRunFollow {
+    /// Event metadata oldest first.
+    pub events: Vec<AssetRunEvent>,
+    pub output: crate::run_output::models::FollowedOutput,
 }

@@ -1,4 +1,4 @@
-use crate::runs::_helpers::queued::project_queued_runs;
+use crate::runs::_helpers::state::queued::project_queued_runs;
 use crate::runs::constants::QUEUED_EVENT_KINDS;
 use crate::runs::models::QueuedRun;
 use dagnet_store::store::errors::ControlError;

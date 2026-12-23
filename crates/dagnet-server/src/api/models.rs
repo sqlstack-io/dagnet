@@ -590,6 +590,75 @@ pub struct CachedJson {
 pub struct ReadQuery {
     pub limit: Option<u32>,
 }
+/// A page of runs, newest first; the `before_*` pair names the last run of the previous page, and `node` keeps the runs that select that node. `queued` lists the queue instead.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunsQuery {
+    pub limit: Option<u32>,
+    #[serde(default)]
+    pub queued: bool,
+    pub before_queued_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub before_run_id: Option<Uuid>,
+    pub node: Option<String>,
+}
+
+/// A page of a run's events: after the storage cursor `after`, at most `limit`, of the comma-separated `types` or of every type.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunEventsQuery {
+    pub after: Option<i64>,
+    pub limit: Option<u32>,
+    #[serde(default)]
+    pub types: String,
+}
+
+/// One node of one run in a location target, as a path names it.
+#[derive(Debug, Deserialize)]
+pub struct RunNodePath {
+    pub location_id: Uuid,
+    pub target: String,
+    pub run_id: Uuid,
+    pub node_key: String,
+}
+
+/// Where a run's page left off following one run of `dgn server`: its events and output, each read on from its own cursor.
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(deny_unknown_fields)]
+pub struct StandaloneRunFollowQuery {
+    /// Events after this storage cursor; defaults to 0, every event.
+    pub events_after: Option<i64>,
+    /// Maximum events; defaults to 1000, capped at 5000.
+    pub events_limit: Option<u32>,
+    /// Comma-separated event types to return; every type when empty.
+    #[serde(default)]
+    pub event_types: String,
+    /// Read the run's output too: its index, and its lines from `output_from` or the last of them.
+    #[serde(default)]
+    pub output: bool,
+    /// The first output line to read, from 1; the last lines when absent.
+    pub output_from: Option<i64>,
+    /// Maximum output rows, at most 2,000.
+    pub output_limit: Option<u32>,
+}
+
+/// The version of a run's nodes a page holds, from the last answer it applied.
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(deny_unknown_fields)]
+pub struct RunNodeChangesQuery {
+    /// The `version` of the last answer; without it, every node.
+    pub since: Option<i64>,
+}
+
+/// The version of a run's family a page holds, from the last answer it applied.
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(deny_unknown_fields)]
+pub struct RunFamilyQuery {
+    /// The `version` of the last answer; without it, every run.
+    pub since: Option<i64>,
+}
 /// The server's version, storage, sign-in and retention, for administrators.
 #[derive(Clone, Debug, Serialize, utoipa::ToSchema)]
 pub struct ServerSettings {
@@ -601,23 +670,23 @@ pub struct ServerSettings {
     pub retention: ServerRetention,
 }
 
-/// How long the server keeps each kind of record.
+/// How long the server keeps each kind of record; null where it keeps them until they are removed.
 #[derive(Clone, Debug, Serialize, utoipa::ToSchema)]
 pub struct ServerRetention {
-    pub audit_days: i64,
-    pub statistics_days: i64,
+    pub audit_days: Option<i64>,
+    pub statistics_days: Option<i64>,
     /// Publications kept per location target.
-    pub snapshots_kept: i64,
+    pub snapshots_kept: Option<i64>,
     /// Days a finished run keeps its log of events, statements and output.
-    pub run_log_days: i64,
+    pub run_log_days: Option<i64>,
     /// Finished runs per location target that keep their logs.
-    pub run_logs_kept: i64,
+    pub run_logs_kept: Option<i64>,
     /// Builds of each node, and results of each check, the store mirrors from the warehouse.
-    pub state_history_versions: i64,
-    pub platform_alert_days: i64,
-    pub heartbeat_days: i64,
-    pub location_health_days: i64,
-    pub sensor_evaluation_days: i64,
+    pub state_history_versions: Option<i64>,
+    pub platform_alert_days: Option<i64>,
+    pub heartbeat_days: Option<i64>,
+    pub location_health_days: Option<i64>,
+    pub sensor_evaluation_days: Option<i64>,
 }
 
 /// Who asks for or reads a republish: the signed-in person, or no one on a request `AnonymousRepublisher` marks; any other request is refused before the handler runs.
@@ -781,3 +850,31 @@ pub(crate) struct PublicationApproval {
     pub approved_by: Option<Uuid>,
     pub snapshot_id: Option<Uuid>,
 }
+/// The schemas the shared routes reference that `dgn server` supplies.
+#[derive(Debug, utoipa::OpenApi)]
+#[openapi(
+    paths(
+        crate::api::_helpers::transport::asset_runs::runs,
+        crate::api::_helpers::transport::asset_runs::run_nodes,
+        crate::api::_helpers::transport::asset_runs::run_node_changes,
+        crate::api::_helpers::transport::asset_runs::run_family,
+        crate::api::_helpers::transport::asset_runs::run_root_failures,
+        crate::api::_helpers::transport::asset_runs::run_edges,
+        crate::api::_helpers::transport::asset_runs::node_runs,
+        crate::api::_helpers::transport::asset_runs::run_events,
+        crate::api::_helpers::transport::asset_runs::run_output,
+        crate::api::_helpers::transport::asset_runs::run_node_error,
+        crate::api::_helpers::transport::asset_runs::run_node_errors,
+        crate::api::_helpers::transport::asset_runs::follow_run
+    ),
+    components(schemas(
+        crate::access::models::PersonAccess,
+        crate::access::models::LocationAccess,
+        crate::api::types::StandaloneBootstrap,
+        crate::api::types::StandaloneChangeNotice,
+        crate::api::types::StandalonePlatformEvent,
+        crate::api::types::StandalonePersonPlatformEvent,
+        crate::api::types::StandalonePersonPlatformEventPage
+    ))
+)]
+pub struct StandaloneContract;
