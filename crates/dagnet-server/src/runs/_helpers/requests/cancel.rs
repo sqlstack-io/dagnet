@@ -78,7 +78,7 @@ pub(crate) async fn cancel_member<H: RunHost>(
     };
     let (transaction, replayed) = query(
         transaction,
-        "SELECT r.run_id FROM recall_events e JOIN {prefix}runs r ON e.invocation_id='scheduler/' || CAST(r.run_id AS TEXT) \
+        "SELECT r.run_id FROM {events} e JOIN {prefix}runs r ON e.invocation_id='scheduler/' || CAST(r.run_id AS TEXT) \
          WHERE e.event_id=$1 AND r.parent_run_id=$2 AND r.job_key=$3",
         vec![
             Parameter::Text(request.event_id.to_string()),

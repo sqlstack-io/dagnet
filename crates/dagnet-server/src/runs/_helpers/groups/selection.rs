@@ -197,7 +197,7 @@ pub(crate) async fn group_upstream_outcomes<H: RunHost>(
             transaction,
             &format!(
                 "SELECT n.run_id, n.node_key, n.status, n.skipped_because_of, e.payload \
-             FROM {{prefix}}run_nodes n LEFT JOIN recall_events e ON e.storage_id=n.finished_storage_id \
+             FROM {{prefix}}run_nodes n LEFT JOIN {{events}} e ON e.storage_id=n.finished_storage_id \
              WHERE n.run_id IN ({}) AND n.kind='node'",
                 Parameter::placeholders(1..=ids.len())
             ),

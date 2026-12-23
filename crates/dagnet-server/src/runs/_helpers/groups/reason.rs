@@ -46,7 +46,7 @@ pub(crate) async fn group_reason<H: RunHost>(
         &format!(
             "SELECT r.job_key, n.node_key, n.status, n.error_code, e.payload \
              FROM {{prefix}}run_nodes n JOIN {{prefix}}runs r ON r.run_id=n.run_id \
-             LEFT JOIN recall_events e ON e.storage_id=n.finished_storage_id \
+             LEFT JOIN {{events}} e ON e.storage_id=n.finished_storage_id \
              WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND n.kind='node' \
              AND (n.status='failed' OR (r.status IN ('success', 'warn') \
              AND n.status IN ('skipped', 'not_run') \

@@ -51,7 +51,7 @@ pub(crate) async fn confirm_stopped<H: RunHost>(
     );
     let (transaction, previous) = query(
         transaction,
-        "SELECT payload FROM recall_events WHERE event_id=$1",
+        "SELECT payload FROM {events} WHERE event_id=$1",
         vec![Parameter::Text(event_id.to_string())],
     )
     .await?;

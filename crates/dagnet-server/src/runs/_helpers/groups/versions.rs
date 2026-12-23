@@ -146,7 +146,7 @@ async fn record_versions<H: RunHost>(
         let recorded;
         (transaction, recorded) = query(
             transaction,
-            "SELECT 1 AS recorded FROM recall_events WHERE event_id=$1 LIMIT 1",
+            "SELECT 1 AS recorded FROM {events} WHERE event_id=$1 LIMIT 1",
             vec![Parameter::Text(event_id.to_string())],
         )
         .await?;
@@ -329,7 +329,7 @@ pub(crate) async fn skipped_versions_of<H: RunHost>(
         (transaction, rows) = query(
             transaction,
             &format!(
-                "SELECT invocation_id, payload FROM recall_events WHERE event_type=$1 AND invocation_id IN ({})",
+                "SELECT invocation_id, payload FROM {{events}} WHERE event_type=$1 AND invocation_id IN ({})",
                 Parameter::placeholders(2..=chunk.len() + 1)
             ),
             std::iter::once(Parameter::Text(H::VERSION_SKIPPED_EVENT.into()))

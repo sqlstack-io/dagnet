@@ -332,7 +332,7 @@ pub(crate) fn resume_held<'a, H: RunHost>(
     Box::pin(async move {
         let (transaction, held) = query(
             transaction,
-            "SELECT payload FROM recall_events WHERE run_id=$1 AND invocation_id=$2 AND event_type=$3 ORDER BY storage_id",
+            "SELECT payload FROM {events} WHERE run_id=$1 AND invocation_id=$2 AND event_type=$3 ORDER BY storage_id",
             vec![
                 Parameter::Text(run_id.to_string()),
                 Parameter::Text(format!("scheduler/{run_id}")),

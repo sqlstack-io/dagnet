@@ -31,7 +31,7 @@ pub(crate) async fn with_missing_secrets<C: RunChangeKind, N: ListedRunNodesFiel
         transaction,
         &format!(
             "SELECT n.run_id, n.node_key, e.invocation_id, e.payload FROM {{prefix}}run_nodes n \
-             JOIN recall_events e ON e.storage_id=n.finished_storage_id \
+             JOIN {{events}} e ON e.storage_id=n.finished_storage_id \
              WHERE n.run_id IN ({}) AND e.invocation_id IN ({}) AND n.kind='node' AND n.status='failed' \
              AND n.error_code=$1 AND n.started_at IS NULL",
             Parameter::placeholders(2..=count + 1),

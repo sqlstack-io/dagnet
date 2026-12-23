@@ -36,7 +36,7 @@ pub(crate) async fn granted_takeovers<C: RunChangeKind>(
     let waits_event = Uuid::new_v5(&claim_id, NODE_WAITS_EVENT.as_bytes());
     let (transaction, rows) = query(
         transaction,
-        "SELECT e.payload, r.target FROM recall_events e JOIN {prefix}runs r ON r.run_id=$2 WHERE e.event_id=$1",
+        "SELECT e.payload, r.target FROM {events} e JOIN {prefix}runs r ON r.run_id=$2 WHERE e.event_id=$1",
         vec![Parameter::Text(waits_event.to_string()), Parameter::Id(run_id)],
     )
     .await?;
@@ -268,7 +268,7 @@ pub(crate) async fn recorded(
         (transaction, rows) = query(
             transaction,
             &format!(
-                "SELECT event_id FROM recall_events WHERE event_id IN ({})",
+                "SELECT event_id FROM {{events}} WHERE event_id IN ({})",
                 Parameter::placeholders(1..=chunk.len())
             ),
             chunk
@@ -317,7 +317,7 @@ async fn statement_owner<C: RunChangeKind>(
 ) -> Result<(ControlTransaction, StatementOwner), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT payload FROM recall_events WHERE event_id IN ($1, $2) OR (invocation_id=$3 AND event_type=$4)",
+        "SELECT payload FROM {events} WHERE event_id IN ($1, $2) OR (invocation_id=$3 AND event_type=$4)",
         vec![
             Parameter::Text(Uuid::new_v5(&claim_id(run), WAREHOUSE_USER_KEY.as_bytes()).to_string()),
             Parameter::Text(

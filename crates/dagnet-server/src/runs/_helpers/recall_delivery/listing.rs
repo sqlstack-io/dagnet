@@ -86,7 +86,7 @@ pub(crate) async fn scheduler_decisions(
         (transaction, rows) = query(
             transaction,
             &format!(
-                "SELECT invocation_id, MIN(invocation_started_at) AS invocation_started_at FROM recall_events \
+                "SELECT invocation_id, MIN(invocation_started_at) AS invocation_started_at FROM {{events}} \
                  WHERE invocation_id IN ({}) AND event_type IN ({kinds}) GROUP BY invocation_id",
                 Parameter::placeholders(1..=chunk.len())
             ),

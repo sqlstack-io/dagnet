@@ -42,7 +42,7 @@ pub(crate) async fn scheduler_events<H: RunHost, R: RunRecordFields>(
         (transaction, rows) = query(
             transaction,
             &format!(
-                "SELECT event_type, run_id, payload FROM recall_events \
+                "SELECT event_type, run_id, payload FROM {{events}} \
                  WHERE event_type IN ($1, $2, $3, $4) AND invocation_id IN ({})",
                 Parameter::placeholders(5..=chunk.len() + 4)
             ),
