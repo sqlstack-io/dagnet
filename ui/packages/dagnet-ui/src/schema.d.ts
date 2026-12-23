@@ -409,6 +409,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/node-errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["readPersonRunNodeErrors"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/runs": {
         parameters: {
             query?: never;
@@ -457,6 +473,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonRunEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/family": {
         parameters: {
             query?: never;
@@ -465,6 +497,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["readPersonRunFamily"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["followPersonRun"];
         put?: never;
         post?: never;
         delete?: never;
@@ -497,6 +545,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listPersonRunNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes/{node_key}/error": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonRunNodeError"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonRunOutput"];
         put?: never;
         post?: never;
         delete?: never;
@@ -841,6 +921,29 @@ export interface components {
             /** Format: int64 */
             warning_count?: number;
         };
+        /** @description One event of an asset run, without its payload beyond the node, outcome and reason it names. */
+        AssetRunEvent: {
+            event_id: string;
+            event_type: string;
+            invocation_id: string;
+            /** @description The reason a run ended or a cancel gave. */
+            message?: string | null;
+            /** @description The node or check the event is about. */
+            node_key?: string | null;
+            /** Format: date-time */
+            occurred_at: string;
+            /** @description How the node, check or run ended, for an event that ends one. */
+            outcome?: string | null;
+            producer?: string | null;
+            /** Format: int64 */
+            storage_id: number;
+        };
+        /** @description What a run's page follows of one asset run in one read: its events since the cursor given, and its output when asked. */
+        AssetRunFollow: {
+            /** @description Event metadata oldest first. */
+            events: components["schemas"]["AssetRunEvent"][];
+            output: components["schemas"]["FollowedOutput"];
+        };
         /** @description One asset run's listed nodes. */
         AssetRunNodes: {
             /** @description Every node of the run, rather than only those changed since the version asked about. */
@@ -848,6 +951,11 @@ export interface components {
             nodes: components["schemas"]["AssetNodeRecord"][];
             /** Format: uuid */
             run_id: string;
+        };
+        /** @description What an asset run recorded about how it ended; its nodes' printed output is in the run's output index. */
+        AssetRunOutput: {
+            /** @description The reasons the run's events gave for its ending without success, oldest first. */
+            errors: components["schemas"]["AssetRunEvent"][];
         };
         /** @description An asset run as listings show it. */
         AssetRunRecord: {
@@ -1150,6 +1258,22 @@ export interface components {
              * @description The version this answer brings the page to: the newest storage ID of an event of any of these runs. Pass it as `since` on the next read.
              */
             version: number;
+        };
+        /** @description A run's output as a follow read found it. */
+        FollowedOutput: {
+            /** @enum {string} */
+            state: "not_asked";
+        } | {
+            /** @enum {string} */
+            state: "not_kept";
+        } | {
+            /** @enum {string} */
+            state: "refused";
+        } | {
+            index: components["schemas"]["RunOutputIndex"];
+            page: components["schemas"]["OutputPage"];
+            /** @enum {string} */
+            state: "read";
         };
         /** @description A role every member of an SSO group holds. */
         GroupRole: {
@@ -1965,6 +2089,47 @@ export interface components {
              * @description The version this answer brings the page to: the newest storage ID of an event that changed these runs' nodes. Pass it as `since` on the next read.
              */
             version: number;
+        };
+        /** @description One node of one run whose error to read. */
+        RunNodeErrorKey: {
+            node_key: string;
+            /** Format: uuid */
+            run_id: string;
+        };
+        /** @description One node's error read: its failure, its refusal, or neither when the node is not in that run. */
+        RunNodeErrorRead: {
+            /**
+             * Format: uuid
+             * @description The audited decision behind a refusal; null when allowed.
+             */
+            decision_id?: string | null;
+            error?: null | components["schemas"]["RunNodeFailure"];
+            node_key: string;
+            /** @description Why the person may not read this node's error; null when they may. */
+            refusal?: string | null;
+            /** Format: uuid */
+            run_id: string;
+        };
+        /** @description Up to 100 nodes whose errors to read, from any runs of the location target. */
+        RunNodeErrorsRequest: {
+            nodes: components["schemas"]["RunNodeErrorKey"][];
+        };
+        /** @description A failed node's error, as a person with view.evidence on it reads it. */
+        RunNodeFailure: {
+            error_code?: string | null;
+            /** @description The node's output in the UI; null when the server has no origin. */
+            logs_url?: string | null;
+            /** @description Null when the worker reported none or the run's history has been pruned. */
+            message?: string | null;
+            node_key: string;
+            /** @description Relative to the project root, with `/` separators; null when the run's snapshot is gone. */
+            path?: string | null;
+            /** @description Where the node failed, such as `staging`, `audit` or `post_hook`; null for other nodes or when not reported. */
+            phase?: string | null;
+            /** @description The node in the run's UI page; null when the server has no origin. */
+            url?: string | null;
+            /** @description What the node warned of while it ran; absent when there are none or the run's history has been pruned. */
+            warnings?: string[];
         };
         /** @enum {string} */
         RunOrigin: "manual" | "schedule" | "sensor" | "rerun" | "backfill";
@@ -3523,6 +3688,51 @@ export interface operations {
             };
         };
     };
+    readPersonRunNodeErrors: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-dgn-csrf": string;
+            };
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunNodeErrorsRequest"];
+            };
+        };
+        responses: {
+            /** @description Each asked node's error, refusal, or neither when it is not in that run, in the order asked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunNodeErrorRead"][];
+                };
+            };
+            /** @description Asked for none or more than 100 nodes */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listPersonNodeRuns: {
         parameters: {
             query?: {
@@ -3666,6 +3876,59 @@ export interface operations {
             };
         };
     };
+    listPersonRunEvents: {
+        parameters: {
+            query?: {
+                /** @description Return events after this storage cursor */
+                after?: number;
+                /** @description Maximum events; defaults to 1000, capped at 5000 */
+                limit?: number;
+                /** @description Comma-separated event types to return, such as `node_finished`; every type when absent */
+                types?: string;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Event metadata oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetRunEvent"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     readPersonRunFamily: {
         parameters: {
             query?: {
@@ -3707,6 +3970,65 @@ export interface operations {
                 };
             };
             /** @description Run not found in this location and target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    followPersonRun: {
+        parameters: {
+            query?: {
+                /** @description Events after this storage cursor; defaults to 0, every event. */
+                events_after?: number;
+                /** @description Maximum events; defaults to 1000, capped at 5000. */
+                events_limit?: number;
+                /** @description Comma-separated event types to return; every type when empty. */
+                event_types?: string;
+                /** @description Read the run's output too: its index, and its lines from `output_from` or the last of them. */
+                output?: boolean;
+                /** @description The first output line to read, from 1; the last lines when absent. */
+                output_from?: number;
+                /** @description Maximum output rows, at most 2,000. */
+                output_limit?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run's events since the cursor given, and its output when asked; each part is authorized and audited as its own read is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetRunFollow"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3792,6 +4114,99 @@ export interface operations {
                 };
                 content?: never;
             };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readPersonRunNodeError: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+                node_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunNodeFailure"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Needs view.evidence on the node */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Node not found in this run */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readPersonRunOutput: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetRunOutput"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Needs view.evidence on every node the run selected */
             403: {
                 headers: {
                     [name: string]: unknown;

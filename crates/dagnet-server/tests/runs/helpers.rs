@@ -494,6 +494,7 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
     }
     type Record = FakeRecord;
     const RUN_FIELDS: &'static str = "r.status AS fake_status";
+    const LISTED_NODE_KINDS: &'static str = "'node'";
     type RunNodes = FakeNodes;
 
     fn invocation_tables() -> Vec<&'static str> {

@@ -15,7 +15,7 @@ pub async fn run_nodes_in<H: RunHost>(
     let order = transaction.byte_order("node_key");
     let (transaction, nodes) = query_records(transaction,
         &format!("SELECT node_key, status, started_at, ended_at, rows_affected, table_rows, rows_so_far, no_change_reason, \
-         materialization, action, error_code, warning_count, skipped_because_of FROM {{prefix}}run_nodes WHERE run_id=$1 AND kind='node' ORDER BY {order}"),
+         materialization, action, error_code, warning_count, skipped_because_of FROM {{prefix}}run_nodes WHERE run_id=$1 AND kind IN ({kinds}) ORDER BY {order}", kinds = H::LISTED_NODE_KINDS),
         vec![Parameter::Id(run_id)]).await?;
     let (transaction, mut runs) = with_missing_secrets::<H::Change, _>(
         transaction,

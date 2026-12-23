@@ -353,9 +353,12 @@ trusted_peers = ["127.0.0.1"]
         assert family["full"] and run_id in family["run_ids"], family
         nodes = {node["node_key"]: node["status"] for node in read(f"/runs/{run_id}/nodes")}
         assert nodes["asset:orders"] == "success", nodes
-        assert nodes.get("check:counted", "success") == "success", nodes
+        assert nodes["check:counted"] == "success", nodes
         changes = read(f"/runs/{run_id}/node-changes")
         assert changes["full"] and changes["runs"][0]["run_id"] == run_id, changes
+        assert {"asset:orders", "check:counted"} <= {
+            node["node_key"] for node in changes["runs"][0]["nodes"]
+        }, changes
         assert {"from": "asset:orders", "to": "check:counted"} in read(f"/runs/{run_id}/edges")
         assert read(f"/runs/{run_id}/root-failures") == []
         assert read("/nodes/asset:orders/runs")[0]["run_id"] == run_id
@@ -391,6 +394,7 @@ trusted_peers = ["127.0.0.1"]
         assert followed["output"]["state"] == "read", followed["output"]
         assert "verified 17 orders" in json.dumps(followed["output"]["page"])
         assert read(f"/runs/{run_id}/nodes/asset:orders/error")["node_key"] == "asset:orders"
+        assert read(f"/runs/{run_id}/nodes/check:counted/error")["node_key"] == "check:counted"
         asked = {
             "nodes": [
                 {"run_id": run_id, "node_key": "asset:orders"},

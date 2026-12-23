@@ -241,6 +241,8 @@ pub trait RunHost: Send + Sync + 'static {
     type Record: RunRecordFields + crate::runs::types::FamilyMember + Send;
     /// The columns a listed run's row reads beyond the run core's own, from `runs r` and `snapshots s`.
     const RUN_FIELDS: &'static str;
+    /// The `run_nodes` kinds a run's node list, node changes and node errors show, as a SQL list such as `'node'`.
+    const LISTED_NODE_KINDS: &'static str;
     /// A run's listed nodes.
     type RunNodes: ListedRunNodesFields<Node = Self::NodeRecord>;
     /// The tables a worker invocation's rows are stored in, each with an `invocation_id` and an `invocation_started_at`.

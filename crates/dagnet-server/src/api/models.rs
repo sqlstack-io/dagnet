@@ -860,7 +860,12 @@ pub(crate) struct PublicationApproval {
         crate::api::_helpers::transport::asset_runs::run_family,
         crate::api::_helpers::transport::asset_runs::run_root_failures,
         crate::api::_helpers::transport::asset_runs::run_edges,
-        crate::api::_helpers::transport::asset_runs::node_runs
+        crate::api::_helpers::transport::asset_runs::node_runs,
+        crate::api::_helpers::transport::asset_runs::run_events,
+        crate::api::_helpers::transport::asset_runs::run_output,
+        crate::api::_helpers::transport::asset_runs::run_node_error,
+        crate::api::_helpers::transport::asset_runs::run_node_errors,
+        crate::api::_helpers::transport::asset_runs::follow_run
     ),
     components(schemas(
         crate::access::models::PersonAccess,

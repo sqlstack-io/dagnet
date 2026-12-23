@@ -66,8 +66,8 @@ pub async fn node_changes_in<H: RunHost>(
         (transaction, rows) = query(transaction,
             &format!("SELECT run_id, node_key, status, started_at, ended_at, rows_affected, table_rows, rows_so_far, \
              no_change_reason, materialization, action, error_code, warning_count, skipped_because_of FROM {{prefix}}run_nodes \
-             WHERE run_id IN ({}) AND kind='node'{changed_since} ORDER BY run_id, {order}",
-             Parameter::placeholders(1..=count)),
+             WHERE run_id IN ({}) AND kind IN ({}){changed_since} ORDER BY run_id, {order}",
+             Parameter::placeholders(1..=count), H::LISTED_NODE_KINDS),
             parameters).await?;
         for row in rows {
             let member: Uuid = serde_json::from_value(row["run_id"].clone())

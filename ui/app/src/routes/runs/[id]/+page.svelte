@@ -28,11 +28,16 @@
 		const id = runId;
 		if (!s) return;
 		let gone = false;
-		const load = () =>
-			readRun(s, id).then(
-				(r) => !gone && ((found = r), (error = null)),
-				(e) => !gone && (error = e instanceof Error ? e.message : String(e))
+		// Reads overlap when changes come quickly: only the newest one started may show its answer.
+		let asked = 0;
+		const load = () => {
+			const ask = ++asked;
+			const current = () => !gone && ask === asked;
+			return readRun(s, id).then(
+				(r) => current() && ((found = r), (error = null)),
+				(e) => current() && (error = e instanceof Error ? e.message : String(e))
 			);
+		};
 		void load();
 		const stop = watchChanges(s, () => void load());
 		return () => {
@@ -48,7 +53,9 @@
 
 <div class="run-page">
 	<nav class="crumbs"><a href={to('/runs')}>Runs</a><span>/</span><span class="mono">{short}</span></nav>
-	{#if error}
+	{#if person.bootstrap && !place}
+		<p class="empty">You can't view any location's runs on this server.</p>
+	{:else if error}
 		<p class="empty" role="alert">Couldn't read this run: {error}</p>
 	{:else if found === null}
 		<p class="empty">No run {runId} in this location.</p>

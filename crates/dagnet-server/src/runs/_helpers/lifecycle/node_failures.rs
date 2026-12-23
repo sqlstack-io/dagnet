@@ -122,9 +122,10 @@ async fn failure_rows<H: RunReadHost>(
         transaction,
         &format!(
             "SELECT r.run_id, r.snapshot_id, n.node_key, n.error_code, e.payload FROM {{prefix}}runs r \
-             JOIN {{prefix}}run_nodes n ON n.run_id=r.run_id AND n.kind='node' \
+             JOIN {{prefix}}run_nodes n ON n.run_id=r.run_id AND n.kind IN ({}) \
              LEFT JOIN {{events}} e ON e.storage_id=n.finished_storage_id \
              WHERE r.location_id=$1 AND r.target=$2 AND (r.run_id, n.node_key) IN ({})",
+            H::LISTED_NODE_KINDS,
             pairs.join(",")
         ),
         parameters,

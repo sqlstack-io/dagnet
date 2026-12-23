@@ -115,14 +115,22 @@ pub(crate) async fn person_layers(
         None => AttentionSnooze::default(),
     };
     let (changes, listener) = subscribe_changes::<ChangeMessage>(store).await?;
-    roles.spawn(relay_changes(
+    let relay = relay_changes(
         store.clone(),
         (listener, changes.clone()),
         (
             (CHANGE_PROBE_INTERVAL, CHANGE_PROBE_DEADLINE),
             ChangeMessage::Resync,
         ),
-    ));
+    );
+    // The relay never ends by itself, and the server waits for every role before it exits.
+    let mut stopping = stopped.clone();
+    roles.spawn(async move {
+        tokio::select! {
+            relayed = relay => relayed,
+            _ = stopping.wait_for(|stop| *stop) => Ok(()),
+        }
+    });
     let feed = ChangeFeed {
         sender: changes,
         stopped,
