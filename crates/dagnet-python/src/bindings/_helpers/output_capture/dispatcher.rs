@@ -28,13 +28,11 @@ use crate::bindings::_helpers::python::bridge::call_with;
 use crate::bindings::_helpers::python::bridge::field as native_field;
 use crate::bindings::_helpers::python::bridge::host_entry;
 use crate::bindings::_helpers::python::bridge::imported;
+use crate::bindings::_helpers::python::host::host;
 use crate::runtime::main::pass_text::pass_text;
 use crate::runtime::main::python_text::python_text;
 use crate::runtime::main::unencodable::unencodable;
 
-const THREAD_NAME: &str = "dagnet-output-exporter";
-/// Attribute naming a capture thread's worker, for the exit hook.
-const WORKER_ATTRIBUTE: &str = "_dagnet_output_capture_worker";
 /// How long interpreter exit waits for each stopped capture worker.
 const EXIT_JOIN_SECONDS: f64 = 1.0;
 const DEFAULT_QUEUE_CAPACITY: i64 = 1024;
@@ -116,19 +114,20 @@ fn thread_ident(py: Python<'_>) -> PyResult<u64> {
 fn delivering_thread(py: Python<'_>) -> PyResult<bool> {
     imported(py, "threading", "current_thread")?
         .call0()?
-        .hasattr(WORKER_ATTRIBUTE)
+        .hasattr(host().uncaptured_thread_attribute)
 }
 
 /// Stop every capture worker and join it before finalization ends it inside native code.
 #[pyfunction]
 pub(crate) fn stop_output_capture_threads(py: Python<'_>) -> PyResult<()> {
+    (host().interpreter_exit)();
     let mut threads: Vec<Bound<'_, PyAny>> = Vec::new();
     for thread in imported(py, "threading", "enumerate")?
         .call0()?
         .try_iter()?
     {
         let thread: Bound<'_, PyAny> = thread?;
-        let Ok(worker) = thread.getattr(WORKER_ATTRIBUTE) else {
+        let Ok(worker) = thread.getattr(host().worker_attribute) else {
             continue;
         };
         if let Ok(worker) = worker.cast::<OutputDeliveryWorker>() {
@@ -437,11 +436,11 @@ impl OutputCaptureDispatcher {
             &imported(py, "threading", "Thread")?,
             &[
                 ("target", worker.clone()),
-                ("name", object(py, THREAD_NAME)?),
+                ("name", object(py, host().output_thread_name)?),
                 ("daemon", object(py, true)?),
             ],
         )?;
-        thread.setattr(WORKER_ATTRIBUTE, worker)?;
+        thread.setattr(host().worker_attribute, worker)?;
         thread.call_method0("start")?;
         Ok(Self {
             shared,

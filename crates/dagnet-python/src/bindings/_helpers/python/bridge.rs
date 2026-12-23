@@ -6,10 +6,10 @@ use pyo3::prelude::{
 };
 use pyo3::types::{PyCFunction, PyDict, PyString};
 
+use crate::bindings::_helpers::python::host::host;
+
 /// Stop cyclic Python containers before they exhaust a native thread stack.
 pub(crate) const MAX_VALUE_DEPTH: usize = 64;
-
-pub(crate) const INVOCATION_CONTEXT_ENV: &str = "DAGNET_INVOCATION_CONTEXT";
 
 pub(crate) fn imported<'py>(
     py: Python<'py>,
@@ -20,28 +20,7 @@ pub(crate) fn imported<'py>(
 }
 
 pub(crate) fn host_entry<'py>(py: Python<'py>, name: &str) -> PyResult<Bound<'py, PyAny>> {
-    let module = match name {
-        "DiagnosticLogToJson" => {
-            return imported(
-                py,
-                "dagnet.runtime.observability._helpers.observability",
-                "diagnostic_log_to_json",
-            );
-        }
-        "DiagnosticLog" => "dagnet.runtime.observability.models",
-        "ObservabilityValidationError" => "dagnet.runtime.observability.exceptions",
-        "OutputCaptureInputError" | "CommandOutputValidationError" => {
-            "dagnet.runtime.output_capture.exceptions"
-        }
-        "CommandOutputStream" | "OutputRecordPriority" => "dagnet.runtime.output_capture.types",
-        "CommandOutputRecord" | "CommandOutputCaptureSummary" => {
-            "dagnet.runtime.output_capture.models"
-        }
-        "ComputeLogStream" => "dagnet.runtime.compute_logs.types",
-        _ if name.ends_with("Error") => "dagnet.runtime.compute_logs.exceptions",
-        _ => "dagnet.runtime.compute_logs.models",
-    };
-    imported(py, module, name)
+    (host().entry)(py, name)
 }
 
 pub(crate) fn host_error(py: Python<'_>, name: &str, message: &str) -> PyErr {

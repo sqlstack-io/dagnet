@@ -61,7 +61,6 @@ class AssetPlan:
                 if upstream not in self.successors:
                     raise ArtifactError(f"Missing dependency {upstream} for {key}")
                 self.successors[upstream].append(key)
-        # A new project has no nodes yet; like sqb, building it selects nothing and succeeds.
         order: list[str] = (
             asset_order(
                 list(self.parents.items()),

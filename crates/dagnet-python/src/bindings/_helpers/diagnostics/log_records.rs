@@ -28,6 +28,7 @@ use pyo3::wrap_pyfunction;
 use crate::bindings::_helpers::diagnostics::redaction::redacted_value;
 use crate::bindings::_helpers::python::bridge::add_functions;
 use crate::bindings::_helpers::python::bridge::field as native_field;
+use crate::bindings::_helpers::python::bridge::host_entry;
 use crate::bindings::_helpers::python::bridge::imported;
 use crate::bindings::_helpers::python::bridge::mapping_items;
 
@@ -383,11 +384,7 @@ fn compute_diagnostic_log_fields<'py>(
         return Ok(None);
     }
     let trusted_private_sql: bool = match values.get_item(SQL_PRIVATE_RECORD_FIELD)? {
-        Some(marker) => marker.is(&imported(
-            py,
-            "dagnet.diagnostics.constants",
-            "SQL_PRIVATE_RECORD_MARKER",
-        )?),
+        Some(marker) => marker.is(&host_entry(py, "SqlPrivateRecordMarker")?),
         None => false,
     };
     let mut identities: Vec<(&str, Option<String>)> = Vec::new();

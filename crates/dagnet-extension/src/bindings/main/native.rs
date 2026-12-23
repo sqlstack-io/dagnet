@@ -31,5 +31,8 @@ pub(crate) fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     )?)?;
     module.add_class::<crate::bindings::_helpers::python::publication::PublicationClient>()?;
     module.add_class::<crate::bindings::_helpers::python::verdicts::BuildVerdicts>()?;
-    dagnet_python::bindings::main::register_bindings::register_bindings(module)
+    dagnet_python::bindings::main::register_bindings::register_bindings(
+        module,
+        &dagnet_python::bindings::constants::DAGNET_HOST,
+    )
 }

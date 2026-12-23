@@ -1,7 +1,6 @@
 //! Command-output record validation, wire JSON and the integration's invocation context.
 
 use crate::bindings::_helpers::output_capture::invocation_context::invocation_context;
-use crate::bindings::_helpers::python::bridge::INVOCATION_CONTEXT_ENV;
 use dagnet_core::command_output::constants::{
     COMMAND_OUTPUT_LOSS_RECORD_TYPE, COMMAND_OUTPUT_RECORD_TYPE, CURRENT_SCHEMA_VERSION,
     MAX_INVOCATION_CONTEXT_DEPTH,
@@ -24,6 +23,7 @@ use crate::bindings::_helpers::python::bridge::call_with;
 use crate::bindings::_helpers::python::bridge::field as native_field;
 use crate::bindings::_helpers::python::bridge::host_entry;
 use crate::bindings::_helpers::python::bridge::imported;
+use crate::bindings::_helpers::python::host::host;
 
 const ENVELOPE_FIELDS: [&str; 16] = [
     "record_id",
@@ -270,12 +270,11 @@ pub(crate) fn command_output_from_json<'py>(
 
 pub(crate) fn validate_depth(value: &Bound<'_, PyAny>, depth: usize) -> Result<(), PyErr> {
     if depth > MAX_INVOCATION_CONTEXT_DEPTH {
+        let env_name: &str = host().invocation_context_env;
         return Err(output_error(
             value.py(),
             "OutputCaptureInputError",
-            &format!(
-                "{INVOCATION_CONTEXT_ENV} must not exceed {MAX_INVOCATION_CONTEXT_DEPTH} levels"
-            ),
+            &format!("{env_name} must not exceed {MAX_INVOCATION_CONTEXT_DEPTH} levels"),
         ));
     }
     if let Ok(mapping) = value.cast::<PyDict>() {

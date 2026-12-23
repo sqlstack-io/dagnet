@@ -15,6 +15,8 @@ use crate::bindings::_helpers::lifecycle_events::register_validation::register_v
 use crate::bindings::_helpers::output_capture::register_dispatcher::register_dispatcher;
 use crate::bindings::_helpers::output_capture::register_records::register_records;
 use crate::bindings::_helpers::python::bridge::KeywordArguments;
+use crate::bindings::_helpers::python::host::install;
+use crate::bindings::models::BindingHost;
 use crate::runtime::main::retry_exceptions::retry_exceptions;
 
 #[pyfunction(signature = (**options))]
@@ -45,8 +47,9 @@ fn retry_policy_exceptions<'py>(
     )
 }
 
-/// Register every shared binding, so each host exposes the same Python surface.
-pub fn register_bindings(module: &Bound<'_, PyModule>) -> PyResult<()> {
+/// Register every shared binding for `host`, so each host exposes the same Python surface.
+pub fn register_bindings(module: &Bound<'_, PyModule>, host: &'static BindingHost) -> PyResult<()> {
+    install(host);
     module.add_function(wrap_pyfunction!(retry_policy_exceptions, module)?)?;
     module.add("COMPUTE_LOG_FORMAT_VERSION", COMPUTE_LOG_FORMAT_VERSION)?;
     module.add("MAX_READ_BYTES", MAX_READ_BYTES)?;

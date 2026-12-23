@@ -1,16 +1,16 @@
 //! Local-only control roles. Project discovery runs in a fresh interpreter on each reload.
-use crate::bindings::_helpers::{
-    development::exposure::{
-        allowed_hosts, connect_address, development_address, exposure, listens_beyond_loopback,
-    },
-    python::store::open,
-};
+use crate::bindings::_helpers::python::store::open;
 use crate::bindings::constants::UI_ASSETS;
 use dagnet_api::api::models::ControlContract;
 use dagnet_auth::credentials::{
     main::locations::development_location::development_location, models::AuditContext,
 };
 use dagnet_cli::dev_stop::models::{DevEnd, StopSwitch};
+use dagnet_commands::dev_exposure::main::allowed_hosts::allowed_hosts;
+use dagnet_commands::dev_exposure::main::connect_address::connect_address;
+use dagnet_commands::dev_exposure::main::development_address::development_address;
+use dagnet_commands::dev_exposure::main::exposure::exposure;
+use dagnet_commands::dev_exposure::main::listens_beyond_loopback::listens_beyond_loopback;
 use dagnet_commands::{
     argv::{
         main::{flag::flag, text::text},
