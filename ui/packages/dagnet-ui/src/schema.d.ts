@@ -409,6 +409,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonNodeRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/edges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonRunEdges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/family": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonRunFamily"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/node-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonRunNodeChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonRunNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output/download": {
         parameters: {
             query?: never;
@@ -481,6 +577,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["searchPersonRunOutput"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/root-failures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonRunRootFailures"];
         put?: never;
         post?: never;
         delete?: never;
@@ -715,6 +827,92 @@ export interface components {
          * @enum {string}
          */
         ApiErrorCode: "invalid_request" | "malformed_body" | "wrong_shape" | "body_too_large" | "unsupported_media_type" | "conflict" | "not_checking_in" | "unregistered_instance" | "unreadable_snapshot" | "rate_limited" | "release_mismatch" | "other";
+        /** @description One node of an asset run. */
+        AssetNodeRecord: {
+            /** Format: date-time */
+            ended_at?: string | null;
+            error_code?: string | null;
+            missing_secret?: string | null;
+            node_key: string;
+            skipped_because_of?: string | null;
+            /** Format: date-time */
+            started_at?: string | null;
+            status: string;
+            /** Format: int64 */
+            warning_count?: number;
+        };
+        /** @description One asset run's listed nodes. */
+        AssetRunNodes: {
+            /** @description Every node of the run, rather than only those changed since the version asked about. */
+            full: boolean;
+            nodes: components["schemas"]["AssetNodeRecord"][];
+            /** Format: uuid */
+            run_id: string;
+        };
+        /** @description An asset run as listings show it. */
+        AssetRunRecord: {
+            cancel_forced?: boolean;
+            cancel_reason?: string | null;
+            /** Format: date-time */
+            cancel_requested_at?: string | null;
+            cancelled_by?: string | null;
+            canceller_name?: string | null;
+            /** Format: date-time */
+            ended_at?: string | null;
+            git_dirty?: boolean | null;
+            git_revision?: string | null;
+            job_key?: string | null;
+            kind: components["schemas"]["RunKind"];
+            /** Format: int64 */
+            last_event_storage_id: number;
+            /** Format: date-time */
+            last_heartbeat_at?: string | null;
+            /** Format: date-time */
+            launched_at?: string | null;
+            /** Format: uuid */
+            location_id: string;
+            node_counts_json: {
+                [key: string]: number;
+            };
+            not_waited_for?: components["schemas"]["NotWaitedFor"][];
+            origin: components["schemas"]["RunOrigin"];
+            /** Format: uuid */
+            parent_run_id?: string | null;
+            /** Format: int64 */
+            priority: number;
+            queue?: null | components["schemas"]["RunQueueState"];
+            /** Format: date-time */
+            queued_at: string;
+            reason_code?: null | components["schemas"]["RunReasonCode"];
+            requested_by: string;
+            requester_name?: string | null;
+            /** Format: uuid */
+            rerun_of_run_id?: string | null;
+            /** Format: uuid */
+            root_run_id: string;
+            /** Format: uuid */
+            run_id: string;
+            /** @description The nodes the run selected when it was queued. */
+            selection?: string[];
+            /** Format: int64 */
+            snapshot_generation?: number | null;
+            /** Format: uuid */
+            snapshot_id: string;
+            /** Format: date-time */
+            started_at?: string | null;
+            status: components["schemas"]["RunStatus"];
+            status_reason?: string | null;
+            /** Format: date-time */
+            stopping_until?: string | null;
+            target: string;
+            /** Format: uuid */
+            tick_id?: string | null;
+            /** Format: uuid */
+            trigger_id?: string | null;
+            trigger_name?: string | null;
+            waiting_for?: components["schemas"]["NodeWait"][];
+            worker_stop?: null | components["schemas"]["WorkerStop"];
+        };
         /** @description A condition whose latest acknowledgement event marks it handled. */
         AttentionAcknowledgement: {
             /** Format: date-time */
@@ -877,6 +1075,82 @@ export interface components {
             /** Format: uuid */
             session_id: string;
         };
+        /** @description A run and the runs its page shows beside it (its group run, member runs, the run it reruns and its reruns), changed since a version. */
+        FamilyPage_AssetRunRecord: {
+            /** @description Whether `runs` holds every run of the family: the answer to a read without `since`, or with one newer than `version`. */
+            full: boolean;
+            /** @description Every run of the family, newest first; a run the page holds that is not here is gone. */
+            run_ids: string[];
+            /** @description Newest first: every run in a full answer, otherwise each run whose version moved past `since`. */
+            runs: {
+                cancel_forced?: boolean;
+                cancel_reason?: string | null;
+                /** Format: date-time */
+                cancel_requested_at?: string | null;
+                cancelled_by?: string | null;
+                canceller_name?: string | null;
+                /** Format: date-time */
+                ended_at?: string | null;
+                git_dirty?: boolean | null;
+                git_revision?: string | null;
+                job_key?: string | null;
+                kind: components["schemas"]["RunKind"];
+                /** Format: int64 */
+                last_event_storage_id: number;
+                /** Format: date-time */
+                last_heartbeat_at?: string | null;
+                /** Format: date-time */
+                launched_at?: string | null;
+                /** Format: uuid */
+                location_id: string;
+                node_counts_json: {
+                    [key: string]: number;
+                };
+                not_waited_for?: components["schemas"]["NotWaitedFor"][];
+                origin: components["schemas"]["RunOrigin"];
+                /** Format: uuid */
+                parent_run_id?: string | null;
+                /** Format: int64 */
+                priority: number;
+                queue?: null | components["schemas"]["RunQueueState"];
+                /** Format: date-time */
+                queued_at: string;
+                reason_code?: null | components["schemas"]["RunReasonCode"];
+                requested_by: string;
+                requester_name?: string | null;
+                /** Format: uuid */
+                rerun_of_run_id?: string | null;
+                /** Format: uuid */
+                root_run_id: string;
+                /** Format: uuid */
+                run_id: string;
+                /** @description The nodes the run selected when it was queued. */
+                selection?: string[];
+                /** Format: int64 */
+                snapshot_generation?: number | null;
+                /** Format: uuid */
+                snapshot_id: string;
+                /** Format: date-time */
+                started_at?: string | null;
+                status: components["schemas"]["RunStatus"];
+                status_reason?: string | null;
+                /** Format: date-time */
+                stopping_until?: string | null;
+                target: string;
+                /** Format: uuid */
+                tick_id?: string | null;
+                /** Format: uuid */
+                trigger_id?: string | null;
+                trigger_name?: string | null;
+                waiting_for?: components["schemas"]["NodeWait"][];
+                worker_stop?: null | components["schemas"]["WorkerStop"];
+            }[];
+            /**
+             * Format: int64
+             * @description The version this answer brings the page to: the newest storage ID of an event of any of these runs. Pass it as `since` on the next read.
+             */
+            version: number;
+        };
         /** @description A role every member of an SSO group holds. */
         GroupRole: {
             group_name: string;
@@ -943,6 +1217,18 @@ export interface components {
             account: components["schemas"]["ServiceAccountSummary"];
             key: string;
         };
+        /** @description One root failure of a group run: a failed member job's failed node, and what was held back because of it. */
+        JobGroupRootFailure: {
+            /** @description The other member jobs holding a node skipped because of it, by key. */
+            blocked_jobs: string[];
+            /** Format: int64 */
+            blocked_node_count: number;
+            /** @description The first 20 nodes skipped because of it, or left unrun in its job, by key. */
+            blocked_nodes: string[];
+            job_key: string;
+            /** @description Null when the job failed before any node, such as when its project couldn't load. */
+            node_key?: string | null;
+        };
         /** @description One current target a person may view, with the actions they hold on it. */
         LocationAccess: {
             actions: components["schemas"]["Action"][];
@@ -997,6 +1283,43 @@ export interface components {
             stdout_lines: number;
             /** Format: int64 */
             text_bytes: number;
+        };
+        /** @description One build attempt of a node by a run in this target; the same metadata as the run's node list. */
+        NodeRunRecord: {
+            /** Format: date-time */
+            ended_at?: string | null;
+            error_code?: string | null;
+            job_key?: string | null;
+            /** Format: date-time */
+            queued_at: string;
+            /** Format: int64 */
+            rows_affected?: number | null;
+            /** Format: uuid */
+            run_id: string;
+            skipped_because_of?: string | null;
+            /** Format: date-time */
+            started_at?: string | null;
+            status: string;
+            /**
+             * Format: int64
+             * @description Rows in a table the build rebuilt, counted after it; None for other builds.
+             */
+            table_rows?: number | null;
+        };
+        /** @description A node a claimed run waits for and the run holding it, unnamed when that run is in another location or target. */
+        NodeWait: {
+            /** @description The holding run's job, in a run listing; absent for a run of no job, a holder that isn't named, and in the run's log. */
+            job_key?: string | null;
+            node_key: string;
+            /** Format: uuid */
+            run_id?: string | null;
+        };
+        /** @description An upstream member a group member reads without waiting for, by `wait_for = { exclude }`, as it stood when the member was claimed: its latest attempt in the group run and that attempt's status, both absent when it had none. */
+        NotWaitedFor: {
+            job_key: string;
+            /** Format: uuid */
+            run_id?: string | null;
+            status?: null | components["schemas"]["RunStatus"];
         };
         /** @description What a worker printed in one batch window, a segment per node and stream in the order printed. */
         OutputBatch: {
@@ -1437,6 +1760,65 @@ export interface components {
          * @enum {string}
          */
         PrincipalKind: "person" | "service";
+        /** @description Why the scheduler cannot claim a queued run yet. Runs outside the listed location and target are counted, never named. */
+        QueueWait: {
+            /** @enum {string} */
+            kind: "group_parent";
+            /** Format: uuid */
+            run_id: string;
+        } | {
+            /**
+             * Format: int32
+             * @description The upstream job's attempt when the group is retrying it; absent for its first attempt.
+             */
+            attempt?: number | null;
+            job_key: string;
+            /** @enum {string} */
+            kind: "upstream_job";
+            /** Format: uuid */
+            run_id: string;
+        } | {
+            /** @enum {string} */
+            kind: "job_running";
+            /** Format: uuid */
+            run_id: string;
+        } | {
+            holders: string[];
+            /** @enum {string} */
+            kind: "pool_full";
+            pool: string;
+        } | {
+            /** @enum {string} */
+            kind: "earlier_run";
+            pool: string;
+            /** Format: uuid */
+            run_id?: string | null;
+        } | {
+            file: string;
+            holders: string[];
+            /** @enum {string} */
+            kind: "database_file";
+        } | {
+            file: string;
+            /** @enum {string} */
+            kind: "earlier_file_run";
+            /** Format: uuid */
+            run_id?: string | null;
+        } | {
+            /** Format: int32 */
+            attempt: number;
+            /** Format: date-time */
+            due_at: string;
+            /** @enum {string} */
+            kind: "retry_delay";
+        } | {
+            /** Format: date-time */
+            due_at: string;
+            /** @enum {string} */
+            kind: "not_before";
+            time: string;
+            timezone: string;
+        };
         /**
          * @description Where a republish request stands.
          * @enum {string}
@@ -1490,6 +1872,102 @@ export interface components {
             /** Format: uuid */
             run_id: string;
         };
+        /** @description One lineage edge between two nodes of a run: `from` is a node that `to` reads, in the snapshot the run was pinned to. */
+        RunEdgeRecord: {
+            from: string;
+            to: string;
+        };
+        /** @enum {string} */
+        RunKind: "job" | "job_group" | "adhoc";
+        /** @description A listing of runs: those it read, and a marker for each row in the same window it couldn't read. */
+        RunListing_AssetRunRecord: {
+            /** @description Newest first, or the queue in claim order. */
+            runs: {
+                cancel_forced?: boolean;
+                cancel_reason?: string | null;
+                /** Format: date-time */
+                cancel_requested_at?: string | null;
+                cancelled_by?: string | null;
+                canceller_name?: string | null;
+                /** Format: date-time */
+                ended_at?: string | null;
+                git_dirty?: boolean | null;
+                git_revision?: string | null;
+                job_key?: string | null;
+                kind: components["schemas"]["RunKind"];
+                /** Format: int64 */
+                last_event_storage_id: number;
+                /** Format: date-time */
+                last_heartbeat_at?: string | null;
+                /** Format: date-time */
+                launched_at?: string | null;
+                /** Format: uuid */
+                location_id: string;
+                node_counts_json: {
+                    [key: string]: number;
+                };
+                not_waited_for?: components["schemas"]["NotWaitedFor"][];
+                origin: components["schemas"]["RunOrigin"];
+                /** Format: uuid */
+                parent_run_id?: string | null;
+                /** Format: int64 */
+                priority: number;
+                queue?: null | components["schemas"]["RunQueueState"];
+                /** Format: date-time */
+                queued_at: string;
+                reason_code?: null | components["schemas"]["RunReasonCode"];
+                requested_by: string;
+                requester_name?: string | null;
+                /** Format: uuid */
+                rerun_of_run_id?: string | null;
+                /** Format: uuid */
+                root_run_id: string;
+                /** Format: uuid */
+                run_id: string;
+                /** @description The nodes the run selected when it was queued. */
+                selection?: string[];
+                /** Format: int64 */
+                snapshot_generation?: number | null;
+                /** Format: uuid */
+                snapshot_id: string;
+                /** Format: date-time */
+                started_at?: string | null;
+                status: components["schemas"]["RunStatus"];
+                status_reason?: string | null;
+                /** Format: date-time */
+                stopping_until?: string | null;
+                target: string;
+                /** Format: uuid */
+                tick_id?: string | null;
+                /** Format: uuid */
+                trigger_id?: string | null;
+                trigger_name?: string | null;
+                waiting_for?: components["schemas"]["NodeWait"][];
+                worker_stop?: null | components["schemas"]["WorkerStop"];
+            }[];
+            /** @description Rows of the same window that couldn't be read, in the same order; together with `runs` they hold at most the listing's limit. */
+            unreadable: components["schemas"]["UnreadableRun"][];
+        };
+        /** @description A run's and its member runs' nodes changed since a version, by run, oldest run first. */
+        RunNodeChanges_AssetRunNodes: {
+            /** @description Whether this is every node of every run, which replaces all the page holds. */
+            full: boolean;
+            /** @description Every run in a full answer; otherwise only the runs with changes. */
+            runs: {
+                /** @description Every node of the run, rather than only those changed since the version asked about. */
+                full: boolean;
+                nodes: components["schemas"]["AssetNodeRecord"][];
+                /** Format: uuid */
+                run_id: string;
+            }[];
+            /**
+             * Format: int64
+             * @description The version this answer brings the page to: the newest storage ID of an event that changed these runs' nodes. Pass it as `since` on the next read.
+             */
+            version: number;
+        };
+        /** @enum {string} */
+        RunOrigin: "manual" | "schedule" | "sensor" | "rerun" | "backfill";
         /** @description What a run printed, per node, without its text; one node's error and warning lines; and what a size cap left out. */
         RunOutputIndex: {
             /**
@@ -1515,6 +1993,23 @@ export interface components {
             /** Format: int64 */
             omitted_lines: number;
         };
+        /** @description A queued run's place in claim order within its location and target, and what holds it back. */
+        RunQueueState: {
+            /**
+             * Format: int32
+             * @description 1-based, in the order the scheduler claims: priority, then queue time.
+             */
+            position: number;
+            /** @description Empty when nothing holds the run back and it starts on a free worker. */
+            waits: components["schemas"]["QueueWait"][];
+        };
+        /**
+         * @description Why a run ended without succeeding, from a closed set; a failed run always has one, except from a worker of a release before codes.
+         * @enum {string}
+         */
+        RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "supervisor_stopped" | "launch_rejected" | "launch_failed" | "launcher_unavailable" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "release_mismatch" | "other";
+        /** @enum {string} */
+        RunStatus: "queued" | "launched" | "running" | "unresponsive" | "success" | "warn" | "failed" | "cancelled" | "skipped" | "blocked";
         /** @description Durable security facts with an exclusive storage-order cursor. */
         SecurityAuditEvent: {
             action: string;
@@ -1802,12 +2297,44 @@ export interface components {
             storage_id: number;
             target?: string | null;
         };
+        /** @description A run row the store holds but can't read, such as one whose stored request no longer decodes. Listings name it here rather than leave it out or fail whole. */
+        UnreadableRun: {
+            /** @description Why the row couldn't be read. */
+            error: string;
+            /**
+             * Format: date-time
+             * @description When it was queued; a page counts it with its runs when it pages on.
+             */
+            queued_at: string;
+            /** Format: uuid */
+            run_id: string;
+        };
         Value: unknown;
         /** @description Unfinished work's last reported step, absent until its location reports one, and its age. */
         WorkProgress: {
             /** Format: int64 */
             elapsed_seconds: number;
             step?: string | null;
+        };
+        /** @description How the server stopped a run's worker: when it asked it to stop, the grace it gave, when it killed it, and the exit code it ended the run with. */
+        WorkerStop: {
+            /**
+             * Format: int64
+             * @description The worker's exit code when the server ended the run after it exited; null when the worker reported the end itself.
+             */
+            exit_code?: number | null;
+            /**
+             * Format: int32
+             * @description How long the server waits after SIGTERM before SIGKILL, at least; a Python step stopping can extend it up to the server's `max_cancel_grace`.
+             */
+            grace_seconds: number;
+            /** Format: date-time */
+            sigkill_at?: string | null;
+            /**
+             * Format: date-time
+             * @description The newest SIGTERM; null when the server only killed the worker.
+             */
+            sigterm_at?: string | null;
         };
         /** @description One operation's control database writes over the last minute. */
         WriterOperationSummary: {
@@ -2996,6 +3523,292 @@ export interface operations {
             };
         };
     };
+    listPersonNodeRuns: {
+        parameters: {
+            query?: {
+                /** @description Maximum recent runs; defaults to 100, capped at 1000 */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                node_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Runs that built the node, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeRunRecord"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    listPersonRuns: {
+        parameters: {
+            query?: {
+                /** @description Page size; defaults to 100, capped at 1000 */
+                limit?: number;
+                /** @description With before_run_id: continue after this run of the previous page */
+                before_queued_at?: string;
+                before_run_id?: string;
+                /** @description List queued runs in claim order, each with its position and what it waits on */
+                queued?: boolean;
+                /** @description List only the runs that select this node key, newest first; pages with the before_* pair */
+                node?: string;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Runs newest first, or the queue in claim order, and a marker for each row of the same window that can't be read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunListing_AssetRunRecord"];
+                };
+            };
+            /** @description Only one of the before_* pair was given, or a cursor or node with queued */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    listPersonRunEdges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lineage between the run's nodes, and its member runs' for a group, from the snapshots they were pinned to */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunEdgeRecord"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readPersonRunFamily: {
+        parameters: {
+            query?: {
+                /** @description The `version` of the last answer; without it, every run. */
+                since?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run, its group run, its member runs, the run it reruns and its reruns: the ids of all of them, newest first, and the runs changed since `since`; every run, marked full, without `since` or when it is newer than the family's version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyPage_AssetRunRecord"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found in this location and target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listPersonRunNodeChanges: {
+        parameters: {
+            query?: {
+                /** @description The `version` of the last answer; without it, every node. */
+                since?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The nodes of the run and of each of its member runs changed since `since`, by run, oldest run first; every node, marked full, without `since` or when the server can't answer from it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunNodeChanges_AssetRunNodes"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listPersonRunNodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetNodeRecord"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     downloadPersonRunOutput: {
         parameters: {
             query: {
@@ -3313,6 +4126,52 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiErrorBody"];
                 };
+            };
+        };
+    };
+    listPersonRunRootFailures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A group run's root failures by job and node, each with the other jobs and the nodes held back because of it; empty while no member has failed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobGroupRootFailure"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

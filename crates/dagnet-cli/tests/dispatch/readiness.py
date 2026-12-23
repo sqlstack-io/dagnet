@@ -378,6 +378,32 @@ trusted_peers = ["127.0.0.1"]
             assert error.code == 400
             assert "cannot change runs yet" in error.read().decode()
         assert "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/edges" in contract["paths"]
+        events = read(f"/runs/{run_id}/events")
+        assert any(
+            event["event_type"] == "run_finished" and event["outcome"] == "success"
+            for event in events
+        ), events
+        assert any(event.get("node_key") == "asset:orders" for event in events), events
+        assert read(f"/runs/{run_id}/events?types=run_started")[0]["event_type"] == "run_started"
+        assert read(f"/runs/{run_id}/output") == {"errors": []}
+        followed = read(f"/runs/{run_id}/follow?output=true")
+        assert len(followed["events"]) == len(events)
+        assert followed["output"]["state"] == "read", followed["output"]
+        assert "verified 17 orders" in json.dumps(followed["output"]["page"])
+        assert read(f"/runs/{run_id}/nodes/asset:orders/error")["node_key"] == "asset:orders"
+        asked = {
+            "nodes": [
+                {"run_id": run_id, "node_key": "asset:orders"},
+                {"run_id": str(UUID(int=1)), "node_key": "asset:orders"},
+            ]
+        }
+        with urlopen(
+            Request(base + "/node-errors", data=json.dumps(asked).encode(), headers=headers),
+            timeout=5,
+        ) as reply:
+            first, unknown = json.loads(reply.read())
+        assert first["error"]["node_key"] == "asset:orders" and first["refusal"] is None
+        assert unknown["error"] is None and unknown["refusal"] is None
         print("PASS run reads")
         assert "verified 17 orders" in invoke("logs", run_id, *scope)
         check = ["logs", run_id, *scope, "--node", "check:counted", "--stream"]

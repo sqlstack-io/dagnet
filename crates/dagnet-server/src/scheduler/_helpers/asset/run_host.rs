@@ -11,8 +11,8 @@ use crate::runs::types::{
     RunHost, RunRecordFields, RunRequestFields, SchedulerEvent,
 };
 use crate::scheduler::models::{
-    AssetChange, AssetChangeRequest, AssetClaim, AssetNodeRecord, AssetRun, AssetRunHost,
-    AssetRunNodes, AssetRunRecord,
+    AssetChange, AssetChangeRequest, AssetClaim, AssetNodeRecord, AssetRun, AssetRunEvent,
+    AssetRunHost, AssetRunNodes, AssetRunOutput, AssetRunRecord,
 };
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
@@ -23,6 +23,9 @@ use uuid::Uuid;
 
 /// Why a run-core hook that would change an asset run refuses.
 const SCHEDULER_OWNS_ASSET_RUNS: &str = "the asset scheduler queues and ends its runs itself";
+
+/// The most ending events one output read gathers.
+const OUTPUT_EVENTS: u32 = 1000;
 
 fn refused<T>() -> Result<T, ControlError> {
     Err(ControlError::Invalid(SCHEDULER_OWNS_ASSET_RUNS.into()))
@@ -682,6 +685,48 @@ impl RunHost for AssetRunHost {
 }
 
 impl crate::runs::types::RunReadHost for AssetRunHost {
+    type Event = AssetRunEvent;
+    async fn run_events(
+        transaction: ControlTransaction,
+        scope: &crate::evidence::models::RunRecallScope,
+        (after, limit, types): crate::runs::types::RunEventPage<'_>,
+    ) -> Result<(ControlTransaction, Vec<AssetRunEvent>), ControlError> {
+        asset_events(transaction, scope, (after, limit), types).await
+    }
+    type Output = AssetRunOutput;
+    async fn run_output(
+        transaction: ControlTransaction,
+        scope: &crate::evidence::models::RunRecallScope,
+    ) -> Result<(ControlTransaction, AssetRunOutput), ControlError> {
+        let ended = ["run_finished".to_owned()];
+        let (transaction, events) =
+            asset_events(transaction, scope, (0, OUTPUT_EVENTS), &ended).await?;
+        let errors: Vec<AssetRunEvent> = events
+            .into_iter()
+            .filter(|event| event.outcome.as_deref() != Some("success") && event.message.is_some())
+            .collect();
+        Ok((transaction, AssetRunOutput { errors }))
+    }
+    fn output_summary(output: &AssetRunOutput) -> serde_json::Value {
+        serde_json::json!({"errors": output.errors.len()})
+    }
+    async fn node_paths(
+        transaction: ControlTransaction,
+        nodes: BTreeMap<Uuid, BTreeSet<String>>,
+    ) -> Result<(ControlTransaction, crate::runs::types::NodePaths), ControlError> {
+        let mut transaction = transaction;
+        let mut paths: BTreeMap<(Uuid, String), String> = BTreeMap::new();
+        for (snapshot_id, keys) in nodes {
+            let definitions;
+            (transaction, definitions) = node_definitions(transaction, snapshot_id, keys).await?;
+            for (key, definition) in definitions {
+                if let Some(path) = definition["path"].as_str() {
+                    paths.insert((snapshot_id, key), path.replace('\\', "/"));
+                }
+            }
+        }
+        Ok((transaction, paths))
+    }
     async fn shown_runs(
         transaction: ControlTransaction,
         _: Uuid,
@@ -695,12 +740,15 @@ impl crate::runs::types::RunReadHost for AssetRunHost {
         transaction: ControlTransaction,
         run_id: Uuid,
     ) -> Result<(ControlTransaction, Vec<crate::runs::models::RunEdgeRecord>), ControlError> {
+        let body = transaction.hex_column("d.body");
         let (transaction, rows) = dagnet_store::store::main::query::query(
             transaction,
-            "SELECT DISTINCT rn.node_key, d.body FROM {prefix}run_nodes rn JOIN {prefix}runs r ON r.run_id=rn.run_id \
-             JOIN {prefix}snapshot_nodes n ON n.snapshot_id=r.snapshot_id AND n.node_key=rn.node_key \
-             JOIN {prefix}node_definitions d ON d.node_hash=n.node_hash \
-             WHERE r.run_id=$1 OR r.parent_run_id=$1",
+            &format!(
+                "SELECT DISTINCT rn.node_key, {body} AS body FROM {{prefix}}run_nodes rn JOIN {{prefix}}runs r ON r.run_id=rn.run_id \
+                 JOIN {{prefix}}snapshot_nodes n ON n.snapshot_id=r.snapshot_id AND n.node_key=rn.node_key \
+                 JOIN {{prefix}}node_definitions d ON d.node_hash=n.node_hash \
+                 WHERE r.run_id=$1 OR r.parent_run_id=$1"
+            ),
             vec![dagnet_store::store::models::Parameter::Id(run_id)],
         )
         .await?;
@@ -742,4 +790,104 @@ fn edges_into(
             to: to.to_owned(),
         })
         .collect()
+}
+
+/// The events of the invocations in `scope` after storage cursor `after`, oldest first, at most `limit` (capped at 5,000), of `types` or of every type when empty.
+async fn asset_events(
+    transaction: ControlTransaction,
+    scope: &crate::evidence::models::RunRecallScope,
+    (after, limit): (i64, u32),
+    types: &[String],
+) -> Result<(ControlTransaction, Vec<AssetRunEvent>), ControlError> {
+    use dagnet_store::store::models::Parameter;
+    let namespaces = scope.namespaces();
+    if namespaces.is_empty() {
+        return Ok((transaction, Vec::new()));
+    }
+    let mut parameters: Vec<Parameter> = vec![
+        Parameter::Integer(after),
+        Parameter::Integer(i64::from(limit.min(5000))),
+    ];
+    let invocations = Parameter::placeholders(3..=namespaces.len() + 2);
+    parameters.extend(namespaces.iter().cloned().map(Parameter::Text));
+    let typed = if types.is_empty() {
+        String::new()
+    } else {
+        let first = parameters.len() + 1;
+        parameters.extend(types.iter().cloned().map(Parameter::Text));
+        format!(
+            " AND event_type IN ({})",
+            Parameter::placeholders(first..=parameters.len())
+        )
+    };
+    let (transaction, rows) = dagnet_store::store::main::query::query(
+        transaction,
+        &format!(
+            "SELECT storage_id, event_id, invocation_id, occurred_at, event_type, producer, payload FROM {{events}} \
+             WHERE storage_id>$1 AND invocation_id IN ({invocations}){typed} ORDER BY storage_id LIMIT $2"
+        ),
+        parameters,
+    )
+    .await?;
+    let events: Vec<AssetRunEvent> = rows
+        .into_iter()
+        .map(asset_event)
+        .collect::<Result<_, _>>()?;
+    Ok((transaction, events))
+}
+
+/// One stored event as an asset run's history shows it.
+fn asset_event(mut row: Row) -> Result<AssetRunEvent, ControlError> {
+    let payload: serde_json::Value = match row.remove("payload") {
+        Some(serde_json::Value::String(text)) => {
+            serde_json::from_str(&text).map_err(|error| ControlError::Invalid(error.to_string()))?
+        }
+        Some(other) => other,
+        None => serde_json::Value::Null,
+    };
+    let change = &payload["change"]["change"];
+    let text = |value: &serde_json::Value| value.as_str().map(str::to_owned);
+    row.insert("node_key".into(), change["node_key"].clone());
+    row.insert(
+        "outcome".into(),
+        change.get("outcome").unwrap_or(&change["status"]).clone(),
+    );
+    row.insert(
+        "message".into(),
+        text(&change["reason"]).map_or(serde_json::Value::Null, serde_json::Value::String),
+    );
+    dagnet_store::store::main::decode_row::decode_row(row)
+}
+
+/// The published definitions of `keys` in one snapshot, by key.
+async fn node_definitions(
+    transaction: ControlTransaction,
+    snapshot_id: Uuid,
+    keys: BTreeSet<String>,
+) -> Result<(ControlTransaction, BTreeMap<String, serde_json::Value>), ControlError> {
+    use dagnet_store::store::models::Parameter;
+    let body = transaction.hex_column("d.body");
+    let mut parameters: Vec<Parameter> = vec![Parameter::Id(snapshot_id)];
+    let placeholders = Parameter::placeholders(2..=keys.len() + 1);
+    parameters.extend(keys.into_iter().map(Parameter::Text));
+    let (transaction, rows) = dagnet_store::store::main::query::query(
+        transaction,
+        &format!(
+            "SELECT n.node_key, {body} AS body FROM {{prefix}}snapshot_nodes n \
+             JOIN {{prefix}}node_definitions d ON d.node_hash=n.node_hash \
+             WHERE n.snapshot_id=$1 AND n.node_key IN ({placeholders})"
+        ),
+        parameters,
+    )
+    .await?;
+    let mut definitions: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+    for row in rows {
+        let key = row["node_key"].as_str().unwrap_or_default().to_owned();
+        let body: serde_json::Value = serde_json::from_slice(
+            &dagnet_store::store::main::decompress::decompress(&row["body"])?,
+        )
+        .map_err(|error| ControlError::Schema(format!("stored node {key}: {error}")))?;
+        definitions.insert(key, body["definition"].clone());
+    }
+    Ok((transaction, definitions))
 }

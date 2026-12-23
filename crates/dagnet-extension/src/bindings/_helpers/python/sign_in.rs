@@ -24,7 +24,6 @@ pub(super) async fn routes(
         crate::bindings::models::StandaloneFacts,
         crate::bindings::models::StandaloneWatch,
     >(PAGE.browser.key_prefix, redact_text)
-        .merge(super::history::routes())
         .merge(dagnet_server::api::main::transport::standalone_run_routes::standalone_run_routes())
         .merge(dagnet_server::api::main::transport::publication_approval_routes::publication_approval_routes(Action::SnapshotPublish)).nest(
         "/api/v1/locations/{location_id}/targets/{target}/session-snapshots",

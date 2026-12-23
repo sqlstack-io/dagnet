@@ -865,3 +865,49 @@ pub struct NodeRunRecord {
     pub error_code: Option<String>,
     pub skipped_because_of: Option<String>,
 }
+
+/// One node of one run whose error to read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunNodeErrorKey {
+    pub run_id: Uuid,
+    pub node_key: String,
+}
+
+/// Up to 100 nodes whose errors to read, from any runs of the location target.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunNodeErrorsRequest {
+    pub nodes: Vec<RunNodeErrorKey>,
+}
+
+/// A failed node's error, as a person with view.evidence on it reads it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunNodeFailure {
+    pub node_key: String,
+    pub error_code: Option<String>,
+    /// Null when the worker reported none or the run's history has been pruned.
+    pub message: Option<String>,
+    /// Relative to the project root, with `/` separators; null when the run's snapshot is gone.
+    pub path: Option<String>,
+    /// Where the node failed, such as `staging`, `audit` or `post_hook`; null for other nodes or when not reported.
+    pub phase: Option<String>,
+    /// What the node warned of while it ran; absent when there are none or the run's history has been pruned.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+    /// The node in the run's UI page; null when the server has no origin.
+    pub url: Option<String>,
+    /// The node's output in the UI; null when the server has no origin.
+    pub logs_url: Option<String>,
+}
+
+/// One node's error read: its failure, its refusal, or neither when the node is not in that run.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RunNodeErrorRead {
+    pub run_id: Uuid,
+    pub node_key: String,
+    /// Null when refused or when the node is not in that run.
+    pub error: Option<RunNodeFailure>,
+    /// Why the person may not read this node's error; null when they may.
+    pub refusal: Option<String>,
+    /// The audited decision behind a refusal; null when allowed.
+    pub decision_id: Option<Uuid>,
+}

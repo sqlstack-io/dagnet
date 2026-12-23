@@ -6,6 +6,7 @@ pub(crate) mod error_text;
 pub(crate) mod events;
 pub(crate) mod finished_nodes;
 pub(crate) mod missing_secrets;
+pub(crate) mod node_failures;
 pub(crate) mod nodes;
 pub(crate) mod person_run_read;
 pub(crate) mod projection;

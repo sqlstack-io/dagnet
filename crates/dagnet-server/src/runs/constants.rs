@@ -138,3 +138,5 @@ pub(crate) const SCHEDULER_INVOCATION_PREFIX: &str = "scheduler/";
 
 /// Keep a lost worker and its terminal change atomic while leaving room for both changes' projections and notifications.
 pub const RUN_CHANGES_PER_TURN: usize = 2;
+/// The most node errors one read may ask for.
+pub const MAX_NODE_ERRORS_PER_READ: usize = 100;

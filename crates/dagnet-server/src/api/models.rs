@@ -602,6 +602,46 @@ pub struct RunsQuery {
     pub node: Option<String>,
 }
 
+/// A page of a run's events: after the storage cursor `after`, at most `limit`, of the comma-separated `types` or of every type.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RunEventsQuery {
+    pub after: Option<i64>,
+    pub limit: Option<u32>,
+    #[serde(default)]
+    pub types: String,
+}
+
+/// One node of one run in a location target, as a path names it.
+#[derive(Debug, Deserialize)]
+pub struct RunNodePath {
+    pub location_id: Uuid,
+    pub target: String,
+    pub run_id: Uuid,
+    pub node_key: String,
+}
+
+/// Where a run's page left off following one run of `dgn server`: its events and output, each read on from its own cursor.
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(deny_unknown_fields)]
+pub struct StandaloneRunFollowQuery {
+    /// Events after this storage cursor; defaults to 0, every event.
+    pub events_after: Option<i64>,
+    /// Maximum events; defaults to 1000, capped at 5000.
+    pub events_limit: Option<u32>,
+    /// Comma-separated event types to return; every type when empty.
+    #[serde(default)]
+    pub event_types: String,
+    /// Read the run's output too: its index, and its lines from `output_from` or the last of them.
+    #[serde(default)]
+    pub output: bool,
+    /// The first output line to read, from 1; the last lines when absent.
+    pub output_from: Option<i64>,
+    /// Maximum output rows, at most 2,000.
+    pub output_limit: Option<u32>,
+}
+
 /// The version of a run's nodes a page holds, from the last answer it applied.
 #[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]

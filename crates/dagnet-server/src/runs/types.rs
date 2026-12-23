@@ -529,6 +529,12 @@ pub trait RunRequestFields:
 /// A queued member that ends skipped, with the job it depends on that ended without success, the root cause first.
 pub(crate) type MemberSkip<'a, R> = (&'a R, crate::groups::models::JobGroupMember<'a>);
 
+/// Nodes' project paths, by their run's snapshot and their key.
+pub type NodePaths = BTreeMap<(Uuid, String), String>;
+
+/// A page of a run's events: after this storage cursor, at most this many, of these types or of every type when empty.
+pub type RunEventPage<'a> = (i64, u32, &'a [String]);
+
 /// What a host adds to the run core's reads for a person: the runs as that person may see them, and the lineage between a run's nodes.
 pub trait RunReadHost: RunHost {
     /// `runs` as the person sees them on the target, whose current nodes are `nodes`.
@@ -538,6 +544,27 @@ pub trait RunReadHost: RunHost {
         target: (Uuid, &str, BTreeSet<String>),
         runs: Vec<Self::Record>,
     ) -> impl Future<Output = Result<(ControlTransaction, Vec<Self::Record>), ControlError>> + Send;
+    /// A run's event metadata, as its history pages show it.
+    type Event: serde::Serialize + Send;
+    /// The events of the run's invocations in `scope` after storage cursor `after`, oldest first, at most `limit`, of `types` or of every type when empty.
+    fn run_events(
+        transaction: ControlTransaction,
+        scope: &crate::evidence::models::RunRecallScope,
+        page: RunEventPage<'_>,
+    ) -> impl Future<Output = Result<(ControlTransaction, Vec<Self::Event>), ControlError>> + Send;
+    /// What a run printed and the errors it recorded, which can quote data.
+    type Output: serde::Serialize + Send;
+    fn run_output(
+        transaction: ControlTransaction,
+        scope: &crate::evidence::models::RunRecallScope,
+    ) -> impl Future<Output = Result<(ControlTransaction, Self::Output), ControlError>> + Send;
+    /// What the audit of one read of `output` records about it, such as its line count.
+    fn output_summary(output: &Self::Output) -> serde_json::Value;
+    /// Each node's project path, by its run's snapshot and its key, where the snapshot records one.
+    fn node_paths(
+        transaction: ControlTransaction,
+        nodes: BTreeMap<Uuid, BTreeSet<String>>,
+    ) -> impl Future<Output = Result<(ControlTransaction, NodePaths), ControlError>> + Send;
     /// Edges between the nodes of the run and its member runs.
     fn run_edges(
         transaction: ControlTransaction,

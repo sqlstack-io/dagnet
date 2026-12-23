@@ -10,12 +10,15 @@
 	import logoForLight from '$brand/dagnet-logo-light.png';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
+	import ListIcon from '@lucide/svelte/icons/list';
 	import { appPath, health, healthReads, PRODUCT, to } from '$lib/app';
 	import { person } from '$lib/person.svelte';
 
 	let { children } = $props();
 
 	const path = $derived(appPath(page.url.pathname));
+	/** The pages a signed-in person reaches from the sidebar. */
+	const NAV = [{ section: 'Operate', items: [{ label: 'Runs', href: '/runs', icon: ListIcon }] }];
 	/** Status is public: it shows without a session. */
 	const statusPage = $derived(path === '/status');
 
@@ -42,7 +45,7 @@
 	<div class="flex h-screen overflow-hidden">
 		<AppNav>
 			{#snippet sidebar()}
-				<Sidebar groups={[]} {path} {to} counts={null} blocked={false} problemsTone="var(--sb-warning)" showGeneral={false} showStatus>
+				<Sidebar groups={person.bootstrap ? NAV : []} {path} {to} counts={null} blocked={false} problemsTone="var(--sb-warning)" showGeneral={false} showStatus>
 					{#snippet header()}
 						<div class="flex items-center gap-2 px-2 pb-4">
 							<img src={logoForLight} alt={PRODUCT} class="h-6 w-auto dark:hidden" />

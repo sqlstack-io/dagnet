@@ -535,3 +535,39 @@ pub struct AssetRunNodes {
     pub full: bool,
     pub nodes: Vec<AssetNodeRecord>,
 }
+
+/// One event of an asset run, without its payload beyond the node, outcome and reason it names.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AssetRunEvent {
+    pub storage_id: i64,
+    pub event_id: String,
+    pub invocation_id: String,
+    pub occurred_at: DateTime<Utc>,
+    pub event_type: String,
+    #[serde(default)]
+    pub producer: Option<String>,
+    /// The node or check the event is about.
+    #[serde(default)]
+    pub node_key: Option<String>,
+    /// How the node, check or run ended, for an event that ends one.
+    #[serde(default)]
+    pub outcome: Option<String>,
+    /// The reason a run ended or a cancel gave.
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+/// What an asset run recorded about how it ended; its nodes' printed output is in the run's output index.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AssetRunOutput {
+    /// The reasons the run's events gave for its ending without success, oldest first.
+    pub errors: Vec<AssetRunEvent>,
+}
+
+/// What a run's page follows of one asset run in one read: its events since the cursor given, and its output when asked.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct AssetRunFollow {
+    /// Event metadata oldest first.
+    pub events: Vec<AssetRunEvent>,
+    pub output: crate::run_output::models::FollowedOutput,
+}

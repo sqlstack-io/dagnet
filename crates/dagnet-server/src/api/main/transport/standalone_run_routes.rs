@@ -1,7 +1,7 @@
 //! `dgn server`'s run routes; mount behind the person sign-in middleware, never on the public exchange router.
 use crate::api::_helpers::transport::asset_runs::{
-    node_runs, run_change_refused, run_edges, run_family, run_node_changes, run_nodes,
-    run_root_failures, runs,
+    follow_run, node_runs, run_change_refused, run_edges, run_events, run_family, run_node_changes,
+    run_node_error, run_node_errors, run_nodes, run_output, run_root_failures, runs,
 };
 use axum::{
     Router,
@@ -38,6 +38,26 @@ pub fn standalone_run_routes() -> Router<ControlStore> {
         .route(
             "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/runs",
             get(node_runs),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/events",
+            get(run_events),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output",
+            get(run_output),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes/{node_key}/error",
+            get(run_node_error),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/node-errors",
+            post(run_node_errors),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/follow",
+            get(follow_run),
         );
     crate::api::constants::STANDALONE_RUN_CHANGES
         .into_iter()

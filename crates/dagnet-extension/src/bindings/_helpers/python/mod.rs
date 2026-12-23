@@ -1,6 +1,5 @@
 pub(crate) mod commands;
 pub(crate) mod environment;
-pub(crate) mod history;
 pub(crate) mod project;
 pub(crate) mod publication;
 pub(crate) mod runs;
