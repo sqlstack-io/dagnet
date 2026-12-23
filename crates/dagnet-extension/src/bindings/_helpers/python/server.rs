@@ -1,6 +1,8 @@
 //! Bring up the listener before the database, then hand it to the control API.
+use crate::bindings::_helpers::python::standalone_host::person_layers;
 use crate::bindings::_helpers::python::store::{log, open, url};
 use crate::bindings::_helpers::python::ui_assets::ui_assets;
+use crate::bindings::models::StandaloneFacts;
 use axum::Extension;
 use dagnet_api::api::models::ControlContract;
 use dagnet_commands::argv::main::flag::flag;
@@ -111,13 +113,13 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
     )?;
     let (stop, stopped) = watch::channel(false);
     let mut roles = JoinSet::new();
+    let run_output_days = config
+        .retention
+        .run_output_days
+        .or(config.retention.run_log_days)
+        .unwrap_or(14);
     if scheduler {
-        let days = config
-            .retention
-            .run_output_days
-            .or(config.retention.run_log_days)
-            .unwrap_or(14);
-        if days == 0 {
+        if run_output_days == 0 {
             return Err(ControlError::Invalid(
                 "Run output retention must be at least one day".into(),
             ));
@@ -152,7 +154,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
                 tokio::select! {
                     _ = signal.changed() => return Ok(()),
                     _ = interval.tick() => {
-                        while !*signal.borrow() && prune_run_output(&control, &files, days).await > 0 {
+                        while !*signal.borrow() && prune_run_output(&control, &files, run_output_days).await > 0 {
                             tokio::task::yield_now().await;
                         }
                     }
@@ -187,9 +189,22 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         targets.clone(),
     )
     .await?;
+    let people = person_layers(
+        people.layer(Extension(policy)),
+        &store,
+        (&mut roles, stopped.clone()),
+        (
+            StandaloneFacts {
+                scheduler,
+                run_output_days: i64::from(run_output_days),
+            },
+            config.server.attention_snooze.as_deref(),
+        ),
+    )
+    .await?;
     let routes = application(
         health_routes()
-            .merge(people.layer(Extension(policy)))
+            .merge(people)
             .layer(Extension(Some(output)))
             .layer(Extension(health.clone()))
             .merge(publication_routes(&store, release, targets))

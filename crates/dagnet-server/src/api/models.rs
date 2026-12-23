@@ -601,23 +601,23 @@ pub struct ServerSettings {
     pub retention: ServerRetention,
 }
 
-/// How long the server keeps each kind of record.
+/// How long the server keeps each kind of record; null where it keeps them until they are removed.
 #[derive(Clone, Debug, Serialize, utoipa::ToSchema)]
 pub struct ServerRetention {
-    pub audit_days: i64,
-    pub statistics_days: i64,
+    pub audit_days: Option<i64>,
+    pub statistics_days: Option<i64>,
     /// Publications kept per location target.
-    pub snapshots_kept: i64,
+    pub snapshots_kept: Option<i64>,
     /// Days a finished run keeps its log of events, statements and output.
-    pub run_log_days: i64,
+    pub run_log_days: Option<i64>,
     /// Finished runs per location target that keep their logs.
-    pub run_logs_kept: i64,
+    pub run_logs_kept: Option<i64>,
     /// Builds of each node, and results of each check, the store mirrors from the warehouse.
-    pub state_history_versions: i64,
-    pub platform_alert_days: i64,
-    pub heartbeat_days: i64,
-    pub location_health_days: i64,
-    pub sensor_evaluation_days: i64,
+    pub state_history_versions: Option<i64>,
+    pub platform_alert_days: Option<i64>,
+    pub heartbeat_days: Option<i64>,
+    pub location_health_days: Option<i64>,
+    pub sensor_evaluation_days: Option<i64>,
 }
 
 /// Who asks for or reads a republish: the signed-in person, or no one on a request `AnonymousRepublisher` marks; any other request is refused before the handler runs.

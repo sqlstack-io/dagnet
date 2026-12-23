@@ -259,6 +259,55 @@ trusted_peers = ["127.0.0.1"]
             >= 2
         )
         print("PASS snapshot")
+        with urlopen(
+            Request(origin + "/api/control/bootstrap", headers=headers), timeout=5
+        ) as response:
+            access = json.loads(response.read())["access"]
+        assert access["principal_id"] == person and access["name"] == "orders"
+        assert [(row["location_id"], row["target"]) for row in access["locations"]] == [
+            (location, "local")
+        ]
+        assert "view" in access["locations"][0]["actions"]
+        with urlopen(
+            Request(origin + "/api/admin/server", headers=headers), timeout=5
+        ) as response:
+            retention = json.loads(response.read())["retention"]
+        assert retention["run_log_days"] == 14 and retention["audit_days"] is None
+        (trigger,) = db.execute(
+            "SELECT trigger_id FROM dgn_triggers WHERE location_id=? AND target='local'",
+            (location,),
+        ).fetchone()
+        change = {
+            "event_id": "0190a000-0000-7000-8000-000000000001",
+            "trigger_id": trigger,
+            "actor": "orders",
+            "reason": "readiness",
+            "change": {"kind": "pause"},
+        }
+        try:
+            with urlopen(
+                Request(
+                    origin + "/api/control/triggers",
+                    data=json.dumps(change).encode(),
+                    headers=headers,
+                ),
+                timeout=5,
+            ):
+                raise AssertionError("dgn server must refuse trigger changes")
+        except HTTPError as error:
+            assert error.code == 400
+            assert "cannot change triggers yet" in error.read().decode()
+        feed = urlopen(
+            Request(
+                f"{origin}/api/control/locations/{location}/targets/local/changes",
+                headers=headers,
+            ),
+            timeout=5,
+        )
+        with closing(feed):
+            lines = [feed.readline().decode().strip() for _ in range(2)]
+        assert lines == ["event: changed", "data: all"], lines
+        print("PASS signed-in shell")
         (run_id,) = wait_for(
             lambda: db.execute(
                 "SELECT run_id FROM dgn_runs WHERE snapshot_id=? AND job_key='orders_job' AND origin='schedule' AND status='success' AND started_at IS NOT NULL AND ended_at IS NOT NULL AND worker_instance IS NULL",
