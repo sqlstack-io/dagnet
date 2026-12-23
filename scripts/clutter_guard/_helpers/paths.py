@@ -7,6 +7,8 @@ import re
 from scripts.clutter_guard.constants import (
     AGENT_FILE,
     AGENT_NAMES_LOWER_CASE,
+    CODE_FILE_SUFFIXES,
+    CODE_PATH_PROCESS_NOTE_PATTERNS,
     PATH_NOT_ALLOWED,
     PROCESS_NOTE_FILE,
     PROCESS_NOTE_PATTERNS,
@@ -25,7 +27,14 @@ def path_findings(*, path: str) -> list[Finding]:
         (AGENT_FILE, next((part for part in parts if _is_agent_name(part)), None)),
         (
             PROCESS_NOTE_FILE,
-            next((part for part in _named_parts(parts) if _is_process_note(part)), None),
+            next(
+                (
+                    part
+                    for part in _named_parts(parts)
+                    if _is_process_note(part=part, code=parts[-1].endswith(CODE_FILE_SUFFIXES))
+                ),
+                None,
+            ),
         ),
     ]
     return [
@@ -47,8 +56,10 @@ def _is_agent_name(part: str) -> bool:
     return part.lower() in AGENT_NAMES_LOWER_CASE
 
 
-def _is_process_note(part: str) -> bool:
+def _is_process_note(*, part: str, code: bool) -> bool:
+    """Whether `part` names a process note; a code file and its folders may name a product's run log."""
     name: str = part.lower()
+    patterns: tuple[str, ...] = CODE_PATH_PROCESS_NOTE_PATTERNS if code else PROCESS_NOTE_PATTERNS
     return name in RUN_RECORD_NAMES or any(
-        re.search(pattern, name) is not None for pattern in PROCESS_NOTE_PATTERNS
+        re.search(pattern, name) is not None for pattern in patterns
     )
