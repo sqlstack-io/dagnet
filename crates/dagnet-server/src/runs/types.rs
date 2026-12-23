@@ -57,10 +57,10 @@ pub trait WorkerClaim: serde::Serialize {
 }
 
 /// The `(message, phase)` failure and the warnings a node's finishing fact reports.
-pub(crate) type NodeReport = ((Option<String>, Option<String>), Vec<String>);
+pub type NodeReport = ((Option<String>, Option<String>), Vec<String>);
 
 /// A failed node's error text and failure phase, both `None` once its fact was pruned or when this release can't read it.
-pub(crate) type NodeFailure = (Option<String>, Option<String>);
+pub type NodeFailure = (Option<String>, Option<String>);
 
 /// Each group node's outcome and the node whose failure skipped it, by node key, as `run_verdict` reads them.
 pub(crate) type GroupNodeFacts =

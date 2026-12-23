@@ -10,7 +10,7 @@ use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, TransactionMode};
 use uuid::Uuid;
 
-pub(crate) async fn cancel_person_run<H: RunHost>(
+pub async fn cancel_person_run<H: RunHost>(
     store: &ControlStore,
     credentials: (&AuditContext, Uuid),
     request: &CancelRunRequest,

@@ -1,4 +1,4 @@
-use crate::runs::_helpers::history::runs_where;
+use crate::runs::_helpers::state::history::runs_where;
 use crate::runs::models::UnreadableRun;
 use crate::runs::types::RunsListing;
 use dagnet_store::store::errors::ControlError;

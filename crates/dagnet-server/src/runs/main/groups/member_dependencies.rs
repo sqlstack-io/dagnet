@@ -5,7 +5,7 @@ use crate::runs::types::RunHost;
 use std::collections::BTreeSet;
 
 /// The members `name` waits for, through the group's ordering.
-pub(crate) fn member_dependencies<'a, H: RunHost>(
+pub fn member_dependencies<'a, H: RunHost>(
     group: &'a JobGroupContext<H>,
     name: &str,
 ) -> BTreeSet<&'a str> {

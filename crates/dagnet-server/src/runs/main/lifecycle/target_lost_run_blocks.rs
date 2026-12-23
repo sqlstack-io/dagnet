@@ -9,7 +9,7 @@ use dagnet_store::store::models::{ControlTransaction, Parameter};
 use uuid::Uuid;
 
 /// Every lost run on `target` in location `location_id` whose block has not cleared, the oldest loss first.
-pub(crate) async fn target_lost_run_blocks<C: RunChangeKind>(
+pub async fn target_lost_run_blocks<C: RunChangeKind>(
     transaction: ControlTransaction,
     (location_id, target, limit): (Uuid, &str, StaleClaimTimeout),
 ) -> Result<(ControlTransaction, Vec<LostRunBlock>), ControlError> {

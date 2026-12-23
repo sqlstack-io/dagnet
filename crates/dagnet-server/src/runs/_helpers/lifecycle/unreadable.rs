@@ -100,11 +100,11 @@ async fn fail_queued<H: RunHost>(
 }
 
 /// Report a failed record only after the scheduler has committed the failure.
-pub(crate) fn logged_unreadable_records(failed: Option<(Uuid, String)>) {
+pub(crate) fn logged_unreadable_records<H: RunHost>(failed: Option<(Uuid, String)>) {
     if let Some((run_id, detail)) = failed {
-        eprintln!(
+        H::log(&format!(
             "run {run_id}: its stored record can't be read, so the scheduler failed it: {detail}"
-        );
+        ));
     }
 }
 

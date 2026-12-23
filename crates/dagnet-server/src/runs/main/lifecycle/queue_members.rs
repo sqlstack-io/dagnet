@@ -7,7 +7,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
 /// Queue already frozen runs without expanding their membership again.
-pub(crate) async fn queue_members<H: RunHost>(
+pub async fn queue_members<H: RunHost>(
     transaction: ControlTransaction,
     requests: Vec<&H::Request>,
 ) -> Result<ControlTransaction, ControlError> {

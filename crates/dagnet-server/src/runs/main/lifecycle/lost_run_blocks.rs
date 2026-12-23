@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 /// The lost runs still blocking the nodes run `run_id` on `target`, or one of its members, failed with `R015`, and, when it is a lost run itself, the nodes it still blocks; a block whose age limit has passed is left out.
-pub(crate) async fn lost_run_blocks<C: RunChangeKind>(
+pub async fn lost_run_blocks<C: RunChangeKind>(
     transaction: ControlTransaction,
     (run_id, target, limit): (Uuid, &str, StaleClaimTimeout),
 ) -> Result<(ControlTransaction, LostRunBlocks), ControlError> {

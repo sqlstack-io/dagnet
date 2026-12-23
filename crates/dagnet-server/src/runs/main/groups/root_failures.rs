@@ -8,7 +8,7 @@ use dagnet_store::store::models::ControlTransaction;
 use uuid::Uuid;
 
 /// Ordered by job, then node, each with what it held back; empty while no member has failed.
-pub(crate) async fn root_failures<H: RunHost>(
+pub async fn root_failures<H: RunHost>(
     transaction: ControlTransaction,
     parent_id: Uuid,
 ) -> Result<(ControlTransaction, Vec<JobGroupRootFailure>), ControlError> {

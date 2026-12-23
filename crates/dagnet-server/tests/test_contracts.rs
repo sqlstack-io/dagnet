@@ -39,3 +39,6 @@ mod evidence;
 mod fault_helpers;
 #[path = "../../dagnet-auth/tests/credentials/store/faults/test_types.rs"]
 mod fault_types;
+
+#[path = "runs/test_contracts.rs"]
+mod runs;

@@ -10,7 +10,7 @@ use dagnet_store::store::models::ControlTransaction;
 use std::collections::BTreeSet;
 
 /// The takeovers of the nodes `request`'s run holds when its claim is read: those it writes and isn't waiting for.
-pub(crate) async fn held_takeovers<C: RunChangeKind>(
+pub async fn held_takeovers<C: RunChangeKind>(
     transaction: ControlTransaction,
     (request, limit): (&impl RunRequestFields, StaleClaimTimeout),
     waiting: &BTreeSet<String>,

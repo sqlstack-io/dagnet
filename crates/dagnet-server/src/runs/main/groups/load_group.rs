@@ -9,7 +9,7 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 use uuid::Uuid;
 
-pub(crate) async fn load_group<H: RunHost>(
+pub async fn load_group<H: RunHost>(
     transaction: ControlTransaction,
     parent_id: Uuid,
 ) -> Result<(ControlTransaction, JobGroupContext<H>), ControlError> {

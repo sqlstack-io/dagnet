@@ -10,7 +10,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
 /// Boxing publication keeps projection and retry futures off the scheduler's launch stack.
-pub(crate) async fn change_run_in<H: RunHost>(
+pub async fn change_run_in<H: RunHost>(
     transaction: ControlTransaction,
     (authority, request): (RunAuthority<'_>, &H::ChangeRequest),
     origin: Option<&str>,

@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 /// The skipped versions of each of the group runs `groups`, by generation, each distinct skip once; a run whose members skipped none is absent.
-pub(crate) async fn group_skipped_versions<H: RunHost>(
+pub async fn group_skipped_versions<H: RunHost>(
     transaction: ControlTransaction,
     groups: &[Uuid],
 ) -> Result<(ControlTransaction, BTreeMap<Uuid, Vec<SkippedVersion>>), ControlError> {

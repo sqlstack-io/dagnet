@@ -15,7 +15,7 @@ use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::ControlStore;
 
 /// Refresh the authenticated worker's claim at the first attempt's database time and return pending cancellation and node waits.
-pub(crate) async fn refresh_claim<H: RunHost>(
+pub async fn refresh_claim<H: RunHost>(
     (store, reads): (&ControlStore, &ControlStore),
     (run_id, claim_id): (Uuid, Uuid),
     stale_claim_timeout: StaleClaimTimeout,

@@ -9,7 +9,7 @@ use dagnet_store::store::models::ControlTransaction;
 use uuid::Uuid;
 
 /// A person's cancel of member `job_key` of a group run, authorized on the member's own job: a queued member ends before it launches, a running one stops. A member that already ended is refused; a replay goes to the attempt it cancelled, even once the member was retried. Whether the cancel was new.
-pub(crate) async fn cancel_member_in<H: RunHost>(
+pub async fn cancel_member_in<H: RunHost>(
     transaction: ControlTransaction,
     credentials: (&AuditContext, Uuid),
     request: &CancelMemberRequest,

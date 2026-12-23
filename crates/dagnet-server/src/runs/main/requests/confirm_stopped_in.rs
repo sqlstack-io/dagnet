@@ -9,7 +9,7 @@ use dagnet_store::store::models::ControlTransaction;
 use uuid::Uuid;
 
 /// A confirmation that run `run_id`'s statements stopped: a person's is authorized as cancelling the run, and omitting the person is only for trusted callers that own the control store. Refused unless the scheduler ended the run as lost and it still blocks a node. A replay returns the nodes the first confirmation cleared.
-pub(crate) async fn confirm_stopped_in<H: RunHost>(
+pub async fn confirm_stopped_in<H: RunHost>(
     transaction: ControlTransaction,
     (context, credentials): (&AuditContext, Option<Uuid>),
     (run_id, request): (Uuid, &ConfirmStoppedRequest),

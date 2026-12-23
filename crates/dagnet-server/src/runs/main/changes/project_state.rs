@@ -1,5 +1,5 @@
 use crate::run_output::constants::NODE_LOG_MESSAGE_BYTES;
-use crate::runs::_helpers::stopping_steps::stopping_steps;
+use crate::runs::_helpers::state::stopping_steps::stopping_steps;
 use crate::runs::constants::NODES_PER_STATEMENT;
 use crate::runs::models::{Projection, RunOutcome};
 use crate::runs::types::StopEvent;

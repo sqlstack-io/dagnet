@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::lost_runs::main::_block_clears_at::block_clears_at;
+use crate::lost_runs::main::block_clears_at::block_clears_at;
 use crate::lost_runs::models::{LostRunBlock, StaleClaimTimeout};
 use crate::runs::constants::NODE_WAITS_EVENT;
 use crate::runs::constants::NODES_PER_STATEMENT;

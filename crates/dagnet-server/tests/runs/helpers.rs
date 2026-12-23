@@ -1,0 +1,781 @@
+//! The smallest host the generic run core accepts: plain runs with no definitions, groups or retries.
+
+use crate::runs::test_types::{
+    FakeChange, FakeChangeRequest, FakeClaim, FakeHost, FakeNode, FakeNodes, FakeRecord,
+    FakeRequest,
+};
+use dagnet_server::declarations::models::PoolSlots;
+use dagnet_server::groups::models::RunStatus;
+use dagnet_server::lost_runs::models::ConfirmedFrom;
+use dagnet_server::runs::models::{
+    Admission, ChangeView, FinishedNodeView, NodeEnd, NodeOutcome, QueuedRun, RunKind, RunOrigin,
+    RunOutcome, RunReasonCode, RunRetry, StaleRead,
+};
+use dagnet_server::runs::types::{
+    AdmissionRequest, ChangeRequestFields, FamilyMember, NodeFailure, NodeReport, NodeScope,
+    RunChangeKind, RunRecordFields, RunRequestFields, StopEvent, WorkerClaim,
+};
+use dagnet_store::store::errors::ControlError;
+use std::collections::{BTreeMap, BTreeSet};
+use uuid::Uuid;
+
+/// A plain run of `selection` at one location target.
+/// The changes the core itself makes, and the ones a worker reports in these tests.
+/// A run as listings read it.
+impl AdmissionRequest for FakeRequest {
+    fn ready_at(&self, now: chrono::DateTime<chrono::Utc>) -> bool {
+        self.retry.is_none_or(|retry| retry.not_before <= now)
+    }
+    fn admission(&self) -> Admission<'_> {
+        Admission {
+            priority: 0,
+            snapshot_id: self.snapshot_id,
+            group: false,
+            run_id: self.run_id,
+            location_id: self.location_id,
+            target: &self.target,
+            parent_run_id: None,
+            exclusive_job: None,
+            pools: &self.pools,
+            write_set: &self.selection,
+        }
+    }
+}
+
+impl RunRequestFields for FakeRequest {
+    fn pools(&self) -> &BTreeMap<String, PoolSlots> {
+        &self.pools
+    }
+    fn pools_mut(&mut self) -> &mut BTreeMap<String, PoolSlots> {
+        &mut self.pools
+    }
+    fn run_id(&self) -> Uuid {
+        self.run_id
+    }
+    fn snapshot_id(&self) -> Uuid {
+        self.snapshot_id
+    }
+    fn selection(&self) -> &BTreeSet<String> {
+        &self.selection
+    }
+    fn write_set(&self) -> &BTreeSet<String> {
+        &self.selection
+    }
+    fn target(&self) -> &str {
+        &self.target
+    }
+    fn location_id(&self) -> Uuid {
+        self.location_id
+    }
+    fn job_key(&self) -> Option<&str> {
+        None
+    }
+    fn parent_run_id(&self) -> Option<Uuid> {
+        None
+    }
+    fn member_attempt(&self) -> Option<u8> {
+        None
+    }
+    fn retry(&self) -> Option<RunRetry> {
+        self.retry
+    }
+    fn set_retry(&mut self, retry: Option<RunRetry>) {
+        self.retry = retry;
+    }
+    fn set_snapshot_id(&mut self, snapshot_id: Uuid) {
+        self.snapshot_id = snapshot_id;
+    }
+    fn set_selection(&mut self, selection: BTreeSet<String>) {
+        self.selection = selection;
+    }
+    fn set_scope(&mut self, (selection, _): NodeScope) {
+        self.selection = selection;
+    }
+    fn requested_by(&self) -> &str {
+        &self.requested_by
+    }
+    fn set_requested_by(&mut self, requested_by: String) {
+        self.requested_by = requested_by;
+    }
+    fn kind(&self) -> RunKind {
+        RunKind::Adhoc
+    }
+    fn priority(&self) -> i64 {
+        0
+    }
+    fn chain_run_id(&self) -> Option<Uuid> {
+        None
+    }
+    fn rerun_of_run_id(&self) -> Option<Uuid> {
+        None
+    }
+    fn origin(&self) -> RunOrigin {
+        RunOrigin::Manual
+    }
+    fn stale_reads(&self) -> &[StaleRead] {
+        &self.stale_reads
+    }
+    fn set_stale_reads(&mut self, reads: Vec<StaleRead>) {
+        self.stale_reads = reads;
+    }
+    fn queued_run(&self, pending: usize, stored: serde_json::Value) -> QueuedRun<'_> {
+        QueuedRun {
+            admission: self.admission(),
+            image_id: None,
+            kind: "adhoc",
+            origin: "manual",
+            job_key: None,
+            root_run_id: self.run_id,
+            trigger_id: None,
+            tick_id: None,
+            rerun_of_run_id: None,
+            requested_by: &self.requested_by,
+            selection: &self.selection,
+            pending,
+            stored,
+        }
+    }
+}
+
+impl RunChangeKind for FakeChange {
+    fn view(&self) -> ChangeView<'_> {
+        match self {
+            Self::Started => ChangeView::Started,
+            Self::NodeFinished {
+                node_key, outcome, ..
+            } => ChangeView::NodeFinished(FinishedNodeView {
+                node_key,
+                outcome: *outcome,
+                rows_affected: None,
+                table_rows: None,
+                no_change_reason: None,
+                error_code: None,
+                skipped_because_of: None,
+                action: None,
+                warning_count: 0,
+                soft_skip: false,
+            }),
+            Self::Unresponsive => ChangeView::Unresponsive,
+            Self::Recovered => ChangeView::Recovered,
+            Self::CancelRequested { actor, reason } => {
+                ChangeView::CancelRequested { actor, reason }
+            }
+            Self::ForceCancelRequested { actor, reason } => {
+                ChangeView::ForceCancelRequested { actor, reason }
+            }
+            Self::AuditFailuresIgnored { count } => {
+                ChangeView::AuditFailuresIgnored { count: *count }
+            }
+            Self::StatementsConfirmedStopped { node_keys } => {
+                ChangeView::StatementsConfirmedStopped { node_keys }
+            }
+            Self::Finished {
+                outcome,
+                reason,
+                reason_code,
+            } => ChangeView::Finished {
+                outcome: *outcome,
+                reason,
+                reason_code: *reason_code,
+                exit_code: None,
+                help: None,
+            },
+        }
+    }
+    fn event_type(&self) -> &'static str {
+        match self {
+            Self::Started => "run_started",
+            Self::NodeFinished { .. } => "run_node_finished",
+            Self::Unresponsive => "run_unresponsive",
+            Self::Recovered => "run_recovered",
+            Self::CancelRequested { .. } => "run_cancel_requested",
+            Self::ForceCancelRequested { .. } => "run_force_cancel_requested",
+            Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
+            Self::StatementsConfirmedStopped { .. } => "run_statements_confirmed_stopped",
+            Self::Finished { .. } => "run_terminated",
+        }
+    }
+    fn is_progress(&self) -> bool {
+        matches!(self, Self::NodeFinished { .. })
+    }
+    fn stored(payload: &serde_json::Value) -> Result<Option<Self>, ControlError> {
+        if payload.is_null() {
+            return Ok(None);
+        }
+        serde_json::from_value::<FakeChangeRequest>(payload["change"].clone())
+            .map(|request| Some(request.change))
+            .map_err(|error| ControlError::Invalid(error.to_string()))
+    }
+    fn node_report(self) -> NodeReport {
+        (self.node_failure(), Vec::new())
+    }
+    fn node_failure(self) -> NodeFailure {
+        match self {
+            Self::NodeFinished {
+                error_message,
+                phase,
+                ..
+            } => (error_message, phase),
+            _ => (None, None),
+        }
+    }
+    fn node_key(&self) -> Option<&str> {
+        match self {
+            Self::NodeFinished { node_key, .. } => Some(node_key),
+            _ => None,
+        }
+    }
+    fn finished_node(&self) -> Option<(&str, NodeOutcome)> {
+        match self {
+            Self::NodeFinished {
+                node_key, outcome, ..
+            } => Some((node_key, *outcome)),
+            _ => None,
+        }
+    }
+    fn node_ended(end: NodeEnd) -> Self {
+        Self::NodeFinished {
+            node_key: end.node_key,
+            outcome: end.outcome,
+            error_message: end.error_message,
+            phase: end.phase,
+        }
+    }
+    fn cancel_requested(actor: String, reason: String) -> Self {
+        Self::CancelRequested { actor, reason }
+    }
+    fn started() -> Self {
+        Self::Started
+    }
+    fn unresponsive() -> Self {
+        Self::Unresponsive
+    }
+    fn recovered() -> Self {
+        Self::Recovered
+    }
+    fn audit_failures_ignored(count: u32) -> Self {
+        Self::AuditFailuresIgnored { count }
+    }
+    fn force_cancel_requested(actor: String, reason: String) -> Self {
+        Self::ForceCancelRequested { actor, reason }
+    }
+    fn statements_confirmed_stopped(
+        _: String,
+        _: ConfirmedFrom,
+        _: String,
+        node_keys: BTreeSet<String>,
+    ) -> Self {
+        Self::StatementsConfirmedStopped { node_keys }
+    }
+    fn run_ended(outcome: RunOutcome, reason: String, reason_code: Option<RunReasonCode>) -> Self {
+        Self::Finished {
+            outcome,
+            reason,
+            reason_code,
+        }
+    }
+}
+
+impl StopEvent for FakeChangeRequest {
+    fn cancellation(self) -> Option<(Uuid, (String, String, bool))> {
+        match self.change {
+            FakeChange::CancelRequested { actor, reason } => {
+                Some((self.event_id, (actor, reason, false)))
+            }
+            FakeChange::ForceCancelRequested { actor, reason } => {
+                Some((self.event_id, (actor, reason, true)))
+            }
+            _ => None,
+        }
+    }
+    fn stopping(self) -> Option<(String, u32)> {
+        None
+    }
+}
+
+impl ChangeRequestFields for FakeChangeRequest {
+    type Change = FakeChange;
+    fn event_id(&self) -> Uuid {
+        self.event_id
+    }
+    fn run_id(&self) -> Uuid {
+        self.run_id
+    }
+    fn claim_id(&self) -> Option<Uuid> {
+        self.claim_id
+    }
+    fn change(&self) -> &FakeChange {
+        &self.change
+    }
+    fn server_change(
+        event_id: Uuid,
+        (run_id, claim_id): (Uuid, Option<Uuid>),
+        change: FakeChange,
+    ) -> Self {
+        Self {
+            event_id,
+            run_id,
+            claim_id,
+            change,
+        }
+    }
+}
+
+impl WorkerClaim for FakeClaim {
+    type Request = FakeRequest;
+    fn claimed(claim_id: Uuid, request: FakeRequest, _: Option<String>) -> Self {
+        Self { claim_id, request }
+    }
+    fn claim_id(&self) -> Uuid {
+        self.claim_id
+    }
+    fn request(&self) -> &FakeRequest {
+        &self.request
+    }
+}
+
+impl FamilyMember for FakeRecord {
+    fn run_id(&self) -> Uuid {
+        self.run_id
+    }
+    fn version(&self) -> i64 {
+        self.last_event_storage_id
+    }
+    fn status(&self) -> RunStatus {
+        self.status
+    }
+    fn is_group(&self) -> bool {
+        false
+    }
+}
+
+impl RunRecordFields for FakeRecord {
+    fn run_id(&self) -> Uuid {
+        self.run_id
+    }
+    fn cancel_requested(&self) -> bool {
+        false
+    }
+    fn set_cancellation(
+        &mut self,
+        _: Option<chrono::DateTime<chrono::Utc>>,
+        _: Option<dagnet_server::runs::models::Cancellation>,
+    ) {
+    }
+    fn kind(&self) -> RunKind {
+        RunKind::Adhoc
+    }
+    fn status(&self) -> RunStatus {
+        self.status
+    }
+    fn parent_run_id(&self) -> Option<Uuid> {
+        self.parent_run_id
+    }
+    fn set_node_counts(&mut self, _: BTreeMap<String, i64>) {}
+    fn set_queue(&mut self, _: dagnet_server::runs::models::RunQueueState) {}
+    fn set_waiting_for(&mut self, _: Vec<dagnet_server::runs::models::NodeWait>) {}
+    fn set_worker_stop(&mut self, _: Option<dagnet_server::runs::models::WorkerStop>) {}
+    fn set_not_waited_for(&mut self, _: Vec<dagnet_server::group_outcomes::models::NotWaitedFor>) {}
+    fn set_reason(&mut self, _: Option<RunReasonCode>, _: Option<String>) {}
+}
+
+impl dagnet_server::runs::types::ListedNodeFields for FakeNode {
+    fn node_key(&self) -> &str {
+        &self.node_key
+    }
+    fn status(&self) -> &str {
+        &self.status
+    }
+    fn rows_affected(&self) -> Option<i64> {
+        None
+    }
+    fn table_rows(&self) -> Option<i64> {
+        None
+    }
+    fn no_change_reason(&self) -> Option<&str> {
+        None
+    }
+    fn skipped_because_of(&self) -> Option<&str> {
+        None
+    }
+    fn warning_count(&self) -> i64 {
+        0
+    }
+    fn started_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        None
+    }
+    fn error_code(&self) -> Option<&str> {
+        None
+    }
+    fn set_missing_secret(&mut self, _: Option<String>) {}
+}
+
+impl dagnet_server::runs::types::ListedRunNodesFields for FakeNodes {
+    type Node = FakeNode;
+    fn run_id(&self) -> Uuid {
+        self.run_id
+    }
+    fn nodes(&self) -> &[FakeNode] {
+        &self.nodes
+    }
+    fn nodes_mut(&mut self) -> &mut [FakeNode] {
+        &mut self.nodes
+    }
+    fn listed(run_id: Uuid, _: bool, nodes: Vec<FakeNode>) -> Self {
+        Self { run_id, nodes }
+    }
+    fn into_nodes(self) -> Vec<FakeNode> {
+        self.nodes
+    }
+}
+
+type Transaction = dagnet_store::store::models::ControlTransaction;
+
+/// Append one event, as SQLBuild's Recall store does: a repeat of the same fact is no change, and a different fact under its ID conflicts.
+async fn append(
+    transaction: Transaction,
+    event: &dagnet_server::events::models::ControlEvent<'_>,
+) -> Result<(Transaction, dagnet_server::runs::models::AppendedEvent), ControlError> {
+    use dagnet_store::store::main::query::query;
+    use dagnet_store::store::models::Parameter;
+    let digest =
+        dagnet_core::digest::main::sha256_hex::sha256_hex(event.payload.to_string().as_bytes());
+    let (transaction, rows) = query(
+        transaction,
+        "INSERT INTO {prefix}lifecycle_event_log (event_id, schema_version, producer, event_type, \
+         occurred_at, received_at, invocation_id, run_id, payload_json, content_digest) \
+         VALUES ($1, 1, $2, $3, $4, $4, $5, $6, $7, $8) ON CONFLICT (event_id) DO NOTHING RETURNING storage_id",
+        vec![
+            Parameter::Text(event.event_id.to_string()),
+            Parameter::Text(event.producer.into()),
+            Parameter::Text(event.event_type.into()),
+            Parameter::Time(event.occurred_at),
+            Parameter::Text(event.invocation_id.clone()),
+            Parameter::OptionalText(event.run_id.map(|run_id| run_id.to_string())),
+            Parameter::Text(event.payload.to_string()),
+            Parameter::Text(digest.clone()),
+        ],
+    )
+    .await?;
+    if let Some(storage_id) = rows.first().and_then(|row| row["storage_id"].as_i64()) {
+        return Ok((
+            transaction,
+            dagnet_server::runs::models::AppendedEvent {
+                inserted: true,
+                storage_id: Some(storage_id),
+                conflicting: false,
+            },
+        ));
+    }
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT storage_id FROM {prefix}lifecycle_event_log WHERE event_id=$1 AND content_digest=$2",
+        vec![
+            Parameter::Text(event.event_id.to_string()),
+            Parameter::Text(digest),
+        ],
+    )
+    .await?;
+    let storage_id = rows.first().and_then(|row| row["storage_id"].as_i64());
+    Ok((
+        transaction,
+        dagnet_server::runs::models::AppendedEvent {
+            inserted: false,
+            storage_id,
+            conflicting: storage_id.is_none(),
+        },
+    ))
+}
+
+impl dagnet_server::runs::types::RunHost for FakeHost {
+    type Request = FakeRequest;
+    type Change = FakeChange;
+    type ChangeRequest = FakeChangeRequest;
+    type Claim = FakeClaim;
+    const UNREADABLE_SNAPSHOT: &'static str = "unreadable_snapshot";
+    const RUN_RECORD_UNREADABLE: &'static str = "run_record_unreadable";
+
+    async fn release_mismatch(
+        transaction: Transaction,
+        _: Uuid,
+    ) -> Result<(Transaction, Option<String>), ControlError> {
+        Ok((transaction, None))
+    }
+    type Record = FakeRecord;
+    const RUN_FIELDS: &'static str = "r.status AS fake_status";
+    type RunNodes = FakeNodes;
+
+    fn invocation_tables() -> Vec<&'static str> {
+        Vec::new()
+    }
+    async fn describe_records(
+        transaction: Transaction,
+        runs: Vec<FakeRecord>,
+    ) -> Result<(Transaction, Vec<FakeRecord>), ControlError> {
+        Ok((transaction, runs))
+    }
+    fn describe_events(
+        runs: Vec<FakeRecord>,
+        _: &[dagnet_server::runs::types::SchedulerEvent],
+    ) -> Result<Vec<FakeRecord>, ControlError> {
+        Ok(runs)
+    }
+    type NodeRecord = FakeNode;
+    type Definitions = ();
+    type Job = ();
+    fn group_declaration<'a>(
+        _: &'a FakeRequest,
+        _: &'a (),
+    ) -> Option<&'a dagnet_server::groups::models::JobGroupDefinition<()>> {
+        None
+    }
+    type FitCache = ();
+    const VERSION_SKIPPED_EVENT: &'static str = "run_version_skipped";
+    const MEMBER_NEWER_VERSION_EVENT: &'static str = "run_member_newer_version";
+
+    async fn refit_member(
+        transaction: Transaction,
+        _: (&FakeRequest, &FakeRequest),
+        _: (&dagnet_store::store::types::Row, &mut ()),
+    ) -> Result<
+        (
+            Transaction,
+            dagnet_server::runs::models::VersionFit<FakeRequest>,
+        ),
+        ControlError,
+    > {
+        Ok((transaction, dagnet_server::runs::models::VersionFit::Own))
+    }
+    async fn version_policy(
+        transaction: Transaction,
+        _: &FakeRequest,
+    ) -> Result<
+        (
+            Transaction,
+            Option<dagnet_server::groups::models::VersionPolicy>,
+        ),
+        ControlError,
+    > {
+        Ok((transaction, None))
+    }
+    async fn node_inputs(
+        transaction: Transaction,
+        _: Uuid,
+        _: &BTreeSet<String>,
+    ) -> Result<(Transaction, BTreeSet<String>), ControlError> {
+        Ok((transaction, BTreeSet::new()))
+    }
+    fn version_skipped(
+        _: &FakeRequest,
+        _: (Uuid, i64),
+        _: &dagnet_server::runs::models::SkippedVersion,
+    ) -> (&'static str, serde_json::Value) {
+        (Self::VERSION_SKIPPED_EVENT, serde_json::Value::Null)
+    }
+    fn launch_failed(
+        _: &FakeChangeRequest,
+        _: Uuid,
+        code: &str,
+    ) -> (&'static str, serde_json::Value) {
+        ("run_launch_failed", serde_json::json!({ "code": code }))
+    }
+    fn run_failed<'a>(
+        transaction: Transaction,
+        _: (&'a FakeChangeRequest, RunOutcome),
+        _: Option<&'a str>,
+    ) -> dagnet_server::runs::types::HookFuture<'a, Transaction> {
+        Box::pin(async move { Ok(transaction) })
+    }
+    async fn failure_policy(
+        transaction: Transaction,
+        _: Uuid,
+        _: &str,
+        _: bool,
+    ) -> Result<(Transaction, dagnet_server::runs::types::FailurePolicy), ControlError> {
+        Ok((transaction, Ok(None)))
+    }
+    async fn rerun_scope(
+        transaction: Transaction,
+        source: &FakeRequest,
+        _: &BTreeSet<String>,
+    ) -> Result<(Transaction, NodeScope), ControlError> {
+        Ok((transaction, (source.selection.clone(), BTreeSet::new())))
+    }
+    async fn frozen_rerun(
+        _: Transaction,
+        _: &dagnet_auth::credentials::models::AuditContext,
+        _: &dagnet_server::runs::models::RerunRequest,
+    ) -> Result<(Transaction, FakeRequest), ControlError> {
+        Err(ControlError::Invalid("the fake host has no reruns".into()))
+    }
+    async fn frozen_retry(
+        _: Transaction,
+        _: (Uuid, Uuid),
+        _: (&BTreeSet<String>, String),
+    ) -> Result<(Transaction, FakeRequest), ControlError> {
+        Err(ControlError::Invalid("the fake host has no retries".into()))
+    }
+    async fn queue_run(
+        transaction: Transaction,
+        _: &FakeRequest,
+    ) -> Result<Transaction, ControlError> {
+        Err(ControlError::Invalid(
+            "the fake host queues its runs itself".into(),
+        ))
+        .map(|()| transaction)
+    }
+    async fn retry_reads(
+        _: &dagnet_store::store::models::ControlStore,
+        _: &FakeRequest,
+        _: &str,
+    ) -> Result<(BTreeSet<String>, BTreeSet<String>), ControlError> {
+        Ok((BTreeSet::new(), BTreeSet::new()))
+    }
+    async fn blocked_nodes(
+        _: &dagnet_store::store::models::ControlStore,
+        _: Uuid,
+        _: (&BTreeSet<String>, &BTreeSet<String>),
+    ) -> Result<BTreeSet<String>, ControlError> {
+        Ok(BTreeSet::new())
+    }
+    async fn authorize_run(
+        transaction: Transaction,
+        (context, _): (&dagnet_auth::credentials::models::AuditContext, Uuid),
+        _: (&FakeRequest, dagnet_server::runs::models::RunAction),
+    ) -> Result<(Transaction, dagnet_auth::credentials::models::AuditContext), ControlError> {
+        Ok((transaction, context.clone()))
+    }
+    async fn authorize_runs(
+        transaction: Transaction,
+        _: (&dagnet_auth::credentials::models::AuditContext, Uuid),
+        _: (&[FakeRequest], dagnet_server::runs::models::RunAction),
+    ) -> Result<Transaction, ControlError> {
+        Ok(transaction)
+    }
+    async fn authorize_run_cancel(
+        transaction: Transaction,
+        (context, _): (&dagnet_auth::credentials::models::AuditContext, Uuid),
+        _: Uuid,
+    ) -> Result<(Transaction, dagnet_auth::credentials::models::AuditContext), ControlError> {
+        Ok((transaction, context.clone()))
+    }
+    async fn authorize_action(
+        transaction: Transaction,
+        _: (&dagnet_auth::credentials::models::AuditContext, Uuid),
+        _: dagnet_server::runs::models::RunAction,
+    ) -> Result<Transaction, ControlError> {
+        Ok(transaction)
+    }
+    fn next_attempt(
+        latest: &FakeRequest,
+        (run_id, _): (Uuid, u8),
+        (selection, _): NodeScope,
+        _: Option<&str>,
+    ) -> FakeRequest {
+        FakeRequest {
+            run_id,
+            selection,
+            ..latest.clone()
+        }
+    }
+    fn widen_retry(
+        queued: FakeRequest,
+        _: &FakeRequest,
+        (_, added): (&BTreeSet<String>, BTreeSet<String>),
+    ) -> FakeRequest {
+        let mut queued = queued;
+        queued.selection.extend(added);
+        queued
+    }
+    fn narrow_retry(
+        retry: FakeRequest,
+        (selection, _): (BTreeSet<String>, BTreeSet<String>),
+    ) -> FakeRequest {
+        FakeRequest { selection, ..retry }
+    }
+    fn member_retry(
+        source: &FakeRequest,
+        (run_id, _): (Uuid, u8),
+        (selection, _): (BTreeSet<String>, BTreeSet<String>),
+        retry: RunRetry,
+    ) -> FakeRequest {
+        FakeRequest {
+            run_id,
+            selection,
+            retry: Some(retry),
+            ..source.clone()
+        }
+    }
+    const DEFINITION_DOCUMENTS: &'static [&'static str] = &[];
+    async fn decode_definitions(
+        _: Uuid,
+        _: Vec<dagnet_store::store::types::Row>,
+    ) -> Result<(), ControlError> {
+        Ok(())
+    }
+    fn log(_: &str) {}
+    async fn definitions(
+        transaction: Transaction,
+        _: Uuid,
+    ) -> Result<(Transaction, ()), ControlError> {
+        Ok((transaction, ()))
+    }
+    fn planned_nodes(_: &FakeRequest) -> dagnet_server::runs::models::PlannedNodes {
+        dagnet_server::runs::models::PlannedNodes::Fixed
+    }
+    const CHECK_KEY_PREFIX: &'static str = "check:";
+    fn rewrites_own_history(_: &FakeRequest) -> bool {
+        false
+    }
+    async fn node_materializations(
+        transaction: Transaction,
+        _: &BTreeMap<Uuid, BTreeSet<String>>,
+    ) -> Result<
+        (
+            Transaction,
+            dagnet_server::runs::types::NodeMaterializations,
+        ),
+        ControlError,
+    > {
+        Ok((transaction, BTreeMap::new()))
+    }
+    async fn database_files(
+        transaction: Transaction,
+        _: &BTreeSet<Uuid>,
+    ) -> Result<(Transaction, BTreeMap<Uuid, String>), ControlError> {
+        Ok((transaction, BTreeMap::new()))
+    }
+    async fn append_event(
+        transaction: Transaction,
+        event: dagnet_server::events::models::ControlEvent<'_>,
+    ) -> Result<(Transaction, dagnet_server::runs::models::AppendedEvent), ControlError> {
+        append(transaction, &event).await
+    }
+    async fn append_events<'a>(
+        mut transaction: Transaction,
+        (_, events): (
+            &'a str,
+            Vec<dagnet_server::events::models::ControlEvent<'a>>,
+        ),
+    ) -> Result<(Transaction, Vec<i64>), ControlError> {
+        let mut cursors = Vec::with_capacity(events.len());
+        for event in &events {
+            let appended;
+            (transaction, appended) = append(transaction, event).await?;
+            cursors.extend(appended.storage_id);
+        }
+        Ok((transaction, cursors))
+    }
+    async fn append_events_of_runs(
+        mut transaction: Transaction,
+        events: Vec<dagnet_server::events::models::ControlEvent<'_>>,
+    ) -> Result<(Transaction, Vec<dagnet_server::runs::models::AppendedEvent>), ControlError> {
+        let mut appended = Vec::with_capacity(events.len());
+        for event in &events {
+            let one;
+            (transaction, one) = append(transaction, event).await?;
+            appended.push(one);
+        }
+        Ok((transaction, appended))
+    }
+}

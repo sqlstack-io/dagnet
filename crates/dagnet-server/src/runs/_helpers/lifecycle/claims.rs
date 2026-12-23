@@ -104,7 +104,7 @@ pub(crate) async fn end_scan<H: RunHost>(
         .await?,
     )
     .await?;
-    logged_unreadable_records(diagnostic);
+    logged_unreadable_records::<H>(diagnostic);
     Ok(())
 }
 
