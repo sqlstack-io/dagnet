@@ -90,6 +90,15 @@
 		"./selector-suggest": "./src/selector-suggest.ts",
 		"./stamps": "./src/stamps.ts",
 		"./suggestion-menu": "./src/suggestion-menu.ts",
+		"./paint": "./src/paint.ts",
+		"./run-head/banners": "./src/run-head/banners.ts",
+		"./run-menus/rerun-choices": "./src/run-menus/rerun-choices.ts",
+		"./run-page/host": "./src/run-page/host.ts",
+		"./run-page/nodes": "./src/run-page/nodes.ts",
+		"./run-page/page-memory": "./src/run-page/page-memory.ts",
+		"./run-page/picks": "./src/run-page/picks.ts",
+		"./run-page/run-view": "./src/run-page/run-view.ts",
+		"./run-page/state.svelte": "./src/run-page/state.svelte.ts",
 		"./*.svelte": "./src/*.svelte"
 	},
 	"dependencies": {
