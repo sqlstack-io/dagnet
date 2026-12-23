@@ -20,3 +20,16 @@ pub(crate) struct Run {
     #[serde(flatten)]
     pub(crate) fields: Map<String, Value>,
 }
+
+/// What the standalone server reports about itself; it prunes only finished runs' output.
+#[derive(Clone, Debug)]
+pub(crate) struct StandaloneFacts {
+    pub(crate) scheduler: bool,
+    pub(crate) run_output_days: i64,
+}
+
+/// A change feed without node states: it holds the sending side of their channel open, and never sends on it.
+#[derive(Debug)]
+pub(crate) struct StandaloneWatch {
+    pub(crate) _open: tokio::sync::broadcast::Sender<dagnet_server::api::models::NodeStatusUpdate>,
+}

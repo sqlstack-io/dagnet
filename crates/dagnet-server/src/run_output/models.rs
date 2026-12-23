@@ -506,3 +506,20 @@ pub struct UploadSummary {
     pub dropped_bytes: u64,
     pub failure: Option<String>,
 }
+
+/// A run's output as a follow read found it.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum FollowedOutput {
+    /// Output was not asked for.
+    NotAsked,
+    /// The server keeps no run output.
+    NotKept,
+    /// The person may not view the evidence of every node the run selected.
+    Refused,
+    /// The run's output index and the page of lines asked for.
+    Read {
+        index: RunOutputIndex,
+        page: OutputPage,
+    },
+}

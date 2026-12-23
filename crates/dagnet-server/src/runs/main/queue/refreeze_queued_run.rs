@@ -1,4 +1,4 @@
-use crate::runs::_helpers::queued::write_set_digest;
+use crate::runs::_helpers::state::queued::write_set_digest;
 use crate::runs::models::QueuedRun;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

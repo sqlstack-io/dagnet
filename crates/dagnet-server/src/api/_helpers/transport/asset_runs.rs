@@ -1,0 +1,395 @@
+//! `dgn server`'s reads of its asset runs for a signed-in person; refusal precedes every lookup, so unknown runs look forbidden.
+use crate::access::models::Action;
+use crate::api::main::transport::not_found::not_found;
+use crate::api::main::transport::runs_listing::runs_listing;
+use crate::api::models::{
+    DefaultRole, ReadQuery, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery, RunNodePath,
+    RunsQuery, StandaloneRunFollowQuery,
+};
+use crate::group_outcomes::models::JobGroupRootFailure;
+use crate::run_output::main::follow_person_output::follow_person_output;
+use crate::run_output::models::OutputStore;
+use crate::runs::main::person::{
+    list_person_node_changes::list_person_node_changes,
+    list_person_root_failures::list_person_root_failures,
+    list_person_run_edges::list_person_run_edges, list_person_run_family::list_person_run_family,
+    list_person_run_nodes::list_person_run_nodes, list_person_runs::list_person_runs,
+    read_person_node_runs::read_person_node_runs, read_person_run_events::read_person_run_events,
+    read_person_run_node_errors::read_person_run_node_errors,
+    read_person_run_output::read_person_run_output,
+};
+use crate::runs::models::{FamilyPage, NodeRunRecord, RunEdgeRecord, RunListing, RunNodeChanges};
+use crate::runs::models::{
+    RunNodeErrorKey, RunNodeErrorRead, RunNodeErrorsRequest, RunNodeFailure,
+};
+use crate::scheduler::models::{
+    AssetNodeRecord, AssetRunEvent, AssetRunFollow, AssetRunHost, AssetRunNodes, AssetRunOutput,
+    AssetRunRecord,
+};
+use axum::{
+    Extension, Json,
+    extract::{Path, Query, State},
+};
+use dagnet_api::api::errors::ApiError;
+use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::ControlStore;
+use uuid::Uuid;
+
+type Person = (State<ControlStore>, Extension<AuditContext>);
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs", operation_id = "listPersonRuns",
+    params(("location_id" = Uuid, Path), ("target" = String, Path),
+        ("limit" = Option<u32>, Query, description = "Page size; defaults to 100, capped at 1000"),
+        ("before_queued_at" = Option<chrono::DateTime<chrono::Utc>>, Query, description = "With before_run_id: continue after this run of the previous page"),
+        ("before_run_id" = Option<Uuid>, Query),
+        ("queued" = Option<bool>, Query, description = "List queued runs in claim order, each with its position and what it waits on"),
+        ("node" = Option<String>, Query, description = "List only the runs that select this node key, newest first; pages with the before_* pair")),
+    responses((status = 200, body = RunListing<AssetRunRecord>, description = "Runs newest first, or the queue in claim order, and a marker for each row of the same window that can't be read"),
+        (status = 400, description = "Only one of the before_* pair was given, or a cursor or node with queued"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn runs(
+    (State(store), Extension(context)): Person,
+    Extension(default_role): Extension<DefaultRole>,
+    (Path((location_id, target)), Query(options)): (Path<(Uuid, String)>, Query<RunsQuery>),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<RunListing<AssetRunRecord>>, ApiError> {
+    let listing = runs_listing(options)?;
+    Ok(Json(
+        list_person_runs::<Action, AssetRunHost>(
+            &store,
+            (&context, principal),
+            (location_id, &target, listing),
+            default_role,
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes", operation_id = "listPersonRunNodes",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
+    responses((status = 200, body = Vec<AssetNodeRecord>), (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 404, description = "Run not found for a person who may view the whole target")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn run_nodes(
+    (State(store), Extension(context)): Person,
+    Extension(default_role): Extension<DefaultRole>,
+    Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<Vec<AssetNodeRecord>>, ApiError> {
+    found(
+        list_person_run_nodes::<Action, AssetRunHost>(
+            &store,
+            (&context, principal),
+            (location_id, &target, run_id),
+            default_role,
+        )
+        .await,
+    )
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/node-changes", operation_id = "listPersonRunNodeChanges",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), RunNodeChangesQuery),
+    responses((status = 200, body = RunNodeChanges<AssetRunNodes>, description = "The nodes of the run and of each of its member runs changed since `since`, by run, oldest run first; every node, marked full, without `since` or when the server can't answer from it"),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 404, description = "Run not found for a person who may view the whole target")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn run_node_changes(
+    (State(store), Extension(context)): Person,
+    Extension(default_role): Extension<DefaultRole>,
+    (Path((location_id, target, run_id)), Query(options)): (
+        Path<(Uuid, String, Uuid)>,
+        Query<RunNodeChangesQuery>,
+    ),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<RunNodeChanges<AssetRunNodes>>, ApiError> {
+    found(
+        list_person_node_changes::<Action, AssetRunHost>(
+            &store,
+            (&context, principal),
+            ((location_id, &target, run_id), options.since),
+            default_role,
+        )
+        .await,
+    )
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/family", operation_id = "readPersonRunFamily",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), RunFamilyQuery),
+    responses((status = 200, body = FamilyPage<AssetRunRecord>, description = "The run, its group run, its member runs, the run it reruns and its reruns: the ids of all of them, newest first, and the runs changed since `since`; every run, marked full, without `since` or when it is newer than the family's version"),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 404, description = "Run not found in this location and target")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn run_family(
+    (State(store), Extension(context)): Person,
+    Extension(default_role): Extension<DefaultRole>,
+    (Path((location_id, target, run_id)), Query(options)): (
+        Path<(Uuid, String, Uuid)>,
+        Query<RunFamilyQuery>,
+    ),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<FamilyPage<AssetRunRecord>>, ApiError> {
+    found(
+        list_person_run_family::<Action, AssetRunHost>(
+            &store,
+            (&context, principal),
+            ((location_id, &target, run_id), options.since),
+            default_role,
+        )
+        .await,
+    )
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/root-failures", operation_id = "listPersonRunRootFailures",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
+    responses((status = 200, body = Vec<JobGroupRootFailure>, description = "A group run's root failures by job and node, each with the other jobs and the nodes held back because of it; empty while no member has failed"),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 404, description = "Run not found for a person who may view the whole target")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn run_root_failures(
+    (State(store), Extension(context)): Person,
+    Extension(default_role): Extension<DefaultRole>,
+    Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<Vec<JobGroupRootFailure>>, ApiError> {
+    found(
+        list_person_root_failures::<Action, AssetRunHost>(
+            &store,
+            (&context, principal),
+            (location_id, &target, run_id),
+            default_role,
+        )
+        .await,
+    )
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/edges", operation_id = "listPersonRunEdges",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
+    responses((status = 200, body = Vec<RunEdgeRecord>, description = "Lineage between the run's nodes, and its member runs' for a group, from the snapshots they were pinned to"),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 404, description = "Run not found for a person who may view the whole target")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn run_edges(
+    (State(store), Extension(context)): Person,
+    Extension(default_role): Extension<DefaultRole>,
+    Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<Vec<RunEdgeRecord>>, ApiError> {
+    found(
+        list_person_run_edges::<Action, AssetRunHost>(
+            &store,
+            (&context, principal),
+            (location_id, &target, run_id),
+            default_role,
+        )
+        .await,
+    )
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/runs", operation_id = "listPersonNodeRuns",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("node_key" = String, Path),
+        ("limit" = Option<u32>, Query, description = "Maximum recent runs; defaults to 100, capped at 1000")),
+    responses((status = 200, body = Vec<NodeRunRecord>, description = "Runs that built the node, newest first"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn node_runs(
+    (State(store), Extension(context)): Person,
+    Extension(default_role): Extension<DefaultRole>,
+    (Path((location_id, target, node_key)), Query(options)): (
+        Path<(Uuid, String, String)>,
+        Query<ReadQuery>,
+    ),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<Vec<NodeRunRecord>>, ApiError> {
+    Ok(Json(
+        read_person_node_runs::<AssetRunHost, Action>(
+            &store,
+            (&context, principal),
+            (location_id, &target, &node_key),
+            (options.limit.unwrap_or(100), default_role),
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/events", operation_id = "listPersonRunEvents",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path),
+        ("after" = Option<i64>, Query, description = "Return events after this storage cursor"),
+        ("limit" = Option<u32>, Query, description = "Maximum events; defaults to 1000, capped at 5000"),
+        ("types" = Option<String>, Query, description = "Comma-separated event types to return, such as `node_finished`; every type when absent")),
+    responses((status = 200, body = Vec<AssetRunEvent>, description = "Event metadata oldest first"),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 404, description = "Run not found for a person who may view the whole target")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn run_events(
+    (State(store), Extension(context)): Person,
+    Extension(default_role): Extension<DefaultRole>,
+    (Path((location_id, target, run_id)), Query(options)): (
+        Path<(Uuid, String, Uuid)>,
+        Query<RunEventsQuery>,
+    ),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<Vec<AssetRunEvent>>, ApiError> {
+    let types = event_types(&options.types);
+    let page = (
+        options.after.unwrap_or(0),
+        options.limit.unwrap_or(1000),
+        types.as_slice(),
+    );
+    found(
+        read_person_run_events::<Action, AssetRunHost>(
+            &store,
+            (&context, principal),
+            ((location_id, &target, run_id), page),
+            default_role,
+        )
+        .await,
+    )
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output", operation_id = "readPersonRunOutput",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
+    responses((status = 200, body = AssetRunOutput), (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
+        (status = 404, description = "Run not found for a person who may view the whole target")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn run_output(
+    (State(store), Extension(context)): Person,
+    Extension(default_role): Extension<DefaultRole>,
+    Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<AssetRunOutput>, ApiError> {
+    found(
+        read_person_run_output::<Action, AssetRunHost>(
+            &store,
+            (&context, principal),
+            ((location_id, &target, run_id), Action::ViewEvidence),
+            default_role,
+        )
+        .await,
+    )
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes/{node_key}/error", operation_id = "readPersonRunNodeError",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), ("node_key" = String, Path)),
+    responses((status = 200, body = RunNodeFailure), (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on the node"),
+        (status = 404, description = "Node not found in this run")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn run_node_error(
+    (State(store), Extension(context)): Person,
+    Extension(default_role): Extension<DefaultRole>,
+    Path(path): Path<RunNodePath>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<RunNodeFailure>, ApiError> {
+    let key = RunNodeErrorKey {
+        run_id: path.run_id,
+        node_key: path.node_key,
+    };
+    let read = read_person_run_node_errors::<Action, AssetRunHost>(
+        &store,
+        ((&context, principal), default_role),
+        ((path.location_id, &path.target), Action::ViewEvidence),
+        std::slice::from_ref(&key),
+    )
+    .await?
+    .pop()
+    .ok_or_else(|| not_found("node not found in this run"))?;
+    if let (Some(reason), Some(decision_id)) = (read.refusal, read.decision_id) {
+        return Err(ControlError::Denied {
+            reason,
+            decision_id,
+        }
+        .into());
+    }
+    read.error
+        .map(Json)
+        .ok_or_else(|| not_found("node not found in this run"))
+}
+
+#[utoipa::path(post, path = "/api/control/locations/{location_id}/targets/{target}/node-errors", operation_id = "readPersonRunNodeErrors",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("x-dgn-csrf" = String, Header)),
+    request_body = RunNodeErrorsRequest,
+    responses((status = 200, body = Vec<RunNodeErrorRead>, description = "Each asked node's error, refusal, or neither when it is not in that run, in the order asked"),
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "Asked for none or more than 100 nodes"),
+        (status = 401, description = "Session rejected")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn run_node_errors(
+    (State(store), Extension(context)): Person,
+    Path((location_id, target)): Path<(Uuid, String)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    Json(request): Json<RunNodeErrorsRequest>,
+) -> Result<Json<Vec<RunNodeErrorRead>>, ApiError> {
+    Ok(Json(
+        read_person_run_node_errors::<Action, AssetRunHost>(
+            &store,
+            ((&context, principal), DefaultRole::None),
+            ((location_id, &target), Action::ViewEvidence),
+            &request.nodes,
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/follow", operation_id = "followPersonRun",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), StandaloneRunFollowQuery),
+    responses((status = 200, body = AssetRunFollow, description = "The run's events since the cursor given, and its output when asked; each part is authorized and audited as its own read is"),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 404, description = "Run not found for a person who may view the whole target")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn follow_run(
+    (State(store), Extension(context)): Person,
+    (Extension(default_role), Extension(output)): (
+        Extension<DefaultRole>,
+        Extension<Option<OutputStore>>,
+    ),
+    (Path((location_id, target, run_id)), Query(query)): (
+        Path<(Uuid, String, Uuid)>,
+        Query<StandaloneRunFollowQuery>,
+    ),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<AssetRunFollow>, ApiError> {
+    let person = (&context, principal);
+    let run = (location_id, target.as_str(), run_id);
+    let types = event_types(&query.event_types);
+    let missing = || not_found("run not found");
+    let page = (
+        query.events_after.unwrap_or(0),
+        query.events_limit.unwrap_or(1000),
+        types.as_slice(),
+    );
+    let events =
+        read_person_run_events::<Action, AssetRunHost>(&store, person, (run, page), default_role)
+            .await?
+            .ok_or_else(missing)?;
+    let output = follow_person_output::<Action>(
+        &store,
+        output.as_ref(),
+        (person, run, default_role),
+        (query.output, query.output_from, query.output_limit),
+    )
+    .await?
+    .ok_or_else(missing)?;
+    Ok(Json(AssetRunFollow { events, output }))
+}
+
+/// The event types a comma-separated list names; none for every type.
+fn event_types(list: &str) -> Vec<String> {
+    list.split(',')
+        .map(str::trim)
+        .filter(|kind| !kind.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Refuses each change to a run: the asset scheduler starts, cancels and retries runs itself until `dgn server` can.
+pub(crate) async fn run_change_refused() -> ApiError {
+    ControlError::Invalid(crate::access::constants::RUN_CHANGES_UNAVAILABLE.into()).into()
+}
+
+/// A read of one run: 404 when it is not in this location and target.
+fn found<T>(read: Result<Option<T>, ControlError>) -> Result<Json<T>, ApiError> {
+    read?.map(Json).ok_or_else(|| not_found("run not found"))
+}

@@ -171,6 +171,21 @@ rule = "FPRSL105"
 path = "crates/dagnet-ui-assets/src/embedding/main/embed_ui.rs"
 reason = "Build scripts call it: dagnet-extension's build.rs here, and host servers that embed their own UI. This policy reads crate sources, not build scripts."
 
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS002"
+path = "crates/dagnet-server/src/runs/main/groups/advance_group.rs"
+reason = "Moved unchanged from SQLBuild's run core, which both products run; splitting it is a behaviour change for both hosts, not part of the move."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS002"
+path = "crates/dagnet-server/src/runs/main/lifecycle/node_changes_in.rs"
+reason = "Moved unchanged from SQLBuild's run core, which both products run; splitting it is a behaviour change for both hosts, not part of the move."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS003"
+path = "crates/dagnet-server/src/runs/main/lifecycle/node_changes_in.rs"
+reason = "Moved unchanged from SQLBuild's run core, which both products run; splitting it is a behaviour change for both hosts, not part of the move."
+
 [targets.rust.rule_options.FPRSR311]
 allowed_entries = [
     "Cargo.toml",
@@ -815,6 +830,54 @@ paths = [
     "crates/dagnet-worker/src/worker/main/retry_through_outage.rs",
     "crates/dagnet-worker/src/worker/main/send_changes.rs",
     "crates/dagnet-worker/src/worker/main/spoken.rs",
+]
+
+# The generic run core's entry points; SQLBuild's run host calls them, outside this workspace.
+[[targets.rust.rule_ignores]]
+rules = ["FPRSL105"]
+reason = "SQLBuild's run host calls these generic run core entry points; the fake-host contract tests in dagnet-server cover them here."
+paths = [
+    "crates/dagnet-server/src/api/main/transport/runs_listing.rs",
+    "crates/dagnet-server/src/group_outcomes/main/held_back.rs",
+    "crates/dagnet-server/src/group_outcomes/main/standing_seeds.rs",
+    "crates/dagnet-server/src/runs/main/execution/advance_groups.rs",
+    "crates/dagnet-server/src/runs/main/execution/change_run_batch.rs",
+    "crates/dagnet-server/src/runs/main/execution/change_run_linked.rs",
+    "crates/dagnet-server/src/runs/main/execution/claim_next_run.rs",
+    "crates/dagnet-server/src/runs/main/execution/intended_roots.rs",
+    "crates/dagnet-server/src/runs/main/execution/monitor_runs.rs",
+    "crates/dagnet-server/src/runs/main/execution/refresh_claim.rs",
+    "crates/dagnet-server/src/runs/main/execution/run_verdict.rs",
+    "crates/dagnet-server/src/runs/main/groups/advance_group.rs",
+    "crates/dagnet-server/src/runs/main/groups/group_skipped_versions.rs",
+    "crates/dagnet-server/src/runs/main/groups/load_group.rs",
+    "crates/dagnet-server/src/runs/main/groups/member_dependencies.rs",
+    "crates/dagnet-server/src/runs/main/groups/recorded_skip.rs",
+    "crates/dagnet-server/src/runs/main/groups/root_failures.rs",
+    "crates/dagnet-server/src/runs/main/groups/upstream_outcomes.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/bounded_error_text.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/bounded_text.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/change_run_in.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/fail_unreadable_group_page.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/failure_phase.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/finished_failure.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/held_takeovers.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/list_runs_in.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/lost_run_blocks.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/node_changes_in.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/node_warnings.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/queue_members.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/replace_queued_retries.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/run_family_in.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/run_nodes_in.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/stored_request.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/target_lost_run_blocks.rs",
+    "crates/dagnet-server/src/runs/main/recall_delivery/delivered_scheduler_events.rs",
+    "crates/dagnet-server/src/runs/main/recall_delivery/recall_deliveries_in.rs",
+    "crates/dagnet-server/src/runs/main/requests/cancel_member_in.rs",
+    "crates/dagnet-server/src/runs/main/requests/cancel_person_run.rs",
+    "crates/dagnet-server/src/runs/main/requests/confirm_stopped_in.rs",
+    "crates/dagnet-server/src/runs/main/requests/member_retry_in.rs",
 ]
 
 [[targets.python.rule_exceptions]]

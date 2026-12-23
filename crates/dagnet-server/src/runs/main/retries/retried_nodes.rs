@@ -1,4 +1,4 @@
-use crate::runs::_helpers::retries::selection_of;
+use crate::runs::_helpers::state::retries::selection_of;
 use crate::runs::constants::RETRY_ACTOR;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;

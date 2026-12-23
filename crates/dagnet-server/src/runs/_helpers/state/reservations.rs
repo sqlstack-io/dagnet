@@ -1,4 +1,4 @@
-use crate::runs::_helpers::nodes::node_list;
+use crate::runs::_helpers::state::nodes::node_list;
 use crate::runs::models::NodeWait;
 use crate::runs::types::AdmissionRequest;
 use dagnet_store::store::errors::ControlError;

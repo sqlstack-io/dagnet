@@ -126,3 +126,13 @@ pub trait RepublishHost: Send + Sync + 'static {
 
 pub type PublicationTargets =
     std::sync::Arc<std::collections::BTreeMap<String, crate::api::models::PublicationStore>>;
+/// The standalone host's response schemas; each takes the name the shared routes reference.
+pub type StandaloneBootstrap =
+    crate::api::models::ControlBootstrap<crate::access::models::PersonAccess>;
+pub type StandaloneChangeNotice = crate::api::models::ChangeNotice<serde_json::Value>;
+pub type StandalonePlatformEvent =
+    crate::events::models::PlatformEvent<serde_json::Value, serde_json::Value>;
+pub type StandalonePersonPlatformEvent =
+    crate::events::models::PersonPlatformEvent<StandalonePlatformEvent>;
+pub type StandalonePersonPlatformEventPage =
+    crate::events::models::PersonPlatformEventPage<StandalonePersonPlatformEvent>;

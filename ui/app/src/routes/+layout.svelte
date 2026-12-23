@@ -1,20 +1,34 @@
 <script lang="ts">
 	import './layout.css';
 	import { onMount } from 'svelte';
-	import { afterNavigate, beforeNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { page, updated } from '$app/state';
 	import AppNav from '@sqlstack/dagnet-ui/shell/app-nav.svelte';
 	import { navDrawer } from '@sqlstack/dagnet-ui/shell/nav-drawer.svelte';
 	import Sidebar from '@sqlstack/dagnet-ui/sidebar.svelte';
 	import logoForDark from '$brand/dagnet-logo-dark.png';
 	import logoForLight from '$brand/dagnet-logo-light.png';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
+	import ListIcon from '@lucide/svelte/icons/list';
 	import { appPath, health, healthReads, PRODUCT, to } from '$lib/app';
+	import { person } from '$lib/person.svelte';
 
 	let { children } = $props();
 
 	const path = $derived(appPath(page.url.pathname));
+	/** The pages a signed-in person reaches from the sidebar. */
+	const NAV = [{ section: 'Operate', items: [{ label: 'Runs', href: '/runs', icon: ListIcon }] }];
+	/** Status is public: it shows without a session. */
+	const statusPage = $derived(path === '/status');
 
-	onMount(() => health.start(healthReads));
+	onMount(() => {
+		health.start(healthReads);
+		if (path !== '/login') void person.start();
+	});
+	$effect(() => {
+		if (person.signedOut && path !== '/login' && !statusPage) void goto(to(`/login?next=${encodeURIComponent(path)}`));
+	});
 	afterNavigate(() => (navDrawer.open = false));
 
 	// After a new build is published, this tab's code points at files that build replaced, so the
@@ -31,19 +45,44 @@
 	<div class="flex h-screen overflow-hidden">
 		<AppNav>
 			{#snippet sidebar()}
-				<Sidebar groups={[]} {path} {to} counts={null} blocked={false} problemsTone="var(--sb-warning)" showGeneral={false} showStatus>
+				<Sidebar groups={person.bootstrap ? NAV : []} {path} {to} counts={null} blocked={false} problemsTone="var(--sb-warning)" showGeneral={false} showStatus>
 					{#snippet header()}
 						<div class="flex items-center gap-2 px-2 pb-4">
 							<img src={logoForLight} alt={PRODUCT} class="h-6 w-auto dark:hidden" />
 							<img src={logoForDark} alt={PRODUCT} class="hidden h-6 w-auto dark:block" />
 						</div>
 					{/snippet}
-					{#snippet account()}{/snippet}
+					{#snippet account()}
+						{#if person.bootstrap}
+							<div class="flex items-center gap-2 px-2.5 py-1.5 text-[12.5px] text-[var(--sidebar-foreground)]" data-testid="account">
+								<span class="truncate">{person.bootstrap.display_name ?? person.bootstrap.access.name}</span>
+								{#if person.signOut?.kind === 'link'}
+									<Button variant="ghost" size="sm" class="ml-auto" href={person.signOut.href}>Sign out</Button>
+								{:else if person.signOut?.kind === 'session'}
+									<Button variant="ghost" size="sm" class="ml-auto" onclick={() => person.endSession()}>Sign out</Button>
+								{/if}
+							</div>
+						{:else if person.signedOut}
+							<a class="link px-2.5 py-1.5 text-[12.5px]" href={to(`/login?next=${encodeURIComponent(path)}`)}>Sign in</a>
+						{/if}
+					{/snippet}
 				</Sidebar>
 			{/snippet}
 		</AppNav>
 		<div class="flex min-w-0 flex-1 flex-col">
-			{@render children()}
+			{#if statusPage || person.bootstrap}
+				{@render children()}
+			{:else if person.failure}
+				<div class="grid flex-1 place-items-center p-8">
+					<div class="max-w-md text-center">
+						<h1 class="text-[15px] font-semibold">{person.failure.title}</h1>
+						<p class="text-muted-foreground mt-2 text-[13px]">{person.failure.detail}</p>
+						{#if !person.failure.configuration}<Button class="mt-4" onclick={() => location.reload()}>Retry</Button>{/if}
+					</div>
+				</div>
+			{:else}
+				<div class="grid flex-1 place-items-center"><div class="w-60"><Loading /></div></div>
+			{/if}
 		</div>
 	</div>
 {/if}

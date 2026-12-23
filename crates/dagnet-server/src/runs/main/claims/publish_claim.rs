@@ -1,4 +1,4 @@
-use crate::runs::_helpers::reservations::reserve_nodes;
+use crate::runs::_helpers::state::reservations::reserve_nodes;
 use crate::runs::main::claims::claim_id::claim_id;
 use crate::runs::main::claims::job_group_key::job_group_key;
 use dagnet_store::store::errors::ControlError;

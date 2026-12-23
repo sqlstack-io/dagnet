@@ -1,4 +1,4 @@
-use crate::runs::_helpers::history::runs_where;
+use crate::runs::_helpers::state::history::runs_where;
 use crate::runs::models::UnreadableRun;
 use crate::runs::types::RunsListing;
 use dagnet_store::store::errors::ControlError;
@@ -9,7 +9,7 @@ pub async fn list_runs<R: serde::de::DeserializeOwned>(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
     listing: &RunsListing,
-    fields: &'static str,
+    (fields, kinds): (&'static str, &'static str),
 ) -> Result<(ControlTransaction, (Vec<R>, Vec<UnreadableRun>)), ControlError> {
     let (limit, before, node) = match listing {
         RunsListing::Newest(limit, before) => (*limit, *before, None),
@@ -28,7 +28,7 @@ pub async fn list_runs<R: serde::de::DeserializeOwned>(
         (_, before) => {
             let selecting = node.map_or(String::new(), |node| {
                 parameters.push(Parameter::Text(node));
-                format!("AND EXISTS (SELECT 1 FROM {{prefix}}run_nodes n WHERE n.run_id=r.run_id AND n.node_key=${} AND n.kind='node') ", parameters.len())
+                format!("AND EXISTS (SELECT 1 FROM {{prefix}}run_nodes n WHERE n.run_id=r.run_id AND n.node_key=${} AND n.kind IN ({kinds})) ", parameters.len())
             });
             let after = before.map_or(String::new(), |(queued_at, run_id)| {
                 parameters.extend([Parameter::Time(queued_at), Parameter::Id(run_id)]);
