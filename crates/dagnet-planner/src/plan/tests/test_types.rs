@@ -47,3 +47,10 @@ pub(crate) struct WavesScalingTestCase {
     pub(crate) width: usize,
     pub(crate) expected_max_duration: std::time::Duration,
 }
+
+pub(crate) struct AssetOrderTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) select: &'static str,
+    pub(crate) exclude: &'static str,
+    pub(crate) expected_order: Result<&'static [&'static str], &'static str>,
+}

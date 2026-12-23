@@ -8,7 +8,9 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+dagnet-core.workspace = true
 dagnet-discovery.workspace = true
+dagnet-selector-syntax.workspace = true
 
 [lints]
 workspace = true
