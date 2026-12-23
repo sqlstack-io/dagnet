@@ -31,12 +31,14 @@ def plan(
         group, _, tail = prefix.partition("/v=")
         key: tuple[str, str] = (group, tail.partition("/")[2])
         protected: bool = False
-        if row["status"] != UPLOADING and not prefix.startswith(f"{TRANSIENT}/"):
+        if row["status"] != UPLOADING and prefix.split("/", 2)[1] != TRANSIENT:
             protected = key not in latest
             if row["archived_at"] is None:
                 latest.add(key)
+        inside: str = prefix.split("/", 1)[1]
         if protected or any(
-            fnmatchcase(prefix, pattern) for pattern in policy.exclude_patterns
+            fnmatchcase(prefix, pattern) or fnmatchcase(inside, pattern)
+            for pattern in policy.exclude_patterns
         ):
             continue
         action: Action | None = _action(store=store, row=row, now=now, policy=policy)

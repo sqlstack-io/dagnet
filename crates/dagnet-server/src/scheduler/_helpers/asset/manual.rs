@@ -9,6 +9,9 @@ use crate::api::models::DefaultRole;
 use crate::declarations::models::JobDefinition;
 use crate::scheduler::constants::CHECK_KIND;
 use crate::scheduler::models::{AssetJobRunRequest, AssetNode};
+
+/// A requested job's snapshot ID, definition and the nodes its run builds.
+type RequestedJob = (Uuid, JobDefinition<serde_json::Value>, BTreeSet<String>);
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::access::models::PermissionScope;
 use dagnet_auth::credentials::models::AuditContext;
@@ -16,8 +19,33 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::{decompress::decompress, query::query};
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
+/// The job `request` names, from its snapshot's newest generation, with that generation's snapshot ID and the nodes the run builds; none when no such job is published.
+pub(crate) async fn requested_job(
+    transaction: ControlTransaction,
+    request: &AssetJobRunRequest,
+    narrowed: bool,
+) -> Result<(ControlTransaction, Option<RequestedJob>), ControlError> {
+    let named = request
+        .snapshot
+        .as_deref()
+        .filter(|name| *name != dagnet_store::snapshots::constants::DEFAULT);
+    let (transaction, published) = match named {
+        Some(name) => named_job(transaction, request, name).await?,
+        None => current_job(transaction, request).await?,
+    };
+    let Some((snapshot_id, job)) = published else {
+        return Ok((transaction, None));
+    };
+    let (transaction, selection) = if narrowed {
+        narrowed_selection(transaction, (snapshot_id, &job), request).await?
+    } else {
+        (transaction, job.selection.clone())
+    };
+    Ok((transaction, Some((snapshot_id, job, selection))))
+}
+
 /// The job as the target's current snapshot publishes it, with that snapshot's ID.
-pub(crate) async fn current_job(
+async fn current_job(
     transaction: ControlTransaction,
     request: &AssetJobRunRequest,
 ) -> Result<
@@ -42,6 +70,56 @@ pub(crate) async fn current_job(
             ))
         })
         .transpose()?;
+    Ok((transaction, job))
+}
+
+/// The job as the newest completed publication of snapshot `name` declares it in its manifest, with that publication's snapshot ID.
+async fn named_job(
+    transaction: ControlTransaction,
+    request: &AssetJobRunRequest,
+    name: &str,
+) -> Result<
+    (
+        ControlTransaction,
+        Option<(Uuid, JobDefinition<serde_json::Value>)>,
+    ),
+    ControlError,
+> {
+    let body = transaction.hex_column("b.body");
+    let (transaction, rows) = query(
+        transaction,
+        &format!(
+            "SELECT p.snapshot_id, {body} AS body FROM {{prefix}}publications p \
+             JOIN {{prefix}}snapshot_documents d ON d.snapshot_id=p.snapshot_id AND d.kind='manifest' \
+             JOIN {{prefix}}documents b ON b.document_hash=d.document_hash \
+             WHERE p.location_id=$1 AND p.target=$2 AND p.name=$3 AND p.generation IS NOT NULL \
+             ORDER BY p.generation DESC LIMIT 1"
+        ),
+        vec![
+            Parameter::Id(request.location_id),
+            Parameter::Text(request.target.clone()),
+            Parameter::Text(name.to_owned()),
+        ],
+    )
+    .await?;
+    let Some(row) = rows.into_iter().next() else {
+        return Ok((transaction, None));
+    };
+    let invalid = |error: serde_json::Error| ControlError::Invalid(error.to_string());
+    let snapshot_id: Uuid = serde_json::from_value(row["snapshot_id"].clone()).map_err(invalid)?;
+    let mut manifest: serde_json::Value = serde_json::from_slice(&decompress(&row["body"])?)
+        .map_err(|error| {
+            ControlError::Schema(format!(
+                "stored manifest of snapshot {snapshot_id}: {error}"
+            ))
+        })?;
+    let job = match manifest["jobs"].get_mut(&request.job_key) {
+        Some(job) => Some((
+            snapshot_id,
+            serde_json::from_value(job.take()).map_err(invalid)?,
+        )),
+        None => None,
+    };
     Ok((transaction, job))
 }
 
@@ -70,13 +148,17 @@ pub(crate) async fn refuse_unknown_job(
     )
     .await?;
     Err(ControlError::Invalid(format!(
-        "no job {} is published in this location and target",
-        request.job_key
+        "no job {} is published as snapshot {} in this location and target",
+        request.job_key,
+        request
+            .snapshot
+            .as_deref()
+            .unwrap_or(dagnet_store::snapshots::constants::DEFAULT)
     )))
 }
 
 /// The job's nodes `request`'s selectors keep, resolved over every asset and check of the job's snapshot.
-pub(crate) async fn narrowed_selection(
+async fn narrowed_selection(
     transaction: ControlTransaction,
     (snapshot_id, job): (Uuid, &JobDefinition<serde_json::Value>),
     request: &AssetJobRunRequest,
@@ -104,10 +186,7 @@ pub(crate) fn narrow(
     let order = dagnet_planner::plan::main::asset_order::asset_order(
         nodes
             .iter()
-            .map(|node| {
-                let parents = node.depends_on.iter().map(|key| bare_name(key)).collect();
-                (bare_name(&node.key), parents)
-            })
+            .map(|node| (bare_name(&node.key), parent_names(node)))
             .collect(),
         nodes
             .iter()
@@ -183,6 +262,11 @@ async fn asset_nodes(
         });
     }
     Ok((transaction, nodes))
+}
+
+/// The bare names of the nodes `node` reads.
+fn parent_names(node: &AssetNode) -> Vec<String> {
+    node.depends_on.iter().map(|key| bare_name(key)).collect()
 }
 
 /// A node key without its kind, as selectors name it.

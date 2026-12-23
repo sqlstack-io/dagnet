@@ -2,7 +2,12 @@
 
 import re
 
-from dagnet.artifacts.constants import TRANSIENT, UUID_VERSION
+from dagnet.artifacts.constants import (
+    ARTIFACTS,
+    SNAPSHOT_KEY,
+    TRANSIENT,
+    UUID_VERSION,
+)
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.component import component
 from dagnet.artifacts.models import ArtifactVersion
@@ -14,10 +19,11 @@ def version_prefix(version: ArtifactVersion) -> str:
     if not re.fullmatch(r"keep|transient|[1-9][0-9]*d", version.retention):
         raise ArtifactError("Expected keep, transient or a duration such as 90d")
     parts: list[str] = [
-        TRANSIENT if version.retention == TRANSIENT else "artifacts",
+        f"{SNAPSHOT_KEY}={component(version.snapshot)}",
+        TRANSIENT if version.retention == TRANSIENT else ARTIFACTS,
         component(version.asset),
     ]
-    keys: set[str] = {"v", "item"}
+    keys: set[str] = {"v", "item", SNAPSHOT_KEY}
     for key, value in version.partition:
         if key in keys:
             raise ArtifactError(f"Duplicate or reserved partition key: {key}")

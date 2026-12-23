@@ -12,6 +12,7 @@ import obstore
 import pytest
 
 from dagnet.artifacts.classes.blob_store import BlobStore
+from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion, Manifest
 from dagnet.assets import asset
@@ -88,7 +89,7 @@ def summary(ctx):
         and bypass["orders"]["uri"] != first["orders"]["uri"]
     )
     assert (
-        len(list((tmp_path / "outputs/artifacts/orders").glob("v=*")))
+        len(list((tmp_path / "outputs/snapshot=default/artifacts/orders").glob("v=*")))
         == test_case.expected_size
     )
     unread: subprocess.CompletedProcess[bytes] = subprocess.run(
@@ -239,3 +240,45 @@ def test_given_an_unusable_cached_result_when_requested_then_execute_again(
         reuse=True,
     )
     assert load_input(store=store, version=third) == test_case.expected_size
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [PayloadCase("a branch reuses default, default never reuses a branch", 2)],
+    ids=lambda case: case.description,
+)
+def test_given_a_named_snapshot_when_building_then_it_writes_apart_and_default_never_reuses_it(
+    tmp_path: Path, uri: str, test_case: PayloadCase
+) -> None:
+    calls: list[str] = []
+
+    @asset(cache=True)
+    def orders(ctx: AssetContext) -> int:
+        calls.append("built")
+        return len(calls)
+
+    store: BlobStore = BlobStore(
+        uri=uri, database=tmp_path / "control.db", cache=tmp_path / "a"
+    )
+    run_id: UUID = UUID("01932793-24bf-7ce5-98a7-f19e90c63817")
+
+    def build(offset: int, snapshot: str) -> ArtifactVersion:
+        return run_asset(
+            store=store,
+            function=orders,
+            run_id=UUID(int=run_id.int + offset),
+            inputs={},
+            reuse=True,
+            snapshot=snapshot,
+        )
+
+    branch: ArtifactVersion = build(0, "my_branch")
+    default: ArtifactVersion = build(1, "default")
+    reused: ArtifactVersion = build(2, "my_branch")
+    other: ArtifactVersion = build(3, "other_branch")
+    assert version_prefix(branch).startswith("snapshot=my_branch/artifacts/orders/")
+    assert version_prefix(default).startswith("snapshot=default/artifacts/orders/")
+    assert (reused, other) == (branch, default)
+    assert len(calls) == test_case.expected_size
+    with pytest.raises(ArtifactError, match="reserved partition key: snapshot"):
+        version_prefix(replace(default, partition=(("snapshot", "x"),)))

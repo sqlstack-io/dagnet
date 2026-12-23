@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from uuid import UUID
 
 from dagnet.artifacts.classes.blob_store import BlobStore
+from dagnet.artifacts.constants import DEFAULT_SNAPSHOT
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion
@@ -40,6 +41,7 @@ def prepare_asset(
     config_fingerprint: str,
     reuse: bool,
     item: str | None = None,
+    snapshot: str = DEFAULT_SNAPSHOT,
 ) -> ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult]:
     definition: AssetDefinition | None = read_asset_definition(function)
     if definition is None:
@@ -49,6 +51,7 @@ def prepare_asset(
         run_id=run_id,
         retention=definition.retention,
         item=item,
+        snapshot=snapshot,
     )
     prefix: str = version_prefix(version)
     key: str | None = None
@@ -63,7 +66,7 @@ def prepare_asset(
         )
     if reuse and key is not None:
         reused: ArtifactVersion | None = reuse_result(
-            store=store, requested=prefix, cache_key=key
+            store=store, requested=prefix, cache_key=key, snapshot=snapshot
         )
         if reused is not None:
             return reused

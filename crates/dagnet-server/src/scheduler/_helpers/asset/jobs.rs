@@ -146,6 +146,7 @@ impl SchedulerHost for AssetScheduler {
             trigger_id: Some(trigger.trigger_id),
             requested_by: None,
             priority: 0,
+            snapshot: None,
             location_id: trigger.location_id,
             target: trigger.target.clone(),
             snapshot_id: trigger.snapshot_id,

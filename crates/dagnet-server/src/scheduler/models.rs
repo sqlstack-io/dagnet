@@ -386,6 +386,9 @@ pub struct AssetJobRunRequest {
     /// Leave nodes out of the job with `dgn build` selectors.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exclude: Vec<String>,
+    /// The published snapshot to run, at its newest generation; `default` when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot: Option<String>,
 }
 
 /// One asset or check of a published snapshot, as a manual run's selectors resolve over it.
@@ -420,6 +423,9 @@ pub struct AssetRun {
     pub requested_by: Option<String>,
     #[serde(default)]
     pub priority: i64,
+    /// The named snapshot whose outputs the run writes and reads; null for `default`.
+    #[serde(default)]
+    pub snapshot: Option<String>,
     pub selection: std::collections::BTreeSet<String>,
     pub write_set: std::collections::BTreeSet<String>,
     pub settings: std::collections::BTreeMap<String, serde_json::Value>,

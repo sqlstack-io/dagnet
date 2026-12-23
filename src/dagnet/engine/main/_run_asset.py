@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping
 from uuid import UUID
 
 from dagnet.artifacts.classes.blob_store import BlobStore
+from dagnet.artifacts.constants import DEFAULT_SNAPSHOT
 from dagnet.artifacts.models import ArtifactVersion
 from dagnet.engine.main._prepare_asset import prepare_asset
 from dagnet.engine.models import PythonNodeSkipResult
@@ -19,6 +20,7 @@ def run_asset(
     vars: dict[str, object] | None = None,
     config_fingerprint: str = "",
     reuse: bool = False,
+    snapshot: str = DEFAULT_SNAPSHOT,
 ) -> ArtifactVersion | PythonNodeSkipResult:
     task: ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult] = (
         prepare_asset(
@@ -30,6 +32,7 @@ def run_asset(
             vars=vars or {},
             config_fingerprint=config_fingerprint,
             reuse=reuse,
+            snapshot=snapshot,
         )
     )
     return task if isinstance(task, ArtifactVersion) else task()

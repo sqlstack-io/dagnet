@@ -159,6 +159,7 @@ port = {port}
 allow_http_login = true
 [targets.local]
 artifact_store = "{(root / "objects").as_uri()}"
+allow_named_snapshots = true
 [[launchers.local]]
 location = "orders"
 target = "local"
@@ -458,6 +459,38 @@ trusted_peers = ["127.0.0.1"]
         nodes = read(f"/runs/{manual['run_id']}/nodes")
         assert [node["node_key"] for node in nodes] == ["asset:orders"], nodes
         print("PASS manual launch")
+        env[LOCATION_TOKEN_ENV] = json.loads(
+            invoke(
+                "admin",
+                "issue-location-token",
+                location,
+                "--expires-at",
+                (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+                "--json",
+            )
+        )["bearer"]
+        location_process, _ = start("location", "serve", *scope)
+        del env[LOCATION_TOKEN_ENV]
+        named = {**manual, "run_id": str(uuid4()), "snapshot": "my_branch"}
+        unpublished = launch(named)
+        assert unpublished[0] == 400 and "as snapshot my_branch" in json.dumps(
+            unpublished[1]
+        ), unpublished
+        invoke("publish", "--snapshot", "my_branch", *scope)
+        stop(location_process)
+        assert launch(named) == (200, {"applied": True})
+        wait_for(
+            lambda: db.execute(
+                "SELECT 1 FROM dgn_runs r JOIN dgn_publications p ON p.snapshot_id=r.snapshot_id "
+                "WHERE r.run_id=? AND r.status='success' AND p.name='my_branch'",
+                (named["run_id"],),
+            ).fetchone(),
+            server,
+            seconds=150,
+        )
+        written = {path.name for path in root.rglob("snapshot=*") if path.is_dir()}
+        assert written == {"snapshot=default", "snapshot=my_branch"}, written
+        print("PASS named snapshot launch")
 
 
 if __name__ == "__main__":

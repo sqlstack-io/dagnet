@@ -3,5 +3,5 @@ pub(super) struct ManualNarrowingTestCase {
     pub(super) description: &'static str,
     pub(super) select: &'static str,
     pub(super) exclude: &'static str,
-    pub(super) expected: Result<Vec<&'static str>, &'static str>,
+    pub(super) expected_selection: Result<Vec<&'static str>, &'static str>,
 }

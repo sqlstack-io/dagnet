@@ -28,45 +28,49 @@ fn given_selectors_on_a_manual_run_when_the_server_narrows_the_job_then_it_keeps
             description: "an asset with its upstream keeps the check that reads it",
             select: "+asset:orders",
             exclude: "",
-            expected: Ok(vec!["asset:orders", "asset:raw", "check:counted"]),
+            expected_selection: Ok(vec!["asset:orders", "asset:raw", "check:counted"]),
         },
         ManualNarrowingTestCase {
             description: "an asset without its upstream asset is refused as dgn build refuses it",
             select: "asset:orders",
             exclude: "",
-            expected: Err("Include upstream raw with +orders"),
+            expected_selection: Err("Include upstream raw with +orders"),
         },
         ManualNarrowingTestCase {
             description: "leaving out an asset a check reads is refused as dgn build refuses it",
             select: "",
             exclude: "asset:orders",
-            expected: Err("Include upstream orders with +counted"),
+            expected_selection: Err("Include upstream orders with +counted"),
         },
         ManualNarrowingTestCase {
             description: "a tag reaching outside the job keeps only the job's nodes",
             select: "tag:daily",
             exclude: "",
-            expected: Ok(vec!["asset:raw"]),
+            expected_selection: Ok(vec!["asset:raw"]),
         },
         ManualNarrowingTestCase {
             description: "selectors that match only nodes outside the job leave nothing to run",
             select: "asset:other",
             exclude: "",
-            expected: Err("the selectors leave nothing of the job to run"),
+            expected_selection: Err("the selectors leave nothing of the job to run"),
         },
         ManualNarrowingTestCase {
             description: "an unknown name is refused before anything is chosen",
             select: "asset:missing",
             exclude: "",
-            expected: Err("Unknown asset selector: asset:missing"),
+            expected_selection: Err("Unknown asset selector: asset:missing"),
         },
     ];
     for test_case in test_cases {
         let narrowed = narrow(&nodes, &job, (test_case.select, test_case.exclude));
-        let expected = test_case
-            .expected
-            .map(|keys| keys.into_iter().map(str::to_owned).collect::<BTreeSet<_>>())
-            .map_err(str::to_owned);
-        assert_eq!(narrowed, expected, "{}", test_case.description);
+        assert_eq!(
+            narrowed,
+            test_case
+                .expected_selection
+                .map(|keys| keys.into_iter().map(str::to_owned).collect::<BTreeSet<_>>())
+                .map_err(str::to_owned),
+            "{}",
+            test_case.description
+        );
     }
 }

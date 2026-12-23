@@ -394,14 +394,25 @@ fn event_types(list: &str) -> Vec<String> {
 pub(crate) async fn request_job(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    (Extension(AuthenticatedPerson(principal, _)), targets): (
+        Extension<AuthenticatedPerson>,
+        Option<Extension<crate::api::types::PublicationTargets>>,
+    ),
     Json(request): Json<crate::scheduler::models::AssetJobRunRequest>,
 ) -> Result<Json<dagnet_api::api::models::MutationResponse>, ApiError> {
     Ok(Json(dagnet_api::api::models::MutationResponse {
         applied: crate::scheduler::main::request_person_job_run::request_person_job_run(
             &store,
             (&context, principal),
-            (&request, default_role),
+            (
+                &request,
+                default_role,
+                targets.is_some_and(|Extension(targets)| {
+                    targets
+                        .get(&request.target)
+                        .is_some_and(|target| target.allow_named_snapshots)
+                }),
+            ),
         )
         .await?,
     }))

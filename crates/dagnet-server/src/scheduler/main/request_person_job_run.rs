@@ -10,15 +10,14 @@ use crate::runs::main::history::{
     record_authored::record_authored, refuse_derived_run_id::refuse_derived_run_id,
     request_retry::request_retry,
 };
-use crate::scheduler::_helpers::asset::manual::{
-    current_job, narrowed_selection, refuse_unknown_job,
-};
+use crate::scheduler::_helpers::asset::manual::{refuse_unknown_job, requested_job};
 use crate::scheduler::constants::MANUAL_JOB_AUDIT_TAG;
 use crate::scheduler::models::{AssetJobRunRequest, AssetRun};
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::access::models::PermissionScope;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::snapshots::{constants::DEFAULT, models::Target};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::write::write;
 use dagnet_store::store::models::{ControlStore, ControlTransaction};
@@ -27,9 +26,17 @@ use dagnet_store::store::models::{ControlStore, ControlTransaction};
 pub async fn request_person_job_run(
     store: &ControlStore,
     credentials: (&AuditContext, Uuid),
-    (request, default_role): (&AssetJobRunRequest, DefaultRole),
+    (request, default_role, allow_named_snapshots): (&AssetJobRunRequest, DefaultRole, bool),
 ) -> Result<bool, ControlError> {
     refuse_derived_run_id(request.run_id)?;
+    if let Some(name) = &request.snapshot {
+        Target {
+            location_id: request.location_id,
+            target: request.target.clone(),
+            allow_named_snapshots,
+        }
+        .key(name)?;
+    }
     if request.target.trim().is_empty()
         || request.job_key.trim().is_empty()
         || request.reason.trim().is_empty()
@@ -70,15 +77,10 @@ async fn queue(
     if retry {
         return Ok((transaction, false));
     }
-    let (transaction, published) = current_job(transaction, request).await?;
-    let Some((snapshot_id, job)) = published else {
+    let (transaction, published) = requested_job(transaction, request, narrowed).await?;
+    let Some((snapshot_id, job, selection)) = published else {
         return refuse_unknown_job(transaction, (&context, principal), (request, default_role))
             .await;
-    };
-    let (transaction, selection) = if narrowed {
-        narrowed_selection(transaction, (snapshot_id, &job), request).await?
-    } else {
-        (transaction, job.selection.clone())
     };
     let (transaction, context) = authorize_person(
         transaction,
@@ -100,6 +102,7 @@ async fn queue(
         tick_id: None,
         requested_by: Some(context.actor.clone()),
         priority: request.priority,
+        snapshot: request.snapshot.clone().filter(|name| name != DEFAULT),
         write_set: selection
             .iter()
             .filter(|key| key.starts_with("asset:"))

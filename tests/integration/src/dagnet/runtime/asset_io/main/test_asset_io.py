@@ -140,7 +140,7 @@ def test_given_structured_data_when_published_then_workers_share_one_immutable_v
     value: object = test_case.make({"count": [12, None, 9]})
     path: str = save_output(store=producer, version=_VERSION, value=value)
     assert (
-        path == f"{uri}/artifacts/orders/day=2026-01-02/v={_VERSION.run_id}/item=blue"
+        path == f"{uri}/snapshot=default/artifacts/orders/day=2026-01-02/v={_VERSION.run_id}/item=blue"
     )
     with pytest.raises(AlreadyExistsError):
         save_output(store=producer, version=_VERSION, value=0)

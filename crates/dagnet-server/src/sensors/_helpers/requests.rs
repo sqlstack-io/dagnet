@@ -78,6 +78,7 @@ pub(crate) async fn queue_sensor_run(
         trigger_id: Some(evaluation.trigger_id),
         requested_by: None,
         priority: 0,
+        snapshot: None,
         location_id: evaluation.location_id,
         target: evaluation.target.clone(),
         snapshot_id: evaluation.snapshot_id,

@@ -941,6 +941,8 @@ export interface components {
             run_id: string;
             /** @description Narrow the job with `dgn build` selectors; only nodes already in the job can remain. */
             select?: string[];
+            /** @description The published snapshot to run, at its newest generation; `default` when absent. */
+            snapshot?: string | null;
             target: string;
         };
         /** @description One node of an asset run. */

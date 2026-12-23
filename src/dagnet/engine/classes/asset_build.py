@@ -8,6 +8,7 @@ from uuid import UUID
 
 from dagnet._native import BuildVerdicts, redact_diagnostic_text
 from dagnet.artifacts.classes.blob_store import BlobStore
+from dagnet.artifacts.constants import DEFAULT_SNAPSHOT
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.models import ArtifactVersion, Manifest
 from dagnet.engine.classes.asset_plan import AssetPlan
@@ -44,9 +45,11 @@ class AssetBuild:
         vars: dict[str, object],
         config_fingerprint: str,
         reuse: bool,
+        snapshot: str = DEFAULT_SNAPSHOT,
     ) -> None:
         self.store = store
         self.run_id = run_id
+        self.snapshot = snapshot
         self.vars = vars
         self.config_fingerprint = config_fingerprint
         self.reuse = reuse
@@ -136,6 +139,7 @@ class AssetBuild:
                 vars=deepcopy(self.vars),
                 config_fingerprint=self.config_fingerprint,
                 reuse=self.reuse,
+                snapshot=self.snapshot,
             )
         )
         if isinstance(task, ArtifactVersion):
@@ -156,6 +160,7 @@ class AssetBuild:
                     asset=name,
                     run_id=self.run_id,
                     retention=self.plan.assets[name].retention,
+                    snapshot=self.snapshot,
                 )
                 history: tuple[Manifest, ...] = result_history(
                     store=self.store, source=source, limit=1
