@@ -1,4 +1,4 @@
-//! A PostgreSQL pool held to the server's session limits, how long it waits for an answer, the URL it follows in a file, and the connections its database allows a server.
+//! A PostgreSQL pool held to the server's session limits, how long it waits for an answer, the URL it follows in a file, the connections its database allows a server, and the session its concurrent index builds run on.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -7,12 +7,14 @@ use std::time::{Duration, Instant};
 
 use sqlx_core::connection::Connection as _;
 
+use sqlx_postgres::PgConnection;
+
 use crate::store::constants::{
-    ANSWER_MARGIN, IDLE_IN_TRANSACTION_TIMEOUT, LOGIN_REJECTED_CODES, LONG_TRANSACTION_TIMEOUT,
-    POOL_WAIT_SECONDS, STATEMENT_TIMEOUT, URL_FILE_REREAD_INTERVAL,
+    ANSWER_MARGIN, IDLE_IN_TRANSACTION_TIMEOUT, INDEX_STATE, LOGIN_REJECTED_CODES,
+    LONG_TRANSACTION_TIMEOUT, POOL_WAIT_SECONDS, STATEMENT_TIMEOUT, URL_FILE_REREAD_INTERVAL,
 };
 use crate::store::errors::ControlError;
-use crate::store::models::{DedicatedSession, TransactionMode};
+use crate::store::models::{DedicatedSession, PostgresStore, TransactionMode};
 
 /// A pool of up to `connections` sessions at `url`, each held to the server's limits.
 pub(crate) async fn postgres_pool(
@@ -238,4 +240,74 @@ pub(crate) fn read_url_file(path: &Path) -> Result<String, ControlError> {
         )));
     }
     Ok(url.to_owned())
+}
+
+/// A session out of the pool, held to the migration limit and holding the build lock, or none when another opener holds it.
+pub(crate) async fn locked_session(
+    postgres: &PostgresStore,
+    deadline: Duration,
+) -> Result<Option<PgConnection>, ControlError> {
+    let mut session = within(deadline, postgres.pool.acquire()).await?.detach();
+    let limit = format!(
+        "SET statement_timeout = {}",
+        LONG_TRANSACTION_TIMEOUT.as_millis()
+    );
+    within(
+        deadline,
+        sqlx_core::query::query(&limit).execute(&mut session),
+    )
+    .await?;
+    let (class, object) = postgres.host.writer_lock;
+    let key: i64 = (i64::from(class) << 32) | i64::from(object.cast_unsigned());
+    let locked: bool = within(
+        deadline,
+        sqlx_core::query_scalar::query_scalar("SELECT pg_try_advisory_lock($1)")
+            .bind(key)
+            .fetch_one(&mut session),
+    )
+    .await?;
+    if locked {
+        return Ok(Some(session));
+    }
+    within(deadline, session.close()).await?;
+    Ok(None)
+}
+
+/// Build one index unless it is already valid, dropping an invalid one first.
+pub(crate) async fn build_index(
+    session: &mut PgConnection,
+    deadline: Duration,
+    (name, build): (&str, &str),
+) -> Result<(), ControlError> {
+    let valid: Option<bool> = within(
+        deadline,
+        sqlx_core::query_scalar::query_scalar(INDEX_STATE)
+            .bind(name)
+            .fetch_optional(&mut *session),
+    )
+    .await?;
+    let steps: Vec<String> = match valid {
+        Some(true) => Vec::new(),
+        Some(false) => vec![
+            format!("DROP INDEX CONCURRENTLY IF EXISTS {name}"),
+            build.to_owned(),
+        ],
+        None => vec![build.to_owned()],
+    };
+    for step in steps {
+        within(
+            deadline,
+            sqlx_core::query::query(&step).execute(&mut *session),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// `error`, after logging that `index` was not built and is left to the next open.
+pub(crate) fn logged(postgres: &PostgresStore, index: &str, error: ControlError) -> ControlError {
+    (postgres.host.log_line)(&format!(
+        "concurrent_index_build_failed index={index} retry=next_open error={error}"
+    ));
+    error
 }

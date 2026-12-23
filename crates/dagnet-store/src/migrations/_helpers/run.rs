@@ -18,11 +18,11 @@ use crate::store::main::commit::commit;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
-/// Create `schema` or apply its pending migrations in one transaction, then add any missing additive indexes, and on PostgreSQL build the concurrent ones once it commits.
+/// Create `schema` or apply its pending migrations in one transaction, then add any missing additive indexes, and on PostgreSQL build the concurrent ones once it commits, returning the first of those builds that failed.
 pub(crate) async fn migrate_with(
     store: &ControlStore,
     schema: &Schema<'_>,
-) -> Result<(), ControlError> {
+) -> Result<Option<ControlError>, ControlError> {
     let postgres = matches!(store, ControlStore::Postgres(_));
     let builds: Vec<(String, String)> = concurrent_builds(store, schema)?;
     let transaction = begin(store, TransactionMode::Migrate).await?;
@@ -77,7 +77,7 @@ pub(crate) async fn migrate_with(
         }
     }
     commit(transaction).await?;
-    build_concurrent_indexes(store, &builds).await
+    Ok(build_concurrent_indexes(store, &builds).await)
 }
 
 /// Create the history record at `version` and every component at its current version.

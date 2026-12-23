@@ -15,6 +15,7 @@ use dagnet_commands::terminal::main::write_output::write_output;
 use dagnet_server::access::models::Action;
 use dagnet_server::changes::main::resolve_changes::resolve_changes;
 use dagnet_store::migrations::constants::DAGNET_SCHEMA;
+use dagnet_store::migrations::main::apply_migrations::apply_migrations;
 use dagnet_store::migrations::main::migrate::migrate;
 use dagnet_store::migrations::main::plan_migration::plan_migration;
 use dagnet_store::migrations::models::StorePlan;
@@ -56,7 +57,7 @@ async fn apply(url: &str, dry_run: bool) -> Result<StorePlan, ControlError> {
     let store = open_store_with(url, HOST).await?;
     let plan = plan_migration(&store, &DAGNET_SCHEMA).await?;
     if !dry_run {
-        migrate(&store, &DAGNET_SCHEMA).await?;
+        apply_migrations(&store, &DAGNET_SCHEMA).await?;
     }
     Ok(plan)
 }
