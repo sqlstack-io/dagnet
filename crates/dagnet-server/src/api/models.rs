@@ -781,3 +781,15 @@ pub(crate) struct PublicationApproval {
     pub approved_by: Option<Uuid>,
     pub snapshot_id: Option<Uuid>,
 }
+/// The schemas the shared routes reference that `dgn server` supplies.
+#[derive(Debug, utoipa::OpenApi)]
+#[openapi(components(schemas(
+    crate::access::models::PersonAccess,
+    crate::access::models::LocationAccess,
+    crate::api::types::StandaloneBootstrap,
+    crate::api::types::StandaloneChangeNotice,
+    crate::api::types::StandalonePlatformEvent,
+    crate::api::types::StandalonePersonPlatformEvent,
+    crate::api::types::StandalonePersonPlatformEventPage
+)))]
+pub struct StandaloneContract;

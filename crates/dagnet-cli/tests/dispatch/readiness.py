@@ -35,7 +35,12 @@ def wait_for(read, process, seconds=20):
     while time.monotonic() < deadline:
         if value := read():
             return value
-        assert process.poll() is None, "dgn exited before the requested state"
+        if process.poll() is not None:
+            log = getattr(process, "log", None)
+            raise AssertionError(
+                "dgn exited before the requested state"
+                + (f":\n{log.read_text(errors='replace')}" if log else "")
+            )
         time.sleep(0.1)
     raise TimeoutError("dgn did not reach the requested state")
 
@@ -103,6 +108,7 @@ def main() -> None:
                     stdout=log,
                     stderr=subprocess.STDOUT,
                 )
+            process.log = output
             cleanup.callback(stop, process)
             return process, output
 
@@ -306,7 +312,12 @@ trusted_peers = ["127.0.0.1"]
         )
         with closing(feed):
             lines = [feed.readline().decode().strip() for _ in range(2)]
-        assert lines == ["event: changed", "data: all"], lines
+        assert lines == ["event: changed", 'data: {"topic":"all"}'], lines
+        with urlopen(origin + "/api/openapi.json", timeout=5) as response:
+            contract = json.load(response)
+        assert "/api/control/bootstrap" in contract["paths"]
+        assert not any("republish" in path for path in contract["paths"])
+        assert "PersonAccess" in contract["components"]["schemas"]
         print("PASS signed-in shell")
         (run_id,) = wait_for(
             lambda: db.execute(

@@ -23,5 +23,6 @@ pub mod publisher_routes;
 pub mod republish_routes;
 pub mod serve_standby;
 pub mod serve_ui;
+pub mod standalone_openapi_document;
 pub mod time_request;
 pub mod work_woken;

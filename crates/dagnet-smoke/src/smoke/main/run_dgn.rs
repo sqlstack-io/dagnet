@@ -3,7 +3,7 @@
 use std::error::Error;
 use std::process::{Command, Stdio};
 
-use dagnet_api::api::models::ControlContract;
+use dagnet_server::api::main::transport::standalone_openapi_document::standalone_openapi_document;
 
 use crate::smoke::constants::OPENAPI_FLAG;
 use crate::smoke::main::_dev::dev;
@@ -15,8 +15,7 @@ pub fn run_dgn() -> Result<(), Box<dyn Error>> {
         .nth(1)
         .ok_or("expected plan, build, dev or --openapi")?;
     if command == OPENAPI_FLAG {
-        let contract = ControlContract::with_csrf_header("x-dgn-csrf");
-        serde_json::to_writer(std::io::stdout().lock(), &contract)?;
+        serde_json::to_writer(std::io::stdout().lock(), &standalone_openapi_document())?;
         return Ok(());
     }
     let plan = discover(&std::fs::read_to_string("project.py")?)?;

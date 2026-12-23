@@ -17,10 +17,10 @@ installed-engine = []
 [dependencies]
 axum.workspace = true
 chrono.workspace = true
-dagnet-api.workspace = true
 dagnet-control.workspace = true
 dagnet-discovery.workspace = true
 dagnet-planner.workspace = true
+dagnet-server.workspace = true
 dagnet-store.workspace = true
 serde.workspace = true
 serde_json.workspace = true

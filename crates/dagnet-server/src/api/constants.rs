@@ -91,3 +91,28 @@ pub const CHANGE_PROBE_INTERVAL: std::time::Duration = std::time::Duration::from
 pub const CHANGE_PROBE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
 /// The most changes a worker sends in one batch; the server refuses a larger one.
 pub(crate) const MAX_RUN_CHANGE_BATCH: usize = 500;
+/// The names `dgn server` gives its sign-in cookies, headers and commands.
+pub const STANDALONE_LOGIN_PAGE: crate::api::models::LoginPage = crate::api::models::LoginPage {
+    product: "DagNet",
+    command: "dgn",
+    browser: crate::api::models::BrowserNames {
+        session_cookie: "__Host-dgn-session",
+        csrf_cookie: "__Host-dgn-csrf",
+        csrf_header: "x-dgn-csrf",
+        key_prefix: "dgnk_",
+    },
+    return_cookie: "__Host-dgn-cli-return",
+    flow_cookie: "__Host-dgn-oidc",
+    username_header: "x-dgn-user",
+    principal_prefix: b"dagnet:trusted-proxy-principal:",
+};
+/// Shared routes `dgn server` does not mount yet: republishing and the location machine routes.
+pub const STANDALONE_UNMOUNTED_PATHS: [&str; 7] = [
+    "/api/control/locations/{location_id}/targets/{target}/republish",
+    "/api/control/locations/{location_id}/targets/{target}/republish/{request_id}",
+    "/api/locations/{location_id}/targets/{target}/changes",
+    "/api/locations/{location_id}/targets/{target}/triggers/{trigger_id}/events",
+    "/api/locations/{location_id}/targets/{target}/triggers/{trigger_id}/ticks",
+    "/api/locations/{location_id}/work/{request_id}/progress",
+    "/api/runs/{run_id}/output/batches",
+];

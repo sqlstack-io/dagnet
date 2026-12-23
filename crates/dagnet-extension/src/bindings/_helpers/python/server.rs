@@ -4,7 +4,6 @@ use crate::bindings::_helpers::python::store::{log, open, url};
 use crate::bindings::_helpers::python::ui_assets::ui_assets;
 use crate::bindings::models::StandaloneFacts;
 use axum::Extension;
-use dagnet_api::api::models::ControlContract;
 use dagnet_commands::argv::main::flag::flag;
 use dagnet_commands::argv::models::Namespace;
 use dagnet_commands::roles::main::supervise_control_roles::supervise_control_roles;
@@ -17,6 +16,7 @@ use dagnet_commands::server_config::main::{
 };
 use dagnet_core::redaction::main::redact_text::redact_text;
 use dagnet_server::api::main::transport::publication_routes::publication_routes;
+use dagnet_server::api::main::transport::standalone_openapi_document::standalone_openapi_document;
 use dagnet_server::api::main::transport::{
     health_routes::health_routes, serve_standby::serve_standby,
 };
@@ -211,9 +211,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
             .with_state(store.clone()),
         (None, address),
         (health.clone(), redact_text),
-        (ui_assets(), || {
-            ControlContract::with_csrf_header("x-dgn-csrf")
-        }),
+        (ui_assets(), standalone_openapi_document),
     );
     let probe = Liveness::server(&store);
     roles.spawn(async move {

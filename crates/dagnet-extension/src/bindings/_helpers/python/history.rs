@@ -12,10 +12,7 @@ use dagnet_server::{
         main::{authorize_listing::authorize_listing, row_in_target::row_in_target},
         models::{Action, TargetRow},
     },
-    api::{
-        main::transport::{not_found::not_found, output_lines_route::output_lines_route},
-        models::DefaultRole,
-    },
+    api::{main::transport::not_found::not_found, models::DefaultRole},
     evidence::main::sensitive_run_read::sensitive_run_read,
     runs::{
         main::history::{list_runs::list_runs, run_family::run_family},
@@ -44,17 +41,15 @@ struct Page {
 }
 
 pub(super) fn routes() -> Router<ControlStore> {
-    Router::new()
-        .nest(
-            "/api/control/locations/{location_id}/targets/{target}",
-            Router::new()
-                .route("/runs", get(list))
-                .route("/runs/{run}/family", get(family))
-                .route("/runs/{run}/nodes", get(nodes))
-                .route("/runs/{run}/root-failures", get(roots))
-                .route("/runs/{run}/nodes/{node}/error", get(error)),
-        )
-        .merge(output_lines_route::<Action>())
+    Router::new().nest(
+        "/api/control/locations/{location_id}/targets/{target}",
+        Router::new()
+            .route("/runs", get(list))
+            .route("/runs/{run}/family", get(family))
+            .route("/runs/{run}/nodes", get(nodes))
+            .route("/runs/{run}/root-failures", get(roots))
+            .route("/runs/{run}/nodes/{node}/error", get(error)),
+    )
 }
 
 async fn list(

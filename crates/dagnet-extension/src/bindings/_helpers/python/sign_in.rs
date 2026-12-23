@@ -1,28 +1,16 @@
 //! The standalone host supplies its own names to the shared sign-in and administration routes.
 use dagnet_core::redaction::main::redact_text::redact_text;
 use dagnet_server::access::models::Action;
+use dagnet_server::api::constants::STANDALONE_LOGIN_PAGE;
 use dagnet_server::api::main::identity::{
     configure::configure, publish_group_roles::publish_group_roles,
 };
 use dagnet_server::api::main::transport::person_routes::person_routes;
-use dagnet_server::api::models::{ApiAuthentication, BrowserNames, LoginPage};
+use dagnet_server::api::models::{ApiAuthentication, LoginPage};
 use dagnet_store::store::{errors::ControlError, models::ControlStore};
 use std::net::SocketAddr;
 
-pub(super) const PAGE: LoginPage = LoginPage {
-    product: "DagNet",
-    command: "dgn",
-    browser: BrowserNames {
-        session_cookie: "__Host-dgn-session",
-        csrf_cookie: "__Host-dgn-csrf",
-        csrf_header: "x-dgn-csrf",
-        key_prefix: "dgnk_",
-    },
-    return_cookie: "__Host-dgn-cli-return",
-    flow_cookie: "__Host-dgn-oidc",
-    username_header: "x-dgn-user",
-    principal_prefix: b"dagnet:trusted-proxy-principal:",
-};
+pub(super) const PAGE: LoginPage = STANDALONE_LOGIN_PAGE;
 
 pub(super) async fn routes(
     store: &ControlStore,

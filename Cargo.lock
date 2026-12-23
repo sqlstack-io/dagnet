@@ -1250,10 +1250,10 @@ version = "0.9.1"
 dependencies = [
  "axum",
  "chrono",
- "dagnet-api",
  "dagnet-control",
  "dagnet-discovery",
  "dagnet-planner",
+ "dagnet-server",
  "dagnet-store",
  "serde",
  "serde_json",
