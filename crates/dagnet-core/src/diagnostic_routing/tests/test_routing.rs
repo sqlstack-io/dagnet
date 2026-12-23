@@ -1,5 +1,6 @@
 //! Diagnostic routing decisions match the Python logging filter and compute log handler.
 
+use crate::diagnostic_routing::constants::DAGNET_DIAGNOSTIC_NAMES;
 use crate::diagnostic_routing::main::compute_log_admits::compute_log_admits;
 use crate::diagnostic_routing::main::console_summary_line::console_summary_line;
 use crate::diagnostic_routing::main::diagnostic_severity::diagnostic_severity;
@@ -8,7 +9,9 @@ use crate::diagnostic_routing::main::project_source_path::project_source_path;
 use crate::diagnostic_routing::main::route_admits::route_admits;
 use crate::diagnostic_routing::main::sql_digest::sql_digest;
 use crate::diagnostic_routing::main::third_party_console_form::third_party_console_form;
-use crate::diagnostic_routing::models::{RecordFacts, RouteOptions, ThirdPartyConsoleForm};
+use crate::diagnostic_routing::models::{
+    DiagnosticNames, RecordFacts, RouteOptions, ThirdPartyConsoleForm,
+};
 use crate::diagnostic_routing::tests::test_types::{
     ComputeLogTestCase, ConsoleFormTestCase, DigestTestCase, InternalLoggerTestCase,
     ProjectSourceTestCase, RouteTestCase, SeverityTestCase, SummaryLineTestCase,
@@ -31,6 +34,53 @@ const CONSOLE: RouteOptions = RouteOptions {
     allow_internal: true,
     include_sql_text: false,
 };
+
+const PROBE_NAMES: DiagnosticNames = DiagnosticNames {
+    logger_root: "probe",
+    logger_prefix: "probe.",
+    internal_loggers: &["dagnet.execution"],
+    ..DAGNET_DIAGNOSTIC_NAMES
+};
+
+#[test]
+fn given_another_hosts_names_when_classifying_then_only_its_loggers_are_internal() {
+    let test_cases = [
+        InternalLoggerTestCase {
+            description: "host root",
+            name: "probe",
+            expected_internal: true,
+        },
+        InternalLoggerTestCase {
+            description: "host child",
+            name: "probe.sql",
+            expected_internal: true,
+        },
+        InternalLoggerTestCase {
+            description: "listed internal logger",
+            name: "dagnet.execution",
+            expected_internal: true,
+        },
+        InternalLoggerTestCase {
+            description: "dagnet root belongs to another host",
+            name: "dagnet",
+            expected_internal: false,
+        },
+        InternalLoggerTestCase {
+            description: "other dagnet child",
+            name: "dagnet.sql",
+            expected_internal: false,
+        },
+    ];
+
+    for test_case in test_cases {
+        assert_eq!(
+            internal_logger(&PROBE_NAMES, test_case.name),
+            test_case.expected_internal,
+            "{}",
+            test_case.description
+        );
+    }
+}
 
 #[test]
 fn given_logger_names_when_classifying_then_only_dagnet_family_is_internal() {
@@ -59,7 +109,7 @@ fn given_logger_names_when_classifying_then_only_dagnet_family_is_internal() {
 
     for test_case in test_cases {
         assert_eq!(
-            internal_logger(test_case.name),
+            internal_logger(&DAGNET_DIAGNOSTIC_NAMES, test_case.name),
             test_case.expected_internal,
             "{}",
             test_case.description

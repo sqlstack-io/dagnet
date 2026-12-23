@@ -1,11 +1,9 @@
 //! Structured diagnostic record fields, destination routing and compute log retention.
 
 use dagnet_core::diagnostic_routing::constants::{
-    DIAGNOSTIC_PRODUCER, DIAGNOSTIC_SOURCE, FIELD_PREFIX, FORMATTER_RECORD_FIELDS, IDENTITY_FIELDS,
-    INVOCATION_ID_FIELD, LOGGER_PREFIX, LOGGER_ROOT_NAME, REDACTED_SQL_LOG_MESSAGE, SAFE_FIELDS,
-    SQL_ACTION_FIELD, SQL_DIGEST_FIELD, SQL_INTENT_FIELD, SQL_LOGGER_NAME,
-    SQL_PRIVATE_RECORD_FIELD, SQL_QUERY_ID_FIELD, SQL_SAFE_FIELDS, SQL_TEXT_DIAGNOSTIC_FIELD,
-    SQL_TEXT_FIELD, UNFORMATTABLE_MESSAGE,
+    DIAGNOSTIC_SOURCE, FORMATTER_RECORD_FIELDS, IDENTITY_FIELDS, INVOCATION_ID_FIELD,
+    REDACTED_SQL_LOG_MESSAGE, SAFE_FIELDS, SQL_SAFE_FIELDS, SQL_TEXT_DIAGNOSTIC_FIELD,
+    UNFORMATTABLE_MESSAGE,
 };
 use dagnet_core::diagnostic_routing::main::compute_log_admits::compute_log_admits;
 use dagnet_core::diagnostic_routing::main::console_summary_line::console_summary_line;
@@ -15,7 +13,9 @@ use dagnet_core::diagnostic_routing::main::project_source_path::project_source_p
 use dagnet_core::diagnostic_routing::main::route_admits::route_admits;
 use dagnet_core::diagnostic_routing::main::sql_digest::sql_digest;
 use dagnet_core::diagnostic_routing::main::third_party_console_form::third_party_console_form;
-use dagnet_core::diagnostic_routing::models::{RecordFacts, RouteOptions, ThirdPartyConsoleForm};
+use dagnet_core::diagnostic_routing::models::{
+    DiagnosticNames, RecordFacts, RouteOptions, ThirdPartyConsoleForm,
+};
 use dagnet_core::redaction::main::redact_text::redact_text;
 use pyo3::exceptions::PyException;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyResult, Python};
@@ -28,8 +28,15 @@ use pyo3::wrap_pyfunction;
 use crate::bindings::_helpers::diagnostics::redaction::redacted_value;
 use crate::bindings::_helpers::python::bridge::add_functions;
 use crate::bindings::_helpers::python::bridge::field as native_field;
+use crate::bindings::_helpers::python::bridge::host_entry;
 use crate::bindings::_helpers::python::bridge::imported;
 use crate::bindings::_helpers::python::bridge::mapping_items;
+use crate::bindings::_helpers::python::host::host;
+
+/// The registering host's logger and record field names.
+fn names() -> &'static DiagnosticNames {
+    &host().diagnostics
+}
 
 /// `context | fields | identity`, with later mappings overriding earlier keys in place.
 fn merged<'py>(
@@ -64,7 +71,10 @@ fn identity_fields<'py>(
     let fields: Bound<'py, PyDict> = PyDict::new(py);
     for item in mapping_items(identity)?.try_iter()? {
         let (key, value): (Bound<'py, PyAny>, Bound<'py, PyAny>) = item?.extract()?;
-        fields.set_item(format!("{FIELD_PREFIX}{}", key.str()?.to_str()?), value)?;
+        fields.set_item(
+            format!("{}{}", names().field_prefix, key.str()?.to_str()?),
+            value,
+        )?;
     }
     Ok(Some(fields.into_any()))
 }
@@ -76,7 +86,7 @@ fn sql_log_record<'py>(
     py: Python<'py>,
     request: Option<Bound<'py, PyDict>>,
 ) -> PyResult<(String, Bound<'py, PyDict>)> {
-    let request = crate::bindings::_helpers::python::bridge::KeywordArguments::read(
+    let request = crate::bindings::models::KeywordArguments::read(
         py,
         "sql_log_record",
         request,
@@ -88,11 +98,11 @@ fn sql_log_record<'py>(
     let sql: String = request.value("sql")?.extract()?;
     let action: Bound<'py, PyAny> = request.value("action")?;
     let sql_fields: Bound<'py, PyDict> = PyDict::new(py);
-    sql_fields.set_item(SQL_ACTION_FIELD, &action)?;
-    sql_fields.set_item(SQL_DIGEST_FIELD, sql_digest(&sql))?;
+    sql_fields.set_item(names().sql_action_field, &action)?;
+    sql_fields.set_item(names().sql_digest_field, sql_digest(&sql))?;
     for (field, name) in [
-        (SQL_INTENT_FIELD, "intent"),
-        (SQL_QUERY_ID_FIELD, "query_id"),
+        (names().sql_intent_field, "intent"),
+        (names().sql_query_id_field, "query_id"),
     ] {
         let value: Bound<'py, PyAny> = request.value(name)?;
         if !value.is_none() {
@@ -108,7 +118,7 @@ fn sql_log_record<'py>(
             Some(sql_fields.as_any()),
             identity.as_ref(),
         ],
-        Some(SQL_TEXT_FIELD),
+        Some(names().sql_text_field),
     )?;
     let message: String = format!("{} SQL", action.str()?.to_str()?);
     Ok((message, fields))
@@ -134,11 +144,11 @@ fn debug_event_record_fields<'py>(
 /// Whether a logger name belongs to Dagnet, with Python semantics for non-string names.
 fn internal_name(name: &Bound<'_, PyAny>) -> PyResult<bool> {
     if let Ok(text) = name.cast::<PyString>() {
-        return Ok(internal_logger(text.to_str()?));
+        return Ok(internal_logger(names(), text.to_str()?));
     }
-    Ok(name.eq(LOGGER_ROOT_NAME)?
+    Ok(name.eq(names().logger_root)?
         || name
-            .call_method1("startswith", (LOGGER_PREFIX,))?
+            .call_method1("startswith", (names().logger_prefix,))?
             .is_truthy()?)
 }
 
@@ -199,7 +209,7 @@ fn route_diagnostic_log_record<'py>(
     py: Python<'py>,
     request: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Option<Bound<'py, PyDict>>> {
-    let request = crate::bindings::_helpers::python::bridge::KeywordArguments::read(
+    let request = crate::bindings::models::KeywordArguments::read(
         py,
         "route_diagnostic_log_record",
         request,
@@ -229,8 +239,8 @@ fn route_diagnostic_log_record<'py>(
     let facts = RecordFacts {
         internal: internal_name(&native_field(record, "name")?)?,
         level: native_field(record, "levelno")?.extract()?,
-        has_sql_digest: values.contains(SQL_DIGEST_FIELD)?,
-        has_sql_text: values.contains(SQL_TEXT_FIELD)?,
+        has_sql_digest: values.contains(names().sql_digest_field)?,
+        has_sql_text: values.contains(names().sql_text_field)?,
     };
     if !route_admits(options, facts) {
         return Ok(None);
@@ -266,12 +276,12 @@ fn route_diagnostic_log_record<'py>(
     copied.set_item("msg", message)?;
     for (key, value) in copied.copy()?.iter() {
         let name: String = key.extract()?;
-        if name.starts_with(FIELD_PREFIX) && name != SQL_TEXT_FIELD {
+        if name.starts_with(names().field_prefix) && name != names().sql_text_field {
             copied.set_item(&name, redacted_value(&name, &value)?)?;
         }
     }
-    if !options.include_sql_text && copied.contains(SQL_TEXT_FIELD)? {
-        copied.del_item(SQL_TEXT_FIELD)?;
+    if !options.include_sql_text && copied.contains(names().sql_text_field)? {
+        copied.del_item(names().sql_text_field)?;
     }
     Ok(Some(copied))
 }
@@ -286,7 +296,7 @@ fn extra_fields<'py>(record: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyDict>>
         let name: String = key.extract()?;
         let excluded: bool = standard.contains(&name)?
             || FORMATTER_RECORD_FIELDS.contains(&name.as_str())
-            || name == SQL_TEXT_FIELD;
+            || name == names().sql_text_field;
         if !excluded {
             extras.set_item(&name, redacted_value(&name, &value)?)?;
         }
@@ -348,12 +358,12 @@ fn retained<'py>(
             sql_fields.set_item(key, value)?;
         }
     }
-    if include_sql_text && let Some(text) = values.get_item(SQL_TEXT_FIELD)? {
+    if include_sql_text && let Some(text) = values.get_item(names().sql_text_field)? {
         sql_fields.set_item(SQL_TEXT_DIAGNOSTIC_FIELD, text.str()?)?;
     }
     Ok((
         REDACTED_SQL_LOG_MESSAGE.to_owned(),
-        PyString::new(py, SQL_LOGGER_NAME).into_any(),
+        PyString::new(py, names().sql_logger_name).into_any(),
         sql_fields,
     ))
 }
@@ -374,34 +384,31 @@ fn compute_diagnostic_log_fields<'py>(
     let values: Bound<'py, PyDict> = record_values(record)?;
     let level: i64 = native_field(record, "levelno")?.extract()?;
     let facts = RecordFacts {
-        internal: internal_logger(name.to_str()?),
+        internal: internal_logger(names(), name.to_str()?),
         level,
-        has_sql_digest: values.contains(SQL_DIGEST_FIELD)?,
-        has_sql_text: values.contains(SQL_TEXT_FIELD)?,
+        has_sql_digest: values.contains(names().sql_digest_field)?,
+        has_sql_text: values.contains(names().sql_text_field)?,
     };
     if !compute_log_admits(facts, include_sql_text) {
         return Ok(None);
     }
-    let trusted_private_sql: bool = match values.get_item(SQL_PRIVATE_RECORD_FIELD)? {
-        Some(marker) => marker.is(&imported(
-            py,
-            "dagnet.diagnostics.constants",
-            "SQL_PRIVATE_RECORD_MARKER",
-        )?),
+    let trusted_private_sql: bool = match values.get_item(names().sql_private_record_field)? {
+        Some(marker) => marker.is(&host_entry(py, "SqlPrivateRecordMarker")?),
         None => false,
     };
     let mut identities: Vec<(&str, Option<String>)> = Vec::new();
     for field in IDENTITY_FIELDS {
-        let value: Option<String> = match values.get_item(format!("{FIELD_PREFIX}{field}"))? {
-            Some(value) if !value.is_none() => Some(value.str()?.to_str()?.to_owned()),
-            _ => None,
-        };
+        let value: Option<String> =
+            match values.get_item(format!("{}{field}", names().field_prefix))? {
+                Some(value) if !value.is_none() => Some(value.str()?.to_str()?.to_owned()),
+                _ => None,
+            };
         identities.push((field, value));
     }
     let fields: Bound<'py, PyDict> = PyDict::new(py);
     for safe_name in SAFE_FIELDS {
         let raw: Bound<'py, PyAny> = values
-            .get_item(format!("{FIELD_PREFIX}{safe_name}"))?
+            .get_item(format!("{}{safe_name}", names().field_prefix))?
             .unwrap_or_else(|| py.None().into_bound(py));
         let safe_value: Bound<'py, PyAny> = redacted_value(safe_name, &raw)?;
         if scalar(&safe_value) {
@@ -420,7 +427,7 @@ fn compute_diagnostic_log_fields<'py>(
     };
     let contains_sql: bool = facts.has_sql_digest || facts.has_sql_text;
     let diagnostic: Bound<'py, PyDict> = PyDict::new(py);
-    diagnostic.set_item("producer", DIAGNOSTIC_PRODUCER)?;
+    diagnostic.set_item("producer", names().producer)?;
     diagnostic.set_item("severity", diagnostic_severity(level))?;
     diagnostic.set_item("logger", logger)?;
     diagnostic.set_item("source", DIAGNOSTIC_SOURCE)?;

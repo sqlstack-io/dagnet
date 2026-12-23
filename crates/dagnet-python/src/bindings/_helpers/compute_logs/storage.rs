@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{Seek, Write};
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use dagnet_core::compute_logs::constants::{
     DEFAULT_RETENTION_COUNT, MAX_READ_BYTES, STREAM_FILE_NAMES,
@@ -36,10 +36,11 @@ use crate::bindings::_helpers::compute_logs::conversion::metadata_model;
 use crate::bindings::_helpers::compute_logs::conversion::rejection;
 use crate::bindings::_helpers::compute_logs::conversion::storage_error;
 use crate::bindings::_helpers::compute_logs::conversion::stream_index;
-use crate::bindings::_helpers::python::bridge::KeywordArguments;
 use crate::bindings::_helpers::python::bridge::call_with;
 use crate::bindings::_helpers::python::bridge::host_entry;
 use crate::bindings::_helpers::python::bridge::imported;
+use crate::bindings::_helpers::python::host::host;
+use crate::bindings::models::KeywordArguments;
 
 const DIAGNOSTICS_STREAM: usize = 2;
 
@@ -56,6 +57,8 @@ pub(crate) struct LocalFilesystemComputeLogStorage {
     root: PathBuf,
     retention_count: Option<i64>,
     state: Mutex<StorageState>,
+    /// The host's consumer of every byte and diagnostic the capture accepts.
+    sink: OnceLock<Py<PyAny>>,
 }
 
 /// The stdout, stderr and diagnostics byte counts of open streams, as `tell()` reports them.
@@ -119,6 +122,12 @@ impl LocalFilesystemComputeLogStorage {
             return Err(not_active(py));
         };
         writers[stream].write_all(data)?;
+        let sink = self.sink.get().map(|sink| sink.bind(py));
+        (host().accepted_output)(sink, invocation_id, stream, data);
+        drop(state);
+        if stream != DIAGNOSTICS_STREAM {
+            py.detach(host().output_room);
+        }
         Ok(())
     }
 
@@ -158,13 +167,23 @@ impl LocalFilesystemComputeLogStorage {
     ) -> PyResult<Self> {
         let root = checked(
             py,
-            open_log_root(&project_dir, root.as_deref(), retention_count),
+            open_log_root(
+                &(host().log_base)(&project_dir),
+                root.as_deref(),
+                retention_count,
+            ),
         )?;
         Ok(Self {
             root,
             retention_count,
             state: Mutex::new(StorageState::default()),
+            sink: OnceLock::new(),
         })
+    }
+
+    /// Hand every byte and diagnostic the capture accepts to the host's `sink`.
+    fn attach_output_sink(&self, sink: Py<PyAny>) {
+        drop(self.sink.set(sink));
     }
 
     /// Return the resolved configured log root.

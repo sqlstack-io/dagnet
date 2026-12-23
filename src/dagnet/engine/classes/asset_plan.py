@@ -55,19 +55,21 @@ class AssetPlan:
                 if parent is None:
                     raise ArtifactError(f"Expected a local asset dependency for {name}")
                 self.parents[name].append(parent.name)
-        if not self.functions:
-            raise ArtifactError("No assets found under python/nodes/")
         self.successors: dict[str, list[str]] = {key: [] for key in self.functions}
         for key, parents in self.parents.items():
             for upstream in parents:
                 if upstream not in self.successors:
                     raise ArtifactError(f"Missing dependency {upstream} for {key}")
                 self.successors[upstream].append(key)
-        order: list[str] = asset_order(
-            list(self.parents.items()),
-            tags,
-            set(self.checks),
-            (select, exclude, checks_only),
+        order: list[str] = (
+            asset_order(
+                list(self.parents.items()),
+                tags,
+                set(self.checks),
+                (select, exclude, checks_only),
+            )
+            if self.functions or select
+            else []
         )
         selected: set[str] = set(order)
         for key in order:
