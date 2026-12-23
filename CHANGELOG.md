@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.10.0](https://github.com/sqlstack-io/dagnet/compare/v0.9.1...v0.10.0) (2026-12-23)
+
+
+### Features
+
+* build a component's concurrent indexes without blocking writes ([#46](https://github.com/sqlstack-io/dagnet/issues/46)) ([1c8560e](https://github.com/sqlstack-io/dagnet/commit/1c8560e56e347689651e972c199297864cdeb8a2))
+* serve a web UI from dgn server, with Status and sign-in ([#44](https://github.com/sqlstack-io/dagnet/issues/44)) ([0027f3c](https://github.com/sqlstack-io/dagnet/commit/0027f3c16204cd7b3b28e8ffb468dace1cb65053))
+* serve signed-in run reads and the Runs pages from dgn server ([#45](https://github.com/sqlstack-io/dagnet/issues/45)) ([141914a](https://github.com/sqlstack-io/dagnet/commit/141914ae35314647b99993d4f100b5457bb2d395))
+
+
+### Bug Fixes
+
+* **ci:** let the clutter guard accept declared error codes and run-log code ([#39](https://github.com/sqlstack-io/dagnet/issues/39)) ([57c3c34](https://github.com/sqlstack-io/dagnet/commit/57c3c345caaf924ee9ecce1412f823c12eea2aff))
+* let a store open succeed when a concurrent index build fails ([#47](https://github.com/sqlstack-io/dagnet/issues/47)) ([7e0ce4f](https://github.com/sqlstack-io/dagnet/commit/7e0ce4fe0c80b7754c6f55ebf2bc7951be39279c))
+* look up each run's claim by its ID when listing runs' invocations ([#41](https://github.com/sqlstack-io/dagnet/issues/41)) ([cb1a013](https://github.com/sqlstack-io/dagnet/commit/cb1a01350af603ea6b27189da78eef354797a140))
+
 ## [0.9.1](https://github.com/sqlstack-io/dagnet/compare/v0.9.0...v0.9.1) (2026-12-23)
 
 
