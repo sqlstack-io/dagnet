@@ -4,4 +4,4 @@ pub mod main;
 pub mod models;
 pub mod types;
 
-mod _helpers;
+pub(crate) mod _helpers;

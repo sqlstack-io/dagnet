@@ -1218,6 +1218,7 @@ dependencies = [
  "dagnet-control",
  "dagnet-core",
  "dagnet-cursor",
+ "dagnet-engine",
  "dagnet-process",
  "dagnet-store",
  "dagnet-worker",
