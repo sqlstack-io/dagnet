@@ -26,6 +26,8 @@ pub(crate) const MAX_RESTARTS: usize = 3;
 pub(crate) const SCHEDULER_ACTOR: &str = "system:scheduler";
 /// Names the audit event of a manual job request, derived from its run ID.
 pub(crate) const MANUAL_JOB_AUDIT_TAG: &[u8] = b"manual-job-request";
+/// Names the audit event of a manual job request that joined a waiting run, derived from its run ID.
+pub(crate) const JOINED_JOB_AUDIT_TAG: &[u8] = b"manual-job-joined";
 /// The node kind of a check in a snapshot's nodes.
 pub(crate) const CHECK_KIND: &str = "check";
 /// The prefix of a signed-in person's actor, before their principal ID.

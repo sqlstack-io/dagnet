@@ -7,17 +7,21 @@ use uuid::Uuid;
 use crate::access::models::Action;
 use crate::api::models::DefaultRole;
 use crate::declarations::models::JobDefinition;
-use crate::scheduler::constants::CHECK_KIND;
-use crate::scheduler::models::{AssetJobRunRequest, AssetNode};
+use crate::runs::main::history::record_authored::record_authored;
+use crate::scheduler::constants::{CHECK_KIND, MANUAL_JOB_AUDIT_TAG};
+use crate::scheduler::models::{AssetJobRunRequest, AssetNode, AssetRun};
 
 /// A requested job's snapshot ID, definition and the nodes its run builds.
-type RequestedJob = (Uuid, JobDefinition<serde_json::Value>, BTreeSet<String>);
+pub(crate) type RequestedJob = (Uuid, JobDefinition<serde_json::Value>, BTreeSet<String>);
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::access::models::PermissionScope;
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::snapshots::constants::DEFAULT;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::{decompress::decompress, query::query};
 use dagnet_store::store::models::{ControlTransaction, Parameter};
+use serde_json::json;
 
 /// The job `request` names, from its snapshot's newest generation, with that generation's snapshot ID and the nodes the run builds; none when no such job is published.
 pub(crate) async fn requested_job(
@@ -76,11 +80,11 @@ async fn current_job(
 }
 
 /// An unknown job is refused like a forbidden one unless the person may run every node of the target.
-pub(crate) async fn refuse_unknown_job(
+pub(crate) async fn refuse_unknown_job<T>(
     transaction: ControlTransaction,
     (context, principal): (&AuditContext, Uuid),
     (request, default_role): (&AssetJobRunRequest, DefaultRole),
-) -> Result<(ControlTransaction, bool), ControlError> {
+) -> Result<(ControlTransaction, T), ControlError> {
     let (transaction, rows) = query(transaction,
         "SELECT n.node_key FROM {prefix}snapshot_nodes n JOIN {prefix}current_snapshots c ON c.snapshot_id=n.snapshot_id \
          WHERE c.location_id=$1 AND c.target=$2",
@@ -224,4 +228,52 @@ fn parent_names(node: &AssetNode) -> Vec<String> {
 /// A node key without its kind, as selectors name it.
 fn bare_name(key: &str) -> String {
     key.split_once(':').map_or(key, |(_, name)| name).to_owned()
+}
+
+/// Queue `request` as its own run of `job` on `snapshot_id`, building `selection`, and record who asked for it.
+pub(crate) async fn queue_own(
+    transaction: ControlTransaction,
+    context: &AuditContext,
+    (request, (snapshot_id, job, selection)): (&AssetJobRunRequest, RequestedJob),
+    authored: &serde_json::Value,
+) -> Result<ControlTransaction, ControlError> {
+    let run = AssetRun {
+        run_id: request.run_id,
+        location_id: request.location_id,
+        target: request.target.clone(),
+        snapshot_id,
+        job_key: request.job_key.clone(),
+        trigger_id: None,
+        tick_id: None,
+        requested_by: Some(context.actor.clone()),
+        priority: request.priority,
+        snapshot: request.snapshot.clone().filter(|name| name != DEFAULT),
+        select: request.select.clone(),
+        exclude: request.exclude.clone(),
+        write_set: selection
+            .iter()
+            .filter(|key| key.starts_with("asset:"))
+            .cloned()
+            .collect(),
+        selection,
+        settings: job.settings,
+        pools: job.pools,
+    };
+    let transaction = run.enqueue(transaction).await?;
+    let transaction = record_authored(transaction, context, (request.run_id, authored)).await?;
+    let transaction = append_audit(
+        transaction,
+        context,
+        (
+            Uuid::new_v5(&request.run_id, MANUAL_JOB_AUDIT_TAG),
+            "job.run_requested",
+        ),
+        (
+            json!({"location_id":request.location_id,"target":request.target,"job_key":request.job_key,"run_id":request.run_id}),
+            json!(null),
+            json!({"request":request,"selection":run.selection}),
+        ),
+    )
+    .await?;
+    Ok(transaction)
 }

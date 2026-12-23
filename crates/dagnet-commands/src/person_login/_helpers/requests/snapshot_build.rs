@@ -51,7 +51,7 @@ pub(crate) async fn post_job_run(
     host: LoginHost,
     (client, credential): (&PersonClient, Option<&PersonCredential>),
     request: &Value,
-) -> Result<bool, Error> {
+) -> Result<Uuid, Error> {
     let path = "/api/control/runs";
     let posted = match credential {
         Some(credential) => authorized(client, reqwest::Method::POST, path, credential)?,
@@ -75,5 +75,6 @@ pub(crate) async fn post_job_run(
         .json()
         .await
         .map_err(|_| Error::other("the server's answer to the run request is invalid"))?;
-    Ok(answer["applied"].as_bool().unwrap_or_default())
+    serde_json::from_value(answer["run_id"].clone())
+        .map_err(|_| Error::other("the server's answer to the run request names no run"))
 }

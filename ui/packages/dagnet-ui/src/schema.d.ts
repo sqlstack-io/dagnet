@@ -1391,6 +1391,16 @@ export interface components {
             /** @description Null when the job failed before any node, such as when its project couldn't load. */
             node_key?: string | null;
         };
+        /** @description What a job run request did: the run that builds what it asked for, and whether that run was queued now. */
+        JobRunResponse: {
+            /** @description False when the same run ID already queued the same request, or when the request joined a run still waiting on the same named snapshot. */
+            applied: boolean;
+            /**
+             * Format: uuid
+             * @description The request's own run, or the waiting run it joined.
+             */
+            run_id: string;
+        };
         /** @description One current target a person may view, with the actions they hold on it. */
         LocationAccess: {
             actions: components["schemas"]["Action"][];
@@ -4909,13 +4919,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Whether the run was queued now; false when the same run ID already queued the same request */
+            /** @description The run that builds what was asked, and whether it was queued now */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MutationResponse"];
+                    "application/json": components["schemas"]["JobRunResponse"];
                 };
             };
             /** @description No such job, a run ID reused for another request, or selectors that leave nothing or drop an upstream asset */

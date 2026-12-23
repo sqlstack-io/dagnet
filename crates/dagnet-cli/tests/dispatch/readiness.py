@@ -441,8 +441,8 @@ trusted_peers = ["127.0.0.1"]
             "priority": 0,
             "exclude": ["check:counted"],
         }
-        assert launch(manual) == (200, {"applied": True})
-        assert launch(manual) == (200, {"applied": False})
+        assert launch(manual) == (200, {"applied": True, "run_id": manual["run_id"]})
+        assert launch(manual) == (200, {"applied": False, "run_id": manual["run_id"]})
         assert launch({**manual, "reason": "another"})[0] == 400
         unknown = launch({**manual, "run_id": str(uuid4()), "job_key": "missing_job"})
         assert unknown[0] == 400 and "no job missing_job" in json.dumps(unknown[1]), unknown
@@ -516,6 +516,20 @@ trusted_peers = ["127.0.0.1"]
                 "--snapshot", "my_branch", "--json", *scope,
             )
         )
+        joined = json.loads(
+            invoke(
+                "build", "job:orders_job", "--exclude", "check:counted",
+                "--snapshot", "my_branch", "--json", *scope,
+            )
+        )
+        assert joined["joined"] and joined["run_id"] == waiting["run_id"], joined
+        separate = json.loads(
+            invoke(
+                "build", "job:orders_job", "asset:orders",
+                "--snapshot", "my_branch", "--json", *scope,
+            )
+        )
+        assert not separate["joined"] and separate["run_id"] != waiting["run_id"], separate
         (project / "python/nodes/returns.py").write_text(
             "from dagnet.assets import asset\n\n\n"
             '@asset(tags=["daily"])\ndef returns(ctx):\n    """Count returns."""\n    return 3\n'
@@ -546,7 +560,17 @@ trusted_peers = ["127.0.0.1"]
         )
         built = {node["node_key"] for node in read(f"/runs/{waiting['run_id']}/nodes")}
         assert built == {"asset:orders", "asset:returns"}, built
+        wait_for(
+            lambda: db.execute(
+                "SELECT 1 FROM dgn_runs WHERE run_id=? AND status='success'", (separate["run_id"],)
+            ).fetchone(),
+            server,
+            seconds=150,
+        )
+        built = {node["node_key"] for node in read(f"/runs/{separate['run_id']}/nodes")}
+        assert built == {"asset:orders"}, built
         print("PASS waiting run moves to the newest generation")
+        print("PASS identical waiting runs join")
 
 
 if __name__ == "__main__":

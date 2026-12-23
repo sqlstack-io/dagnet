@@ -387,7 +387,7 @@ fn event_types(list: &str) -> Vec<String> {
 /// Refuses each change to a run: the asset scheduler starts, cancels and retries runs itself until `dgn server` can.
 #[utoipa::path(post, path = "/api/control/runs", operation_id = "requestJobRun",
     params(("x-csrf" = String, Header)), request_body = crate::scheduler::models::AssetJobRunRequest,
-    responses((status = 200, body = dagnet_api::api::models::MutationResponse, description = "Whether the run was queued now; false when the same run ID already queued the same request"),
+    responses((status = 200, body = crate::scheduler::models::JobRunResponse, description = "The run that builds what was asked, and whether it was queued now"),
         (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "No such job, a run ID reused for another request, or selectors that leave nothing or drop an upstream asset"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
@@ -399,9 +399,9 @@ pub(crate) async fn request_job(
         Option<Extension<crate::api::types::PublicationTargets>>,
     ),
     Json(request): Json<crate::scheduler::models::AssetJobRunRequest>,
-) -> Result<Json<dagnet_api::api::models::MutationResponse>, ApiError> {
-    Ok(Json(dagnet_api::api::models::MutationResponse {
-        applied: crate::scheduler::main::request_person_job_run::request_person_job_run(
+) -> Result<Json<crate::scheduler::models::JobRunResponse>, ApiError> {
+    Ok(Json(
+        crate::scheduler::main::request_person_job_run::request_person_job_run(
             &store,
             (&context, principal),
             (
@@ -415,7 +415,7 @@ pub(crate) async fn request_job(
             ),
         )
         .await?,
-    }))
+    ))
 }
 
 pub(crate) async fn run_change_refused() -> ApiError {

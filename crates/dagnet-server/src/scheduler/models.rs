@@ -391,6 +391,15 @@ pub struct AssetJobRunRequest {
     pub snapshot: Option<String>,
 }
 
+/// What a job run request did: the run that builds what it asked for, and whether that run was queued now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct JobRunResponse {
+    /// False when the same run ID already queued the same request, or when the request joined a run still waiting on the same named snapshot.
+    pub applied: bool,
+    /// The request's own run, or the waiting run it joined.
+    pub run_id: Uuid,
+}
+
 /// One completed publication of a named snapshot, with its manifest.
 #[derive(Debug)]
 pub(crate) struct NamedPublication {

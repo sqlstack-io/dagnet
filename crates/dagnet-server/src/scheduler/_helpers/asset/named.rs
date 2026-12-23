@@ -10,14 +10,18 @@ use crate::declarations::models::JobDefinition;
 use crate::runs::models::SkippedVersion;
 use crate::runs::types::NewerStart;
 use crate::scheduler::_helpers::asset::manual::{asset_nodes, narrow};
-use crate::scheduler::constants::PRINCIPAL_ACTOR;
-use crate::scheduler::models::{AssetJobRunRequest, AssetRun, NamedPublication};
+use crate::scheduler::constants::{JOINED_JOB_AUDIT_TAG, PRINCIPAL_ACTOR};
+use crate::scheduler::models::{AssetJobRunRequest, AssetRun, JobRunResponse, NamedPublication};
 use dagnet_auth::access::main::decisions::decide_grant::decide_grant;
 use dagnet_auth::access::main::decisions::person_role_rows::person_role_rows;
 use dagnet_auth::access::models::{GrantDecision, PermissionScope};
+use dagnet_auth::credentials::main::audit::append_audit::append_audit;
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_store::snapshots::constants::DEFAULT;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::{decompress::decompress, query::query};
 use dagnet_store::store::models::{ControlTransaction, Parameter};
+use serde_json::json;
 
 /// The job as the newest completed publication of snapshot `name` declares it in its manifest, with that publication's snapshot ID.
 pub(crate) async fn named_job(
@@ -42,6 +46,43 @@ pub(crate) async fn named_job(
     let job: JobDefinition<serde_json::Value> = serde_json::from_value(job.take())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     Ok((transaction, Some((publication.snapshot_id, job))))
+}
+
+/// The run still waiting on the same named snapshot that `request` asks for again: the same job, narrowed by the same selectors. `dgn server` runs take no variables or resources, so nothing else can tell two such requests apart. None for a request on `default`.
+pub(crate) async fn waiting_twin(
+    transaction: ControlTransaction,
+    request: &AssetJobRunRequest,
+) -> Result<(ControlTransaction, Option<Uuid>), ControlError> {
+    let Some(name) = request.snapshot.as_deref().filter(|name| *name != DEFAULT) else {
+        return Ok((transaction, None));
+    };
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT request_json FROM {prefix}runs WHERE status='queued' AND kind='job' \
+         AND cancel_requested_at IS NULL AND worker_instance IS NULL \
+         AND location_id=$1 AND target=$2 AND job_key=$3 ORDER BY queued_at, run_id",
+        vec![
+            Parameter::Id(request.location_id),
+            Parameter::Text(request.target.clone()),
+            Parameter::Text(request.job_key.clone()),
+        ],
+    )
+    .await?;
+    let selectors = |select: &[String], exclude: &[String]| {
+        (
+            select.iter().cloned().collect::<BTreeSet<String>>(),
+            exclude.iter().cloned().collect::<BTreeSet<String>>(),
+        )
+    };
+    let asked = selectors(&request.select, &request.exclude);
+    for row in rows {
+        let run: AssetRun = serde_json::from_value(row["request_json"].clone())
+            .map_err(|error| ControlError::Invalid(format!("queued run: {error}")))?;
+        if run.snapshot.as_deref() == Some(name) && selectors(&run.select, &run.exclude) == asked {
+            return Ok((transaction, Some(run.run_id)));
+        }
+    }
+    Ok((transaction, None))
 }
 
 /// The request `run`, on a named snapshot, starts with on the newest generation of its name that can still serve it, frozen again from it, with each newer generation it passed over; none for a run on `default` or with nothing newer.
@@ -216,4 +257,33 @@ async fn newer_publications(
         });
     }
     Ok((transaction, publications))
+}
+
+/// Record that `request` joined the waiting run `run_id` instead of queuing its own.
+pub(crate) async fn join_waiting(
+    transaction: ControlTransaction,
+    context: &AuditContext,
+    (request, run_id): (&AssetJobRunRequest, Uuid),
+) -> Result<(ControlTransaction, JobRunResponse), ControlError> {
+    let transaction = append_audit(
+        transaction,
+        context,
+        (
+            Uuid::new_v5(&request.run_id, JOINED_JOB_AUDIT_TAG),
+            "job.run_joined",
+        ),
+        (
+            json!({"location_id":request.location_id,"target":request.target,"job_key":request.job_key,"run_id":run_id}),
+            json!(null),
+            json!({"request":request}),
+        ),
+    )
+    .await?;
+    Ok((
+        transaction,
+        JobRunResponse {
+            applied: false,
+            run_id,
+        },
+    ))
 }
