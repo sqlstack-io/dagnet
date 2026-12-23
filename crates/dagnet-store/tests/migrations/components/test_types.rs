@@ -38,3 +38,13 @@ pub(crate) struct StoreUpgradeTestCase {
     pub(crate) list_indexes: &'static str,
     pub(crate) expected_indexes: Vec<&'static str>,
 }
+pub(crate) struct ConcurrentIndexTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Statements run outside a transaction before the index arrives, such as a concurrent build that fails and leaves the index invalid.
+    pub(crate) interrupted_build: &'static [&'static str],
+    /// Lists the store's valid indexes on the orders table as `name`.
+    pub(crate) list_valid_indexes: &'static str,
+    pub(crate) expected_failed_statements: Vec<usize>,
+    pub(crate) expected_valid_indexes: Vec<&'static str>,
+}

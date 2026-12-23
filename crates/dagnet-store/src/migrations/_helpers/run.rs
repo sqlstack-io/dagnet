@@ -2,6 +2,7 @@
 
 use uuid::Uuid;
 
+use crate::migrations::_helpers::concurrent_indexes::build_concurrently;
 use crate::migrations::_helpers::plan::{
     component_digest, component_plan, component_version, current_version, migration_plan,
 };
@@ -16,7 +17,7 @@ use crate::store::main::commit::commit;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
-/// Create `schema` or apply its pending migrations in one transaction, then add any missing additive indexes.
+/// Create `schema` or apply its pending migrations in one transaction, then add any missing additive indexes, and on PostgreSQL build the concurrent ones once it commits.
 pub(crate) async fn migrate_with(
     store: &ControlStore,
     schema: &Schema<'_>,
@@ -63,12 +64,18 @@ pub(crate) async fn migrate_with(
         }
     }
     for component in schema.components {
-        for statement in statements(component.indexes) {
+        let in_transaction: &[&str] = if postgres {
+            &[component.indexes]
+        } else {
+            &[component.indexes, component.concurrent_indexes]
+        };
+        for statement in in_transaction.iter().flat_map(|sql| statements(sql)) {
             (transaction, _) =
                 query(transaction, &render(schema, store, statement), vec![]).await?;
         }
     }
-    commit(transaction).await
+    commit(transaction).await?;
+    build_concurrently(store, schema).await
 }
 
 /// Create the history record at `version` and every component at its current version.

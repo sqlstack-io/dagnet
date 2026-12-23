@@ -13,6 +13,7 @@ pub const CORE: Component<'static> = Component {
     name: "core",
     schema: include_str!("core.sql"),
     indexes: include_str!("core_indexes.sql"),
+    concurrent_indexes: "",
     migrations: &[
         Migration {
             name: "rewrite_history_in_request",
@@ -55,6 +56,7 @@ const PUBLICATIONS: Component<'static> = Component {
         include_str!("publication_approvals.sql")
     ),
     indexes: "",
+    concurrent_indexes: "",
     migrations: &[
         Migration {
             name: "publications",
@@ -79,6 +81,7 @@ const EVENTS: Component<'static> = Component {
     name: "events",
     schema: "",
     indexes: "",
+    concurrent_indexes: "",
     migrations: &[Migration {
         name: "events",
         sqlite: "",

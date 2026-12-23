@@ -155,9 +155,16 @@ fn upgrade_from(plan: MigrationPlan, from: i64) -> MigrationPlan {
 /// The checksum of `component`'s leading statements, template and indexes for PostgreSQL when `postgres`, whatever line endings Git used.
 pub(crate) fn component_digest(component: &Component<'_>, postgres: bool) -> String {
     let leading = (component.leading_statements)(postgres).join(";\n");
+    let concurrent: String = Some(component.concurrent_indexes)
+        .filter(|sql| !sql.is_empty())
+        .map(|sql| format!("\n{sql}"))
+        .unwrap_or_default();
     sha256_hex(
-        format!("{leading}\n{}\n{}", component.schema, component.indexes)
-            .replace("\r\n", "\n")
-            .as_bytes(),
+        format!(
+            "{leading}\n{}\n{}{concurrent}",
+            component.schema, component.indexes
+        )
+        .replace("\r\n", "\n")
+        .as_bytes(),
     )
 }
