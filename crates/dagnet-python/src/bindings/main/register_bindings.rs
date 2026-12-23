@@ -2,7 +2,6 @@
 
 use dagnet_core::command_output::constants::{COMMAND_OUTPUT_RECORD_TYPE, CURRENT_SCHEMA_VERSION};
 use dagnet_core::compute_logs::constants::{COMPUTE_LOG_FORMAT_VERSION, MAX_READ_BYTES};
-use dagnet_core::diagnostic_routing::constants::{SQL_PRIVATE_RECORD_FIELD, SQL_TEXT_FIELD};
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyModule, PyModuleMethods, PyResult, Python};
 use pyo3::types::{PyDict, PyTuple};
 use pyo3::{pyfunction, wrap_pyfunction};
@@ -65,8 +64,11 @@ pub fn register_bindings(module: &Bound<'_, PyModule>, host: &'static BindingHos
     register_catalog(module)?;
     register_envelopes(module)?;
     register_validation(module)?;
-    module.add("SQL_TEXT_FIELD", SQL_TEXT_FIELD)?;
-    module.add("SQL_PRIVATE_RECORD_FIELD", SQL_PRIVATE_RECORD_FIELD)?;
+    module.add("SQL_TEXT_FIELD", host.diagnostics.sql_text_field)?;
+    module.add(
+        "SQL_PRIVATE_RECORD_FIELD",
+        host.diagnostics.sql_private_record_field,
+    )?;
     log_records::register(module)?;
     redaction::register(module)?;
     let home: Bound<'_, PyAny> = module.getattr("__name__")?;

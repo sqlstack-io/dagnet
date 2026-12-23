@@ -101,6 +101,34 @@ for shared_class in (
 ):
     assert shared_class.__module__ == _native.__name__ == "dagnet._native"
     assert pickle.loads(pickle.dumps(shared_class)) is shared_class
+assert (_native.SQL_TEXT_FIELD, _native.SQL_PRIVATE_RECORD_FIELD) == (
+    "dagnet_sql",
+    "dagnet_private_sql_record",
+)
+sql_message, sql_fields = _native.sql_log_record(
+    sql="select 1",
+    action="query",
+    intent="build",
+    query_id="q-1",
+    context=None,
+    identity={"invocation_id": "inv-1"},
+)
+assert sorted(sql_fields) == [
+    "dagnet_invocation_id",
+    "dagnet_sql_action",
+    "dagnet_sql_digest",
+    "dagnet_sql_intent",
+    "dagnet_sql_query_id",
+], sql_fields
+sql_log: logging.LogRecord = logging.LogRecord(
+    "dagnet.sql", logging.DEBUG, "/orders/build.py", 1, sql_message, None, None
+)
+sql_log.__dict__.update(sql_fields, dagnet_sql="select 1")
+retained_sql: dict[str, object] | None = _native.compute_diagnostic_log_fields(
+    record=sql_log, invocation_id="inv-1", include_sql_text=True
+)
+assert retained_sql is not None
+assert (retained_sql["producer"], retained_sql["logger"]) == ("dagnet", "dagnet.sql"), retained_sql
 assert _native.chunk_command_output_text(text="a雪🙂x", max_bytes=4) == (
     "a雪",
     "🙂",

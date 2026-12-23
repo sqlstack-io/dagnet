@@ -1,5 +1,7 @@
 //! Diagnostic logging record names, fields and messages.
 
+use crate::diagnostic_routing::models::DiagnosticNames;
+
 /// The root Dagnet logger name.
 pub const LOGGER_ROOT_NAME: &str = "dagnet";
 /// The prefix of every Dagnet child logger name.
@@ -63,3 +65,19 @@ pub const LEVEL_ERROR: i64 = 40;
 pub const LEVEL_CRITICAL: i64 = 50;
 /// Directories that hold installed packages, even inside a project (a project `.venv`).
 pub const PACKAGE_DIRECTORIES: [&str; 2] = ["site-packages", "dist-packages"];
+
+/// Dagnet's own logger and record field names.
+pub const DAGNET_DIAGNOSTIC_NAMES: DiagnosticNames = DiagnosticNames {
+    logger_root: LOGGER_ROOT_NAME,
+    logger_prefix: LOGGER_PREFIX,
+    internal_loggers: &[],
+    field_prefix: FIELD_PREFIX,
+    sql_text_field: SQL_TEXT_FIELD,
+    sql_digest_field: SQL_DIGEST_FIELD,
+    sql_private_record_field: SQL_PRIVATE_RECORD_FIELD,
+    sql_action_field: SQL_ACTION_FIELD,
+    sql_intent_field: SQL_INTENT_FIELD,
+    sql_query_id_field: SQL_QUERY_ID_FIELD,
+    sql_logger_name: SQL_LOGGER_NAME,
+    producer: DIAGNOSTIC_PRODUCER,
+};

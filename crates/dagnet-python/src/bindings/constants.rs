@@ -2,6 +2,7 @@
 
 use crate::bindings::_helpers::python::host::{dagnet_entry, ignore_output, no_wait, project_base};
 use crate::bindings::models::BindingHost;
+use dagnet_core::diagnostic_routing::constants::DAGNET_DIAGNOSTIC_NAMES;
 
 /// Resolve Dagnet's runtime classes and keep compute logs and output local.
 pub const DAGNET_HOST: BindingHost = BindingHost {
@@ -14,6 +15,7 @@ pub const DAGNET_HOST: BindingHost = BindingHost {
     log_base: project_base,
     accepted_output: ignore_output,
     output_room: no_wait,
+    diagnostics: DAGNET_DIAGNOSTIC_NAMES,
 };
 
 /// Classes each host owns: `__module__`, `repr` and pickling by reference name the host's module.

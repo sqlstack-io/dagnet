@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use dagnet_core::diagnostic_routing::models::DiagnosticNames;
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyDictMethods, PyResult, Python};
 use pyo3::types::{PyBool, PyDict};
@@ -27,6 +28,8 @@ pub struct BindingHost {
     pub accepted_output: for<'py> fn(Option<&Bound<'py, PyAny>>, &str, usize, &[u8]),
     /// Wait, without the GIL, until the host has room for more stdout or stderr.
     pub output_room: fn(),
+    /// The logger and record field names of the host's diagnostics.
+    pub diagnostics: DiagnosticNames,
 }
 
 /// Keyword-only arguments of a native entry point, checked as Python checks a signature.
