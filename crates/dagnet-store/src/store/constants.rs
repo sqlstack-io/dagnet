@@ -59,3 +59,7 @@ pub const WRITER_STATEMENT_BUDGET: u64 = 50;
 pub const CHANGE_RELISTEN_LONGEST: std::time::Duration = std::time::Duration::from_secs(30);
 /// The connections a server's default pool adds for each worker its launchers may run at once.
 pub(crate) const POOL_CONNECTIONS_PER_WORKER: u32 = 2;
+
+/// Whether the PostgreSQL index named `$1` is valid; no row when there is none.
+pub const INDEX_STATE: &str =
+    "SELECT i.indisvalid FROM pg_index i WHERE i.indexrelid = to_regclass($1)";

@@ -41,3 +41,24 @@ pub(crate) async fn listed_names(store: &ControlStore, list: &str) -> Vec<String
     names.sort();
     names
 }
+
+/// `during`'s result, awaited while another session holds `statement` in an open transaction; `{key}` in it is the lock a concurrent index build takes. A SQLite store holds nothing.
+pub(crate) async fn while_held<T>(
+    store: &ControlStore,
+    statement: &str,
+    during: impl std::future::Future<Output = T>,
+) -> T {
+    let ControlStore::Postgres(postgres) = store else {
+        return during.await;
+    };
+    let (class, object) = postgres.host.writer_lock;
+    let key: i64 = (i64::from(class) << 32) | i64::from(object.cast_unsigned());
+    let mut holder = postgres.pool.begin().await.expect("begin holder");
+    sqlx_core::query::query(&statement.replace("{key}", &key.to_string()))
+        .execute(&mut *holder)
+        .await
+        .expect("hold");
+    let result = during.await;
+    holder.commit().await.expect("release");
+    result
+}

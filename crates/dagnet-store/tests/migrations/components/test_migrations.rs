@@ -1,7 +1,10 @@
-use crate::migration_helpers::{listed_names, run_outside_transaction};
+use crate::migration_helpers::{listed_names, run_outside_transaction, while_held};
 use crate::store_helpers::{close_store, close_test_store, open_store, open_test_store, run};
 use crate::store_test_types::Backend;
-use crate::test_types::{ConcurrentIndexTestCase, MigrationTestCase};
+use crate::test_types::{
+    ConcurrentIndexTestCase, HeldConcurrentIndexTestCase, MalformedConcurrentIndexTestCase,
+    MigrationTestCase,
+};
 use dagnet_store::migrations::constants::{CORE, DAGNET_SCHEMA};
 use dagnet_store::migrations::main::{migrate::migrate, plan_migration::plan_migration};
 use dagnet_store::migrations::models::{Component, Migration, MigrationPlan, Schema};
@@ -97,6 +100,20 @@ const UNMIGRATED_NOTE_INDEX: Schema<'static> = Schema {
     ],
     ..SCHEMA
 };
+/// `NOTED` with its concurrent index written without `IF NOT EXISTS`.
+const MALFORMED_NOTE_INDEX: Schema<'static> = Schema {
+    components: &[
+        SCHEMA.components[0],
+        Component {
+            concurrent_indexes: "CREATE UNIQUE INDEX {prefix}orders_note ON {prefix}orders(note)",
+            migrations: &[ADD_NOTE, ADD_NOTE_INDEX],
+            ..NEXT.components[1]
+        },
+    ],
+    ..SCHEMA
+};
+/// How long an open may take while another session holds a lock it must not wait on.
+const HELD_OPEN_SECONDS: u64 = 10;
 const POSTGRES_VALID_ORDER_INDEXES: &str = "SELECT c.relname AS name FROM pg_index i \
     JOIN pg_class c ON c.oid = i.indexrelid WHERE i.indrelid = to_regclass('dgn_orders') \
     AND i.indisvalid AND NOT i.indisprimary";
@@ -424,6 +441,106 @@ fn given_a_concurrent_index_when_a_store_opens_then_it_is_built_valid_and_needs_
             );
             close_test_store(fresh).await;
             close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_concurrent_index_in_another_form_when_a_store_opens_then_it_is_refused_before_anything_changes()
+ {
+    let test_cases = [
+        MalformedConcurrentIndexTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_still_pending: true,
+        },
+        MalformedConcurrentIndexTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_still_pending: true,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate(store, &NEXT).await.expect("store before the index");
+            let refused = migrate(store, &MALFORMED_NOTE_INDEX).await.is_err();
+            let pending = matches!(
+                plan_migration(store, &NOTED)
+                    .await
+                    .expect("plan")
+                    .components[1]
+                    .1,
+                MigrationPlan::Upgrade { .. }
+            );
+            close_test_store(fixture).await;
+            assert_eq!(
+                (refused, pending),
+                (true, test_case.expected_still_pending),
+                "{}: the statement is refused before its migration is recorded",
+                test_case.description
+            );
+        });
+    }
+}
+
+#[test]
+fn given_another_session_holding_the_table_or_the_build_when_a_postgresql_store_opens_then_it_returns_without_waiting()
+ {
+    let test_cases = [
+        HeldConcurrentIndexTestCase {
+            description: "a valid index is left alone while a build or vacuum holds its table",
+            built_before: &NOTED,
+            held: "LOCK TABLE dgn_orders IN SHARE UPDATE EXCLUSIVE MODE",
+            expected_valid_while_held: vec!["dgn_orders_note"],
+            expected_valid_after: vec!["dgn_orders_note"],
+        },
+        HeldConcurrentIndexTestCase {
+            description: "another opener holding the build lock builds the index, and this open skips it",
+            built_before: &NEXT,
+            held: "SELECT pg_advisory_xact_lock({key})",
+            expected_valid_while_held: vec![],
+            expected_valid_after: vec!["dgn_orders_note"],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(Backend::Postgres).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate(store, test_case.built_before)
+                .await
+                .expect("store before the held open");
+            let opened = while_held(store, test_case.held, async {
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(HELD_OPEN_SECONDS),
+                    migrate(store, &NOTED),
+                )
+                .await
+                .is_ok_and(|opened| opened.is_ok())
+            })
+            .await;
+            let while_held_valid = listed_names(store, POSTGRES_VALID_ORDER_INDEXES).await;
+            migrate(store, &NOTED).await.expect("open once released");
+            let after = listed_names(store, POSTGRES_VALID_ORDER_INDEXES).await;
+            close_test_store(fixture).await;
+            let names = |expected: &[&str]| -> Vec<String> {
+                expected.iter().map(|name| (*name).to_owned()).collect()
+            };
+            assert_eq!(
+                (opened, while_held_valid, after),
+                (
+                    true,
+                    names(&test_case.expected_valid_while_held),
+                    names(&test_case.expected_valid_after)
+                ),
+                "{}",
+                test_case.description
+            );
         });
     }
 }

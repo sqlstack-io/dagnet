@@ -2,7 +2,7 @@
 
 use uuid::Uuid;
 
-use crate::migrations::_helpers::concurrent_indexes::build_concurrently;
+use crate::migrations::_helpers::concurrent_indexes::concurrent_builds;
 use crate::migrations::_helpers::plan::{
     component_digest, component_plan, component_version, current_version, migration_plan,
 };
@@ -13,6 +13,7 @@ use crate::migrations::constants::HISTORY_COMPLETE;
 use crate::migrations::models::{Component, Migration, MigrationPlan, Schema};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
+use crate::store::main::build_concurrent_indexes::build_concurrent_indexes;
 use crate::store::main::commit::commit;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
@@ -23,6 +24,7 @@ pub(crate) async fn migrate_with(
     schema: &Schema<'_>,
 ) -> Result<(), ControlError> {
     let postgres = matches!(store, ControlStore::Postgres(_));
+    let builds: Vec<(String, String)> = concurrent_builds(store, schema)?;
     let transaction = begin(store, TransactionMode::Migrate).await?;
     let (transaction, recorded) = recorded_schema(store, transaction).await?;
     let history = migration_plan(
@@ -75,7 +77,7 @@ pub(crate) async fn migrate_with(
         }
     }
     commit(transaction).await?;
-    build_concurrently(store, schema).await
+    build_concurrent_indexes(store, &builds).await
 }
 
 /// Create the history record at `version` and every component at its current version.
