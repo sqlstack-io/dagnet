@@ -32,7 +32,7 @@ export function unrunFact(counts: NodeCounts): string | null {
 	return noneStarted(counts) ? `${plural(counts.notRun, 'selected node')} didn't start` : `${plural(counts.notRun, 'node')} didn't run`;
 }
 
-/** `sqb`'s words start in lower case; on their own they start a sentence. Codes such as `error[D011]` stay as they are. */
+/** `sqb`'s words start in lower case; on their own they start a sentence. Codes such as `error[C900]` stay as they are. */
 export const sentence = (text: string) => (/^[a-z]+ /.test(text) ? `${text[0].toUpperCase()}${text.slice(1)}` : text);
 
 /** Where the run stopped and the error's name, for a line with no room for its words: "couldn't start: PythonNodeDiscoveryError". */

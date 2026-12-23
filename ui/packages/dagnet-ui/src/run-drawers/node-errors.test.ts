@@ -4,7 +4,7 @@ import { errorHeadline, errorTextOf, pythonPlace, tracebackOf } from './node-err
 
 describe('a failed node’s error', () => {
 	it('finds a Python traceback in its text, from its first line, and none in a warehouse error', () => {
-		const printed = 'scoring batch 3\nTraceback (most recent call last):\n  File "models/ml/score.py", line 9, in score\nKeyError: \'segment\'';
+		const printed = 'scoring the third part\nTraceback (most recent call last):\n  File "models/ml/score.py", line 9, in score\nKeyError: \'segment\'';
 		expect([tracebackOf(printed), tracebackOf('Division by zero'), tracebackOf(null)]).toEqual([
 			'Traceback (most recent call last):\n  File "models/ml/score.py", line 9, in score\nKeyError: \'segment\'',
 			null,

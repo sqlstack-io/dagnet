@@ -79,7 +79,7 @@ export function removeToken(q: string, key: TokenKey, value: string): string {
 		.join(' ');
 }
 
-export const TOKEN_HELP: Record<TokenKey, string> = {
+export const FILTER_HELP: Record<TokenKey, string> = {
 	kind: 'kind:job, kind:job_group or kind:adhoc',
 	origin: 'origin:manual, origin:schedule, origin:sensor or origin:rerun',
 	status: 'status:running, status:failed, status:blocked …',

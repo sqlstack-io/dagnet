@@ -9,7 +9,7 @@
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import type { RunTab } from '../runs';
-	import { invalidTokens, parseTokens, removeToken, TOKEN_HELP } from './index';
+	import { invalidTokens, parseTokens, removeToken, FILTER_HELP } from './index';
 	import type { RunsState } from './state.svelte';
 	import type { RangePreset, RunsView } from './types';
 
@@ -99,7 +99,7 @@
 				<div class="help" role="dialog" aria-label="Filter tokens">
 					<p>Type tokens, or click a job, schedule, sensor, person or kind in a row.</p>
 					<dl>
-						{#each Object.entries(TOKEN_HELP) as [key, help] (key)}<div><dt>{key}:</dt><dd>{help}</dd></div>{/each}
+						{#each Object.entries(FILTER_HELP) as [key, help] (key)}<div><dt>{key}:</dt><dd>{help}</dd></div>{/each}
 					</dl>
 					<p class="faint">Repeat a key or use commas for “any of”: <code>status:failed,partial</code>.</p>
 				</div>
@@ -129,7 +129,7 @@
 	{#if tokens.length}
 		<div class="tokens">
 			{#each tokens as t (`${t.key}:${t.value}`)}
-				<span class="token" class:bad={invalid.has(`${t.key}:${t.value}`)} title={invalid.has(`${t.key}:${t.value}`) ? `Not a known value; ${TOKEN_HELP[t.key]}` : undefined}>
+				<span class="token" class:bad={invalid.has(`${t.key}:${t.value}`)} title={invalid.has(`${t.key}:${t.value}`) ? `Not a known value; ${FILTER_HELP[t.key]}` : undefined}>
 					<b>{t.key}</b>{t.value}
 					<Button variant="ghost" size="icon-xs" onclick={() => list.update({ q: removeToken(p.q, t.key, t.value) })} aria-label="Remove filter {t.key}:{t.value}"><XIcon /></Button>
 				</span>

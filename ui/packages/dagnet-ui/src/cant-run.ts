@@ -106,7 +106,7 @@ export function cantRunRows(entries: PlanCantRun[], upstreamOf: (key: string) =>
 }
 
 /**
- * A run node's `D012` message, as a worker writes it and the server lists it: `provider X: A, B not set (missing from
+ * A run node's missing-secret message, as a worker writes it and the server lists it: `provider X: A, B not set (missing from
  * the location's environment and from .env)`. Error redaction can take a variable of a provider named like a secret
  * (`orders_api_key: [REDACTED]`), so the variables come from the run's status reason where it has them.
  */
@@ -145,7 +145,7 @@ export type RunNodeFacts = { runId: string; nodeKey: string; status: RunNodeStat
  * nodes skipped because of those, directly or through another skipped node. Only `runs` the nodes belong to count,
  * so a member's superseded attempt adds nothing. A sink whose provider no node uses has no provider name to show.
  */
-export function runCantRun(nodes: RunNodeFacts[], runs: { id: string; statusReason: string | null }[]): PlanCantRun[] {
+export function runCantRun(nodes: RunNodeFacts[], runs: { id: string; statusReason: string | null }[], missingSecretCode: string): PlanCantRun[] {
 	const shown = new Set(nodes.map((node) => node.runId));
 	const entries = new Map<string, PlanCantRun>();
 	const entryOf = (id: string, provider: string, variables: string[], envFile: string | null) => {
@@ -170,7 +170,7 @@ export function runCantRun(nodes: RunNodeFacts[], runs: { id: string; statusReas
 	const users = new Map<PlanCantRun, Set<string>>();
 	const owner = new Map<string, PlanCantRun>();
 	for (const node of nodes) {
-		if (node.status !== 'failed' || node.errorCode !== 'D012') continue;
+		if (node.status !== 'failed' || node.errorCode !== missingSecretCode) continue;
 		const refusal = refusals.get(node.runId);
 		const said = node.errorMessage ? MISSING_SECRET_MESSAGE.exec(node.errorMessage) : null;
 		// Without a message, as once history is pruned, only a run missing one provider's secrets says whose it was.
