@@ -6,7 +6,9 @@ use crate::test_types::{
     MalformedConcurrentIndexTestCase, MigrationTestCase,
 };
 use dagnet_store::migrations::constants::{CORE, DAGNET_SCHEMA};
-use dagnet_store::migrations::main::{migrate::migrate, plan_migration::plan_migration};
+use dagnet_store::migrations::main::{
+    apply_migrations::apply_migrations, migrate::migrate, plan_migration::plan_migration,
+};
 use dagnet_store::migrations::models::{Component, Migration, MigrationPlan, Schema};
 use dagnet_store::store::main::{begin::begin, commit::commit, query::query};
 use dagnet_store::store::models::TransactionMode;
@@ -84,6 +86,24 @@ const NOTED: Schema<'static> = Schema {
         Component {
             concurrent_indexes: NOTE_INDEX,
             migrations: &[ADD_NOTE, ADD_NOTE_INDEX],
+            ..NEXT.components[1]
+        },
+    ],
+    ..SCHEMA
+};
+/// The migration that brings a second concurrent index, listed after the note index.
+const ADD_KEYED_NOTE_INDEX: Migration = Migration {
+    name: "add_keyed_note_index",
+    ..ADD_NOTE_INDEX
+};
+/// `NOTED` with a second concurrent index listed after the unique note index.
+const NOTED_THEN_KEYED: Schema<'static> = Schema {
+    components: &[
+        SCHEMA.components[0],
+        Component {
+            concurrent_indexes: "CREATE UNIQUE INDEX IF NOT EXISTS {prefix}orders_note ON {prefix}orders(note); \
+                CREATE INDEX IF NOT EXISTS {prefix}orders_keyed_note ON {prefix}orders(id, note)",
+            migrations: &[ADD_NOTE, ADD_NOTE_INDEX, ADD_KEYED_NOTE_INDEX],
             ..NEXT.components[1]
         },
     ],
@@ -546,15 +566,26 @@ fn given_another_session_holding_the_table_or_the_build_when_a_postgresql_store_
 }
 
 #[test]
-fn given_a_concurrent_build_that_fails_when_a_postgresql_store_opens_then_the_open_succeeds_and_a_later_open_builds_it()
+fn given_a_concurrent_build_that_fails_when_a_postgresql_store_migrates_then_an_open_succeeds_an_explicit_migration_fails_and_a_later_open_builds_it()
  {
-    let test_cases = [FailedConcurrentBuildTestCase {
-        description: "a unique index over duplicate notes",
-        blocking_rows: "INSERT INTO dgn_orders (id, note) VALUES (1, 'same'), (2, 'same')",
-        clearing: "DELETE FROM dgn_orders WHERE id = 2",
-        expected_valid_after_failure: vec![],
-        expected_valid_after_retry: vec!["dgn_orders_note"],
-    }];
+    let test_cases = [
+        FailedConcurrentBuildTestCase {
+            description: "a unique index over duplicate notes",
+            schema: &NOTED,
+            blocking_rows: "INSERT INTO dgn_orders (id, note) VALUES (1, 'same'), (2, 'same')",
+            clearing: "DELETE FROM dgn_orders WHERE id = 2",
+            expected_valid_after_failure: vec![],
+            expected_valid_after_retry: vec!["dgn_orders_note"],
+        },
+        FailedConcurrentBuildTestCase {
+            description: "an index listed after the one that fails",
+            schema: &NOTED_THEN_KEYED,
+            blocking_rows: "INSERT INTO dgn_orders (id, note) VALUES (1, 'same'), (2, 'same')",
+            clearing: "DELETE FROM dgn_orders WHERE id = 2",
+            expected_valid_after_failure: vec!["dgn_orders_keyed_note"],
+            expected_valid_after_retry: vec!["dgn_orders_keyed_note", "dgn_orders_note"],
+        },
+    ];
     for test_case in test_cases {
         run(async {
             let Some(fixture) = open_test_store(Backend::Postgres).await else {
@@ -563,10 +594,11 @@ fn given_a_concurrent_build_that_fails_when_a_postgresql_store_opens_then_the_op
             let store = &fixture.store;
             migrate(store, &NEXT).await.expect("store before the index");
             let blocked = run_outside_transaction(store, &[test_case.blocking_rows]).await;
-            let opened = migrate(store, &NOTED).await.is_ok();
+            let opened = migrate(store, test_case.schema).await.is_ok();
             let after_failure = listed_names(store, POSTGRES_VALID_ORDER_INDEXES).await;
+            let applied = apply_migrations(store, test_case.schema).await.is_ok();
             let cleared = run_outside_transaction(store, &[test_case.clearing]).await;
-            let reopened = migrate(store, &NOTED).await.is_ok();
+            let reopened = migrate(store, test_case.schema).await.is_ok();
             let after_retry = listed_names(store, POSTGRES_VALID_ORDER_INDEXES).await;
             close_test_store(fixture).await;
             let names = |expected: &[&str]| -> Vec<String> {
@@ -577,6 +609,7 @@ fn given_a_concurrent_build_that_fails_when_a_postgresql_store_opens_then_the_op
                     blocked,
                     opened,
                     after_failure,
+                    applied,
                     cleared,
                     reopened,
                     after_retry
@@ -585,11 +618,12 @@ fn given_a_concurrent_build_that_fails_when_a_postgresql_store_opens_then_the_op
                     Vec::new(),
                     true,
                     names(&test_case.expected_valid_after_failure),
+                    false,
                     Vec::new(),
                     true,
                     names(&test_case.expected_valid_after_retry)
                 ),
-                "{}: the open that can't build the index still succeeds, and a later one builds it",
+                "{}: an open that can't build the index still succeeds and builds the others, an explicit migration fails, and a later open builds it",
                 test_case.description
             );
         });

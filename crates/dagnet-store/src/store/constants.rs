@@ -60,6 +60,8 @@ pub const CHANGE_RELISTEN_LONGEST: std::time::Duration = std::time::Duration::fr
 /// The connections a server's default pool adds for each worker its launchers may run at once.
 pub(crate) const POOL_CONNECTIONS_PER_WORKER: u32 = 2;
 
+/// What a concurrent index failure log line names when the builds failed before any one index was tried.
+pub const EVERY_INDEX: &str = "all";
 /// Whether the PostgreSQL index named `$1` is valid; no row when there is none.
 pub const INDEX_STATE: &str =
     "SELECT i.indisvalid FROM pg_index i WHERE i.indexrelid = to_regclass($1)";

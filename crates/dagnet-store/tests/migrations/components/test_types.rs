@@ -65,6 +65,7 @@ pub(crate) struct MalformedConcurrentIndexTestCase {
 }
 pub(crate) struct FailedConcurrentBuildTestCase {
     pub(crate) description: &'static str,
+    pub(crate) schema: &'static Schema<'static>,
     /// Rows that make the build fail, written before the open, and the statement that clears them after it.
     pub(crate) blocking_rows: &'static str,
     pub(crate) clearing: &'static str,
