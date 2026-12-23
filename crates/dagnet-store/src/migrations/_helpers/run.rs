@@ -2,6 +2,7 @@
 
 use uuid::Uuid;
 
+use crate::migrations::_helpers::concurrent_indexes::concurrent_builds;
 use crate::migrations::_helpers::plan::{
     component_digest, component_plan, component_version, current_version, migration_plan,
 };
@@ -12,16 +13,18 @@ use crate::migrations::constants::HISTORY_COMPLETE;
 use crate::migrations::models::{Component, Migration, MigrationPlan, Schema};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
+use crate::store::main::build_concurrent_indexes::build_concurrent_indexes;
 use crate::store::main::commit::commit;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
-/// Create `schema` or apply its pending migrations in one transaction, then add any missing additive indexes.
+/// Create `schema` or apply its pending migrations in one transaction, then add any missing additive indexes, and on PostgreSQL build the concurrent ones once it commits.
 pub(crate) async fn migrate_with(
     store: &ControlStore,
     schema: &Schema<'_>,
 ) -> Result<(), ControlError> {
     let postgres = matches!(store, ControlStore::Postgres(_));
+    let builds: Vec<(String, String)> = concurrent_builds(store, schema)?;
     let transaction = begin(store, TransactionMode::Migrate).await?;
     let (transaction, recorded) = recorded_schema(store, transaction).await?;
     let history = migration_plan(
@@ -63,12 +66,18 @@ pub(crate) async fn migrate_with(
         }
     }
     for component in schema.components {
-        for statement in statements(component.indexes) {
+        let in_transaction: &[&str] = if postgres {
+            &[component.indexes]
+        } else {
+            &[component.indexes, component.concurrent_indexes]
+        };
+        for statement in in_transaction.iter().flat_map(|sql| statements(sql)) {
             (transaction, _) =
                 query(transaction, &render(schema, store, statement), vec![]).await?;
         }
     }
-    commit(transaction).await
+    commit(transaction).await?;
+    build_concurrent_indexes(store, &builds).await
 }
 
 /// Create the history record at `version` and every component at its current version.

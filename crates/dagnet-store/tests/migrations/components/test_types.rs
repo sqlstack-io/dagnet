@@ -1,4 +1,5 @@
 use crate::store_test_types::Backend;
+use dagnet_store::migrations::models::Schema;
 
 pub(crate) struct MigrationTestCase {
     pub(crate) description: &'static str,
@@ -37,4 +38,28 @@ pub(crate) struct StoreUpgradeTestCase {
     pub(crate) backend: Backend,
     pub(crate) list_indexes: &'static str,
     pub(crate) expected_indexes: Vec<&'static str>,
+}
+pub(crate) struct ConcurrentIndexTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Statements run outside a transaction before the index arrives, such as a concurrent build that fails and leaves the index invalid.
+    pub(crate) interrupted_build: &'static [&'static str],
+    /// Lists the store's valid indexes on the orders table as `name`.
+    pub(crate) list_valid_indexes: &'static str,
+    pub(crate) expected_failed_statements: Vec<usize>,
+    pub(crate) expected_valid_indexes: Vec<&'static str>,
+}
+pub(crate) struct HeldConcurrentIndexTestCase {
+    pub(crate) description: &'static str,
+    /// The schema the store is at before the held open.
+    pub(crate) built_before: &'static Schema<'static>,
+    /// What another session holds in an open transaction during the open; `{key}` is the build lock.
+    pub(crate) held: &'static str,
+    pub(crate) expected_valid_while_held: Vec<&'static str>,
+    pub(crate) expected_valid_after: Vec<&'static str>,
+}
+pub(crate) struct MalformedConcurrentIndexTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_still_pending: bool,
 }
