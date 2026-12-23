@@ -347,7 +347,7 @@ impl OutputCaptureDispatcher {
     #[new]
     #[pyo3(signature = (**options))]
     fn new(py: Python<'_>, options: Option<Bound<'_, PyDict>>) -> PyResult<Self> {
-        let options = crate::bindings::_helpers::python::bridge::KeywordArguments::read(
+        let options = crate::bindings::models::KeywordArguments::read(
             py,
             "OutputCaptureDispatcher",
             options,

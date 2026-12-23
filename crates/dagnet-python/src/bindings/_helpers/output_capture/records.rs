@@ -1,6 +1,6 @@
 //! Command-output record validation, wire JSON and the integration's invocation context.
 
-use crate::bindings::_helpers::output_capture::invocation_context::invocation_context;
+use crate::bindings::main::invocation_context::invocation_context;
 use dagnet_core::command_output::constants::{
     COMMAND_OUTPUT_LOSS_RECORD_TYPE, COMMAND_OUTPUT_RECORD_TYPE, CURRENT_SCHEMA_VERSION,
     MAX_INVOCATION_CONTEXT_DEPTH,

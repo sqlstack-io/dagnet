@@ -1,6 +1,5 @@
 //! Access Python dataclasses lazily, after the extension has finished importing.
 
-use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::{
     Bound, PyAny, PyAnyMethods, PyDictMethods, PyErr, PyModule, PyModuleMethods, PyResult, Python,
 };
@@ -69,53 +68,4 @@ pub(crate) fn add_functions<'py>(
         module.add_function(function)?;
     }
     Ok(())
-}
-pub(crate) struct KeywordArguments<'py> {
-    values: Bound<'py, PyDict>,
-}
-
-impl<'py> KeywordArguments<'py> {
-    /// Accept `options` for `function`, rejecting missing `required` and unknown names.
-    pub(crate) fn read(
-        py: Python<'py>,
-        function: &str,
-        options: Option<Bound<'py, PyDict>>,
-        (required, optional): (&[&str], &[&str]),
-    ) -> PyResult<Self> {
-        let values: Bound<'py, PyDict> = options.unwrap_or_else(|| PyDict::new(py));
-        for name in values.keys() {
-            let name: String = name.extract()?;
-            if !required.contains(&name.as_str()) && !optional.contains(&name.as_str()) {
-                return Err(PyTypeError::new_err(format!(
-                    "{function}() got an unexpected keyword argument '{name}'"
-                )));
-            }
-        }
-        for name in required {
-            if !values.contains(*name)? {
-                return Err(PyTypeError::new_err(format!(
-                    "{function}() missing 1 required keyword-only argument: '{name}'"
-                )));
-            }
-        }
-        Ok(Self { values })
-    }
-
-    /// Whether the argument `name` was passed.
-    pub(crate) fn contains(&self, name: &str) -> PyResult<bool> {
-        self.values.contains(name)
-    }
-
-    /// The argument `name`, or `None` when it was not passed.
-    pub(crate) fn optional(&self, name: &str) -> PyResult<Option<Bound<'py, PyAny>>> {
-        self.values.get_item(name)
-    }
-
-    pub(crate) fn value(&self, name: &str) -> PyResult<Bound<'py, PyAny>> {
-        let py: Python<'py> = self.values.py();
-        Ok(self
-            .values
-            .get_item(name)?
-            .unwrap_or_else(|| py.None().into_bound(py)))
-    }
 }

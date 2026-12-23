@@ -13,7 +13,7 @@ use pyo3::types::PyDict;
 use crate::bindings::_helpers::python::host::host;
 
 /// Validated opaque invocation metadata supplied by an integration through the environment.
-pub(crate) fn invocation_context<'py>(
+pub fn invocation_context<'py>(
     py: Python<'py>,
     environment: Option<Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {

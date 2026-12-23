@@ -77,7 +77,7 @@ fn sql_log_record<'py>(
     py: Python<'py>,
     request: Option<Bound<'py, PyDict>>,
 ) -> PyResult<(String, Bound<'py, PyDict>)> {
-    let request = crate::bindings::_helpers::python::bridge::KeywordArguments::read(
+    let request = crate::bindings::models::KeywordArguments::read(
         py,
         "sql_log_record",
         request,
@@ -200,7 +200,7 @@ fn route_diagnostic_log_record<'py>(
     py: Python<'py>,
     request: Option<Bound<'py, PyDict>>,
 ) -> PyResult<Option<Bound<'py, PyDict>>> {
-    let request = crate::bindings::_helpers::python::bridge::KeywordArguments::read(
+    let request = crate::bindings::models::KeywordArguments::read(
         py,
         "route_diagnostic_log_record",
         request,

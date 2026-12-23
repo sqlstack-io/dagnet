@@ -14,10 +14,10 @@ use crate::bindings::_helpers::lifecycle_events::register_envelopes::register_en
 use crate::bindings::_helpers::lifecycle_events::register_validation::register_validation;
 use crate::bindings::_helpers::output_capture::register_dispatcher::register_dispatcher;
 use crate::bindings::_helpers::output_capture::register_records::register_records;
-use crate::bindings::_helpers::python::bridge::KeywordArguments;
 use crate::bindings::_helpers::python::host::install;
 use crate::bindings::constants::SHARED_CLASSES;
 use crate::bindings::models::BindingHost;
+use crate::bindings::models::KeywordArguments;
 use crate::runtime::main::retry_exceptions::retry_exceptions;
 
 #[pyfunction(signature = (**options))]

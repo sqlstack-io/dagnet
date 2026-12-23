@@ -156,6 +156,11 @@ rule = "FPRSL105"
 path = "crates/dagnet-selector-syntax/src/selector/main/selector_kinds_json.rs"
 reason = "The web UI's WebAssembly build of the selector parser (ui/wasm/selector-syntax) imports it; that build is its own Cargo workspace, outside the crates this policy reads."
 
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-python/src/bindings/main/invocation_context.rs"
+reason = "Host extensions such as SQLBuild read the invocation context natively for their own run history and command payloads; those hosts live outside this workspace."
+
 [targets.rust.rule_options.FPRSR311]
 allowed_entries = [
     "Cargo.toml",

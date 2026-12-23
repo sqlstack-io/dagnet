@@ -36,11 +36,11 @@ use crate::bindings::_helpers::compute_logs::conversion::metadata_model;
 use crate::bindings::_helpers::compute_logs::conversion::rejection;
 use crate::bindings::_helpers::compute_logs::conversion::storage_error;
 use crate::bindings::_helpers::compute_logs::conversion::stream_index;
-use crate::bindings::_helpers::python::bridge::KeywordArguments;
 use crate::bindings::_helpers::python::bridge::call_with;
 use crate::bindings::_helpers::python::bridge::host_entry;
 use crate::bindings::_helpers::python::bridge::imported;
 use crate::bindings::_helpers::python::host::host;
+use crate::bindings::models::KeywordArguments;
 
 const DIAGNOSTICS_STREAM: usize = 2;
 
