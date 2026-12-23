@@ -4,6 +4,7 @@ import { ApiError } from '@sqlstack/dagnet-ui/api-errors';
 import { outputLive, pageQuery, SEARCH_PARTS, toNodeOutputIndex, toNodeOutputPage, type NodeOutputAt, type OutputWire as Wire } from '@sqlstack/dagnet-ui/output-wire';
 import type { NodeOutputMatches, NodeOutputSearch } from '@sqlstack/dagnet-ui/node-output';
 import { RUN_WINDOW, runRowPageOver, runTabCountsOf, toRun, windowEnd, type RunListingWire, type RunRowPage, type RunWire } from '@sqlstack/dagnet-ui/run-wire';
+import type { Run } from '@sqlstack/dagnet-ui/runs';
 import type { RunNode, RunRowQuery, RunTabCounts } from '@sqlstack/dagnet-ui/runs';
 
 type Scope = { locationId: string; target: string };
@@ -112,3 +113,23 @@ export const outputClient = {
 		return `/api/control${runPath(scope, runId)}/output/download?${queryOf({ node: nodeKey })}`;
 	}
 };
+
+/** One node of a run, as the run's node list sends it. */
+export type RunNodeWire = { node_key: string; status: string; started_at: string | null; ended_at: string | null; error_code: string | null; warning_count: number; skipped_because_of: string | null };
+
+/** A run, its job runs, and each one's nodes; null for a run the server doesn't know. */
+export async function readRun(scope: Scope, runId: string): Promise<{ run: Run; children: Run[]; nodes: (RunNodeWire & { runId: string })[] } | null> {
+	let family: { runs: RunWire[] };
+	try {
+		family = await read(`${runPath(scope, runId)}/family`);
+	} catch (error) {
+		if (error instanceof ApiError && error.status === 404) return null;
+		throw error;
+	}
+	const runs = family.runs.map((r) => toRun(r, scope.locationId, family.runs.filter((c) => c.parent_run_id === r.run_id).length));
+	const run = runs.find((r) => r.id === runId);
+	if (!run) return null;
+	const children = runs.filter((r) => r.parentRunId === runId);
+	const nodes = await Promise.all([run, ...children].map(async (r) => (await read<RunNodeWire[]>(`${runPath(scope, r.id)}/nodes`)).map((n) => ({ ...n, runId: r.id }))));
+	return { run, children, nodes: nodes.flat() };
+}
