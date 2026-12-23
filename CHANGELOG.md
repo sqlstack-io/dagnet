@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/sqlstack-io/dagnet/compare/v0.8.0...v0.9.0) (2026-12-23)
+
+
+### Features
+
+* let host extensions register DagNet's shared Python bindings ([#35](https://github.com/sqlstack-io/dagnet/issues/35)) ([6394a0e](https://github.com/sqlstack-io/dagnet/commit/6394a0e0dd38f8c5ef5096ed3ac00c60cac65f3c))
+
 ## [0.8.0](https://github.com/sqlstack-io/dagnet/compare/v0.7.0...v0.8.0) (2026-12-22)
 
 
