@@ -1,3 +1,4 @@
+pub mod advance_group;
 pub mod group_skipped_versions;
 pub mod load_group;
 pub mod member_dependencies;

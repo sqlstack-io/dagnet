@@ -627,38 +627,38 @@ pub struct Takeover {
 
 /// Virtual parents and physical children use the same lifecycle evidence during group progress.
 #[derive(Debug, serde::Deserialize)]
-pub(crate) struct JobGroupRun<R> {
-    pub(crate) request_json: R,
-    pub(crate) queued_at: chrono::DateTime<chrono::Utc>,
+pub struct JobGroupRun<R> {
+    pub request_json: R,
+    pub queued_at: chrono::DateTime<chrono::Utc>,
     #[serde(default)]
-    pub(crate) ignored_audit_failures: i64,
+    pub ignored_audit_failures: i64,
     #[serde(flatten)]
-    pub(crate) state: crate::runs::models::ChangingRun,
+    pub state: crate::runs::models::ChangingRun,
 }
 
 /// A group member whose stored request no longer decodes, as its own columns say: it counts with the group's other members by its job and status, and runs, retries and admits nothing.
 #[derive(Debug, serde::Deserialize)]
-pub(crate) struct UnreadableMember {
-    pub(crate) run_id: uuid::Uuid,
-    pub(crate) job_key: String,
+pub struct UnreadableMember {
+    pub run_id: uuid::Uuid,
+    pub job_key: String,
     #[serde(default)]
-    pub(crate) ignored_audit_failures: i64,
+    pub ignored_audit_failures: i64,
     #[serde(flatten)]
-    pub(crate) state: crate::runs::models::ChangingRun,
+    pub state: crate::runs::models::ChangingRun,
 }
 
 #[derive(Debug)]
-pub(crate) struct JobGroupContext<H: crate::runs::types::RunHost> {
-    pub(crate) parent: JobGroupRun<H::Request>,
+pub struct JobGroupContext<H: crate::runs::types::RunHost> {
+    pub parent: JobGroupRun<H::Request>,
     /// The members whose stored request decodes.
-    pub(crate) children: Vec<JobGroupRun<H::Request>>,
+    pub children: Vec<JobGroupRun<H::Request>>,
     /// The members whose stored request doesn't.
-    pub(crate) unreadable: Vec<UnreadableMember>,
-    pub(crate) definitions: H::Definitions,
+    pub unreadable: Vec<UnreadableMember>,
+    pub definitions: H::Definitions,
     /// When a schedule or sensor had the group run start, which members' `start_by` counts from; `None` when a person started it or no member has one.
-    pub(crate) started_for: Option<chrono::DateTime<chrono::Utc>>,
+    pub started_for: Option<chrono::DateTime<chrono::Utc>>,
     /// The member attempts in the group run that a person started, which ignore `start_by`: a person's retry, and any automatic retry of one; read only when `started_for` is set.
-    pub(crate) started_by_person: BTreeSet<uuid::Uuid>,
+    pub started_by_person: BTreeSet<uuid::Uuid>,
 }
 
 impl<H: crate::runs::types::RunHost> JobGroupContext<H> {

@@ -1,6 +1,6 @@
 //! A virtual parent advances only from durable child evidence under the scheduler's fence.
 
-use crate::runs::models::{JobGroupContext, JobGroupRun};
+use crate::runs::models::JobGroupContext;
 use crate::runs::types::{ChangeRequestFields, MemberSkip, RunRecordFields};
 use crate::runs::types::{ListedNodeFields, RunChangeKind, RunHost, RunRequestFields};
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,13 +10,9 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::runs::_helpers::groups::admission::{admitted, limit_waiters};
-use crate::runs::_helpers::groups::context::{
-    advance_rows, member_page, page_context, with_members,
-};
 use crate::runs::_helpers::groups::decisions::{
-    GroupStep, cancelled_after_failure, cancelled_members, group_finished, group_node_results,
-    group_step, group_verdict, ignored_audit_failures, member_node_rows, member_skipped,
-    members_to_skip, skip_reason,
+    cancelled_after_failure, cancelled_members, group_finished, group_node_results, group_verdict,
+    ignored_audit_failures, member_node_rows, member_skipped, skip_reason,
 };
 use crate::runs::_helpers::groups::member_failures::member_failures;
 use crate::runs::_helpers::groups::reason::group_reason;
@@ -29,7 +25,6 @@ use crate::runs::main::claims::reserve_claims::reserve_claims;
 use crate::runs::main::liveness::cancellations::cancellations;
 use crate::runs::main::queue::admission_limits::admission_limits;
 use crate::runs::main::queue::earlier_waiter_blocks::earlier_waiter_blocks;
-use crate::runs::main::queue::unreadable_run_id::unreadable_run_id;
 use crate::runs::models::ChangingRun;
 use crate::runs::models::RunKind;
 use dagnet_store::store::errors::ControlError;
@@ -67,94 +62,8 @@ pub(crate) async fn group_change<H: RunHost>(
     .await
 }
 
-/// Advance one member page after `after`. Return the last member for another page, or the parent ID to finish a settled group in a separate turn after its admission attempt.
-pub(crate) async fn advance_group<H: RunHost>(
-    transaction: ControlTransaction,
-    (parent_id, after, origin): (Uuid, Option<Uuid>, Option<&str>),
-    limits: &BTreeMap<String, NonZeroU32>,
-    eligible: Option<&BTreeSet<(Uuid, String)>>,
-) -> Result<(ControlTransaction, Option<Uuid>), ControlError> {
-    let (mut transaction, mut rows) = advance_rows::<H>(transaction, parent_id).await?;
-    let Some(first) = rows.first() else {
-        let (transaction, rows) = query(
-            transaction,
-            "SELECT run_id FROM {prefix}runs WHERE run_id=$1 AND kind='group'",
-            vec![Parameter::Id(parent_id)],
-        )
-        .await?;
-        if rows.is_empty() {
-            return Err(ControlError::Invalid("group run is missing".into()));
-        }
-        H::log(&format!(
-            "group_parent_locked run_id={parent_id} action=retry_next_pass"
-        ));
-        return Ok((transaction, None));
-    };
-    let settled = first["settled"].as_i64() == Some(1);
-    let unsuccessful = first["unsuccessful"].as_i64() == Some(1);
-    let parent: JobGroupRun<H::Request> = decode_row(first.clone())?;
-    let step = group_step::<H>(&parent, transaction.now);
-    if step == GroupStep::Ended {
-        return Ok((transaction, None));
-    }
-    rows.retain(|row| !row["kind"].is_null());
-    let definitions = H::decode_definitions(parent.request_json.snapshot_id(), rows).await?;
-    if settled && (step != GroupStep::Start || after == Some(parent_id)) {
-        let (transaction, group) = with_members::<H>(transaction, (parent, definitions)).await?;
-        return Ok((finish_group::<H>(transaction, &group, origin).await?, None));
-    }
-    let mut next = None;
-    match step {
-        GroupStep::Ended | GroupStep::Wait => {}
-        GroupStep::Cancel => {
-            let page;
-            (transaction, page, next) = member_page(transaction, (parent_id, after), true).await?;
-            for run_id in page
-                .iter()
-                .filter_map(|row| unreadable_run_id(row, "a group member to cancel"))
-            {
-                transaction = group_change::<H>(
-                    transaction,
-                    (
-                        run_id,
-                        H::Change::cancel_requested(
-                            "system:group".into(),
-                            "parent group cancellation requested".into(),
-                        ),
-                    ),
-                    origin,
-                )
-                .await?;
-            }
-        }
-        GroupStep::Skip if unsuccessful => {
-            let page;
-            (transaction, page, next) = member_page(transaction, (parent_id, after), false).await?;
-            let (group, paged);
-            (transaction, group, paged) =
-                page_context::<H>(transaction, (parent, definitions), page).await?;
-            let skips: Vec<MemberSkip<'_, H::Request>> = members_to_skip::<H>(&group)
-                .into_iter()
-                .filter(|(request, _)| paged.contains(&request.run_id()))
-                .collect();
-            transaction = skip_blocked_members::<H>(transaction, skips, origin).await?;
-        }
-        GroupStep::Skip => {}
-        GroupStep::Start => {
-            let (group, held_back);
-            (transaction, group) = with_members::<H>(transaction, (parent, definitions)).await?;
-            (transaction, held_back) =
-                start_group::<H>(transaction, (&group, origin), limits, eligible).await?;
-            if !held_back && settled {
-                return Ok((transaction, Some(parent_id)));
-            }
-        }
-    }
-    Ok((transaction, next))
-}
-
 /// Starts the queued group once its members' write claims are reserved; whether an earlier waiter for the same limits goes first instead, so nothing else happens to the group this time.
-async fn start_group<H: RunHost>(
+pub(crate) async fn start_group<H: RunHost>(
     transaction: ControlTransaction,
     (group, origin): (&JobGroupContext<H>, Option<&str>),
     limits: &BTreeMap<String, NonZeroU32>,
@@ -197,7 +106,7 @@ async fn start_group<H: RunHost>(
 }
 
 /// End each queued member whose policy is `skip` once a job it depends on ended without success, naming who cancelled that job when someone did. Its nodes end skipped together, in statements that do not grow with their number; a failed audit it was to rerun alone has no node row, so it simply doesn't run.
-async fn skip_blocked_members<H: RunHost>(
+pub(crate) async fn skip_blocked_members<H: RunHost>(
     mut transaction: ControlTransaction,
     skips: Vec<MemberSkip<'_, H::Request>>,
     origin: Option<&str>,
@@ -227,7 +136,7 @@ async fn skip_blocked_members<H: RunHost>(
 }
 
 /// Store the group's node results from its members, in statements that do not grow with their number, then end it with the verdict `group_verdict` gives.
-async fn finish_group<H: RunHost>(
+pub(crate) async fn finish_group<H: RunHost>(
     transaction: ControlTransaction,
     group: &JobGroupContext<H>,
     origin: Option<&str>,

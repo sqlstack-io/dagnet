@@ -1,5 +1,6 @@
 //! The smallest host the generic run core accepts: plain runs with no definitions, groups or retries.
 
+use crate::location_helpers::create_location;
 use crate::runs::test_types::{
     FakeChange, FakeChangeRequest, FakeClaim, FakeHost, FakeNode, FakeNodes, FakeRecord,
     FakeRequest,
@@ -16,12 +17,12 @@ use dagnet_server::runs::types::{
     RunChangeKind, RunRecordFields, RunRequestFields, StopEvent, WorkerClaim,
 };
 use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::{ControlStore, Parameter};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
-/// A plain run of `selection` at one location target.
-/// The changes the core itself makes, and the ones a worker reports in these tests.
-/// A run as listings read it.
 impl AdmissionRequest for FakeRequest {
     fn ready_at(&self, now: chrono::DateTime<chrono::Utc>) -> bool {
         self.retry.is_none_or(|retry| retry.not_before <= now)
@@ -429,6 +430,8 @@ impl dagnet_server::runs::types::ListedRunNodesFields for FakeNodes {
     }
 }
 
+pub(crate) const TARGET: &str = "local";
+
 type Transaction = dagnet_store::store::models::ControlTransaction;
 
 /// Append one event, as SQLBuild's Recall store does: a repeat of the same fact is no change, and a different fact under its ID conflicts.
@@ -436,11 +439,9 @@ async fn append(
     transaction: Transaction,
     event: &dagnet_server::events::models::ControlEvent<'_>,
 ) -> Result<(Transaction, dagnet_server::runs::models::AppendedEvent), ControlError> {
-    use dagnet_store::store::main::query::query;
-    use dagnet_store::store::models::Parameter;
     let digest =
         dagnet_core::digest::main::sha256_hex::sha256_hex(event.payload.to_string().as_bytes());
-    let (transaction, rows) = query(
+    let (transaction, inserted) = query(
         transaction,
         "INSERT INTO {prefix}lifecycle_event_log (event_id, schema_version, producer, event_type, \
          occurred_at, received_at, invocation_id, run_id, payload_json, content_digest) \
@@ -457,17 +458,7 @@ async fn append(
         ],
     )
     .await?;
-    if let Some(storage_id) = rows.first().and_then(|row| row["storage_id"].as_i64()) {
-        return Ok((
-            transaction,
-            dagnet_server::runs::models::AppendedEvent {
-                inserted: true,
-                storage_id: Some(storage_id),
-                conflicting: false,
-            },
-        ));
-    }
-    let (transaction, rows) = query(
+    let (transaction, same) = query(
         transaction,
         "SELECT storage_id FROM {prefix}lifecycle_event_log WHERE event_id=$1 AND content_digest=$2",
         vec![
@@ -476,11 +467,11 @@ async fn append(
         ],
     )
     .await?;
-    let storage_id = rows.first().and_then(|row| row["storage_id"].as_i64());
+    let storage_id = same.first().and_then(|row| row["storage_id"].as_i64());
     Ok((
         transaction,
         dagnet_server::runs::models::AppendedEvent {
-            inserted: false,
+            inserted: !inserted.is_empty(),
             storage_id,
             conflicting: storage_id.is_none(),
         },
@@ -778,4 +769,90 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
         }
         Ok((transaction, appended))
     }
+}
+
+/// A published snapshot at a new location, and one queued plain run of it.
+pub(crate) async fn queued_run(store: &ControlStore) -> (Uuid, Uuid) {
+    let location_id = create_location(store, "orders", "tester")
+        .await
+        .expect("location");
+    let snapshot_id = Uuid::now_v7();
+    let request = FakeRequest {
+        run_id: Uuid::now_v7(),
+        snapshot_id,
+        location_id,
+        target: TARGET.into(),
+        selection: BTreeSet::from(["orders".to_owned()]),
+        requested_by: "tester".into(),
+        pools: BTreeMap::new(),
+        retry: None,
+        stale_reads: Vec::new(),
+    };
+    let run_id = request.run_id;
+    let stored = serde_json::to_value(&request).expect("request");
+    write(store, move |transaction| async move {
+        let now = transaction.now;
+        let (transaction, _) = query(
+            transaction,
+            "INSERT INTO {prefix}snapshots (snapshot_id, location_id, target, generation, git_dirty, \
+             environment_hash, {prefix}version, manifest_digest, published_at) \
+             VALUES ($1, $2, $3, 1, $4, 'e', '0', 'm', $5)",
+            vec![
+                Parameter::Id(snapshot_id),
+                Parameter::Id(location_id),
+                Parameter::Text(TARGET.into()),
+                Parameter::Boolean(false),
+                Parameter::Time(now),
+            ],
+        )
+        .await?;
+        let (transaction, _) = query(
+            transaction,
+            "INSERT INTO {prefix}current_snapshots (location_id, target, snapshot_id) VALUES ($1, $2, $3)",
+            vec![
+                Parameter::Id(location_id),
+                Parameter::Text(TARGET.into()),
+                Parameter::Id(snapshot_id),
+            ],
+        )
+        .await?;
+        query(
+            transaction,
+            "INSERT INTO {prefix}runs (run_id, location_id, target, snapshot_id, kind, origin, root_run_id, \
+             requested_by, selection_json, request_json, write_set_digest, status, queued_at, \
+             node_counts_json, last_event_storage_id) \
+             VALUES ($1, $2, $3, $4, 'adhoc', 'manual', $1, 'tester', $5, $6, 'w', 'queued', $7, $8, 0)",
+            vec![
+                Parameter::Id(run_id),
+                Parameter::Id(location_id),
+                Parameter::Text(TARGET.into()),
+                Parameter::Id(snapshot_id),
+                Parameter::Json(serde_json::json!(["orders"])),
+                Parameter::Json(stored),
+                Parameter::Time(now),
+                Parameter::Json(serde_json::json!({})),
+            ],
+        )
+        .await
+    })
+    .await
+    .expect("seed the queued run");
+    (location_id, run_id)
+}
+
+pub(crate) async fn stored_run(store: &ControlStore, run_id: Uuid) -> serde_json::Value {
+    write(store, move |transaction| async move {
+        query(
+            transaction,
+            "SELECT status, worker_instance, ended_at FROM {prefix}runs WHERE run_id=$1",
+            vec![Parameter::Id(run_id)],
+        )
+        .await
+    })
+    .await
+    .expect("read the run")
+    .into_iter()
+    .next()
+    .map(|row| serde_json::to_value(row).expect("row"))
+    .expect("the run")
 }
