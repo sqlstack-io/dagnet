@@ -891,6 +891,11 @@ scheduler_event_days = 30
         assert not separate["joined"] and separate["run_id"] != waiting["run_id"], separate
         urgent = launch({**manual, "run_id": str(uuid4()), "snapshot": "my_branch", "priority": 5})
         assert urgent[0] == 200 and urgent[1]["run_id"] != waiting["run_id"], urgent
+        narrowed = {
+            "run_id": str(uuid4()), "source_run_id": queued["run_id"], "from_failure": False,
+            "reason": "orders only", "priority": 0, "nodes": ["asset:orders"],
+        }
+        assert change("rerun", narrowed) == (200, {"applied": True})
         (project / "python/nodes/returns.py").write_text(
             "from dagnet.assets import asset\n\n\n"
             '@asset(tags=["daily"])\ndef returns(ctx):\n    """Count returns."""\n    return 3\n'
@@ -934,6 +939,18 @@ scheduler_event_days = 30
         built = {node["node_key"] for node in read(f"/runs/{separate['run_id']}/nodes")}
         assert built == {"asset:orders", "check:counted"}, built
         print("PASS waiting run moves to the newest generation")
+        wait_for(
+            lambda: db.execute(
+                "SELECT 1 FROM dgn_runs WHERE run_id=? AND status='success' "
+                "AND snapshot_id=(SELECT snapshot_id FROM dgn_runs WHERE run_id=?)",
+                (narrowed["run_id"], queued["run_id"]),
+            ).fetchone(),
+            server,
+            seconds=150,
+        )
+        built = [node["node_key"] for node in read(f"/runs/{narrowed['run_id']}/nodes")]
+        assert built == ["asset:orders"], built
+        print("PASS a waiting rerun keeps its source's generation and nodes")
         print("PASS identical waiting runs join")
         config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
         stop(server)

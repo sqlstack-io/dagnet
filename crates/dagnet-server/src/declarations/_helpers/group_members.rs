@@ -26,7 +26,7 @@ pub(crate) fn member_selections(
     Ok(selections)
 }
 
-/// Each member's `wait_for` exclusions, and its failure policy and start times; a time without a zone is read in `zone`, the group schedule's.
+/// Each member's `wait_for` exclusions, and its failure policy and start times; a time without a zone is read in `zone`, the group schedule's. A member is skipped when one it waits for doesn't succeed unless it says to run anyway: the asset worker can't skip only the nodes downstream of a failure, so `partial` is refused.
 pub(crate) fn member_policies(
     group: &AuthoredJobGroup,
     selections: &BTreeMap<String, BTreeSet<String>>,
@@ -48,16 +48,20 @@ pub(crate) fn member_policies(
             ))
         })
         .collect();
-    let group_failure: DependencyFailure = group.dependencies.on_failure.unwrap_or_default();
+    let group_failure: Option<DependencyFailure> = group.dependencies.on_failure;
     let mut policies = MemberPolicies::default();
     for member in selections.keys() {
         let member_written = written.get(member);
         let failure = member_written
             .and_then(|member_written| member_written.on_failure)
-            .unwrap_or(group_failure);
-        if failure != DependencyFailure::Partial {
-            policies.dependency_failure.insert(member.clone(), failure);
+            .or(group_failure)
+            .unwrap_or(DependencyFailure::Skip);
+        if failure == DependencyFailure::Partial {
+            return Err(format!(
+                "{member}: on_failure = \"partial\" isn't supported for asset jobs; use \"skip\" or \"run\""
+            ));
         }
+        policies.dependency_failure.insert(member.clone(), failure);
         if let Some(at) =
             member_written.and_then(|member_written| member_written.start_by.as_deref())
         {

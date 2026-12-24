@@ -124,6 +124,8 @@ pub(crate) async fn freeze_rerun(
     frozen.chain_run_id = Some(frozen.chain_run_id.unwrap_or(request.source_run_id));
     frozen.rerun_of_run_id = Some(request.source_run_id);
     frozen.run_id = request.run_id;
+    frozen.parent_run_id = None;
+    frozen.member_attempt = None;
     frozen.trigger_id = None;
     frozen.tick_id = None;
     frozen.requested_by = Some(context.actor.clone());

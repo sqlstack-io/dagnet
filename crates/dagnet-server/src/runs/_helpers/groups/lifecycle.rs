@@ -119,8 +119,8 @@ pub(crate) async fn skip_blocked_members<H: RunHost>(
         let order = transaction.byte_order("n.node_key");
         let rows;
         (transaction, rows) = query(transaction,
-            &format!("SELECT n.node_key, n.skipped_because_of FROM {{prefix}}run_nodes n WHERE n.run_id=$1 AND n.kind='node' \
-             AND n.status IN ({UNFINISHED_NODE_STATUSES}) ORDER BY CASE n.status WHEN 'failed' THEN 0 ELSE 1 END, {order} LIMIT 1"),
+            &format!("SELECT n.node_key, n.skipped_because_of FROM {{prefix}}run_nodes n WHERE n.run_id=$1 AND n.kind IN ({kinds}) \
+             AND n.status IN ({UNFINISHED_NODE_STATUSES}) ORDER BY CASE n.status WHEN 'failed' THEN 0 ELSE 1 END, {order} LIMIT 1", kinds = H::LISTED_NODE_KINDS),
             vec![Parameter::Id(upstream.run_id)]).await?;
         let cause: Option<String> = rows.first().and_then(|row| {
             row["skipped_because_of"]

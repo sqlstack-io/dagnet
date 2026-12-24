@@ -22,7 +22,8 @@ use dagnet_server::launchers::models::LauncherScope;
 use dagnet_server::launchers::types::SupervisedWorker;
 use dagnet_server::run_output::main::open_output_store::open_output_store;
 use dagnet_server::runs::main::requests::member_retry_in::member_retry_in;
-use dagnet_server::runs::models::{RetryMemberRequest, RetryMemberScope, RunOutcome};
+use dagnet_server::runs::models::{RerunRequest, RetryMemberRequest, RetryMemberScope, RunOutcome};
+use dagnet_server::scheduler::main::rerun_person_run::rerun_person_run;
 use dagnet_server::scheduler::models::{
     AssetClaim, AssetRunHost, AssetScheduler, AssetWorker, SchedulerState,
 };
@@ -40,13 +41,13 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
         AssetGroupTestCase {
             description: "SQLite",
             backend: Backend::Sqlite,
-            expected_published: [Value::Null, Value::Null, Value::Null, json!(1)],
+            expected_published: [Value::Null, Value::Null, Value::Null, Value::Null, json!(1)],
             expected_group_status: "success",
         },
         AssetGroupTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
-            expected_published: [Value::Null, Value::Null, Value::Null, json!(1)],
+            expected_published: [Value::Null, Value::Null, Value::Null, Value::Null, json!(1)],
             expected_group_status: "success",
         },
     ];
@@ -129,6 +130,8 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
                 json!({"description":"Nightly","jobs":["orders_only_job","counted_job"],"retry":{"retries":1}}),
                 json!({"description":"Nightly","jobs":["orders_only_job","counted_job"],
                     "dependencies":{"counted_job":{"not_before":"25:00"}}}),
+                json!({"description":"Nightly","jobs":["orders_only_job","counted_job"],
+                    "dependencies":{"on_failure":"partial"}}),
                 group.clone(),
             ] {
                 let (status, id) = send(
@@ -260,6 +263,28 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
             assert_eq!(
                 ended[0]["status"], test_case.expected_group_status,
                 "{}",
+                test_case.description
+            );
+            let rerun = RerunRequest {
+                run_id: Uuid::now_v7(),
+                source_run_id: first.request.run_id,
+                from_failure: false,
+                reason: "again on its own".into(),
+                priority: 0,
+                nodes: Vec::new(),
+            };
+            rerun_person_run(store, (&context, administrator), &rerun)
+                .await
+                .expect("rerun a member of the ended group");
+            let alone = claim().await.expect("the rerun starts on its own");
+            assert_eq!(
+                (
+                    alone.request.run_id,
+                    alone.request.parent_run_id,
+                    alone.request.member_attempt
+                ),
+                (rerun.run_id, None, None),
+                "{}: a member's rerun runs outside its group",
                 test_case.description
             );
             close_test_store(fixture).await;
