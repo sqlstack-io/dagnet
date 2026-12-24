@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.14.0](https://github.com/sqlstack-io/dagnet/compare/v0.13.1...v0.14.0) (2026-12-24)
+
+
+### Features
+
+* run job groups, reruns and cancels in dgn server ([#56](https://github.com/sqlstack-io/dagnet/issues/56)) ([4b58258](https://github.com/sqlstack-io/dagnet/commit/4b58258bb2881da6ffda671e56bd78c137bddfa5))
+
+## [0.13.1](https://github.com/sqlstack-io/dagnet/compare/v0.13.0...v0.13.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* let a PostgreSQL store open while another server builds a concurrent index ([#57](https://github.com/sqlstack-io/dagnet/issues/57)) ([f5b7aee](https://github.com/sqlstack-io/dagnet/commit/f5b7aee5b578123b65a1a132569eb4555c58c0c9))
+
 ## [0.13.0](https://github.com/sqlstack-io/dagnet/compare/v0.12.0...v0.13.0) (2026-12-24)
 
 

@@ -103,3 +103,8 @@ pub const DAGNET_SCHEMA: Schema<'static> = Schema {
     recreate_views: |transaction| Box::pin(async move { Ok(transaction) }),
     postgres_open_statements: &[],
 };
+
+/// The indexes in a PostgreSQL store's own schema, where its unqualified tables and their indexes live, by name and whether each is valid, from the catalog alone, so reading them locks no table.
+pub(crate) const POSTGRES_STORE_INDEXES: &str = "SELECT c.relname AS name, i.indisvalid AS valid \
+     FROM pg_catalog.pg_class c JOIN pg_catalog.pg_index i ON i.indexrelid = c.oid \
+     WHERE c.relnamespace = pg_catalog.to_regnamespace(pg_catalog.current_schema())";

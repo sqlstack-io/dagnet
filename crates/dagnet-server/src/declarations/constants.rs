@@ -11,3 +11,6 @@ pub(crate) const PROVIDERS_DOCUMENT: &str = "providers";
 
 /// How many due times a person's trigger listing gives for each running schedule.
 pub(crate) const UPCOMING_TIMES: usize = 5;
+
+/// The only group-wide `wait_for` a job group accepts: each member waits for the jobs it reads from.
+pub(crate) const WAIT_FOR_JOBS: &str = "job";

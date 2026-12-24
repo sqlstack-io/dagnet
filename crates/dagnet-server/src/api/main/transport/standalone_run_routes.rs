@@ -1,4 +1,7 @@
 //! `dgn server`'s run routes; mount behind the person sign-in middleware, never on the public exchange router.
+use crate::api::_helpers::transport::asset_run_changes::{
+    cancel_member, cancel_run, rerun, retry_member,
+};
 use crate::api::_helpers::transport::asset_runs::{
     confirm_stopped, follow_run, node_runs, plan_job, request_job, run_change_refused, run_edges,
     run_events, run_family, run_lost_run_blocks, run_node_changes, run_node_error, run_node_errors,
@@ -72,6 +75,10 @@ pub fn standalone_run_routes() -> Router<ControlStore> {
             "/api/control/runs/{run_id}/confirm-stopped",
             post(confirm_stopped),
         )
+        .route("/api/control/runs/cancel", post(cancel_run))
+        .route("/api/control/runs/rerun", post(rerun))
+        .route("/api/control/runs/retry-member", post(retry_member))
+        .route("/api/control/runs/cancel-member", post(cancel_member))
         .route("/api/control/runs", post(request_job))
         .route("/api/control/runs/plan", post(plan_job));
     crate::api::constants::STANDALONE_RUN_CHANGES

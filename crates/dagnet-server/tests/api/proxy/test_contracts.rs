@@ -1,5 +1,7 @@
 #[path = "../../../../dagnet-auth/tests/access/claims/helpers.rs"]
 mod claims;
+#[path = "groups/helpers.rs"]
+mod groups;
 #[path = "helpers.rs"]
 mod helpers;
 #[path = "machine/helpers.rs"]
@@ -8,6 +10,8 @@ mod machine;
 pub(crate) mod password_people_helpers;
 #[path = "runs/helpers.rs"]
 mod runs;
+#[path = "test_asset_groups.rs"]
+mod test_asset_groups;
 #[path = "test_external_sessions.rs"]
 mod test_external_sessions;
 #[path = "test_keys.rs"]

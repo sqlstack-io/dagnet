@@ -98,12 +98,16 @@ pub(crate) async fn waiting_twin(
     Ok((transaction, None))
 }
 
-/// The request `run`, on a named snapshot, starts with on the newest generation of its name that can still serve it, frozen again from it, with each newer generation it passed over; none for a run on `default` or with nothing newer.
+/// The request `run`, on a named snapshot, starts with on the newest generation of its name that can still serve it, frozen again from it, with each newer generation it passed over; none for a run on `default`, with nothing newer, or rerunning an earlier run, which keeps that run's snapshot and the nodes it narrowed to.
 pub(crate) async fn named_on_newest(
     transaction: ControlTransaction,
     run: &AssetRun,
 ) -> Result<(ControlTransaction, NewerStart<AssetRun>), ControlError> {
-    let Some(name) = run.snapshot.as_deref() else {
+    let Some(name) = run
+        .snapshot
+        .as_deref()
+        .filter(|_| run.rerun_of_run_id.is_none())
+    else {
         return Ok((transaction, None));
     };
     let (transaction, rows) = query(

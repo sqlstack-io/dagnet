@@ -47,11 +47,12 @@ pub(crate) async fn group_reason<H: RunHost>(
             "SELECT r.job_key, n.node_key, n.status, n.error_code, e.payload \
              FROM {{prefix}}run_nodes n JOIN {{prefix}}runs r ON r.run_id=n.run_id \
              LEFT JOIN {{events}} e ON e.storage_id=n.finished_storage_id \
-             WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND n.kind='node' \
+             WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD} AND n.kind IN ({kinds}) \
              AND (n.status='failed' OR (r.status IN ('success', 'warn') \
              AND n.status IN ('skipped', 'not_run') \
              AND (n.skipped_because_of IS NULL OR n.skipped_because_of=n.node_key))) \
-             ORDER BY r.job_key, n.node_key"
+             ORDER BY r.job_key, n.node_key",
+            kinds = H::LISTED_NODE_KINDS
         ),
         vec![Parameter::Id(parent_id)],
     )

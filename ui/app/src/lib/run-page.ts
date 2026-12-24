@@ -1,7 +1,9 @@
 // What the shared run page (@sqlstack/dagnet-ui/run-page) reads of `dgn server`: a run with its job runs and nodes, its
-// lineage, its events and output as they arrive, and its nodes' errors. The server doesn't change runs yet, so every
-// action refuses.
+// lineage, its events and output as they arrive, and its nodes' errors; and its changes: cancel, rerun, and cancel or
+// retry a job of a group run.
 import { ApiError } from '@sqlstack/dagnet-ui/api-errors';
+import { csrfToken } from '@sqlstack/dagnet-ui/shell/session';
+import type { MemberRetryScope } from '@sqlstack/dagnet-ui/runs';
 import type { QueueEntry } from '@sqlstack/dagnet-ui/queue';
 import type { RunPageClient, RunPageDetail } from '@sqlstack/dagnet-ui/run-page/host';
 import type { FollowedRun } from '@sqlstack/dagnet-ui/run-page/state.svelte';
@@ -10,14 +12,12 @@ import type { LogEvent } from '@sqlstack/dagnet-ui/run-pane/log';
 import type { components } from '@sqlstack/dagnet-ui/schema';
 import type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
 import type { GroupRootFailure, Run, RunEdge, RunNode, RunOutputLine } from '@sqlstack/dagnet-ui/runs';
+import { person } from '$lib/person.svelte';
 import { place } from '$lib/place.svelte';
 import { read, readRun, watchChanges } from '$lib/runs';
 
 type Wire = components['schemas'];
 type Scope = { locationId: string };
-
-/** Why every change to a run is refused. */
-export const RUN_CHANGES_REFUSED = 'dgn server cannot change runs yet';
 
 /** One of a run's events, as the page's log reads it. */
 export type DagEvent = LogEvent & {
@@ -42,19 +42,21 @@ function runPath(scope: Scope, runId: string): string {
 	return `/locations/${scope.locationId}/targets/${encodeURIComponent(target)}/runs/${encodeURIComponent(runId)}`;
 }
 
-function refuse(): Promise<never> {
-	return Promise.reject(new ApiError(RUN_CHANGES_REFUSED, 400));
-}
-
-async function post<T>(path: string, body: unknown): Promise<T> {
+export async function post<T>(path: string, body: unknown): Promise<T> {
 	const response = await fetch(`/api/control${path}`, {
 		method: 'POST',
 		credentials: 'same-origin',
-		headers: { accept: 'application/json', 'content-type': 'application/json' },
+		headers: { accept: 'application/json', 'content-type': 'application/json', 'x-dgn-csrf': csrfToken(document.cookie, '__Host-dgn-csrf') },
 		body: JSON.stringify(body)
 	});
+	if (response.status === 401) person.sessionEnded();
 	if (!response.ok) throw new ApiError((await response.text()) || response.statusText, response.status);
 	return (await response.json()) as T;
+}
+
+/** Asks the server to stop run `runId`. */
+export function cancelRun(runId: string): Promise<{ applied: boolean }> {
+	return post('/runs/cancel', { run_id: runId, event_id: crypto.randomUUID(), reason: 'Cancelled from the web UI' });
 }
 
 function toNode(wire: Wire['AssetNodeRecord'], run: Run): RunNode {
@@ -214,10 +216,21 @@ export const runPageClient: RunPageClient<DagDetail> = {
 				: null
 		}));
 	},
-	cancelRun: refuse,
-	cancelGroupMember: refuse,
-	retryGroupMember: refuse,
-	rerunRun: refuse,
+	cancelRun: (_scope, runId) => cancelRun(runId),
+	async cancelGroupMember(_scope, groupRunId, jobKey, force) {
+		const reason = force ? 'Force cancelled from the web UI' : 'Cancelled from the web UI';
+		await post('/runs/cancel-member', { event_id: crypto.randomUUID(), job_group_run_id: groupRunId, job_key: jobKey, reason, force });
+	},
+	async retryGroupMember(_scope, groupRunId, jobKey, retry: MemberRetryScope) {
+		const runId = crypto.randomUUID();
+		await post('/runs/retry-member', { run_id: runId, job_group_run_id: groupRunId, job_key: jobKey, scope: retry, reason: 'Retried from the web UI' });
+		return runId;
+	},
+	async rerunRun(_scope, sourceRunId, fromFailure) {
+		const runId = crypto.randomUUID();
+		await post('/runs/rerun', { run_id: runId, source_run_id: sourceRunId, from_failure: fromFailure, priority: 0, reason: 'Rerun from the web UI' });
+		return runId;
+	},
 	supports: (method) => method !== 'listQueue',
 	changes: {
 		subscribe(handler) {

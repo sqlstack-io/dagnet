@@ -1,15 +1,17 @@
 //! Creating a control store or applying its pending migrations: the history first, then each component in order.
 
+use std::collections::BTreeMap;
+
 use uuid::Uuid;
 
-use crate::migrations::_helpers::concurrent_indexes::concurrent_builds;
+use crate::migrations::_helpers::concurrent_indexes::{concurrent_builds, written_index};
 use crate::migrations::_helpers::plan::{
     component_digest, component_plan, component_version, current_version, migration_plan,
 };
 use crate::migrations::_helpers::schema_text::{
     migration_sql, recorded_components, recorded_schema, render, statements,
 };
-use crate::migrations::constants::HISTORY_COMPLETE;
+use crate::migrations::constants::{HISTORY_COMPLETE, POSTGRES_STORE_INDEXES};
 use crate::migrations::models::{Component, Migration, MigrationPlan, Schema};
 use crate::store::errors::ControlError;
 use crate::store::main::begin::begin;
@@ -24,7 +26,7 @@ pub(crate) async fn migrate_with(
     schema: &Schema<'_>,
 ) -> Result<Option<ControlError>, ControlError> {
     let postgres = matches!(store, ControlStore::Postgres(_));
-    let builds: Vec<(String, String)> = concurrent_builds(store, schema)?;
+    let mut builds: Vec<(String, String)> = concurrent_builds(store, schema)?;
     let transaction = begin(store, TransactionMode::Migrate).await?;
     let (transaction, recorded) = recorded_schema(store, transaction).await?;
     let history = migration_plan(
@@ -65,6 +67,8 @@ pub(crate) async fn migrate_with(
             (transaction, _) = query(transaction, statement, vec![]).await?;
         }
     }
+    let present: BTreeMap<String, bool>;
+    (transaction, present) = present_indexes(transaction, postgres).await?;
     for component in schema.components {
         let in_transaction: &[&str] = if postgres {
             &[component.indexes]
@@ -72,12 +76,36 @@ pub(crate) async fn migrate_with(
             &[component.indexes, component.concurrent_indexes]
         };
         for statement in in_transaction.iter().flat_map(|sql| statements(sql)) {
-            (transaction, _) =
-                query(transaction, &render(schema, store, statement), vec![]).await?;
+            let statement: String = render(schema, store, statement);
+            match written_index(&statement)
+                .and_then(|(name, built)| Some((name, built, *present.get(name)?)))
+            {
+                Some((_, _, true)) => {}
+                Some((name, (built, rest), false)) => {
+                    builds.push((name.to_owned(), format!("{built}{rest}")));
+                }
+                None => (transaction, _) = query(transaction, &statement, vec![]).await?,
+            }
         }
     }
     commit(transaction).await?;
     Ok(build_concurrent_indexes(store, &builds).await)
+}
+
+/// The indexes a PostgreSQL store already has and whether each is valid, read from the catalog without locking any table; none on SQLite. An existing index is not created again inside the migration, because even `CREATE INDEX IF NOT EXISTS` waits for its table's lock, and another server building a concurrent index on that table holds it while waiting for this migration to end. An invalid one, which a failed concurrent build of that name leaves, goes to the concurrent builds, which drop and rebuild it.
+async fn present_indexes(
+    transaction: ControlTransaction,
+    postgres: bool,
+) -> Result<(ControlTransaction, BTreeMap<String, bool>), ControlError> {
+    if !postgres {
+        return Ok((transaction, BTreeMap::new()));
+    }
+    let (transaction, rows) = query(transaction, POSTGRES_STORE_INDEXES, vec![]).await?;
+    let indexes: BTreeMap<String, bool> = rows
+        .iter()
+        .filter_map(|row| Some((row["name"].as_str()?.to_owned(), row["valid"].as_bool()?)))
+        .collect();
+    Ok((transaction, indexes))
 }
 
 /// Create the history record at `version` and every component at its current version.

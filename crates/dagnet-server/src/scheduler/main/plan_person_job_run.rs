@@ -23,7 +23,7 @@ pub async fn plan_person_job_run(
     write(store, |transaction| async move {
         let (transaction, context) =
             authorize_launch(transaction, (context, principal), (request, default_role)).await?;
-        let (transaction, (_, (snapshot_id, _, selection))) =
+        let (transaction, (_, ((snapshot_id, _), _, selection))) =
             authorized_job(transaction, (&context, principal), (request, default_role)).await?;
         let (transaction, generation) = generation_of(transaction, snapshot_id).await?;
         let (transaction, joins) = waiting_twin(transaction, request).await?;

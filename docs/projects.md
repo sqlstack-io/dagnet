@@ -35,6 +35,35 @@ Use `0 6 * * *` for a daily run at 06:00 UTC. Publish `default` again to apply a
 changed schedule. Set `ORDER_COUNT` on the worker host too. The snapshot carries
 the code, not the value from your shell.
 
+A selection can leave out a node's upstream assets. `dgn build check:counted`
+runs only the check, which reads the latest successful result of `orders`. If
+`orders` has never succeeded, the check fails and says to build it first.
+
+## Run jobs in order
+
+`orchestration/job_groups/nightly_job_group.toml` runs two jobs as one group:
+
+```toml
+name = "nightly_job_group"
+description = "Build the orders, then check their count."
+jobs = ["orders_only_job", "counted_job"]
+```
+
+The server orders the members by lineage. `counted_job` checks what
+`orders_only_job` builds, so it starts once `orders_only_job` ends. Each node
+must belong to one member only. A group also accepts `pin_version`,
+`[dependencies]`, `schedule`, `targets`, `owner`, `overlap` and `pools`. The
+server doesn't retry runs automatically, so a group with `[retry]` fails to publish.
+
+When a member doesn't succeed, the members that wait for it still run, but skip
+the nodes downstream of what failed. Set `on_failure = "skip"` under
+`[dependencies]`, or under `[dependencies.<member>]` for one member, to skip
+those members entirely, or `"run"` to run every node anyway.
+
+On a group's run page, you can cancel a member that is still queued or running.
+While the group runs, you can retry a member that failed or was cancelled. Once a
+run ends, its **Rerun** menu runs it again, either whole or only what didn't succeed.
+
 ## Publish to a configured server
 
 Ask the administrator for the server URL, location ID and target. For a local

@@ -115,12 +115,6 @@ pub const STANDALONE_UNMOUNTED_PATHS: [&str; 5] = [
     "/api/runs/{run_id}/output/batches",
 ];
 
-/// The run changes the shared contract names, which `dgn server` refuses until it runs them through the run core.
-pub(crate) const STANDALONE_RUN_CHANGES: [&str; 6] = [
-    "/api/control/runs/adhoc",
-    "/api/control/runs/adhoc/check",
-    "/api/control/runs/cancel",
-    "/api/control/runs/rerun",
-    "/api/control/runs/retry-member",
-    "/api/control/runs/cancel-member",
-];
+/// The ad-hoc runs the shared contract names, which `dgn server` refuses: it runs only published jobs.
+pub(crate) const STANDALONE_RUN_CHANGES: [&str; 2] =
+    ["/api/control/runs/adhoc", "/api/control/runs/adhoc/check"];

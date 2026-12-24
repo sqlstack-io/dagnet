@@ -18,7 +18,8 @@ use serde_json::json;
 use uuid::Uuid;
 
 impl AssetClaim {
-    pub(super) async fn progress(
+    /// Record this claimed run starting (`outcome` `None`) or ending with `outcome`, each node in `nodes` ending as reported, as the lease holder that watches its worker does.
+    pub async fn progress(
         &self,
         (store, lease): (&ControlStore, &SchedulerLease),
         outcome: Option<RunOutcome>,

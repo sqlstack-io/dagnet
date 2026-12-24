@@ -486,6 +486,21 @@ pub struct AssetRun {
     pub write_set: std::collections::BTreeSet<String>,
     pub settings: std::collections::BTreeMap<String, serde_json::Value>,
     pub pools: std::collections::BTreeMap<String, crate::declarations::models::PoolSlots>,
+    /// The run a person's rerun builds again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rerun_of_run_id: Option<Uuid>,
+    /// The first run of the reruns this one continues.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chain_run_id: Option<Uuid>,
+    /// A job group's run, whose members run its jobs, or a job's.
+    #[serde(default = "crate::scheduler::_helpers::asset::jobs::job_kind")]
+    pub kind: crate::runs::models::RunKind,
+    /// The group run a member runs a job of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_run_id: Option<Uuid>,
+    /// Which attempt of its job a member is, from 2 once retried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member_attempt: Option<u8>,
 }
 
 /// A change to an asset run, as its events store it.

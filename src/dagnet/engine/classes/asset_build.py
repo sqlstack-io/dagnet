@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterable, Set
 from copy import deepcopy
+from functools import partial
 from queue import Empty, Queue
 from time import monotonic
 from uuid import UUID
@@ -46,8 +47,10 @@ class AssetBuild:
         config_fingerprint: str,
         reuse: bool,
         snapshot: str = DEFAULT_SNAPSHOT,
+        upstream: dict[str, str],
     ) -> None:
         self.store = store
+        self.upstream = upstream
         self.run_id = run_id
         self.snapshot = snapshot
         self.vars = vars
@@ -63,7 +66,12 @@ class AssetBuild:
 
     def build(self, *, plan: AssetPlan, fail_fast: bool, concurrency: int) -> None:
         self.fail_fast = fail_fast
-        self.verdicts = BuildVerdicts(list(plan.parents.items()))
+        self.verdicts = BuildVerdicts(
+            list(plan.parents.items())
+            + [(key, []) for key in self.upstream if key not in plan.parents]
+        )
+        for key, verdict in self.upstream.items():
+            self.verdicts.record(key, verdict)
         self.plan = plan
         order: list[str] = plan.order
         slots: Queue[BlobStore] = Queue()
@@ -82,7 +90,7 @@ class AssetBuild:
         )
         self.engine.start(
             waits={
-                key: len(value)
+                key: len(self.engine.selected.intersection(value))
                 for key, value in plan.parents.items()
                 if key in self.engine.selected
             },
@@ -129,7 +137,29 @@ class AssetBuild:
                 continue
         return False
 
+    def unread_upstream(self, key: str) -> str | None:
+        """Why `key` can't read an upstream asset this build doesn't run: the first that has no committed result yet."""
+        inputs: dict[str, ArtifactVersion] = self.inputs(key)
+        built: set[str] = set(self.plan.order)
+        missing: str | None = next(
+            (
+                parent
+                for parent in self.plan.parents[key]
+                if parent not in built and parent not in inputs
+            ),
+            None,
+        )
+        both: str = f"{missing} {key}" if key in self.plan.checks else f"+{key}"
+        return (
+            None
+            if missing is None
+            else f"Upstream asset '{missing}' has no successful result to read. Build it first with 'dgn build {missing}', or build both with 'dgn build {both}'."
+        )
+
     def pre_dispatch(self, key: str) -> bool:
+        if unread := self.unread_upstream(key):
+            self.pending[key] = partial(_refuse, unread)
+            return True
         task: ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult] = (
             prepare_asset(
                 store=self.store,
@@ -220,3 +250,7 @@ class AssetBuild:
         self, *, step: str, error: Exception, key: str | None = None
     ) -> ArtifactError:
         return ArtifactError(f"{step}: {error}")
+
+
+def _refuse(message: str) -> ArtifactVersion:
+    raise ArtifactError(message)

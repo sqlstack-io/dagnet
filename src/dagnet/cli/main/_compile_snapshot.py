@@ -10,6 +10,11 @@ from types import SimpleNamespace
 from dagnet.cli._helpers.dag_document import dag_document
 from dagnet.cli._helpers.discover_plan import discover_plan
 from dagnet.cli._helpers.discovery import project_imports
+from dagnet.cli._helpers.orchestration import (
+    merged_schedules,
+    target_groups,
+    target_jobs,
+)
 from dagnet.cli._helpers.sensors import sensor_definitions
 from dagnet.cli.constants import DAG
 from dagnet.cli.main._project import configure_project
@@ -84,35 +89,24 @@ def _declarations(*, args: SimpleNamespace, plan: AssetPlan) -> dict:
     result["sensors"] = sensor_definitions(
         root=args.project.parent, target=args.target, targets=targets
     )
-    jobs: dict = result["jobs"]
-    for name, job in list(jobs.items()):
-        job.pop("name")
-        allowed: set[str] = set(job.get("targets", []))
-        if allowed - targets:
-            raise SnapshotError(
-                f"Job {name}: unknown targets {sorted(allowed - targets)}"
-            )
-        if allowed and args.target not in allowed:
-            del jobs[name]
-            continue
-        if not job.get("select"):
-            raise SnapshotError(f"Missing select in {name}")
-        job["selection"] = _selection(
+    jobs, job_schedules = target_jobs(
+        jobs=result["jobs"],
+        target=args.target,
+        targets=targets,
+        select=lambda job: _selection(
             plan=plan, args=args, select=job["select"], exclude=job.get("exclude", "")
-        )
-        schedule: dict | None = job.pop("schedule", None)
-        if schedule is not None:
-            if name in result["schedules"]:
-                raise SnapshotError(f"Duplicate schedule: {name}")
-            result["schedules"][name] = {
-                "description": job["description"],
-                "job_key": name,
-                "targets": sorted(allowed),
-                "schedule": {
-                    "kind": "cron",
-                    "expression": schedule.pop("cron"),
-                    "timezone": schedule.pop("timezone", "UTC"),
-                },
-                **schedule,
-            }
+        ),
+    )
+    groups, group_schedules = target_groups(
+        groups=result["job_groups"],
+        jobs=jobs,
+        authored=set(result["jobs"]),
+        target=args.target,
+        targets=targets,
+    )
+    result["schedules"] = merged_schedules(
+        declared=result["schedules"], added=[job_schedules, group_schedules]
+    )
+    result["jobs"] = jobs
+    result["job_groups"] = groups
     return result

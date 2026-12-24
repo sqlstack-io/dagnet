@@ -4,8 +4,11 @@ use crate::runs::main::claims::{
     commit_claim::commit_claim, publish_claim::publish_claim, reserve_claims::reserve_claims,
     waiting_nodes::waiting_nodes,
 };
+use crate::runs::main::groups::member_not_waited_for::member_not_waited_for;
 use crate::runs::main::groups::member_on_newest::member_on_newest;
+use crate::runs::main::groups::member_ready::member_ready;
 use crate::runs::main::queue::queued_page::queued_page;
+use crate::runs::models::JobGroupContext;
 use crate::runs::types::WorkerClaim;
 use crate::scheduler::_helpers::asset::events::append;
 use crate::scheduler::models::{AssetClaim, AssetRun, AssetRunHost};
@@ -45,6 +48,8 @@ impl AssetClaim {
         )
         .await?;
         let mut after = None;
+        let mut groups: std::collections::BTreeMap<Uuid, JobGroupContext<AssetRunHost>> =
+            std::collections::BTreeMap::new();
         loop {
             let (page, bad);
             (tx, (page, bad)) = queued_page::<AssetRun>(
@@ -63,12 +68,22 @@ impl AssetClaim {
                 commit(tx).await?;
                 return Ok(None);
             }
-            for (mut candidate, _, _) in page {
+            for (mut candidate, _, waiting_parent) in page {
+                if waiting_parent {
+                    after = Some(candidate);
+                    continue;
+                }
                 let request = &candidate.request_json;
                 if request.location_id != scope.location_id || request.target != scope.target {
                     return Err(ControlError::Invalid(
                         "Queued run does not belong to launcher".into(),
                     ));
+                }
+                let ready;
+                (tx, (groups, ready)) = member_ready::<AssetRunHost>(tx, request, groups).await?;
+                if !ready {
+                    after = Some(candidate);
+                    continue;
                 }
                 (tx, _) = query(tx, "SAVEPOINT candidate_claim", vec![]).await?;
                 let starting;
@@ -78,10 +93,10 @@ impl AssetClaim {
                 if reserved {
                     let run = starting.run_id;
                     let claim;
-                    (tx, claim) = publish_claim::<Self, ()>(
+                    (tx, claim) = publish_claim::<Self, _>(
                         tx,
                         starting,
-                        async |tx, _| Ok((tx, vec![])),
+                        member_not_waited_for::<AssetRunHost>,
                         async |tx, ids, kind, payload| {
                             let (tx, cursors) = append(tx, vec![(ids, kind, payload)]).await?;
                             Ok((tx, cursors[0]))
