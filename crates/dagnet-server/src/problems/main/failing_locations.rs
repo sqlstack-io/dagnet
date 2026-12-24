@@ -14,7 +14,7 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
 /// Every live location target whose state is a failure, with the report that decided it and the snapshot it serves, and every live target's observations.
-pub(crate) async fn failing_locations<H: ProblemHost>(
+pub async fn failing_locations<H: ProblemHost>(
     transaction: ControlTransaction,
 ) -> Result<(ControlTransaction, LiveFailures<H>), ControlError> {
     let now = transaction.now;

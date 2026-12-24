@@ -668,12 +668,12 @@ pub struct JobGroupContext<H: crate::runs::types::RunHost> {
 
 impl<H: crate::runs::types::RunHost> JobGroupContext<H> {
     /// The group the run runs, declared or ad hoc.
-    pub(crate) fn declaration(&self) -> Option<&crate::groups::models::JobGroupDefinition<H::Job>> {
+    pub fn declaration(&self) -> Option<&crate::groups::models::JobGroupDefinition<H::Job>> {
         H::group_declaration(&self.parent.request_json, &self.definitions)
     }
 
     /// Every member, readable or not, for the rules that read only its job and status: what a member waits for, what held it back, and how the group ends.
-    pub(crate) fn members(
+    pub fn members(
         &self,
     ) -> impl Iterator<Item = crate::groups::models::JobGroupMember<'_>> + Clone {
         let readable = self.children.iter().filter_map(|child| {

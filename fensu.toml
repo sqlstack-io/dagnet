@@ -168,6 +168,16 @@ reason = "Host extensions such as SQLBuild share the server's liveness read conn
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
+path = "crates/dagnet-server/src/problems/main/failing_locations.rs"
+reason = "Host extensions such as SQLBuild record their own observations of failing locations from it; those hosts live outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/problems/main/observed.rs"
+reason = "Host extensions such as SQLBuild read a target's observations, with their own derived ones, for their load refusals and health listings; those hosts live outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
 path = "crates/dagnet-ui-assets/src/embedding/main/embed_ui.rs"
 reason = "Build scripts call it: dagnet-extension's build.rs here, and host servers that embed their own UI. This policy reads crate sources, not build scripts."
 

@@ -94,16 +94,16 @@ pub const SUPERSEDED_CHILD: &str = "EXISTS(SELECT 1 FROM {prefix}runs s WHERE s.
 pub(crate) const BUILT_NODE_STATUSES: &str = "'success','warn'";
 
 /// The group run event recorded when a failed member is queued to run again.
-pub(crate) const MEMBER_RETRYING_EVENT: &str = "run_member_retrying";
+pub const MEMBER_RETRYING_EVENT: &str = "run_member_retrying";
 
 /// On a run whose failed nodes its automatic retry will build again.
-pub(crate) const RETRYING_EVENT: &str = "run_retrying";
+pub const RETRYING_EVENT: &str = "run_retrying";
 
 /// On a queued automatic retry whose nodes a person's rerun took over.
-pub(crate) const RETRY_NARROWED_EVENT: &str = "run_retry_narrowed";
+pub const RETRY_NARROWED_EVENT: &str = "run_retry_narrowed";
 
 /// The group run event recorded when a retried member succeeds.
-pub(crate) const MEMBER_RECOVERED_EVENT: &str = "run_member_recovered";
+pub const MEMBER_RECOVERED_EVENT: &str = "run_member_recovered";
 
 /// A busy group must not keep a retry request planning indefinitely.
 pub(crate) const MEMBER_RETRY_PLANS: usize = 3;
