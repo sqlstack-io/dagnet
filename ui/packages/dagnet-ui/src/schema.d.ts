@@ -794,6 +794,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/runs/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What a run request would build now, without queuing it. */
+        post: operations["planJobRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/triggers": {
         parameters: {
             query?: never;
@@ -1017,6 +1034,11 @@ export interface components {
             launched_at?: string | null;
             /** Format: uuid */
             location_id: string;
+            /**
+             * Format: int64
+             * @description The generation of that name the run builds.
+             */
+            name_generation?: number | null;
             node_counts_json: {
                 [key: string]: number;
             };
@@ -1029,6 +1051,11 @@ export interface components {
             queue?: null | components["schemas"]["RunQueueState"];
             /** Format: date-time */
             queued_at: string;
+            /**
+             * Format: int64
+             * @description The generation of that name the run was queued on, when it started on a newer one.
+             */
+            queued_generation?: number | null;
             reason_code?: null | components["schemas"]["RunReasonCode"];
             requested_by: string;
             requester_name?: string | null;
@@ -1044,6 +1071,8 @@ export interface components {
             snapshot_generation?: number | null;
             /** Format: uuid */
             snapshot_id: string;
+            /** @description The name the run's snapshot was published under, such as `default` or a branch's name. */
+            snapshot_name?: string | null;
             /** Format: date-time */
             started_at?: string | null;
             status: components["schemas"]["RunStatus"];
@@ -1249,6 +1278,11 @@ export interface components {
                 launched_at?: string | null;
                 /** Format: uuid */
                 location_id: string;
+                /**
+                 * Format: int64
+                 * @description The generation of that name the run builds.
+                 */
+                name_generation?: number | null;
                 node_counts_json: {
                     [key: string]: number;
                 };
@@ -1261,6 +1295,11 @@ export interface components {
                 queue?: null | components["schemas"]["RunQueueState"];
                 /** Format: date-time */
                 queued_at: string;
+                /**
+                 * Format: int64
+                 * @description The generation of that name the run was queued on, when it started on a newer one.
+                 */
+                queued_generation?: number | null;
                 reason_code?: null | components["schemas"]["RunReasonCode"];
                 requested_by: string;
                 requester_name?: string | null;
@@ -1276,6 +1315,8 @@ export interface components {
                 snapshot_generation?: number | null;
                 /** Format: uuid */
                 snapshot_id: string;
+                /** @description The name the run's snapshot was published under, such as `default` or a branch's name. */
+                snapshot_name?: string | null;
                 /** Format: date-time */
                 started_at?: string | null;
                 status: components["schemas"]["RunStatus"];
@@ -1390,6 +1431,26 @@ export interface components {
             job_key: string;
             /** @description Null when the job failed before any node, such as when its project couldn't load. */
             node_key?: string | null;
+        };
+        /** @description What a job run request would run if it were sent now, without queuing anything. */
+        JobPlanResponse: {
+            /**
+             * Format: int64
+             * @description That snapshot's generation of its name.
+             */
+            generation?: number | null;
+            /**
+             * Format: uuid
+             * @description The run still waiting on the same named snapshot that the same build request would join instead of queuing its own.
+             */
+            joins?: string | null;
+            /** @description The nodes the run would build, in key order. */
+            selection: string[];
+            /**
+             * Format: uuid
+             * @description The snapshot the run would start on: the newest generation of the requested name.
+             */
+            snapshot_id: string;
         };
         /** @description What a job run request did: the run that builds what it asked for, and whether that run was queued now. */
         JobRunResponse: {
@@ -2075,6 +2136,11 @@ export interface components {
                 launched_at?: string | null;
                 /** Format: uuid */
                 location_id: string;
+                /**
+                 * Format: int64
+                 * @description The generation of that name the run builds.
+                 */
+                name_generation?: number | null;
                 node_counts_json: {
                     [key: string]: number;
                 };
@@ -2087,6 +2153,11 @@ export interface components {
                 queue?: null | components["schemas"]["RunQueueState"];
                 /** Format: date-time */
                 queued_at: string;
+                /**
+                 * Format: int64
+                 * @description The generation of that name the run was queued on, when it started on a newer one.
+                 */
+                queued_generation?: number | null;
                 reason_code?: null | components["schemas"]["RunReasonCode"];
                 requested_by: string;
                 requester_name?: string | null;
@@ -2102,6 +2173,8 @@ export interface components {
                 snapshot_generation?: number | null;
                 /** Format: uuid */
                 snapshot_id: string;
+                /** @description The name the run's snapshot was published under, such as `default` or a branch's name. */
+                snapshot_name?: string | null;
                 /** Format: date-time */
                 started_at?: string | null;
                 status: components["schemas"]["RunStatus"];
@@ -4929,6 +5002,56 @@ export interface operations {
                 };
             };
             /** @description No such job, a run ID reused for another request, or selectors that leave nothing or drop an upstream asset */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    planJobRun: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetJobRunRequest"];
+            };
+        };
+        responses: {
+            /** @description The generation the run would start on, the nodes it would build, and the waiting run it would join */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobPlanResponse"];
+                };
+            };
+            /** @description No such job, or selectors that leave nothing or drop an upstream asset */
             400: {
                 headers: {
                     [name: string]: unknown;

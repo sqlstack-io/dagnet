@@ -1,4 +1,4 @@
-//! The run request `build --snapshot` sends, and the server's answer to it.
+//! The run request `build --snapshot` and `plan --snapshot` send, and the server's answer to it.
 use crate::argv::main::{text::text, texts::texts};
 use crate::argv::models::Namespace;
 use crate::person_login::constants::JOB_SELECTOR;
@@ -38,7 +38,10 @@ pub(crate) fn job_request(
         "location_id": scope.location,
         "target": scope.target,
         "job_key": &job[JOB_SELECTOR.len()..],
-        "reason": format!("dgn build --snapshot {snapshot}"),
+        "reason": format!(
+            "dgn {} --snapshot {snapshot}",
+            text(namespace, "command").unwrap_or_default()
+        ),
         "priority": 0,
         "select": select,
         "exclude": texts(namespace, "exclude").unwrap_or_default(),
@@ -46,22 +49,22 @@ pub(crate) fn job_request(
     }))
 }
 
-/// Post `request` to the server's run route; whether it queued a run now.
-pub(crate) async fn post_job_run(
+/// Post `request` to the server's run route `path`, which queues the run or plans it as `label` says, and return the server's answer.
+pub(crate) async fn post_job(
     host: LoginHost,
     (client, credential): (&PersonClient, Option<&PersonCredential>),
-    request: &Value,
-) -> Result<Uuid, Error> {
-    let path = "/api/control/runs";
+    (path, label, request): (&str, &str, &Value),
+) -> Result<Value, Error> {
     let posted = match credential {
         Some(credential) => authorized(client, reqwest::Method::POST, path, credential)?,
         None => client.client.post(format!("{}{path}", client.origin)),
     };
-    let response = posted
-        .json(request)
-        .send()
-        .await
-        .map_err(|_| Error::other("could not reach the server to request the run"))?;
+    let response = posted.json(request).send().await.map_err(|_| {
+        Error::other(format!(
+            "could not reach the server for the {}",
+            label.to_lowercase()
+        ))
+    })?;
     if response.status() == reqwest::StatusCode::UNAUTHORIZED {
         return Err(Error::other(format!(
             "the server runs snapshots only for a signed-in person; set {} or run {} login",
@@ -69,12 +72,12 @@ pub(crate) async fn post_job_run(
         )));
     }
     if !response.status().is_success() {
-        return Err(rejection(host.program, response, "Run request").await);
+        return Err(rejection(host.program, response, label).await);
     }
-    let answer: Value = response
-        .json()
-        .await
-        .map_err(|_| Error::other("the server's answer to the run request is invalid"))?;
-    serde_json::from_value(answer["run_id"].clone())
-        .map_err(|_| Error::other("the server's answer to the run request names no run"))
+    response.json().await.map_err(|_| {
+        Error::other(format!(
+            "the server's answer to the {} is invalid",
+            label.to_lowercase()
+        ))
+    })
 }

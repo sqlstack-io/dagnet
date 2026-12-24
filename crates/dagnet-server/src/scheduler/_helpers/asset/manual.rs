@@ -4,6 +4,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use uuid::Uuid;
 
+use crate::access::main::authorize_listing::authorize_listing;
 use crate::access::models::Action;
 use crate::api::models::DefaultRole;
 use crate::declarations::models::JobDefinition;
@@ -17,7 +18,7 @@ use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::access::models::PermissionScope;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
-use dagnet_store::snapshots::constants::DEFAULT;
+use dagnet_store::snapshots::{constants::DEFAULT, models::Target};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::{decompress::decompress, query::query};
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -276,4 +277,79 @@ pub(crate) async fn queue_own(
     )
     .await?;
     Ok(transaction)
+}
+
+/// Refuse `request` before reading anything: a named snapshot on a target that has them switched off, or a missing target, job or reason.
+pub(crate) fn validate_launch(
+    request: &AssetJobRunRequest,
+    allow_named_snapshots: bool,
+) -> Result<(), ControlError> {
+    if let Some(name) = &request.snapshot {
+        Target {
+            location_id: request.location_id,
+            target: request.target.clone(),
+            allow_named_snapshots,
+        }
+        .key(name)?;
+    }
+    if request.target.trim().is_empty()
+        || request.job_key.trim().is_empty()
+        || request.reason.trim().is_empty()
+    {
+        return Err(ControlError::Invalid(
+            "a job run needs a target, job and reason".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// The person may run jobs on the request's target, and may list its nodes when they narrow the job.
+pub(crate) async fn authorize_launch(
+    transaction: ControlTransaction,
+    (context, principal): (&AuditContext, Uuid),
+    (request, default_role): (&AssetJobRunRequest, DefaultRole),
+) -> Result<(ControlTransaction, AuditContext), ControlError> {
+    let target = (request.location_id, request.target.as_str());
+    let (transaction, context) = authorize_person(
+        transaction,
+        (context, principal),
+        &PermissionScope::action(Action::JobRun, Some(target)),
+        default_role,
+    )
+    .await?;
+    if request.select.is_empty() && request.exclude.is_empty() {
+        return Ok((transaction, context));
+    }
+    let (transaction, _) =
+        authorize_listing::<Action>(transaction, (&context, principal), target, default_role)
+            .await?;
+    Ok((transaction, context))
+}
+
+/// The job `request` names and the nodes its run builds, which the person must be allowed to run; an unknown job is refused like a forbidden one.
+pub(crate) async fn authorized_job(
+    transaction: ControlTransaction,
+    (context, principal): (&AuditContext, Uuid),
+    (request, default_role): (&AssetJobRunRequest, DefaultRole),
+) -> Result<(ControlTransaction, (AuditContext, RequestedJob)), ControlError> {
+    let narrowed = !request.select.is_empty() || !request.exclude.is_empty();
+    let (transaction, published) = requested_job(transaction, request, narrowed).await?;
+    let Some((snapshot_id, job, selection)) = published else {
+        return refuse_unknown_job(transaction, (context, principal), (request, default_role))
+            .await;
+    };
+    let (transaction, context) = authorize_person(
+        transaction,
+        (context, principal),
+        &PermissionScope {
+            nodes: selection.clone(),
+            ..PermissionScope::action(
+                Action::JobRun,
+                Some((request.location_id, request.target.as_str())),
+            )
+        },
+        default_role,
+    )
+    .await?;
+    Ok((transaction, (context, (snapshot_id, job, selection))))
 }

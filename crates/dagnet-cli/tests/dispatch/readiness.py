@@ -95,7 +95,7 @@ def main() -> None:
 
         def invoke(*args):
             result = run(*args)
-            result.check_returncode()
+            assert result.returncode == 0, (args, result.stderr)
             return result.stdout
 
         def start(*args):
@@ -560,6 +560,9 @@ trusted_peers = ["127.0.0.1"]
         )
         built = {node["node_key"] for node in read(f"/runs/{waiting['run_id']}/nodes")}
         assert built == {"asset:orders", "asset:returns"}, built
+        (shown,) = [row for row in read("/runs?limit=20")["runs"] if row["run_id"] == waiting["run_id"]]
+        assert shown["snapshot_name"] == "my_branch", shown
+        assert shown["queued_generation"] < shown["name_generation"], shown
         wait_for(
             lambda: db.execute(
                 "SELECT 1 FROM dgn_runs WHERE run_id=? AND status='success'", (separate["run_id"],)
@@ -593,6 +596,12 @@ trusted_peers = ["127.0.0.1"]
         stop(location_process)
         newest = json.loads(invoke(*same))
         assert not newest["joined"] and newest["run_id"] != pinned["run_id"], newest
+        plan = json.loads(invoke("plan", *same[1:]))
+        assert plan["generation"] == db.execute(
+            "SELECT MAX(generation) FROM dgn_publications WHERE name='my_branch'"
+        ).fetchone()[0], plan
+        assert plan["selection"] == ["asset:orders", "asset:returns"], plan
+        assert plan["joins"] == newest["run_id"], plan
         config.write_text(launched)
         stop(server)
         server, _ = start("server", "--config", str(config))
@@ -609,6 +618,7 @@ trusted_peers = ["127.0.0.1"]
         }
         assert on[pinned["run_id"]] == on[waiting["run_id"]] < on[newest["run_id"]], on
         print("PASS publish --pin-queued keeps waiting runs")
+        print("PASS plan --snapshot")
 
 
 if __name__ == "__main__":

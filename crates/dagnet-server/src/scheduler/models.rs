@@ -400,6 +400,19 @@ pub struct JobRunResponse {
     pub run_id: Uuid,
 }
 
+/// What a job run request would run if it were sent now, without queuing anything.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct JobPlanResponse {
+    /// The snapshot the run would start on: the newest generation of the requested name.
+    pub snapshot_id: Uuid,
+    /// That snapshot's generation of its name.
+    pub generation: Option<i64>,
+    /// The nodes the run would build, in key order.
+    pub selection: Vec<String>,
+    /// The run still waiting on the same named snapshot that the same build request would join instead of queuing its own.
+    pub joins: Option<Uuid>,
+}
+
 /// One completed publication of a named snapshot, with its manifest.
 #[derive(Debug)]
 pub(crate) struct NamedPublication {
@@ -519,6 +532,15 @@ pub struct AssetRunRecord {
     pub snapshot_id: Uuid,
     #[serde(default)]
     pub snapshot_generation: Option<i64>,
+    /// The name the run's snapshot was published under, such as `default` or a branch's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot_name: Option<String>,
+    /// The generation of that name the run builds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_generation: Option<i64>,
+    /// The generation of that name the run was queued on, when it started on a newer one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queued_generation: Option<i64>,
     #[serde(default)]
     pub git_revision: Option<String>,
     #[serde(default)]

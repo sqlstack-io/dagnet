@@ -236,6 +236,23 @@ async fn may_run(
     Ok((transaction, granted))
 }
 
+/// The generation of its name that snapshot `snapshot_id` was published as; none before its publication completes.
+pub(crate) async fn generation_of(
+    transaction: ControlTransaction,
+    snapshot_id: Uuid,
+) -> Result<(ControlTransaction, Option<i64>), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT generation FROM {prefix}publications WHERE snapshot_id=$1",
+        vec![Parameter::Id(snapshot_id)],
+    )
+    .await?;
+    Ok((
+        transaction,
+        rows.first().and_then(|row| row["generation"].as_i64()),
+    ))
+}
+
 /// The generation and completion time of each completed publication of snapshot `name` that keeps the runs already waiting on it where they are (`dgn publish --pin-queued`).
 async fn pinning_publications(
     transaction: ControlTransaction,

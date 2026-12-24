@@ -418,6 +418,37 @@ pub(crate) async fn request_job(
     ))
 }
 
+/// What a run request would build now, without queuing it.
+#[utoipa::path(post, path = "/api/control/runs/plan", operation_id = "planJobRun",
+    params(("x-csrf" = String, Header)), request_body = crate::scheduler::models::AssetJobRunRequest,
+    responses((status = 200, body = crate::scheduler::models::JobPlanResponse, description = "The generation the run would start on, the nodes it would build, and the waiting run it would join"),
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "No such job, or selectors that leave nothing or drop an upstream asset"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn plan_job(
+    (State(store), Extension(context)): Person,
+    Extension(default_role): Extension<DefaultRole>,
+    (Extension(AuthenticatedPerson(principal, _)), targets): (
+        Extension<AuthenticatedPerson>,
+        Option<Extension<crate::api::types::PublicationTargets>>,
+    ),
+    Json(request): Json<crate::scheduler::models::AssetJobRunRequest>,
+) -> Result<Json<crate::scheduler::models::JobPlanResponse>, ApiError> {
+    let allow_named_snapshots = targets.is_some_and(|Extension(targets)| {
+        targets
+            .get(&request.target)
+            .is_some_and(|target| target.allow_named_snapshots)
+    });
+    Ok(Json(
+        crate::scheduler::main::plan_person_job_run::plan_person_job_run(
+            &store,
+            (&context, principal),
+            (&request, default_role, allow_named_snapshots),
+        )
+        .await?,
+    ))
+}
+
 pub(crate) async fn run_change_refused() -> ApiError {
     ControlError::Invalid(crate::access::constants::RUN_CHANGES_UNAVAILABLE.into()).into()
 }

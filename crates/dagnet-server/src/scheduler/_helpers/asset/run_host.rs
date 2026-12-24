@@ -11,6 +11,7 @@ use crate::runs::types::{
     RunHost, RunRecordFields, RunRequestFields, SchedulerEvent,
 };
 use crate::scheduler::_helpers::asset::events::append;
+use crate::scheduler::_helpers::asset::generations::with_generations;
 use crate::scheduler::models::{
     AssetChange, AssetChangeRequest, AssetClaim, AssetNodeRecord, AssetRun, AssetRunEvent,
     AssetRunHost, AssetRunNodes, AssetRunOutput, AssetRunRecord,
@@ -461,7 +462,7 @@ impl RunHost for AssetRunHost {
         transaction: ControlTransaction,
         runs: Vec<AssetRunRecord>,
     ) -> Result<(ControlTransaction, Vec<AssetRunRecord>), ControlError> {
-        Ok((transaction, runs))
+        with_generations(transaction, runs).await
     }
     fn describe_events(
         runs: Vec<AssetRunRecord>,
@@ -762,7 +763,7 @@ impl crate::runs::types::RunReadHost for AssetRunHost {
         _: (Uuid, &str, BTreeSet<String>),
         runs: Vec<AssetRunRecord>,
     ) -> Result<(ControlTransaction, Vec<AssetRunRecord>), ControlError> {
-        Ok((transaction, runs))
+        with_generations(transaction, runs).await
     }
 
     async fn run_edges(

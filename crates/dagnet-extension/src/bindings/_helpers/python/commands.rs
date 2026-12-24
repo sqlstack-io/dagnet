@@ -88,9 +88,13 @@ fn command_table() -> Result<ParserSpec, serde_json::Error> {
                 actions.push(json!({"shared":name}));
             }
         }
-        if command == BUILD {
-            actions.push(json!({"kind":"store","options":["--snapshot"],"dest":"snapshot","default":null,"group":1,
-                "help":"run the selected job of this published snapshot on the server instead of building the checkout"}));
+        if matches!(command, BUILD | "plan") {
+            let help = if command == BUILD {
+                "run the selected job of this published snapshot on the server instead of building the checkout"
+            } else {
+                "show what the selected job of this published snapshot would build on the server now"
+            };
+            actions.push(json!({"kind":"store","options":["--snapshot"],"dest":"snapshot","default":null,"group":1,"help":help}));
             actions.push(json!({"kind":"store","options":["--server"],"dest":"login_server","group":1,
                 "help":"DagNet server origin for --snapshot (defaults to DAGNET_CONTROL_SERVER or project control settings)"}));
             for name in ["login_ca", "person_location", "allow_http_login"] {
@@ -177,7 +181,7 @@ pub(crate) fn dispatch_cli_arguments<'py>(
     if matches!(
         command.as_deref(),
         Some("runs" | "logs" | "location" | "publish")
-    ) || command.as_deref() == Some(BUILD)
+    ) || matches!(command.as_deref(), Some(BUILD | "plan"))
         && dagnet_commands::argv::main::text::text(&args, "snapshot").is_some()
     {
         args = match dagnet_commands::person_login::main::resolve_control::resolve_control(
