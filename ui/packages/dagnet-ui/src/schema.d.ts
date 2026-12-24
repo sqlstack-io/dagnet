@@ -914,7 +914,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Refuses each change to a run: the asset scheduler starts, cancels and retries runs itself until `dgn server` can. */
+        /** Queues a run of a published job for a person who may run it, narrowed by the selectors they gave, or names the waiting run it joins. */
         post: operations["requestJobRun"];
         delete?: never;
         options?: never;
