@@ -10,6 +10,7 @@ pub mod pending_events;
 pub mod poll_sensor;
 pub(crate) mod publish_sensors;
 pub mod read_person_sensor;
+pub mod read_person_sensor_events;
 pub mod read_sensor_cursor;
 pub mod read_trial;
 pub mod recent_events;

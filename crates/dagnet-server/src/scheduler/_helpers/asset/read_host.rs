@@ -1,13 +1,15 @@
 //! What asset projects show of their published jobs, triggers and snapshots.
 use crate::declarations::models::{JobDefinition, PublishedDeclarations};
 use crate::declarations::types::{PublishedGroups, PublishedReadHost};
+use crate::scheduler::models::SensorEventChoice;
 use crate::scheduler::models::{AssetDocument, AssetRunHost};
+use crate::sensors::main::read_trial::read_trial;
 use crate::sensors::models::AssetSensor;
 use dagnet_control::scheduler::models::Schedule;
 use dagnet_core::redaction::main::redact_text::redact_text;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
@@ -75,6 +77,25 @@ impl PublishedReadHost for AssetRunHost {
         _: &BTreeSet<String>,
     ) -> Result<(ControlTransaction, Option<String>), ControlError> {
         Ok((transaction, None))
+    }
+    /// The sensor's name, function, condition and timeout, and the chosen events, newest first; an unknown sensor or event fails the read as invalid.
+    type Trial = AssetDocument;
+    async fn sensor_trial(
+        transaction: ControlTransaction,
+        scope: (Uuid, &str),
+        (name, choice): (&str, &SensorEventChoice),
+        _: Option<&str>,
+    ) -> Result<(ControlTransaction, Result<AssetDocument, String>), ControlError> {
+        let (transaction, (definition, events)) =
+            read_trial(transaction, scope, (name, choice)).await?;
+        let trial = json!({
+            "sensor": name,
+            "function": definition["function"],
+            "when": definition["when"],
+            "timeout_seconds": definition["timeout_seconds"],
+            "events": events,
+        });
+        Ok((transaction, Ok(AssetDocument(trial))))
     }
     /// Asset locations publish no connection settings.
     type Connection = AssetDocument;

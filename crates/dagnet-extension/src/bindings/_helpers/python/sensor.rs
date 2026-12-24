@@ -135,12 +135,17 @@ async fn local(
     })?;
     let location = serde_json::from_value(row["location_id"].clone())
         .map_err(|e| ControlError::Invalid(e.to_string()))?;
-    let (definition, events) = dagnet_server::sensors::main::read_trial::read_trial(
-        &store,
+    let (transaction, (definition, events)) = dagnet_server::sensors::main::read_trial::read_trial(
+        dagnet_store::store::main::begin::begin(
+            &store,
+            dagnet_store::store::models::TransactionMode::Read,
+        )
+        .await?,
         (location, &trial.target),
         (&trial.sensor, &trial.choice),
     )
     .await?;
+    dagnet_store::store::main::commit::commit(transaction).await?;
     Ok((location, definition, events))
 }
 

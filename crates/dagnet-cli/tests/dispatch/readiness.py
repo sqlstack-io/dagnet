@@ -462,7 +462,16 @@ trusted_peers = ["127.0.0.1"]
                 raise AssertionError("an unknown sensor must not be found")
         except HTTPError as error:
             assert error.code == 404
-        for path in ("triggers", "triggers/{trigger_id}/sensor"):
+        trial = read("/sensors/watch_orders/events?latest=true")
+        assert trial["sensor"] == "watch_orders" and trial["function"] == "watch_orders", trial
+        assert trial["when"] is None and trial["events"] == [], trial
+        for missing in ("/sensors/no_such_sensor/events", "/sensors/watch_orders/events?run=" + str(UUID(int=1))):
+            try:
+                with urlopen(Request(base + missing, headers=headers), timeout=5):
+                    raise AssertionError("a trial with nothing to choose must conflict")
+            except HTTPError as error:
+                assert error.code == 409, (missing, error.code)
+        for path in ("triggers", "triggers/{trigger_id}/sensor", "sensors/{name}/events"):
             assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
         print("PASS triggers and sensor state")
         assert "verified 17 orders" in invoke("logs", run_id, *scope)

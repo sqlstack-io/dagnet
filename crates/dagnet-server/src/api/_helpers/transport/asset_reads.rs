@@ -3,7 +3,7 @@ use crate::access::main::list_role_definitions::list_role_definitions;
 use crate::access::models::Action;
 use crate::access::models::{RoleOverview, RoleOverviewGrant};
 use crate::api::main::transport::not_found::not_found;
-use crate::api::models::{DefaultRole, ReadQuery};
+use crate::api::models::{BrowserOrigin, DefaultRole, ReadQuery};
 use crate::declarations::main::list_person_jobs::list_person_jobs;
 use crate::declarations::main::list_person_triggers::list_person_triggers;
 use crate::declarations::main::read_person_job::read_person_job;
@@ -12,7 +12,9 @@ use crate::declarations::models::{
     JobDetailRecord, JobRecord, PersonTriggerRecord, ProvidersRead, ServerPoolCaps,
 };
 use crate::scheduler::models::{AssetDocument, AssetRunHost};
+use crate::scheduler::models::{SensorEventChoice, SensorEventsQuery};
 use crate::sensors::main::read_person_sensor::read_person_sensor;
+use crate::sensors::main::read_person_sensor_events::read_person_sensor_events;
 use crate::sensors::models::{AssetSensor, PersonSensorState};
 use crate::snapshots::main::list_person_snapshots::list_person_snapshots;
 use crate::snapshots::models::PublishedSnapshot;
@@ -22,6 +24,7 @@ use axum::{
 };
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
+use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;
 
@@ -181,4 +184,45 @@ pub(crate) async fn job(
     .await?
     .map(Json)
     .ok_or_else(|| not_found("job not found"))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/sensors/{name}/events", operation_id = "readPersonSensorEvents",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("name" = String, Path), SensorEventsQuery),
+    responses((status = 200, body = AssetDocument, description = "The published sensor and the chosen events, newest first; reading them changes nothing"),
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "More than one of latest, event and run"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 409, body = dagnet_api::api::models::ApiErrorBody, description = "No such sensor, event or matching run, and why")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn sensor_events(
+    (State(store), Extension(context)): Person,
+    (Extension(default_role), origin): (Extension<DefaultRole>, Option<Extension<BrowserOrigin>>),
+    (Path((location_id, target, name)), Query(options)): (
+        Path<(Uuid, String, String)>,
+        Query<SensorEventsQuery>,
+    ),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<AssetDocument>, ApiError> {
+    let choice = SensorEventChoice::try_from(options)?;
+    let origin = origin.map(|Extension(BrowserOrigin(origin))| origin);
+    let conflict = |message: String| ApiError {
+        status: axum::http::StatusCode::CONFLICT,
+        message,
+        decision_id: None,
+        code: None,
+        field: None,
+        cause: None,
+    };
+    match read_person_sensor_events::<Action, AssetRunHost>(
+        &store,
+        (&context, principal),
+        ((location_id, &target), (&name, &choice)),
+        (default_role, origin.as_deref()),
+    )
+    .await
+    {
+        Ok(trial) => trial.map(Json).map_err(conflict),
+        Err(ControlError::Invalid(why)) => Err(conflict(why)),
+        Err(error) => Err(error.into()),
+    }
 }

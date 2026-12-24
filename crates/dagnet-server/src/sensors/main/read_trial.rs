@@ -7,18 +7,19 @@ use crate::sensors::{
 };
 use dagnet_store::store::{
     errors::ControlError,
-    main::{begin::begin, commit::commit, query::query},
-    models::{ControlStore, ControlTransaction, Parameter, TransactionMode},
+    main::query::query,
+    models::{ControlTransaction, Parameter},
 };
 use serde_json::Value;
 use uuid::Uuid;
 
+/// The published sensor's definition and the events `choice` picks, read in the caller's transaction.
 pub async fn read_trial(
-    store: &ControlStore,
+    tx: ControlTransaction,
     (location_id, target): (Uuid, &str),
     (name, choice): (&str, &SensorEventChoice),
-) -> Result<(Value, Vec<Value>), ControlError> {
-    let (tx,rows)=query(begin(store,TransactionMode::Read).await?,"SELECT trigger_id,snapshot_id,definition_json FROM {prefix}triggers WHERE location_id=$1 AND target=$2 AND name=$3 AND kind='sensor' AND removed_in_snapshot_id IS NULL",vec![Parameter::Id(location_id),Parameter::Text(target.into()),Parameter::Text(name.into())]).await?;
+) -> Result<(ControlTransaction, (Value, Vec<Value>)), ControlError> {
+    let (tx,rows)=query(tx,"SELECT trigger_id,snapshot_id,definition_json FROM {prefix}triggers WHERE location_id=$1 AND target=$2 AND name=$3 AND kind='sensor' AND removed_in_snapshot_id IS NULL",vec![Parameter::Id(location_id),Parameter::Text(target.into()),Parameter::Text(name.into())]).await?;
     let row = rows.first().ok_or_else(|| {
         ControlError::Invalid(format!("sensor {name} isn't published on target {target}"))
     })?;
@@ -55,8 +56,7 @@ pub async fn read_trial(
         }
         SensorEventChoice::Run { run_id } => run_event(tx, scope, &definition, *run_id).await?,
     };
-    commit(tx).await?;
-    Ok((row["definition_json"].clone(), events))
+    Ok((tx, (row["definition_json"].clone(), events)))
 }
 async fn run_event(
     tx: ControlTransaction,

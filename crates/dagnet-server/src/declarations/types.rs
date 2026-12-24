@@ -69,6 +69,17 @@ pub trait PublishedReadHost {
         snapshot_id: Uuid,
         selection: &std::collections::BTreeSet<String>,
     ) -> impl Future<Output = Result<(ControlTransaction, Option<String>), ControlError>> + Send;
+    /// A published sensor with the events a person chose to try it on.
+    type Trial: Serialize + Send;
+    /// The sensor `name` and the events `choice` picks, or why there are none to choose; reading them changes nothing.
+    fn sensor_trial(
+        transaction: ControlTransaction,
+        scope: (Uuid, &str),
+        sensor: (&str, &crate::scheduler::models::SensorEventChoice),
+        origin: Option<&str>,
+    ) -> impl Future<
+        Output = Result<(ControlTransaction, Result<Self::Trial, String>), ControlError>,
+    > + Send;
     /// A publication's connection settings as people browse them.
     type Connection: Serialize + Send;
     /// The connection settings of the target's newest `$3` publications in `scope` (`$1` location, `$2` target), by snapshot; none for one that published none.
