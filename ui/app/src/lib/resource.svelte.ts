@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { channelMatches } from '@sqlstack/dagnet-ui/change-channels';
 import type { Resource } from '@sqlstack/ui-kit/list/resource';
 import { place } from '$lib/place.svelte';
@@ -5,8 +6,8 @@ import { watchChanges } from '$lib/runs';
 
 type Scope = { locationId: string; target: string };
 
-/** A read of the chosen location, loaded again when the server reports a change on one of `topics`; create it while a component starts. */
-export function createResource<T>(load: (scope: Scope) => Promise<T>, topics: readonly string[]): Resource<T> {
+/** A read of the chosen location, loaded again when the server reports a change on one of `topics`, read as each change arrives; create it while a component starts. */
+export function createResource<T>(load: (scope: Scope) => Promise<T>, topics: readonly string[] | (() => readonly string[])): Resource<T> {
 	let data = $state<T | undefined>(undefined);
 	let error = $state<string | null>(null);
 	let loading = $state(false);
@@ -24,10 +25,13 @@ export function createResource<T>(load: (scope: Scope) => Promise<T>, topics: re
 	};
 	$effect(() => {
 		current = place.scope;
-		data = undefined;
-		refresh();
+		// Only the scope reloads the read: what the loader reads as it starts is not followed.
+		untrack(() => {
+			data = undefined;
+			refresh();
+		});
 		const scope = current;
-		return scope ? watchChanges(scope, (channel) => channelMatches(channel, topics) && refresh()) : undefined;
+		return scope ? watchChanges(scope, (channel) => channelMatches(channel, typeof topics === 'function' ? topics() : topics) && refresh()) : undefined;
 	});
 	return {
 		get data() {

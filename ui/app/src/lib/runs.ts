@@ -67,14 +67,34 @@ export const runsClient = {
 	}
 };
 
+/** Each scope's one change feed and who listens to it: a browser opens six connections to a server at most, so reads share it. */
+const feeds = new Map<string, { feed: EventSource; handlers: Set<(channel: string) => void> }>();
+
 /** Calls `handler` with each change channel the server reports for the scope; returns how to stop. */
 export function watchChanges(scope: Scope, handler: (channel: string) => void): () => void {
-	const feed = new EventSource(`/api/control/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}/changes`, { withCredentials: true });
-	feed.addEventListener('changed', (event) => {
-		const topic = (JSON.parse((event as MessageEvent<string>).data) as { topic?: string }).topic;
-		if (topic) handler(topic);
-	});
-	return () => feed.close();
+	const key = `${scope.locationId}/${scope.target}`;
+	let held = feeds.get(key);
+	if (!held) {
+		const feed = new EventSource(`/api/control/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}/changes`, { withCredentials: true });
+		const handlers = new Set<(channel: string) => void>();
+		feed.addEventListener('changed', (event) => {
+			const topic = (JSON.parse((event as MessageEvent<string>).data) as { topic?: string }).topic;
+			if (topic) for (const h of [...handlers]) h(topic);
+		});
+		held = { feed, handlers };
+		feeds.set(key, held);
+	}
+	const own = held;
+	// Each watch is its own entry, so the same handler watched twice stops once per stop.
+	const entry = (channel: string) => handler(channel);
+	own.handlers.add(entry);
+	return () => {
+		own.handlers.delete(entry);
+		if (!own.handlers.size && feeds.get(key) === own) {
+			own.feed.close();
+			feeds.delete(key);
+		}
+	};
 }
 
 /** A run's path under the scope's target. */
