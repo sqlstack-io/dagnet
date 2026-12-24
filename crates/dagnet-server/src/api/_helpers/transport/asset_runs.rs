@@ -7,8 +7,16 @@ use crate::api::models::{
     RunsQuery, StandaloneRunFollowQuery,
 };
 use crate::group_outcomes::models::JobGroupRootFailure;
+use crate::lost_runs::main::{
+    confirm_statements_stopped::confirm_statements_stopped,
+    read_person_target_lost_run_blocks::read_person_target_lost_run_blocks,
+};
+use crate::lost_runs::models::{
+    ConfirmStoppedRequest, ConfirmedStopped, LostRunBlock, LostRunBlocks, StaleClaimTimeout,
+};
 use crate::run_output::main::follow_person_output::follow_person_output;
 use crate::run_output::models::OutputStore;
+use crate::runs::main::lifecycle::read_person_lost_run_blocks::read_person_lost_run_blocks;
 use crate::runs::main::person::{
     list_person_node_changes::list_person_node_changes,
     list_person_root_failures::list_person_root_failures,
@@ -444,6 +452,79 @@ pub(crate) async fn plan_job(
             &store,
             (&context, principal),
             (&request, default_role, allow_named_snapshots),
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/lost-run-blocks", operation_id = "readPersonLostRunBlocks",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
+    responses((status = 200, body = LostRunBlocks, description = "The lost runs still blocking nodes the run failed with R015, and the nodes it still blocks if it is lost itself"),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 404, description = "Run not found for a person who may view the whole target")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn run_lost_run_blocks(
+    (State(store), Extension(context)): Person,
+    (Extension(default_role), Extension(limit)): (
+        Extension<DefaultRole>,
+        Extension<StaleClaimTimeout>,
+    ),
+    Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<LostRunBlocks>, ApiError> {
+    found(
+        read_person_lost_run_blocks::<Action, AssetRunHost>(
+            &store,
+            (&context, principal),
+            (location_id, &target, run_id),
+            (default_role, limit),
+        )
+        .await,
+    )
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/lost-run-blocks", operation_id = "listPersonLostRunBlocks",
+    params(("location_id" = Uuid, Path), ("target" = String, Path)),
+    responses((status = 200, body = Vec<LostRunBlock>, description = "Every lost run still blocking nodes on the target, the oldest loss first"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn target_lost_run_blocks(
+    (State(store), Extension(context)): Person,
+    (Extension(default_role), Extension(limit)): (
+        Extension<DefaultRole>,
+        Extension<StaleClaimTimeout>,
+    ),
+    Path((location_id, target)): Path<(Uuid, String)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<Vec<LostRunBlock>>, ApiError> {
+    Ok(Json(
+        read_person_target_lost_run_blocks::<Action, AssetRunHost>(
+            &store,
+            (&context, principal),
+            (location_id, &target),
+            (default_role, limit),
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(post, path = "/api/control/runs/{run_id}/confirm-stopped", operation_id = "confirmStatementsStopped",
+    params(("run_id" = Uuid, Path), ("x-csrf" = String, Header)), request_body = ConfirmStoppedRequest,
+    responses((status = 200, body = ConfirmedStopped, description = "The nodes the confirmation cleared; replaying it returns them again with applied false"),
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "The run wasn't found, wasn't lost, no longer blocks a node, or the reason is empty"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn confirm_stopped(
+    (State(store), Extension(context)): Person,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    Path(run_id): Path<Uuid>,
+    Json(request): Json<ConfirmStoppedRequest>,
+) -> Result<Json<ConfirmedStopped>, ApiError> {
+    Ok(Json(
+        confirm_statements_stopped::<AssetRunHost>(
+            &store,
+            (&context, Some(principal)),
+            (run_id, &request),
         )
         .await?,
     ))

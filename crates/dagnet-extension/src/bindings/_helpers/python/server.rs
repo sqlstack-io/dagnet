@@ -111,6 +111,10 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         )
         .map_err(ControlError::Invalid)?,
     )?;
+    let stale_claim_timeout = config.server.stale_claim_timeout.as_deref().map_or(
+        Ok(dagnet_server::lost_runs::models::StaleClaimTimeout::default()),
+        dagnet_server::lost_runs::models::StaleClaimTimeout::parse,
+    )?;
     let (stop, stopped) = watch::channel(false);
     let mut roles = JoinSet::new();
     let run_output_days = config
@@ -184,7 +188,10 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
     )
     .await?;
     let people = person_layers(
-        people.layer(Extension(policy)).layer(Extension(pool_caps)),
+        people
+            .layer(Extension(policy))
+            .layer(Extension(pool_caps))
+            .layer(Extension(stale_claim_timeout)),
         &store,
         (&mut roles, stopped.clone()),
         (

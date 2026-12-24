@@ -157,6 +157,7 @@ def main() -> None:
 host = "127.0.0.1"
 port = {port}
 allow_http_login = true
+stale_claim_timeout = "45m"
 [targets.local]
 artifact_store = "{(root / "objects").as_uri()}"
 allow_named_snapshots = true
@@ -362,6 +363,22 @@ trusted_peers = ["127.0.0.1"]
         }, changes
         assert {"from": "asset:orders", "to": "check:counted"} in read(f"/runs/{run_id}/edges")
         assert read(f"/runs/{run_id}/root-failures") == []
+        assert read(f"/runs/{run_id}/lost-run-blocks") == {"blocked_by": [], "blocking": None}
+        assert read("/lost-run-blocks") == []
+        assert "/api/control/locations/{location_id}/targets/{target}/lost-run-blocks" in contract["paths"]
+        try:
+            with urlopen(
+                Request(
+                    origin + f"/api/control/runs/{run_id}/confirm-stopped",
+                    data=json.dumps({"reason": "checked the warehouse"}).encode(),
+                    headers=headers,
+                ),
+                timeout=5,
+            ):
+                raise AssertionError("dgn server must refuse confirming an asset run stopped")
+        except HTTPError as error:
+            assert error.code == 400
+            assert "queues and ends its runs itself" in error.read().decode()
         assert read("/nodes/asset:orders/runs")[0]["run_id"] == run_id
         assert read("/nodes/check:counted/runs")[0]["run_id"] == run_id
         assert read("/runs?node=check:counted&limit=5")["runs"][0]["run_id"] == run_id

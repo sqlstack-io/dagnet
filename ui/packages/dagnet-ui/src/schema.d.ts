@@ -457,6 +457,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/lost-run-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonLostRunBlocks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/node-errors": {
         parameters: {
             query?: never;
@@ -577,6 +593,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["followPersonRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/lost-run-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonLostRunBlocks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -914,7 +946,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Refuses each change to a run: the asset scheduler starts, cancels and retries runs itself until `dgn server` can. */
+        /** Queues a run of a published job for a person who may run it, narrowed by the selectors they gave, or names the waiting run it joins. */
         post: operations["requestJobRun"];
         delete?: never;
         options?: never;
@@ -933,6 +965,22 @@ export interface paths {
         put?: never;
         /** What a run request would build now, without queuing it. */
         post: operations["planJobRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/runs/{run_id}/confirm-stopped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmStatementsStopped"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1356,6 +1404,22 @@ export interface components {
             since?: string | null;
             status: components["schemas"]["HealthStatus"];
         };
+        /** @description A person's confirmation that a lost run's warehouse statements stopped, which clears every node it still blocks. */
+        ConfirmStoppedRequest: {
+            /** @description Where the person confirmed it, recorded with the confirmation; `api` when not given. */
+            from?: components["schemas"]["ConfirmedFrom"];
+            reason: string;
+        };
+        /**
+         * @description Where a person confirmed a lost run's statements stopped.
+         * @enum {string}
+         */
+        ConfirmedFrom: "ui" | "cli" | "api";
+        /** @description The nodes a confirmation cleared, and whether it was new; a replay clears nothing more. */
+        ConfirmedStopped: {
+            applied: boolean;
+            node_keys: string[];
+        };
         /** @description What the UI needs first: how people sign in, and what this person may see and do. */
         ControlBootstrap: {
             access: components["schemas"]["PersonAccess"];
@@ -1724,6 +1788,33 @@ export interface components {
         /** @description How a server without a session is signed in to, answered before sign-in only where people can't. */
         LoginModeAnswer: {
             login_mode: components["schemas"]["LoginMode"];
+        };
+        /** @description Nodes a lost run blocks while its warehouse statements may still write them, until they clear by themselves or a person confirms its statements stopped. */
+        LostRunBlock: {
+            /**
+             * Format: date-time
+             * @description When the nodes clear by themselves.
+             */
+            clears_at: string;
+            /**
+             * Format: date-time
+             * @description When the scheduler ended the run because its worker was lost.
+             */
+            lost_at: string;
+            node_keys: string[];
+            /**
+             * Format: uuid
+             * @description The lost run.
+             */
+            run_id: string;
+            /** @description The warehouse user its worker connected as, whose query history shows whether its statements stopped, when it reported one. */
+            warehouse_user?: string | null;
+        };
+        /** @description What a run's page offers to confirm stopped: the lost runs still blocking the nodes this run failed for them, and the nodes this run, if lost, still blocks. */
+        LostRunBlocks: {
+            /** @description Each lost run still blocking nodes this run failed with `R015`. */
+            blocked_by: components["schemas"]["LostRunBlock"][];
+            blocking?: null | components["schemas"]["LostRunBlock"];
         };
         MutationResponse: {
             applied: boolean;
@@ -4443,6 +4534,44 @@ export interface operations {
             };
         };
     };
+    listPersonLostRunBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every lost run still blocking nodes on the target, the oldest loss first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LostRunBlock"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     readPersonRunNodeErrors: {
         parameters: {
             query?: never;
@@ -4804,6 +4933,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssetRunFollow"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readPersonLostRunBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lost runs still blocking nodes the run failed with R015, and the nodes it still blocks if it is lost itself */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LostRunBlocks"];
                 };
             };
             /** @description Session rejected */
@@ -5913,6 +6088,58 @@ export interface operations {
                 };
             };
             /** @description No such job, or selectors that leave nothing or drop an upstream asset */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    confirmStatementsStopped: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf": string;
+            };
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmStoppedRequest"];
+            };
+        };
+        responses: {
+            /** @description The nodes the confirmation cleared; replaying it returns them again with applied false */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmedStopped"];
+                };
+            };
+            /** @description The run wasn't found, wasn't lost, no longer blocks a node, or the reason is empty */
             400: {
                 headers: {
                     [name: string]: unknown;

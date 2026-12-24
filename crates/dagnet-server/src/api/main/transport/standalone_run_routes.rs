@@ -1,8 +1,8 @@
 //! `dgn server`'s run routes; mount behind the person sign-in middleware, never on the public exchange router.
 use crate::api::_helpers::transport::asset_runs::{
-    follow_run, node_runs, plan_job, request_job, run_change_refused, run_edges, run_events,
-    run_family, run_node_changes, run_node_error, run_node_errors, run_nodes, run_output,
-    run_root_failures, runs,
+    confirm_stopped, follow_run, node_runs, plan_job, request_job, run_change_refused, run_edges,
+    run_events, run_family, run_lost_run_blocks, run_node_changes, run_node_error, run_node_errors,
+    run_nodes, run_output, run_root_failures, runs, target_lost_run_blocks,
 };
 use axum::{
     Router,
@@ -59,6 +59,18 @@ pub fn standalone_run_routes() -> Router<ControlStore> {
         .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/follow",
             get(follow_run),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/lost-run-blocks",
+            get(run_lost_run_blocks),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/lost-run-blocks",
+            get(target_lost_run_blocks),
+        )
+        .route(
+            "/api/control/runs/{run_id}/confirm-stopped",
+            post(confirm_stopped),
         )
         .route("/api/control/runs", post(request_job))
         .route("/api/control/runs/plan", post(plan_job));
