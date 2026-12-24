@@ -42,7 +42,17 @@ pub(crate) async fn queue_group(
 async fn queue_group_numbered(
     store: &ControlStore,
     scope: (Uuid, Uuid),
+    group: (u128, Value, &[GroupMember<'_>]),
+) -> FakeRequest {
+    queue_group_with(store, scope, group, &BTreeMap::new()).await
+}
+
+/// Queue group run number `number` as `queue_group_numbered` does, each member needing `pools`.
+async fn queue_group_with(
+    store: &ControlStore,
+    scope: (Uuid, Uuid),
     (number, declaration, members): (u128, Value, &[GroupMember<'_>]),
+    pools: &BTreeMap<String, dagnet_server::declarations::models::PoolSlots>,
 ) -> FakeRequest {
     let declaration: JobGroupDefinition<()> =
         serde_json::from_value(declaration).expect("group declaration");
@@ -62,6 +72,7 @@ async fn queue_group_numbered(
             run_id: Uuid::new_v5(&group.run_id, job.as_bytes()),
             job_key: Some((*job).into()),
             parent_run_id: Some(group.run_id),
+            pools: pools.clone(),
             ..fake_request(scope, 0, 0, nodes)
         })
         .collect();
@@ -1161,4 +1172,83 @@ pub(crate) async fn retry_job_runs(store: &ControlStore) -> JobRetryOutcome {
             .map(|row| row["status"].as_str().unwrap_or_default().to_owned())
             .collect(),
     }
+}
+
+/// A group of `load_customers` and `load_inventory`, each needing the one slot of a `warehouse` pool with a limit of one, which the group holds for them: the members claimed in three tries, the slots held by pool then, and the jobs claimed once the first succeeded.
+pub(crate) async fn members_sharing_one_slot(
+    store: &ControlStore,
+) -> (usize, BTreeMap<String, i64>, Vec<String>) {
+    use dagnet_server::declarations::models::PoolSlots;
+    use std::num::NonZeroU32;
+
+    let (lease, (location_id, snapshot_id), _) = setup(store).await;
+    let members: [GroupMember<'_>; 2] = [
+        ("load_customers", &["customers"]),
+        ("load_inventory", &["inventory"]),
+    ];
+    let declaration = json!({"jobs": {"load_customers": [], "load_inventory": []}});
+    let one = NonZeroU32::MIN;
+    let pools = BTreeMap::from([(
+        "warehouse".to_owned(),
+        PoolSlots {
+            amount: one,
+            limit: one,
+        },
+    )]);
+    queue_group_with(
+        store,
+        (location_id, snapshot_id),
+        (1, declaration, &members),
+        &pools,
+    )
+    .await;
+    let limits = BTreeMap::from([("warehouse".to_owned(), one)]);
+    let dispatch = Some((location_id, TARGET));
+    advance_groups::<FakeHost>(store, &lease, (&limits, (location_id, TARGET)))
+        .await
+        .expect("admit group");
+    let mut claimed = Vec::new();
+    for _ in 0..3 {
+        claimed.extend(
+            claim_next_run::<FakeHost>(store, &lease, &limits, dispatch)
+                .await
+                .expect("claim"),
+        );
+    }
+    let together = claimed.len();
+    let slots = rows(
+        store,
+        "SELECT group_key, COUNT(*) AS held FROM {prefix}concurrency_slots GROUP BY group_key",
+        Vec::new(),
+    )
+    .await
+    .into_iter()
+    .map(|row| {
+        (
+            row["group_key"]
+                .as_str()
+                .and_then(|key| key.rsplit('/').next())
+                .unwrap_or_default()
+                .to_owned(),
+            row["held"].as_i64().unwrap_or_default(),
+        )
+    })
+    .collect();
+    finish(
+        store,
+        &claimed[0],
+        (NodeOutcome::Success, RunOutcome::Success),
+    )
+    .await;
+    claimed.extend(
+        claim_next_run::<FakeHost>(store, &lease, &limits, dispatch)
+            .await
+            .expect("claim after finish"),
+    );
+    let mut jobs: Vec<String> = claimed
+        .iter()
+        .map(|claim| claim.request.job_key.clone().unwrap_or_default())
+        .collect();
+    jobs.sort_unstable();
+    (together, slots, jobs)
 }

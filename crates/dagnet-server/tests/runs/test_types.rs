@@ -564,3 +564,10 @@ pub(crate) struct RetryChainTestCase {
 
 /// One claimed try of a retried job: its run ID, the run it reruns, the first run of its chain, and its retry attempt.
 pub(crate) type RetryTry = (Uuid, Option<Uuid>, Option<Uuid>, Option<u8>);
+
+pub(crate) struct GroupChildLimitTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_claimed_together: usize,
+    pub(crate) expected_jobs: Vec<&'static str>,
+}

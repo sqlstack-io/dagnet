@@ -12,6 +12,8 @@ pub(crate) mod takeover_helpers;
 mod test_claim_faults;
 #[path = "test_claims.rs"]
 mod test_claims;
+#[path = "test_group_admission.rs"]
+mod test_group_admission;
 #[path = "test_group_dependencies.rs"]
 mod test_group_dependencies;
 #[path = "test_group_finish.rs"]
