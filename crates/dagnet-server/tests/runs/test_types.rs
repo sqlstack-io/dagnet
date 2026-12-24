@@ -484,3 +484,22 @@ pub(crate) struct MemberRetryRefusalTestCase {
     pub(crate) backend: crate::store_test_types::Backend,
     pub(crate) expected_refusals: [&'static str; 4],
 }
+
+/// What a person's retry of a running group member did.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct RunningRetryOutcome {
+    pub(crate) applied: bool,
+    /// The running attempt's status, and whether it was asked to stop.
+    pub(crate) stopping: (String, bool),
+    /// Whether the next claimed attempt is the person's and reruns the stopped one, its try, and its nodes.
+    pub(crate) attempt: (bool, bool, Option<u8>, Vec<String>),
+    pub(crate) dependent: String,
+    pub(crate) group: String,
+}
+
+pub(crate) struct RunningMemberRetryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) scope: dagnet_server::runs::models::RetryMemberScope,
+    pub(crate) expected_selection: &'static [&'static str],
+}

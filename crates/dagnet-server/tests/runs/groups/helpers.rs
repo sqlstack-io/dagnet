@@ -5,7 +5,7 @@ use crate::runs::helpers::TARGET;
 use crate::runs::takeover_helpers::setup;
 use crate::runs::test_types::{
     FakeChange, FakeClaim, FakeHost, FakeRecord, FakeRequest, GroupFinishSummary, GroupMember,
-    MemberCancelOutcome, StartedGroup,
+    MemberCancelOutcome, RunningRetryOutcome, StartedGroup,
 };
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
@@ -834,4 +834,70 @@ pub(crate) async fn refused_member_retries(store: &ControlStore) -> (Vec<String>
     )
     .await;
     (refusals, attempts.len())
+}
+
+/// Staging, running, builds customers; a person retries it with `scope`, the running attempt ends cancelled when asked to stop, the person's attempt succeeds, then marts does.
+pub(crate) async fn retry_a_running_member(
+    store: &ControlStore,
+    scope: dagnet_server::runs::models::RetryMemberScope,
+) -> RunningRetryOutcome {
+    let (lease, location_id, group, staging, (context, administrator)) =
+        staging_three_nodes(store).await;
+    report(store, &staging, FakeChange::Started).await;
+    report(
+        store,
+        &staging,
+        node_finished("customers", NodeOutcome::Success),
+    )
+    .await;
+    let (retry, applied) = retry_member(
+        store,
+        (&context, administrator),
+        (group, "staging_job", scope),
+    )
+    .await
+    .expect("retry the running member");
+    let stopping = rows(
+        store,
+        "SELECT status, cancel_requested_at FROM {prefix}runs WHERE run_id=$1",
+        vec![Parameter::Id(staging.request.run_id)],
+    )
+    .await;
+    report(store, &staging, member_finished(RunOutcome::Cancelled)).await;
+    let attempt = next_member(store, &lease, location_id).await;
+    finish(store, &attempt, (NodeOutcome::Success, RunOutcome::Success)).await;
+    let dependent = next_member(store, &lease, location_id).await;
+    finish(
+        store,
+        &dependent,
+        (NodeOutcome::Success, RunOutcome::Success),
+    )
+    .await;
+    for _ in 0..2 {
+        advance(store, &lease, location_id).await;
+    }
+    let ended = rows(
+        store,
+        "SELECT status FROM {prefix}runs WHERE run_id=$1",
+        vec![Parameter::Id(group)],
+    )
+    .await;
+    RunningRetryOutcome {
+        applied,
+        stopping: (
+            stopping[0]["status"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+            !stopping[0]["cancel_requested_at"].is_null(),
+        ),
+        attempt: (
+            attempt.request.run_id == retry,
+            attempt.request.rerun_of_run_id == Some(staging.request.run_id),
+            attempt.request.member_attempt,
+            attempt.request.selection.into_iter().collect(),
+        ),
+        dependent: dependent.request.job_key.unwrap_or_default(),
+        group: ended[0]["status"].as_str().unwrap_or_default().to_owned(),
+    }
 }
