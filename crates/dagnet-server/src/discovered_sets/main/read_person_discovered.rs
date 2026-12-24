@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::api::models::DefaultRole;
 use crate::discovered_sets::_helpers::readback::discovered_readback;
+use crate::discovered_sets::_helpers::viewable::{viewable_nodes, viewable_sets};
 use crate::discovered_sets::constants::{DISCOVERED_ASSETS_DOCUMENT, DISCOVERED_DOCUMENT};
 use crate::discovered_sets::models::DiscoveredReadback;
 use crate::discovered_sets::types::DiscoveredSets;
@@ -20,7 +21,7 @@ use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, TransactionMode};
 
-/// Each set's status, fetch time, digest and tags in the current snapshot; `None` before a publication. Without a person, the caller is anonymous where the server allows republish without credentials.
+/// Each set's status, fetch time, digest and tags in the current snapshot; `None` before a publication. A person who may view only some of the snapshot's nodes sees only those nodes, and the sets and assets they come from. Without a person, the caller is anonymous where the server allows republish without credentials.
 pub async fn read_person_discovered<A: AccessAction>(
     store: &ControlStore,
     (context, credentials): (&AuditContext, Option<Uuid>),
@@ -54,6 +55,17 @@ where
         Some(&[DISCOVERED_DOCUMENT, DISCOVERED_ASSETS_DOCUMENT]),
     )
     .await?;
+    let (transaction, viewable) = match credentials {
+        Some(principal_id) => {
+            viewable_nodes::<A>(
+                transaction,
+                (principal_id, default_role),
+                (location_id, target, snapshot.snapshot_id),
+            )
+            .await?
+        }
+        None => (transaction, None),
+    };
     commit(transaction).await?;
     let sets: DiscoveredSets = match documents.get(DISCOVERED_DOCUMENT) {
         Some(document) => serde_json::from_value(document.clone()).map_err(|error| {
@@ -75,6 +87,6 @@ where
         snapshot_id: snapshot.snapshot_id,
         generation: snapshot.generation,
         published_at: snapshot.published_at,
-        sets: discovered_readback(&sets, &assets),
+        sets: viewable_sets(discovered_readback(&sets, &assets), viewable.as_ref()),
     }))
 }

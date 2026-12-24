@@ -40,6 +40,8 @@ mod fault_helpers;
 #[path = "../../dagnet-auth/tests/credentials/store/faults/test_types.rs"]
 mod fault_types;
 
+#[path = "discovered_sets/test_contracts.rs"]
+mod discovered_sets;
 #[path = "platform/test_contracts.rs"]
 mod platform;
 #[path = "runs/test_contracts.rs"]
