@@ -412,6 +412,24 @@ trusted_peers = ["127.0.0.1"]
         assert first["error"]["node_key"] == "asset:orders" and first["refusal"] is None
         assert unknown["error"] is None and unknown["refusal"] is None
         print("PASS run reads")
+        jobs = {job["job_key"]: job for job in read("/jobs")}
+        assert jobs["orders_job"]["kind"] == "job", jobs
+        assert {"asset:orders", "check:counted"} <= set(jobs["orders_job"]["selection"]), jobs
+        providers = read("/providers")
+        assert providers["snapshot_id"] == snapshot and providers["providers"] == [], providers
+        (published, *_) = read("/snapshots?limit=5")
+        assert published["snapshot_id"] == snapshot and published["version"], published
+        assert published["connection"] is None, published
+        with urlopen(
+            Request(f"{origin}/api/admin/locations/{location}/targets/local/roles", headers=headers),
+            timeout=5,
+        ) as reply:
+            roles = {role["key"]: role for role in json.loads(reply.read())}
+        assert roles["admin"]["builtin"] and roles["admin"]["holders"] >= 1, roles
+        for path in ("jobs", "providers", "snapshots"):
+            assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
+        assert "/api/admin/locations/{location_id}/targets/{target}/roles" in contract["paths"]
+        print("PASS published reads")
         assert "verified 17 orders" in invoke("logs", run_id, *scope)
         check = ["logs", run_id, *scope, "--node", "check:counted", "--stream"]
         assert "verified 17 orders" in invoke(*check, "stdout")

@@ -439,7 +439,7 @@ fn prepare(
         PreparedSnapshot {
             nodes,
             documents: [(
-                "manifest".into(),
+                crate::scheduler::constants::MANIFEST_DOCUMENT.into(),
                 (manifest_digest.clone(), compress(&bytes)?),
             )]
             .into(),

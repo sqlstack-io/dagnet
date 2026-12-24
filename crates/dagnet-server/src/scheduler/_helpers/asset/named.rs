@@ -1,5 +1,6 @@
 //! A run on a named snapshot takes its job from the name's newest publication, and moves to a newer one when it starts.
 
+use crate::scheduler::constants::MANIFEST_DOCUMENT;
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, Utc};
@@ -299,7 +300,7 @@ async fn newer_publications(
         transaction,
         &format!(
             "SELECT p.snapshot_id, p.generation, {body} AS body FROM {{prefix}}publications p \
-             JOIN {{prefix}}snapshot_documents d ON d.snapshot_id=p.snapshot_id AND d.kind='manifest' \
+             JOIN {{prefix}}snapshot_documents d ON d.snapshot_id=p.snapshot_id AND d.kind='{MANIFEST_DOCUMENT}' \
              JOIN {{prefix}}documents b ON b.document_hash=d.document_hash \
              WHERE p.location_id=$1 AND p.target=$2 AND p.name=$3 AND p.generation>$4 \
              ORDER BY p.generation DESC LIMIT $5"

@@ -7,5 +7,6 @@ pub(crate) mod named;
 pub(crate) mod outcomes;
 pub(crate) mod output;
 pub(crate) mod progress;
+pub(crate) mod read_host;
 pub(crate) mod run_host;
 pub(crate) mod worker;

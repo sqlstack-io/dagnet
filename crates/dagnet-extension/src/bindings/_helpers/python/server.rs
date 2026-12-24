@@ -118,7 +118,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         .run_output_days
         .or(config.retention.run_log_days)
         .unwrap_or(14);
-    if scheduler {
+    let pool_caps = if scheduler {
         if run_output_days == 0 {
             return Err(ControlError::Invalid(
                 "Run output retention must be at least one day".into(),
@@ -140,29 +140,22 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         )
         .with_unused_environment_hours(environment_hours(&config.retention)?)
         .with_output(output.clone());
+        let pool_caps = workers.pool_caps();
         let state = SchedulerState::new(health.server_id()).with_health(health.clone());
         let control = store.clone();
         let signal = stopped.clone();
         roles.spawn(async move {
             run_scheduler::<AssetScheduler>(&control, state, signal, workers).await
         });
-        let control = store.clone();
-        let files = output.clone();
-        let mut signal = stopped.clone();
-        roles.spawn(async move {
-            let mut interval = tokio::time::interval(std::time::Duration::from_secs(3600));
-            loop {
-                tokio::select! {
-                    _ = signal.changed() => return Ok(()),
-                    _ = interval.tick() => {
-                        while !*signal.borrow() && prune_run_output(&control, &files, run_output_days).await > 0 {
-                            tokio::task::yield_now().await;
-                        }
-                    }
-                }
-            }
-        });
-    }
+        prune_output_hourly(
+            &mut roles,
+            (&store, &output),
+            (stopped.clone(), run_output_days),
+        );
+        pool_caps
+    } else {
+        dagnet_server::declarations::models::ServerPoolCaps::default()
+    };
     let Some(standby) = standby else {
         return supervise_control_roles(roles, stop, || {}).await;
     };
@@ -191,7 +184,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
     )
     .await?;
     let people = person_layers(
-        people.layer(Extension(policy)),
+        people.layer(Extension(policy)).layer(Extension(pool_caps)),
         &store,
         (&mut roles, stopped.clone()),
         (
@@ -266,4 +259,29 @@ fn environment_hours(
                 .unwrap_or(dagnet_server::launchers::constants::DEFAULT_UNUSED_ENVIRONMENT_HOURS))
         }
     }
+}
+
+/// Deletes run output past `days` every hour until the server stops.
+fn prune_output_hourly(
+    roles: &mut JoinSet<Result<(), ControlError>>,
+    (store, output): (
+        &dagnet_store::store::models::ControlStore,
+        &dagnet_server::run_output::models::OutputStore,
+    ),
+    (mut signal, days): (watch::Receiver<bool>, u16),
+) {
+    let (control, files) = (store.clone(), output.clone());
+    roles.spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(3600));
+        loop {
+            tokio::select! {
+                _ = signal.changed() => return Ok(()),
+                _ = interval.tick() => {
+                    while !*signal.borrow() && prune_run_output(&control, &files, days).await > 0 {
+                        tokio::task::yield_now().await;
+                    }
+                }
+            }
+        }
+    });
 }

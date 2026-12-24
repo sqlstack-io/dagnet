@@ -28,6 +28,23 @@ fn valid_grant(grant: &RoleGrant) -> bool {
     !grant.nodes.is_empty() && !blank_selector && !grant.permissions.is_empty() && !administrative
 }
 
+/// Each custom role's description, by key, from a manifest's `roles`.
+pub(crate) fn decode_role_descriptions(
+    document: Option<&Value>,
+) -> Result<BTreeMap<String, String>, ControlError> {
+    let roles: BTreeMap<String, RoleDefinition> = document.map_or_else(
+        || Ok(BTreeMap::new()),
+        |document| {
+            serde_json::from_value(document.clone())
+                .map_err(|error| ControlError::Invalid(format!("roles: {error}")))
+        },
+    )?;
+    Ok(roles
+        .into_iter()
+        .map(|(key, role)| (key, role.description))
+        .collect())
+}
+
 pub(crate) fn decode_roles(
     document: Option<&Value>,
 ) -> Result<BTreeMap<String, Vec<RoleGrant>>, ControlError> {

@@ -32,3 +32,6 @@ pub(crate) const JOINED_JOB_AUDIT_TAG: &[u8] = b"manual-job-joined";
 pub(crate) const CHECK_KIND: &str = "check";
 /// The prefix of a signed-in person's actor, before their principal ID.
 pub(crate) const PRINCIPAL_ACTOR: &str = "principal:";
+
+/// The snapshot document holding an asset project's published manifest.
+pub(crate) const MANIFEST_DOCUMENT: &str = "manifest";
