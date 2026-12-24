@@ -1,0 +1,38 @@
+//! The control database keeps a finished run, its node statuses and its scheduler events for `run_summary_days`, and the scheduler's events that name no kept run for `scheduler_event_days`.
+
+use chrono::TimeDelta;
+
+use crate::platform::_helpers::retention::delete_expired_runs;
+use crate::platform::constants::SCHEDULER_EVENTS;
+use crate::platform::main::maintenance::drain::drain;
+use crate::platform::models::ControlRetention;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::{ControlStore, Parameter};
+
+/// How many runs went. `host_tables` names, as SQL such as `{prefix}run_statements`, the host's tables whose rows name a run by `run_id`. Each page commits by itself, so a repeated or interrupted pass finds only what is left; a run whose output is still stored waits for output retention.
+pub async fn retain_control(
+    store: &ControlStore,
+    retention: ControlRetention,
+    host_tables: &[&str],
+) -> Result<usize, ControlError> {
+    let mut deleted = 0;
+    loop {
+        let page = write(store, |transaction| {
+            delete_expired_runs(transaction, (retention.run_summary_days, host_tables))
+        })
+        .await?;
+        if page == 0 {
+            break;
+        }
+        deleted += page;
+        tokio::task::yield_now().await;
+    }
+    drain(store, SCHEDULER_EVENTS, |now| {
+        vec![Parameter::Time(
+            now - TimeDelta::days(i64::from(retention.scheduler_event_days)),
+        )]
+    })
+    .await?;
+    Ok(deleted)
+}

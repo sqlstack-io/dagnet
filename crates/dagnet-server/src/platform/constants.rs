@@ -55,3 +55,10 @@ pub(crate) const UNCLAIMED_STEP: &str = "Waiting for the location to take it";
 
 /// How long a publication waits for the server, which stores a large snapshot well past 30 s.
 pub(crate) const PUBLISH_TIMEOUT_SECONDS: u64 = 300;
+
+/// Finished runs one retention transaction deletes, with their nodes and the rows that name them.
+pub(crate) const RETAINED_RUN_PAGE: i64 = 200;
+
+/// Scheduler events past the cutoff that name no run; a run's own go with it.
+pub(crate) const SCHEDULER_EVENTS: &str = "DELETE FROM {event_log} WHERE storage_id IN (SELECT storage_id FROM {event_log} \
+    WHERE producer='scheduler' AND run_id IS NULL AND occurred_at<$1 ORDER BY storage_id LIMIT $2) RETURNING storage_id";
