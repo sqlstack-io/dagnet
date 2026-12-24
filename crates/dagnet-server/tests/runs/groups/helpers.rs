@@ -1542,3 +1542,89 @@ pub(crate) async fn members_after_upstream(
     finish(store, &first, staging).await;
     claimable_members(store, &lease, location_id).await
 }
+
+/// A plain run of `inventory` at `physical_priority`, then a group run at `parent_priority` whose one member builds `orders`, both taking the location's one `warehouse` slot: the node each claim builds, in claim order, the slots held at each claim, the statuses once both ended, and the slots held then.
+pub(crate) async fn mixed_admission_order(
+    store: &ControlStore,
+    (physical_priority, parent_priority): (i64, i64),
+) -> (Vec<String>, Vec<i64>, Vec<String>, i64) {
+    use dagnet_server::declarations::models::PoolSlots;
+    use std::num::NonZeroU32;
+
+    let (lease, (location_id, snapshot_id), _) = setup(store).await;
+    let one = NonZeroU32::MIN;
+    let pools = BTreeMap::from([(
+        "warehouse".to_owned(),
+        PoolSlots {
+            amount: one,
+            limit: NonZeroU32::new(100).expect("limit"),
+        },
+    )]);
+    let physical = FakeRequest {
+        pools: pools.clone(),
+        ..fake_request(
+            (location_id, snapshot_id),
+            900,
+            physical_priority,
+            &["inventory"],
+        )
+    };
+    queue_fake(store, std::slice::from_ref(&physical)).await;
+    let declaration: JobGroupDefinition<()> =
+        serde_json::from_value(json!({"jobs": {"stage": []}})).expect("group declaration");
+    let group = FakeRequest {
+        job_key: Some("daily".into()),
+        group: Some(declaration),
+        exclusive: true,
+        pools: pools.clone(),
+        ..fake_request((location_id, snapshot_id), 100, parent_priority, &[])
+    };
+    let member = FakeRequest {
+        run_id: Uuid::new_v5(&group.run_id, b"stage"),
+        job_key: Some("stage".into()),
+        parent_run_id: Some(group.run_id),
+        ..fake_request((location_id, snapshot_id), 0, 0, &["orders"])
+    };
+    queue_fake(store, std::slice::from_ref(&group)).await;
+    queue_fake(store, std::slice::from_ref(&member)).await;
+    let limits = BTreeMap::from([("warehouse".to_owned(), one)]);
+    let scope = (location_id, TARGET);
+    let (mut built, mut held) = (Vec::new(), Vec::new());
+    for _ in 0..2 {
+        advance_groups::<FakeHost>(store, &lease, (&limits, scope))
+            .await
+            .expect("advance");
+        let claim = claim_next_run::<FakeHost>(store, &lease, &limits, Some(scope))
+            .await
+            .expect("claim")
+            .expect("a run is claimable");
+        built.extend(claim.request.selection.iter().cloned());
+        held.push(warehouse_slots(store).await);
+        finish(store, &claim, (NodeOutcome::Success, RunOutcome::Success)).await;
+    }
+    advance_groups::<FakeHost>(store, &lease, (&limits, scope))
+        .await
+        .expect("finish the group");
+    let statuses = rows(
+        store,
+        "SELECT status FROM {prefix}runs WHERE parent_run_id IS NULL ORDER BY run_id",
+        Vec::new(),
+    )
+    .await
+    .into_iter()
+    .map(|row| row["status"].as_str().expect("status").to_owned())
+    .collect();
+    (built, held, statuses, warehouse_slots(store).await)
+}
+
+/// The `warehouse` slots runs hold now.
+async fn warehouse_slots(store: &ControlStore) -> i64 {
+    rows(
+        store,
+        "SELECT COUNT(*) AS held FROM {prefix}concurrency_slots WHERE group_key LIKE '%/warehouse'",
+        Vec::new(),
+    )
+    .await[0]["held"]
+        .as_i64()
+        .unwrap_or_default()
+}

@@ -1,7 +1,7 @@
-//! Group members that share a pool slot run one at a time.
+//! Group members that share a pool slot run one at a time, and a group run and a plain run waiting for the same slot are admitted by priority, then queue order.
 
-use crate::runs::groups_helpers::members_sharing_one_slot;
-use crate::runs::test_types::GroupChildLimitTestCase;
+use crate::runs::groups_helpers::{members_sharing_one_slot, mixed_admission_order};
+use crate::runs::test_types::{GroupChildLimitTestCase, MixedAdmissionTestCase};
 use crate::store_helpers::{close_test_store, open_test_store, run};
 use crate::store_test_types::Backend;
 use std::collections::BTreeMap;
@@ -40,6 +40,78 @@ fn given_group_children_sharing_a_limit_of_one_when_claiming_then_they_run_one_a
                     test_case.expected_jobs
                 ),
                 "{}: one member holds the slot, and the other runs once it is free",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_mixed_physical_and_parent_waiters_when_admitting_then_priority_and_queue_order_win() {
+    let test_cases = [
+        MixedAdmissionTestCase {
+            description: "SQLite: the higher-priority plain run goes before the group",
+            backend: Backend::Sqlite,
+            physical_priority: 10,
+            parent_priority: 1,
+            expected_built: ["inventory", "orders"],
+        },
+        MixedAdmissionTestCase {
+            description: "SQLite: the earlier plain run goes first at equal priority",
+            backend: Backend::Sqlite,
+            physical_priority: 1,
+            parent_priority: 1,
+            expected_built: ["inventory", "orders"],
+        },
+        MixedAdmissionTestCase {
+            description: "SQLite: the higher-priority group goes before the plain run",
+            backend: Backend::Sqlite,
+            physical_priority: 1,
+            parent_priority: 10,
+            expected_built: ["orders", "inventory"],
+        },
+        MixedAdmissionTestCase {
+            description: "PostgreSQL: the higher-priority plain run goes before the group",
+            backend: Backend::Postgres,
+            physical_priority: 10,
+            parent_priority: 1,
+            expected_built: ["inventory", "orders"],
+        },
+        MixedAdmissionTestCase {
+            description: "PostgreSQL: the earlier plain run goes first at equal priority",
+            backend: Backend::Postgres,
+            physical_priority: 1,
+            parent_priority: 1,
+            expected_built: ["inventory", "orders"],
+        },
+        MixedAdmissionTestCase {
+            description: "PostgreSQL: the higher-priority group goes before the plain run",
+            backend: Backend::Postgres,
+            physical_priority: 1,
+            parent_priority: 10,
+            expected_built: ["orders", "inventory"],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let ended = mixed_admission_order(
+                &fixture.store,
+                (test_case.physical_priority, test_case.parent_priority),
+            )
+            .await;
+            assert_eq!(
+                ended,
+                (
+                    test_case.expected_built.map(str::to_owned).to_vec(),
+                    vec![1, 1],
+                    vec!["success".to_owned(), "success".to_owned()],
+                    0
+                ),
+                "{}: each run holds the one slot alone, both end, and the slot is free",
                 test_case.description
             );
             close_test_store(fixture).await;

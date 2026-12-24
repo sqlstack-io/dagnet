@@ -626,3 +626,11 @@ pub(crate) struct NotBeforeUpstreamTestCase {
     pub(crate) staging: (NodeOutcome, RunOutcome),
     pub(crate) expected_claimed: Vec<&'static str>,
 }
+
+pub(crate) struct MixedAdmissionTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) physical_priority: i64,
+    pub(crate) parent_priority: i64,
+    pub(crate) expected_built: [&'static str; 2],
+}
