@@ -9,9 +9,11 @@ use crate::runs::test_types::{
 };
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::group_outcomes::models::JobGroupRootFailure;
 use dagnet_server::groups::models::{JobGroupDefinition, RunStatus};
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::groups::root_failures::root_failures;
 use dagnet_server::runs::main::lifecycle::finished_failure::finished_failure;
 use dagnet_server::runs::main::lifecycle::run_family_in::run_family_in;
 use dagnet_server::runs::models::{FamilyPage, NodeOutcome, RunAuthority, RunOutcome};
@@ -1360,4 +1362,183 @@ pub(crate) async fn retried_after_cancels(
         .expect("look for a retry")
         .map(|retry| retry.request.selection.into_iter().collect())
         .unwrap_or_default()
+}
+
+/// A group of `members`, each a job, its node and the jobs it runs after, whose dependents skip when a job they run after fails, run at a new location with each job in `failing` failing its node: the group's root failures as its run page reads them once the scheduler ended it.
+pub(crate) async fn root_failures_after(
+    store: &ControlStore,
+    members: &[(&str, &str, &[&str])],
+    failing: &[&str],
+) -> Vec<JobGroupRootFailure> {
+    let (lease, (location_id, snapshot_id), _) = setup(store).await;
+    let nodes: Vec<[&str; 1]> = members.iter().map(|(_, node, _)| [*node]).collect();
+    let group_members: Vec<GroupMember<'_>> = members
+        .iter()
+        .zip(&nodes)
+        .map(|((job, _, _), node)| (*job, node.as_slice()))
+        .collect();
+    let waits: serde_json::Map<String, Value> = members
+        .iter()
+        .map(|(job, _, upstream)| ((*job).to_owned(), json!(upstream)))
+        .collect();
+    let skip: serde_json::Map<String, Value> = members
+        .iter()
+        .filter(|(_, _, upstream)| !upstream.is_empty())
+        .map(|(job, _, _)| ((*job).to_owned(), json!("skip")))
+        .collect();
+    let declaration = json!({"jobs": waits, "dependency_failure": skip});
+    let group = queue_group(
+        store,
+        (location_id, snapshot_id),
+        (declaration, &group_members),
+    )
+    .await;
+    let scope = Some((location_id, TARGET));
+    for _ in 0..members.len() {
+        advance(store, &lease, location_id).await;
+        let claimed = claim_next_run::<FakeHost>(store, &lease, &BTreeMap::new(), scope)
+            .await
+            .expect("claim member");
+        for claim in claimed.into_iter() {
+            let job = claim.request.job_key.clone().expect("member job");
+            let outcome = [
+                (NodeOutcome::Success, RunOutcome::Success),
+                (NodeOutcome::Failed, RunOutcome::Failed),
+            ][usize::from(failing.contains(&job.as_str()))];
+            finish(store, &claim, outcome).await;
+        }
+    }
+    for _ in 0..members.len() {
+        advance(store, &lease, location_id).await;
+    }
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, read) = root_failures::<FakeHost>(transaction, group.run_id)
+        .await
+        .expect("root failures");
+    commit(transaction).await.expect("commit");
+    read
+}
+
+/// Each member claimable now in the location, after one scheduler pass, sorted by job.
+async fn claimable_members(
+    store: &ControlStore,
+    lease: &SchedulerLease,
+    location_id: Uuid,
+) -> Vec<String> {
+    advance(store, lease, location_id).await;
+    let scope = Some((location_id, TARGET));
+    let mut claimed = Vec::new();
+    for _ in 0..3 {
+        let Some(claim) = claim_next_run::<FakeHost>(store, lease, &BTreeMap::new(), scope)
+            .await
+            .expect("claim member")
+        else {
+            break;
+        };
+        claimed.push(claim.request.job_key.clone().expect("member job"));
+    }
+    claimed.sort_unstable();
+    claimed
+}
+
+/// The dependency group, its `member` not before `time` of day in UTC and `marts_job` running whatever `staging_job` did, started by `origin` `due_minutes_ago` minutes ago and queued at a new location: the scheduler's lease and the location.
+async fn not_before_group(
+    store: &ControlStore,
+    (member, time): (&str, &str),
+    (origin, due_minutes_ago): (dagnet_server::runs::models::RunOrigin, i64),
+) -> (SchedulerLease, Uuid) {
+    let (lease, (location_id, snapshot_id), _) = setup(store).await;
+    let members: [GroupMember<'_>; 3] = [
+        ("staging_job", &["customers"]),
+        ("marts_job", &["orders"]),
+        ("inventory_job", &["inventory"]),
+    ];
+    let declaration = json!({
+        "jobs": {"staging_job": [], "marts_job": ["staging_job"], "inventory_job": []},
+        "dependency_failure": {"marts_job": "run"},
+        "not_before": {member: {"time": time, "timezone": "UTC"}},
+    });
+    let declaration: JobGroupDefinition<()> =
+        serde_json::from_value(declaration).expect("group declaration");
+    let group = FakeRequest {
+        job_key: Some("nightly_group".into()),
+        group: Some(declaration),
+        exclusive: true,
+        origin: Some(origin),
+        ..fake_request((location_id, snapshot_id), 1, 0, &[])
+    };
+    let members: Vec<FakeRequest> = members
+        .iter()
+        .map(|(job, nodes)| FakeRequest {
+            run_id: Uuid::new_v5(&group.run_id, job.as_bytes()),
+            job_key: Some((*job).into()),
+            parent_run_id: Some(group.run_id),
+            origin: Some(origin),
+            ..fake_request((location_id, snapshot_id), 0, 0, nodes)
+        })
+        .collect();
+    queue_fake(store, std::slice::from_ref(&group)).await;
+    queue_fake(store, &members).await;
+    rows(
+        store,
+        "UPDATE {prefix}runs SET queued_at=$2 WHERE run_id=$1",
+        vec![
+            Parameter::Id(group.run_id),
+            Parameter::Time(chrono::Utc::now() - chrono::TimeDelta::minutes(due_minutes_ago)),
+        ],
+    )
+    .await;
+    (lease, location_id)
+}
+
+/// The dependency group with `staging_job` not before `time`, started by `origin` `due_minutes_ago` minutes ago: the members claimable at once, and `staging_job`'s `not_before` waits in the location's queue, each its time, zone and the minutes until it is due.
+pub(crate) async fn members_before_their_time(
+    store: &ControlStore,
+    time: &str,
+    started: (dagnet_server::runs::models::RunOrigin, i64),
+) -> (Vec<String>, Vec<(String, String, i64)>) {
+    use crate::runs::claims_helpers::listed_runs;
+    use dagnet_server::runs::types::RunsListing;
+
+    let (lease, location_id) = not_before_group(store, ("staging_job", time), started).await;
+    let claimed = claimable_members(store, &lease, location_id).await;
+    let (queued, _) = listed_runs(store, location_id, RunsListing::Queue(20)).await;
+    let now = chrono::Utc::now();
+    let waits = queued
+        .iter()
+        .filter(|record| record.request_json.job_key.as_deref() == Some("staging_job"))
+        .filter_map(|record| record.queue.as_ref())
+        .flat_map(|queue| queue.waits.iter())
+        .map(|wait| serde_json::to_value(wait).expect("wait"))
+        .filter(|wait| wait["kind"] == "not_before")
+        .map(|wait| {
+            let due_at: chrono::DateTime<chrono::Utc> =
+                serde_json::from_value(wait["due_at"].clone()).expect("due time");
+            (
+                wait["time"].as_str().expect("time").to_owned(),
+                wait["timezone"].as_str().expect("zone").to_owned(),
+                (due_at - now).num_minutes(),
+            )
+        })
+        .collect();
+    (claimed, waits)
+}
+
+/// The dependency group with `marts_job` not before half an hour from now, started by a schedule half an hour ago, `staging_job` ending with `staging`: the members claimable once it ended.
+pub(crate) async fn members_after_upstream(
+    store: &ControlStore,
+    staging: (NodeOutcome, RunOutcome),
+) -> Vec<String> {
+    let time = (chrono::Utc::now() + chrono::TimeDelta::minutes(30))
+        .format("%H:%M")
+        .to_string();
+    let (lease, location_id) = not_before_group(
+        store,
+        ("marts_job", &time),
+        (dagnet_server::runs::models::RunOrigin::Schedule, 30),
+    )
+    .await;
+    let first = next_member(store, &lease, location_id).await;
+    finish(store, &first, staging).await;
+    claimable_members(store, &lease, location_id).await
 }

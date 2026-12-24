@@ -24,6 +24,8 @@ mod test_group_member_waits;
 mod test_group_overlap;
 #[path = "test_group_retries.rs"]
 mod test_group_retries;
+#[path = "test_group_root_failures.rs"]
+mod test_group_root_failures;
 #[path = "test_group_warnings.rs"]
 mod test_group_warnings;
 #[path = "test_lifecycle.rs"]

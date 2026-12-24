@@ -116,7 +116,7 @@ impl RunRequestFields for FakeRequest {
         self.rerun_of_run_id
     }
     fn origin(&self) -> RunOrigin {
-        RunOrigin::Manual
+        self.origin.unwrap_or(RunOrigin::Manual)
     }
     fn stale_reads(&self) -> &[StaleRead] {
         &self.stale_reads
@@ -960,6 +960,7 @@ pub(crate) async fn queued_run(store: &ControlStore) -> (Uuid, Uuid) {
         member_attempt: None,
         rerun_of_run_id: None,
         chain_run_id: None,
+        origin: None,
     };
     let run_id = request.run_id;
     let stored = serde_json::to_value(&request).expect("request");

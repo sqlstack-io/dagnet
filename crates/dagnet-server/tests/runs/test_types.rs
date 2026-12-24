@@ -56,6 +56,9 @@ pub(crate) struct FakeRequest {
     /// The first run of the chain of retries this run belongs to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) chain_run_id: Option<Uuid>,
+    /// What started the run; a person when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) origin: Option<dagnet_server::runs::models::RunOrigin>,
 }
 
 /// The changes the core itself makes, and the ones a worker reports in these tests.
@@ -588,4 +591,38 @@ pub(crate) struct CancelledRetryTestCase {
     pub(crate) run_outcome: RunOutcome,
     pub(crate) cancel_requests: usize,
     pub(crate) expected_retried: Vec<&'static str>,
+}
+
+/// A root failure as a test case expects it: its job, its node, and the jobs and nodes it held back.
+pub(crate) type ExpectedRootFailure = (
+    &'static str,
+    &'static str,
+    &'static [&'static str],
+    &'static [&'static str],
+);
+
+pub(crate) struct GroupRootFailureTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) members: &'static [(&'static str, &'static str, &'static [&'static str])],
+    pub(crate) failing: &'static [&'static str],
+    pub(crate) expected_root_failures: &'static [ExpectedRootFailure],
+}
+
+pub(crate) struct NotBeforeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) origin: dagnet_server::runs::models::RunOrigin,
+    pub(crate) due_minutes_ago: i64,
+    pub(crate) not_before_minutes_from_now: i64,
+    pub(crate) expected_claimed: Vec<&'static str>,
+    /// The hours, from and to, within which staging_job's one `not_before` wait falls due; none when it doesn't wait.
+    pub(crate) expected_due_in_hours: Option<(i64, i64)>,
+}
+
+pub(crate) struct NotBeforeUpstreamTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) staging: (NodeOutcome, RunOutcome),
+    pub(crate) expected_claimed: Vec<&'static str>,
 }
