@@ -4,6 +4,7 @@ pub(crate) mod generations;
 pub(crate) mod jobs;
 pub(crate) mod manual;
 pub(crate) mod named;
+pub(crate) mod node_host;
 pub(crate) mod outcomes;
 pub(crate) mod output;
 pub(crate) mod progress;

@@ -421,14 +421,35 @@ pub(crate) struct NamedPublication {
     pub(crate) manifest: serde_json::Value,
 }
 
-/// One asset or check of a published snapshot, as a manual run's selectors resolve over it.
-#[derive(Debug)]
-pub(crate) struct AssetNode {
-    pub(crate) key: String,
-    pub(crate) check: bool,
+/// One asset or check of a published snapshot, as a manual run's selectors resolve over it and the node list shows it.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AssetNode {
+    pub key: String,
+    pub check: bool,
     /// Its upstream node keys.
-    pub(crate) depends_on: Vec<String>,
-    pub(crate) tags: Vec<String>,
+    pub depends_on: Vec<String>,
+    pub tags: Vec<String>,
+}
+
+/// An asset's or check's latest success or failure on the target; a node with neither has no state.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AssetNodeState {
+    /// `success` or `failed`.
+    pub status: String,
+    pub run_id: Uuid,
+    pub ended_at: Option<DateTime<Utc>>,
+    /// Where in the event log the outcome was recorded; a later read starts after the newest one held.
+    #[serde(default, skip_serializing)]
+    #[schema(ignore)]
+    pub(crate) storage_id: i64,
+}
+
+/// A node's success or failure as the run nodes table records it.
+#[derive(Debug, Deserialize)]
+pub(crate) struct DecidedNode {
+    pub(crate) node_key: String,
+    #[serde(flatten)]
+    pub(crate) state: AssetNodeState,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

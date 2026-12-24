@@ -1,0 +1,20 @@
+//! A change stream subscribes before the target's view loads, so no state change after its first refetch is missed, and holds the target watched while it is open.
+
+use tokio::sync::broadcast;
+use uuid::Uuid;
+
+use crate::api::models::NodeStatusUpdate;
+use crate::node_states::_helpers::views::{current_view, watch_target};
+use crate::node_states::models::{NodeStateCache, NodeStatesWatch};
+use crate::node_states::types::NodeStateHost;
+use dagnet_store::store::errors::ControlError;
+
+pub async fn watch_node_states<H: NodeStateHost>(
+    cache: &NodeStateCache<H>,
+    scope: (Uuid, &str),
+) -> Result<(broadcast::Receiver<NodeStatusUpdate>, NodeStatesWatch<H>), ControlError> {
+    let updates = cache.updates.subscribe();
+    let watch = watch_target(cache, scope);
+    current_view(cache, scope, None).await?;
+    Ok((updates, watch))
+}

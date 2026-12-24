@@ -505,6 +505,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/node-states": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonNodeStates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonCatalogNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/runs": {
         parameters: {
             query?: never;
@@ -1193,6 +1225,14 @@ export interface components {
             snapshot?: string | null;
             target: string;
         };
+        /** @description One asset or check of a published snapshot, as a manual run's selectors resolve over it and the node list shows it. */
+        AssetNode: {
+            check: boolean;
+            /** @description Its upstream node keys. */
+            depends_on: string[];
+            key: string;
+            tags: string[];
+        };
         /** @description One node of an asset run. */
         AssetNodeRecord: {
             /** Format: date-time */
@@ -1206,6 +1246,15 @@ export interface components {
             status: string;
             /** Format: int64 */
             warning_count?: number;
+        };
+        /** @description An asset's or check's latest success or failure on the target; a node with neither has no state. */
+        AssetNodeState: {
+            /** Format: date-time */
+            ended_at?: string | null;
+            /** Format: uuid */
+            run_id: string;
+            /** @description `success` or `failed`. */
+            status: string;
         };
         /** @description One event of an asset run, without its payload beyond the node, outcome and reason it names. */
         AssetRunEvent: {
@@ -1923,6 +1972,8 @@ export interface components {
             name: string;
             role: components["schemas"]["BuiltinRole"];
         };
+        /** @description What a host that shows nothing beside its node states adds to them. */
+        NoExtra: Record<string, never>;
         /** @description One line a node logged with `ctx.log`. */
         NodeLogLine: {
             level: string;
@@ -1965,6 +2016,23 @@ export interface components {
              * @description Rows in a table the build rebuilt, counted after it; None for other builds.
              */
             table_rows?: number | null;
+        };
+        /** @description Every current node's state at one version, with what the host shows beside them; `snapshot_id` is null before the first publication. */
+        NodeStatesRecord_AssetNodeState_NoExtra: Record<string, never> & {
+            /** Format: uuid */
+            snapshot_id?: string | null;
+            states: {
+                [key: string]: {
+                    /** Format: date-time */
+                    ended_at?: string | null;
+                    /** Format: uuid */
+                    run_id: string;
+                    /** @description `success` or `failed`. */
+                    status: string;
+                };
+            };
+            /** Format: int64 */
+            version: number;
         };
         /** @description A node a claimed run waits for and the run holding it, unnamed when that run is in another location or target. */
         NodeWait: {
@@ -4759,6 +4827,95 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    readPersonNodeStates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every current node's latest success or failure at the state version node_status events continue from */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeStatesRecord_AssetNodeState_NoExtra"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    listPersonCatalogNodes: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An ETag from an earlier response; 304 when the snapshot is unchanged */
+                "If-None-Match"?: string | null;
+            };
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every asset and check of the current snapshot without its state, which node-states serves; empty before the first publication */
+            200: {
+                headers: {
+                    /** @description "<snapshot_id>"; absent before the first publication */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetNode"][];
+                };
+            };
+            /** @description Unchanged since the If-None-Match ETag */
+            304: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
             };
         };
     };

@@ -11,6 +11,7 @@ use crate::declarations::main::read_person_providers::read_person_providers;
 use crate::declarations::models::{
     JobDetailRecord, JobRecord, PersonTriggerRecord, ProvidersRead, ServerPoolCaps,
 };
+use crate::node_states::models::NodeStateCache;
 use crate::scheduler::models::{AssetDocument, AssetRunHost};
 use crate::scheduler::models::{SensorEventChoice, SensorEventsQuery};
 use crate::sensors::main::read_person_sensor::read_person_sensor;
@@ -247,4 +248,61 @@ pub(crate) async fn discovered(
         )
         .await?,
     ))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/nodes", operation_id = "listPersonCatalogNodes",
+    params(("location_id" = Uuid, Path), ("target" = String, Path),
+        ("If-None-Match" = Option<String>, Header, description = "An ETag from an earlier response; 304 when the snapshot is unchanged")),
+    responses((status = 200, body = Vec<crate::scheduler::models::AssetNode>, description = "Every asset and check of the current snapshot without its state, which node-states serves; empty before the first publication",
+            headers(("ETag" = String, description = "\"<snapshot_id>\"; absent before the first publication"))),
+        (status = 304, description = "Unchanged since the If-None-Match ETag", headers(("ETag" = String))),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn nodes(
+    (Extension(cache), Extension(context)): (
+        Extension<NodeStateCache<AssetRunHost>>,
+        Extension<AuditContext>,
+    ),
+    Extension(default_role): Extension<DefaultRole>,
+    (Path((location_id, target)), headers): (Path<(Uuid, String)>, axum::http::HeaderMap),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<axum::response::Response, ApiError> {
+    let listing = crate::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes::<
+        Action,
+        AssetRunHost,
+    >(
+        &cache,
+        (&context, principal),
+        (location_id, &target),
+        default_role,
+    )
+    .await?;
+    crate::api::main::transport::cached_json::cached_json(listing, &headers)
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/node-states", operation_id = "readPersonNodeStates",
+    params(("location_id" = Uuid, Path), ("target" = String, Path)),
+    responses((status = 200, body = crate::node_states::models::NodeStatesRecord<crate::scheduler::models::AssetNodeState, crate::node_states::models::NoExtra>, description = "Every current node's latest success or failure at the state version node_status events continue from"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn node_states(
+    (Extension(cache), Extension(context)): (
+        Extension<NodeStateCache<AssetRunHost>>,
+        Extension<AuditContext>,
+    ),
+    Extension(default_role): Extension<DefaultRole>,
+    Path((location_id, target)): Path<(Uuid, String)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<axum::response::Response, ApiError> {
+    let states = crate::node_states::main::read_person_node_states::read_person_node_states::<
+        Action,
+        AssetRunHost,
+    >(
+        &cache,
+        (&context, principal),
+        (location_id, &target),
+        default_role,
+    )
+    .await?;
+    crate::api::main::transport::cached_json::cached_json(states, &axum::http::HeaderMap::new())
 }

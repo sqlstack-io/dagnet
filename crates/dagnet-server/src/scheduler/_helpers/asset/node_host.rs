@@ -1,0 +1,88 @@
+//! An asset target's node list is its current snapshot's assets and checks, and each node's state is its latest success or failure there.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use uuid::Uuid;
+
+use crate::node_states::models::{NoExtra, SnapshotCatalog, TargetView};
+use crate::node_states::types::{NodeStateHost, TargetRead};
+use crate::scheduler::_helpers::asset::manual::asset_nodes;
+use crate::scheduler::models::{AssetNode, AssetNodeState, AssetRunHost, DecidedNode};
+use crate::snapshots::main::read_current_record::read_current_record;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
+use dagnet_store::store::main::decode_row::decode_row;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
+
+/// The target's successes and failures recorded after `$3`, in the order they were recorded.
+const DECIDED_NODES: &str = "SELECT n.node_key, n.status, n.run_id, n.ended_at, n.finished_storage_id AS storage_id \
+    FROM {prefix}run_nodes n JOIN {prefix}runs r ON r.run_id=n.run_id \
+    WHERE r.location_id=$1 AND r.target=$2 AND n.finished_storage_id>$3 \
+    AND n.status IN ('success', 'failed') ORDER BY n.finished_storage_id";
+
+impl NodeStateHost for AssetRunHost {
+    type Record = AssetNode;
+    type State = AssetNodeState;
+    type Extra = NoExtra;
+    type Inputs = ();
+
+    /// While the snapshot is unchanged, only outcomes recorded after the newest one held are read.
+    async fn read_target(
+        store: &ControlStore,
+        (location_id, target): (Uuid, &str),
+        previous: Option<Arc<TargetView<Self>>>,
+    ) -> Result<TargetRead<Self>, ControlError> {
+        let transaction = begin(store, TransactionMode::Read).await?;
+        let (transaction, snapshot) =
+            read_current_record(transaction, (location_id, target)).await?;
+        let snapshot_id = snapshot.map(|snapshot| snapshot.snapshot_id);
+        let held = previous.filter(|view| view.catalog.snapshot_id == snapshot_id);
+        let (transaction, catalog) = match (&held, snapshot_id) {
+            (Some(view), _) => (transaction, view.catalog.clone()),
+            (None, Some(snapshot_id)) => {
+                let (transaction, nodes) = asset_nodes(transaction, snapshot_id).await?;
+                (
+                    transaction,
+                    Arc::new(SnapshotCatalog::new(Some(snapshot_id), nodes, ())),
+                )
+            }
+            (None, None) => (
+                transaction,
+                Arc::new(SnapshotCatalog::new(None, Vec::new(), ())),
+            ),
+        };
+        let mut states: BTreeMap<String, AssetNodeState> =
+            held.map(|view| (*view.states).clone()).unwrap_or_default();
+        let after = states
+            .values()
+            .map(|state| state.storage_id)
+            .max()
+            .unwrap_or(0);
+        let (transaction, rows) = query(
+            transaction,
+            DECIDED_NODES,
+            vec![
+                Parameter::Id(location_id),
+                Parameter::Text(target.to_owned()),
+                Parameter::Integer(after),
+            ],
+        )
+        .await?;
+        commit(transaction).await?;
+        let listed: std::collections::HashSet<&str> = catalog
+            .records
+            .iter()
+            .map(|node| node.key.as_str())
+            .collect();
+        for row in rows {
+            let decided: DecidedNode = decode_row(row)?;
+            if listed.contains(decided.node_key.as_str()) {
+                states.insert(decided.node_key, decided.state);
+            }
+        }
+        Ok((catalog, states, NoExtra {}))
+    }
+}

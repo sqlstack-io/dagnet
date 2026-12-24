@@ -375,6 +375,16 @@ scheduler_event_days = 30
         assert {"from": "asset:orders", "to": "check:counted"} in read(f"/runs/{run_id}/edges")
         assert read(f"/runs/{run_id}/root-failures") == []
         assert read(f"/runs/{run_id}/lost-run-blocks") == {"blocked_by": [], "blocking": None}
+        listed_nodes = {node["key"]: node for node in read("/nodes")}
+        assert listed_nodes["check:counted"]["check"], listed_nodes
+        assert listed_nodes["check:counted"]["depends_on"] == ["asset:orders"], listed_nodes
+        node_states = read("/node-states")
+        assert node_states["version"] >= 1, node_states
+        assert {
+            key: (state["status"], state["run_id"]) for key, state in node_states["states"].items()
+        } == {"asset:orders": ("success", run_id), "check:counted": ("success", run_id)}, node_states
+        for path in ("nodes", "node-states"):
+            assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
         assert read("/lost-run-blocks") == []
         assert "/api/control/locations/{location_id}/targets/{target}/lost-run-blocks" in contract["paths"]
         try:
@@ -548,6 +558,11 @@ scheduler_event_days = 30
             "priority": 0,
             "exclude": ["check:counted"],
         }
+        watched = urlopen(
+            Request(f"{origin}/api/control/locations/{location}/targets/local/changes", headers=headers),
+            timeout=5,
+        )
+        watched_states = read("/node-states")
         assert launch(manual) == (200, {"applied": True, "run_id": manual["run_id"]})
         assert launch(manual) == (200, {"applied": False, "run_id": manual["run_id"]})
         assert launch({**manual, "reason": "another"})[0] == 400
@@ -565,6 +580,14 @@ scheduler_event_days = 30
         )
         nodes = read(f"/runs/{manual['run_id']}/nodes")
         assert [node["node_key"] for node in nodes] == ["asset:orders"], nodes
+        wait_for(
+            lambda: read("/node-states")["states"]["asset:orders"]["run_id"]
+            != watched_states["states"]["asset:orders"]["run_id"],
+            server,
+            seconds=30,
+        )
+        assert read("/node-states")["version"] > watched_states["version"]
+        watched.close()
         print("PASS manual launch")
         env[LOCATION_TOKEN_ENV] = json.loads(
             invoke(

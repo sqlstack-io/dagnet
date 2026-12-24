@@ -17,6 +17,10 @@ use dagnet_server::changes::main::visible_topic::visible_topic;
 use dagnet_server::changes::models::ChangeTopic;
 use dagnet_server::changes::types::ChangeMessage;
 use dagnet_server::health::models::InstallationRecord;
+use dagnet_server::node_states::main::start_node_states::start_node_states;
+use dagnet_server::node_states::main::watch_node_states::watch_node_states;
+use dagnet_server::node_states::models::NodeStateCache;
+use dagnet_server::scheduler::models::AssetRunHost;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::{
     relay_changes::relay_changes, subscribe_changes::subscribe_changes,
@@ -68,13 +72,13 @@ impl dagnet_server::api::types::ServerConfiguration for StandaloneFacts {
 
 impl dagnet_server::api::types::ChangeWatch for StandaloneWatch {
     type Topic = ChangeTopic;
-    type Cache = ();
+    type Cache = NodeStateCache<AssetRunHost>;
     async fn watch(
-        _cache: &(),
-        _scope: (Uuid, &str),
+        cache: &NodeStateCache<AssetRunHost>,
+        scope: (Uuid, &str),
     ) -> Result<(tokio::sync::broadcast::Receiver<NodeStatusUpdate>, Self), ControlError> {
-        let (sender, receiver) = tokio::sync::broadcast::channel(1);
-        Ok((receiver, Self { _open: sender }))
+        let (updates, watch) = watch_node_states(cache, scope).await?;
+        Ok((updates, Self { _watch: watch }))
     }
     async fn authorize_listing(
         transaction: ControlTransaction,
@@ -117,6 +121,7 @@ pub(crate) async fn person_layers(
         None => AttentionSnooze::default(),
     };
     let (changes, listener) = subscribe_changes::<ChangeMessage>(store).await?;
+    let (states, refreshing) = start_node_states::<AssetRunHost>(store, &changes);
     let relay = relay_changes(
         store.clone(),
         (listener, changes.clone()),
@@ -129,6 +134,7 @@ pub(crate) async fn person_layers(
     roles.spawn(async move {
         tokio::select! {
             relayed = relay => relayed,
+            () = refreshing => Ok(()),
             _ = stopping.wait_for(|stop| *stop) => Ok(()),
         }
     });
@@ -140,6 +146,6 @@ pub(crate) async fn person_layers(
     Ok(people
         .layer(Extension(feed))
         .layer(Extension(facts))
-        .layer(Extension(()))
+        .layer(Extension(states))
         .layer(Extension(snooze)))
 }
