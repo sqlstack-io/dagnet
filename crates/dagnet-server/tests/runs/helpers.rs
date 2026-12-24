@@ -110,7 +110,7 @@ impl RunRequestFields for FakeRequest {
         self.priority
     }
     fn chain_run_id(&self) -> Option<Uuid> {
-        None
+        self.chain_run_id
     }
     fn rerun_of_run_id(&self) -> Option<Uuid> {
         self.rerun_of_run_id
@@ -514,11 +514,37 @@ pub(crate) const TARGET: &str = "local";
 /// The release the fake host runs and publishes its snapshots from.
 pub(crate) const FAKE_RELEASE: &str = "0";
 
-/// A job whose key ends so retries once, at once, after it fails.
-pub(crate) const RETRIED_JOB_SUFFIX: &str = "_retried";
-
-/// A job whose key ends so retries once, 15 minutes after it fails.
-pub(crate) const RETRIED_LATER_JOB_SUFFIX: &str = "_retried_later";
+/// The `[retry]` policy of a job whose key ends with each suffix, longest suffix first; other jobs have none.
+pub(crate) const RETRY_POLICIES: &[(&str, dagnet_server::declarations::models::OnFailure)] = &[
+    (
+        "_retried_later",
+        dagnet_server::declarations::models::OnFailure {
+            retries: 1,
+            retry_delay_seconds: 900,
+        },
+    ),
+    (
+        "_retried_hourly",
+        dagnet_server::declarations::models::OnFailure {
+            retries: 3,
+            retry_delay_seconds: 3600,
+        },
+    ),
+    (
+        "_retried_twice",
+        dagnet_server::declarations::models::OnFailure {
+            retries: 2,
+            retry_delay_seconds: 0,
+        },
+    ),
+    (
+        "_retried",
+        dagnet_server::declarations::models::OnFailure {
+            retries: 1,
+            retry_delay_seconds: 0,
+        },
+    ),
+];
 
 type Transaction = dagnet_store::store::models::ControlTransaction;
 
@@ -685,16 +711,10 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
         job_key: &str,
         _: bool,
     ) -> Result<(Transaction, dagnet_server::runs::types::FailurePolicy), ControlError> {
-        let delay = [(RETRIED_JOB_SUFFIX, 0), (RETRIED_LATER_JOB_SUFFIX, 900)]
-            .into_iter()
-            .find(|(suffix, _)| job_key.ends_with(suffix));
-        let policy =
-            delay.map(
-                |(_, retry_delay_seconds)| dagnet_server::declarations::models::OnFailure {
-                    retries: 1,
-                    retry_delay_seconds,
-                },
-            );
+        let policy = RETRY_POLICIES
+            .iter()
+            .find(|(suffix, _)| job_key.ends_with(suffix))
+            .map(|(_, policy)| *policy);
         Ok((transaction, Ok(policy)))
     }
     async fn rerun_scope(
@@ -712,11 +732,31 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
         Err(ControlError::Invalid("the fake host has no reruns".into()))
     }
     async fn frozen_retry(
-        _: Transaction,
-        _: (Uuid, Uuid),
-        _: (&BTreeSet<String>, String),
+        transaction: Transaction,
+        (source_run_id, retry_id): (Uuid, Uuid),
+        (nodes, _): (&BTreeSet<String>, String),
     ) -> Result<(Transaction, FakeRequest), ControlError> {
-        Err(ControlError::Invalid("the fake host has no retries".into()))
+        let (transaction, rows) = dagnet_store::store::main::query::query(
+            transaction,
+            "SELECT request_json FROM {prefix}runs WHERE run_id=$1",
+            vec![dagnet_store::store::models::Parameter::Id(source_run_id)],
+        )
+        .await?;
+        let row = rows
+            .into_iter()
+            .next()
+            .ok_or_else(|| ControlError::Invalid("the retried run is missing".into()))?;
+        let source: FakeRequest = serde_json::from_value(row["request_json"].clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        let request = FakeRequest {
+            run_id: retry_id,
+            selection: nodes.clone(),
+            rerun_of_run_id: Some(source.run_id),
+            chain_run_id: Some(source.chain_run_id.unwrap_or(source.run_id)),
+            requested_by: dagnet_server::runs::constants::RETRY_ACTOR.into(),
+            ..source
+        };
+        Ok((transaction, request))
     }
     async fn queue_run(
         transaction: Transaction,
@@ -914,6 +954,7 @@ pub(crate) async fn queued_run(store: &ControlStore) -> (Uuid, Uuid) {
         exclusive: false,
         member_attempt: None,
         rerun_of_run_id: None,
+        chain_run_id: None,
     };
     let run_id = request.run_id;
     let stored = serde_json::to_value(&request).expect("request");

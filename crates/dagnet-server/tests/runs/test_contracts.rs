@@ -36,6 +36,8 @@ mod test_node_claims;
 mod test_outlived_member_retries;
 #[path = "test_reports.rs"]
 mod test_reports;
+#[path = "test_retries.rs"]
+mod test_retries;
 #[path = "test_run_core.rs"]
 mod test_run_core;
 #[path = "test_run_family.rs"]

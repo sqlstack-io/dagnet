@@ -90,6 +90,7 @@ pub(crate) fn fake_request(
         exclusive: false,
         member_attempt: None,
         rerun_of_run_id: None,
+        chain_run_id: None,
     }
 }
 

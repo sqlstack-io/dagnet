@@ -5,7 +5,7 @@ use crate::runs::helpers::TARGET;
 use crate::runs::takeover_helpers::setup;
 use crate::runs::test_types::{
     FakeChange, FakeClaim, FakeHost, FakeRecord, FakeRequest, GroupFinishSummary, GroupMember,
-    MemberCancelOutcome, ReplacedRetryOutcome, RunningRetryOutcome, StartedGroup,
+    JobRetryOutcome, MemberCancelOutcome, ReplacedRetryOutcome, RunningRetryOutcome, StartedGroup,
 };
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
@@ -1067,4 +1067,98 @@ pub(crate) async fn group_outlived_by_a_stopped_attempt(
         advance(store, &lease, location_id).await;
     }
     (while_running, status().await)
+}
+
+/// A job run of `orders_retried_twice`, whose policy retries it twice at once, fails each try; then a run of `inventory_retried_hourly`, whose policy retries it an hour after, fails, and an operator cancels its waiting retry.
+pub(crate) async fn retry_job_runs(store: &ControlStore) -> JobRetryOutcome {
+    use crate::runs::claims_helpers::listed_runs;
+    use dagnet_server::groups::models::QueueWait;
+    use dagnet_server::runs::types::RunsListing;
+
+    let (lease, (location_id, snapshot_id), (context, _)) = setup(store).await;
+    let scope = Some((location_id, TARGET));
+    let claim = || async {
+        claim_next_run::<FakeHost>(store, &lease, &BTreeMap::new(), scope)
+            .await
+            .expect("claim")
+    };
+    let source = FakeRequest {
+        job_key: Some("orders_retried_twice".into()),
+        ..fake_request((location_id, snapshot_id), 1, 0, &["customers", "orders"])
+    };
+    queue_fake(store, std::slice::from_ref(&source)).await;
+    let mut chain = Vec::new();
+    for _ in 0..3 {
+        let Some(run) = claim().await else {
+            break;
+        };
+        chain.push((
+            run.request.run_id,
+            run.request.rerun_of_run_id,
+            run.request.chain_run_id,
+            run.request.retry.map(|retry| retry.attempt),
+        ));
+        finish(store, &run, (NodeOutcome::Failed, RunOutcome::Failed)).await;
+    }
+    let spent = claim().await.is_none();
+    let delayed = FakeRequest {
+        job_key: Some("inventory_retried_hourly".into()),
+        ..fake_request((location_id, snapshot_id), 2, 0, &["inventory"])
+    };
+    queue_fake(store, std::slice::from_ref(&delayed)).await;
+    let run = claim().await.expect("inventory run");
+    finish(store, &run, (NodeOutcome::Failed, RunOutcome::Failed)).await;
+    let early = claim().await.is_none();
+    let (queued, _) = listed_runs(store, location_id, RunsListing::Queue(20)).await;
+    let waiting: Vec<(Uuid, Vec<QueueWait>)> = queued
+        .iter()
+        .map(|record| {
+            let waits = record.queue.as_ref().map(|queue| queue.waits.clone());
+            (record.run_id, waits.unwrap_or_default())
+        })
+        .collect();
+    let cancel = crate::runs::test_types::FakeChangeRequest {
+        event_id: Uuid::now_v7(),
+        run_id: waiting[0].0,
+        claim_id: None,
+        change: FakeChange::CancelRequested {
+            actor: context.actor.clone(),
+            reason: "stop retrying".into(),
+        },
+    };
+    apply(store, RunAuthority::Operator(&context), &cancel)
+        .await
+        .expect("cancel the pending retry");
+    let inventory = rows(
+        store,
+        "SELECT status FROM {prefix}runs WHERE job_key='inventory_retried_hourly' ORDER BY queued_at DESC, run_id DESC",
+        Vec::new(),
+    )
+    .await;
+    JobRetryOutcome {
+        source: source.run_id,
+        chain,
+        spent,
+        delayed_waits: waiting
+            .into_iter()
+            .map(|(_, waits)| {
+                waits
+                    .into_iter()
+                    .map(|wait| {
+                        let wait = serde_json::to_value(wait).expect("wait");
+                        format!(
+                            "{} {}",
+                            wait["kind"].as_str().unwrap_or_default(),
+                            wait["attempt"]
+                        )
+                    })
+                    .collect()
+            })
+            .collect(),
+        early,
+        inventory: inventory
+            .iter()
+            .map(|row| row["status"].as_str().unwrap_or_default().to_owned())
+            .collect(),
+    }
 }

@@ -53,6 +53,9 @@ pub(crate) struct FakeRequest {
     /// The run this one reruns, such as the member try a retry supersedes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) rerun_of_run_id: Option<Uuid>,
+    /// The first run of the chain of retries this run belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) chain_run_id: Option<Uuid>,
 }
 
 /// The changes the core itself makes, and the ones a worker reports in these tests.
@@ -534,3 +537,30 @@ pub(crate) struct OutlivedRetryGroupTestCase {
     pub(crate) retries: usize,
     pub(crate) expected_statuses: (&'static str, &'static str),
 }
+
+/// What a job's retry policy did to its failing runs.
+#[derive(Debug)]
+pub(crate) struct JobRetryOutcome {
+    pub(crate) source: Uuid,
+    /// Each claimed try: its run ID, the run it reruns, the first run of its chain, and its retry attempt.
+    pub(crate) chain: Vec<RetryTry>,
+    /// Whether nothing more was claimable once the retries were spent.
+    pub(crate) spent: bool,
+    /// What holds back each queued run once the delayed job failed.
+    pub(crate) delayed_waits: Vec<Vec<String>>,
+    /// Whether the delayed retry wasn't claimable before its delay.
+    pub(crate) early: bool,
+    /// The delayed job's runs' statuses, newest first, once its waiting retry was cancelled.
+    pub(crate) inventory: Vec<String>,
+}
+
+pub(crate) struct RetryChainTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_attempts: Vec<Option<u8>>,
+    pub(crate) expected_delayed_waits: Vec<Vec<String>>,
+    pub(crate) expected_inventory: Vec<&'static str>,
+}
+
+/// One claimed try of a retried job: its run ID, the run it reruns, the first run of its chain, and its retry attempt.
+pub(crate) type RetryTry = (Uuid, Option<Uuid>, Option<Uuid>, Option<u8>);
