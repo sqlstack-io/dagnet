@@ -4,6 +4,8 @@ pub(crate) mod claims_helpers;
 pub(crate) mod helpers;
 #[path = "test_claims.rs"]
 mod test_claims;
+#[path = "test_lifecycle.rs"]
+mod test_lifecycle;
 #[path = "test_run_core.rs"]
 mod test_run_core;
 #[path = "test_shown_generations.rs"]

@@ -130,3 +130,9 @@ pub(crate) struct BacklogClaimTestCase {
     pub(crate) backend: crate::store_test_types::Backend,
     pub(crate) expected_independent_run: u128,
 }
+
+pub(crate) struct OperatorCancelTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_status: &'static str,
+}

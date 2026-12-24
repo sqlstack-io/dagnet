@@ -205,3 +205,40 @@ pub(crate) async fn hold_lease(store: &ControlStore, lease: SchedulerLease) -> S
         ..lease
     }
 }
+
+/// The run log's event types for run number `id`, in the order they were appended.
+pub(crate) async fn run_event_types(store: &ControlStore, id: u128) -> Vec<String> {
+    write(store, move |transaction| async move {
+        query(
+            transaction,
+            "SELECT event_type FROM {prefix}lifecycle_event_log WHERE run_id=$1 ORDER BY storage_id",
+            vec![Parameter::Text(Uuid::from_u128(id).to_string())],
+        )
+        .await
+    })
+    .await
+    .expect("read the run log")
+    .iter()
+    .map(|row| row["event_type"].as_str().expect("event type").to_owned())
+    .collect()
+}
+
+/// Run number `id`'s status and node counts, as its row projects them.
+pub(crate) async fn projected_run(store: &ControlStore, id: u128) -> (String, serde_json::Value) {
+    let row = write(store, move |transaction| async move {
+        query(
+            transaction,
+            "SELECT status, node_counts_json FROM {prefix}runs WHERE run_id=$1",
+            vec![Parameter::Id(Uuid::from_u128(id))],
+        )
+        .await
+    })
+    .await
+    .expect("read the run")
+    .remove(0);
+    let counts = match &row["node_counts_json"] {
+        serde_json::Value::String(text) => serde_json::from_str(text).expect("node counts"),
+        counts => counts.clone(),
+    };
+    (row["status"].as_str().expect("status").to_owned(), counts)
+}
