@@ -349,10 +349,10 @@ impl StopEvent for FakeChangeRequest {
     fn cancellation(self) -> Option<(Uuid, (String, String, bool))> {
         match self.change {
             FakeChange::CancelRequested { actor, reason } => {
-                Some((self.event_id, (actor, reason, false)))
+                Some((self.run_id, (actor, reason, false)))
             }
             FakeChange::ForceCancelRequested { actor, reason } => {
-                Some((self.event_id, (actor, reason, true)))
+                Some((self.run_id, (actor, reason, true)))
             }
             _ => None,
         }

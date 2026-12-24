@@ -450,3 +450,23 @@ pub(crate) struct MemberRetryTestCase {
     pub(crate) expected_claims: Vec<(String, Option<u8>)>,
     pub(crate) expected_group: &'static str,
 }
+
+/// What a person's cancel of a queued group member did.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct MemberCancelOutcome {
+    pub(crate) refusals: Vec<String>,
+    /// Whether the cancel, then its replay, was new.
+    pub(crate) applied: (bool, bool),
+    /// The cancelled member's status and reason.
+    pub(crate) cancelled: (String, String),
+    pub(crate) ended_refusal: String,
+    pub(crate) staging_carried_on: bool,
+    /// The group's status and reason once it ended.
+    pub(crate) group: (String, String),
+}
+
+pub(crate) struct MemberCancelRequestTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_outcome: MemberCancelOutcome,
+}

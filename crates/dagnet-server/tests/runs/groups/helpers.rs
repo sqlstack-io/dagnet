@@ -5,7 +5,7 @@ use crate::runs::helpers::TARGET;
 use crate::runs::takeover_helpers::setup;
 use crate::runs::test_types::{
     FakeChange, FakeClaim, FakeHost, FakeRecord, FakeRequest, GroupFinishSummary, GroupMember,
-    StartedGroup,
+    MemberCancelOutcome, StartedGroup,
 };
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
@@ -629,4 +629,87 @@ pub(crate) async fn member_retrying_once(
         claimed,
         status[0]["status"].as_str().expect("status").to_owned(),
     )
+}
+
+/// A person's cancel of member `job` of `group`'s run, with `reason`, by the administrator: whether it was new, or the refusal's text.
+async fn cancel_member(
+    store: &ControlStore,
+    (context, administrator): (&AuditContext, Uuid),
+    request: &dagnet_server::runs::models::CancelMemberRequest,
+) -> Result<bool, String> {
+    use dagnet_server::runs::main::requests::cancel_member_in::cancel_member_in;
+
+    let (context, request) = (context.clone(), request.clone());
+    write(store, move |transaction| async move {
+        cancel_member_in::<FakeHost>(transaction, (&context, administrator), &request).await
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+/// A group run whose `marts_job` member waits in the queue behind its running `staging_job` member, which a person cancels: the refusals of a cancel without a reason and of one for a job outside the group, whether the cancel and its replay were new, marts's status and reason, the refusal of a fresh cancel of ended marts, whether staging carried on, and the group's status and reason once staging succeeded and the scheduler ended the group.
+pub(crate) async fn cancel_a_queued_member(store: &ControlStore) -> MemberCancelOutcome {
+    use dagnet_server::runs::models::CancelMemberRequest;
+
+    let (lease, (location_id, snapshot_id), (context, administrator)) = setup(store).await;
+    let members: [GroupMember<'_>; 2] = [
+        (2, "staging_job", &["customers"]),
+        (3, "marts_job", &["orders"]),
+    ];
+    let declaration = json!({"jobs": {"staging_job": [], "marts_job": ["staging_job"]}});
+    let group = queue_group(store, (location_id, snapshot_id), (declaration, &members)).await;
+    let staging = next_member(store, &lease, location_id).await;
+    let credentials = (&context, administrator);
+    let request = |job: &str, reason: &str| CancelMemberRequest {
+        event_id: Uuid::now_v7(),
+        job_group_run_id: group.run_id,
+        job_key: job.into(),
+        reason: reason.into(),
+        force: false,
+    };
+    let mut refusals = Vec::new();
+    for (job, reason) in [
+        ("marts_job", " "),
+        ("inventory_job", "The orders feed is wrong"),
+    ] {
+        let refused = cancel_member(store, credentials, &request(job, reason)).await;
+        refusals.push(refused.expect_err("refused"));
+    }
+    let cancel = request("marts_job", "The orders feed is wrong");
+    let applied = cancel_member(store, credentials, &cancel).await;
+    let replayed = cancel_member(store, credentials, &cancel).await;
+    let marts = rows(
+        store,
+        "SELECT status, status_reason FROM {prefix}runs WHERE run_id=$1",
+        vec![Parameter::Id(Uuid::from_u128(3))],
+    )
+    .await;
+    let again = cancel_member(store, credentials, &request("marts_job", "Once more")).await;
+    let staging_row = rows(
+        store,
+        "SELECT status, cancel_requested_at FROM {prefix}runs WHERE run_id=$1",
+        vec![Parameter::Id(staging.request.run_id)],
+    )
+    .await;
+    finish(store, &staging, (NodeOutcome::Success, RunOutcome::Success)).await;
+    for _ in 0..2 {
+        advance(store, &lease, location_id).await;
+    }
+    let ended = rows(
+        store,
+        "SELECT status, status_reason FROM {prefix}runs WHERE run_id=$1",
+        vec![Parameter::Id(group.run_id)],
+    )
+    .await;
+    let text = |row: &Value, column: &str| row[column].as_str().unwrap_or_default().to_owned();
+    MemberCancelOutcome {
+        refusals,
+        applied: (applied.expect("cancel"), replayed.expect("replay")),
+        cancelled: (text(&marts[0], "status"), text(&marts[0], "status_reason")),
+        ended_refusal: again.expect_err("an ended member is refused"),
+        staging_carried_on: serde_json::from_value::<RunStatus>(staging_row[0]["status"].clone())
+            .is_ok_and(|status| !status.is_terminal())
+            && staging_row[0]["cancel_requested_at"].is_null(),
+        group: (text(&ended[0], "status"), text(&ended[0], "status_reason")),
+    }
 }

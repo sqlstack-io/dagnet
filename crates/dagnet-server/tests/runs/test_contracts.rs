@@ -24,6 +24,8 @@ mod test_group_retries;
 mod test_group_warnings;
 #[path = "test_lifecycle.rs"]
 mod test_lifecycle;
+#[path = "test_member_cancels.rs"]
+mod test_member_cancels;
 #[path = "test_monitor.rs"]
 mod test_monitor;
 #[path = "test_node_claims.rs"]
