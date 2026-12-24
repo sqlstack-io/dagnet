@@ -70,7 +70,7 @@ impl RunRequestFields for FakeRequest {
         self.location_id
     }
     fn job_key(&self) -> Option<&str> {
-        None
+        self.job_key.as_deref()
     }
     fn parent_run_id(&self) -> Option<Uuid> {
         None
@@ -126,7 +126,7 @@ impl RunRequestFields for FakeRequest {
             image_id: None,
             kind: "adhoc",
             origin: "manual",
-            job_key: None,
+            job_key: self.job_key.as_deref(),
             root_run_id: self.run_id,
             trigger_id: None,
             tick_id: None,
@@ -186,6 +186,7 @@ impl RunChangeKind for FakeChange {
             Self::StatementsConfirmedStopped { node_keys } => {
                 ChangeView::StatementsConfirmedStopped { node_keys }
             }
+            Self::ClaimsReleased { node_keys } => ChangeView::ClaimsReleased { node_keys },
             Self::WorkerSignalled {
                 signal,
                 at,
@@ -223,6 +224,7 @@ impl RunChangeKind for FakeChange {
             Self::ForceCancelRequested { .. } => "run_force_cancel_requested",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
             Self::StatementsConfirmedStopped { .. } => "run_statements_confirmed_stopped",
+            Self::ClaimsReleased { .. } => "run_claims_released",
             Self::WorkerSignalled { .. } => dagnet_server::runs::constants::WORKER_SIGNALLED_EVENT,
             Self::Finished { .. } => "run_terminated",
         }
@@ -230,7 +232,10 @@ impl RunChangeKind for FakeChange {
     fn is_progress(&self) -> bool {
         matches!(
             self,
-            Self::NodeStarted { .. } | Self::NodeStopping { .. } | Self::NodeFinished { .. }
+            Self::NodeStarted { .. }
+                | Self::NodeStopping { .. }
+                | Self::NodeFinished { .. }
+                | Self::ClaimsReleased { .. }
         )
     }
     fn stored(payload: &serde_json::Value) -> Result<Option<Self>, ControlError> {
@@ -418,7 +423,9 @@ impl RunRecordFields for FakeRecord {
     }
     fn set_node_counts(&mut self, _: BTreeMap<String, i64>) {}
     fn set_queue(&mut self, _: dagnet_server::runs::models::RunQueueState) {}
-    fn set_waiting_for(&mut self, _: Vec<dagnet_server::runs::models::NodeWait>) {}
+    fn set_waiting_for(&mut self, waits: Vec<dagnet_server::runs::models::NodeWait>) {
+        self.waiting_for = waits;
+    }
     fn set_worker_stop(&mut self, stop: Option<dagnet_server::runs::models::WorkerStop>) {
         self.worker_stop = stop;
     }
@@ -847,6 +854,7 @@ pub(crate) async fn queued_run(store: &ControlStore) -> (Uuid, Uuid) {
         selection: BTreeSet::from(["orders".to_owned()]),
         requested_by: "tester".into(),
         priority: 0,
+        job_key: None,
         pools: BTreeMap::new(),
         retry: None,
         stale_reads: Vec::new(),

@@ -6,6 +6,7 @@ use crate::runs::test_types::{
 };
 use chrono::{TimeDelta, Utc};
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::constants::{NODE_WAITS_CLEARED_EVENT, NODE_WAITS_EVENT};
 use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
 use dagnet_server::runs::main::lifecycle::list_runs_in::list_runs_in;
 use dagnet_server::runs::main::lifecycle::queue_members::queue_members;
@@ -80,6 +81,7 @@ pub(crate) fn fake_request(
         selection: nodes.iter().map(|node| (*node).to_owned()).collect(),
         requested_by: "tester".into(),
         priority,
+        job_key: None,
         pools: BTreeMap::new(),
         retry: None,
         stale_reads: Vec::new(),
@@ -414,4 +416,65 @@ pub(crate) async fn launched(store: &ControlStore, id: u128) -> bool {
     .await
     .expect("read the run")[0]["launched_at"]
         .is_null()
+}
+
+/// The node waits run number `id`'s log records, by event type, in the order they were appended.
+pub(crate) async fn logged_waits(
+    store: &ControlStore,
+    id: u128,
+) -> Vec<(String, serde_json::Value)> {
+    write(store, move |transaction| async move {
+        query(
+            transaction,
+            "SELECT event_type, payload_json FROM {prefix}lifecycle_event_log \
+             WHERE run_id=$1 AND event_type LIKE 'run_node_waits%' ORDER BY storage_id",
+            vec![Parameter::Text(Uuid::from_u128(id).to_string())],
+        )
+        .await
+    })
+    .await
+    .expect("read the run log")
+    .iter()
+    .map(|row| {
+        let payload = row["payload_json"].as_str().map_or_else(
+            || row["payload_json"].clone(),
+            |text| serde_json::from_str(text).expect("JSON payload"),
+        );
+        (
+            row["event_type"].as_str().expect("event type").to_owned(),
+            payload["waits"].clone(),
+        )
+    })
+    .collect()
+}
+
+/// The claim's worker reports one change to its run.
+pub(crate) async fn report(store: &ControlStore, claim: &FakeClaim, change: FakeChange) {
+    let request = FakeChangeRequest {
+        event_id: Uuid::now_v7(),
+        run_id: claim.request.run_id,
+        claim_id: Some(claim.claim_id()),
+        change,
+    };
+    let worker = RunAuthority::Worker {
+        run_id: claim.request.run_id,
+        claim_id: claim.claim_id(),
+    };
+    apply(store, worker, &request).await.expect("report");
+}
+
+/// Node names as the key set a released claim carries.
+pub(crate) fn node_keys(nodes: &[&str]) -> BTreeSet<String> {
+    nodes.iter().map(|node| (*node).to_owned()).collect()
+}
+
+/// The wait on the `orders` node, then its release, as the log records them for a holder named by run number.
+pub(crate) fn orders_wait_and_release(holder: Option<u128>) -> Vec<(String, serde_json::Value)> {
+    let wait = serde_json::json!([{
+        "node_key": "orders",
+        "run_id": holder.map(Uuid::from_u128),
+    }]);
+    [NODE_WAITS_EVENT, NODE_WAITS_CLEARED_EVENT]
+        .map(|kind| (kind.to_owned(), wait.clone()))
+        .to_vec()
 }

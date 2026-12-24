@@ -1,7 +1,7 @@
 use dagnet_server::declarations::models::PoolSlots;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::models::{
-    NodeOutcome, RunOutcome, RunReasonCode, RunRetry, StaleRead, WorkerStop,
+    NodeOutcome, NodeWait, RunOutcome, RunReasonCode, RunRetry, StaleRead, WorkerStop,
 };
 use dagnet_server::worker::models::WorkerSignal;
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,9 @@ pub(crate) struct FakeRequest {
     /// Higher runs are admitted first.
     #[serde(default)]
     pub(crate) priority: i64,
+    /// The job the run runs, if any.
+    #[serde(default)]
+    pub(crate) job_key: Option<String>,
     #[serde(default)]
     pub(crate) pools: BTreeMap<String, PoolSlots>,
     #[serde(default)]
@@ -79,6 +82,9 @@ pub(crate) enum FakeChange {
     StatementsConfirmedStopped {
         node_keys: BTreeSet<String>,
     },
+    ClaimsReleased {
+        node_keys: BTreeSet<String>,
+    },
     WorkerSignalled {
         signal: WorkerSignal,
         at: chrono::DateTime<chrono::Utc>,
@@ -123,6 +129,9 @@ pub(crate) struct FakeRecord {
     /// How the server stopped the run's worker, as listings describe it.
     #[serde(skip)]
     pub(crate) worker_stop: Option<WorkerStop>,
+    /// The held nodes the run waits for, as listings describe them.
+    #[serde(skip)]
+    pub(crate) waiting_for: Vec<NodeWait>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -224,4 +233,18 @@ pub(crate) struct UnaddressableQueuedRunTestCase {
     pub(crate) backend: crate::store_test_types::Backend,
     pub(crate) expected_claims: Vec<Option<u128>>,
     pub(crate) expected_queued: Vec<&'static str>,
+}
+
+pub(crate) struct WaitingForTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) nodes: usize,
+    pub(crate) expected_last_node: &'static str,
+}
+
+pub(crate) struct WaitEventsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) holder_location: usize,
+    pub(crate) expected_holder: Option<u128>,
 }
