@@ -693,3 +693,12 @@ pub(crate) struct BatchTurnCostTestCase {
     pub(crate) expected_new_on_retry: usize,
     pub(crate) expected_ordered: bool,
 }
+
+pub(crate) struct MemberTurnCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) members: (usize, usize),
+    /// Whether the group's members end by its cancel rather than by its seed failing.
+    pub(crate) cancelled: bool,
+    pub(crate) expected_every_member_ended: bool,
+}

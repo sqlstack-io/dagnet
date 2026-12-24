@@ -147,3 +147,119 @@ pub(crate) async fn batch_turn_costs(
     let ordered = stamped_in_order(store, &claim, batches.0 + batches.1).await;
     (few, many, ordered)
 }
+
+/// Group run `group`'s members in `status`.
+async fn members_in(store: &ControlStore, group: Uuid, status: &'static str) -> usize {
+    write(store, move |transaction| async move {
+        query(
+            transaction,
+            "SELECT COUNT(*) AS ended FROM {prefix}runs WHERE parent_run_id=$1 AND status=$2",
+            vec![Parameter::Id(group), Parameter::Text(status.into())],
+        )
+        .await
+    })
+    .await
+    .expect("count members")[0]["ended"]
+        .as_i64()
+        .and_then(|ended| usize::try_from(ended).ok())
+        .expect("a count")
+}
+
+/// A group of a seed job and `members` jobs that each run after it and skip when it fails, admitted, then cancelled by a person or, failing that, its seed failed: the statements of the scheduler's next writer turn over the group and the rows they returned, and whether the pass after it ended every member, as cancelled with the seed or as skipped.
+pub(crate) async fn member_turn_cost(
+    store: &ControlStore,
+    (members, cancelled): (usize, bool),
+) -> (usize, usize, bool) {
+    use crate::runs::claims_helpers::apply;
+    use crate::runs::groups_helpers::{advance, finish, next_member, queue_group};
+    use crate::runs::test_types::GroupMember;
+    use dagnet_auth::credentials::models::AuditContext;
+    use dagnet_server::runs::main::groups::advance_group::advance_group;
+    use dagnet_server::runs::models::RunOutcome;
+    use dagnet_store::store::main::begin::begin;
+    use dagnet_store::store::main::commit::commit;
+    use dagnet_store::store::models::TransactionMode;
+    use dagnet_store::store::testing::{ROWS, STATEMENTS};
+    use serde_json::json;
+
+    let (lease, scope, _) = setup(store).await;
+    let names: Vec<(String, [String; 1])> = (0..members)
+        .map(|index| {
+            (
+                format!("member_job_{index:03}"),
+                [format!("member_{index:03}")],
+            )
+        })
+        .collect();
+    let nodes: Vec<[&str; 1]> = names.iter().map(|(_, [node])| [node.as_str()]).collect();
+    let mut group_members: Vec<GroupMember<'_>> = vec![("seed_job", &["seed"])];
+    group_members.extend(
+        names
+            .iter()
+            .zip(&nodes)
+            .map(|((job, _), node)| (job.as_str(), node.as_slice())),
+    );
+    let mut order = serde_json::Map::from_iter([("seed_job".to_owned(), json!([]))]);
+    order.extend(
+        names
+            .iter()
+            .map(|(job, _)| (job.clone(), json!(["seed_job"]))),
+    );
+    let failure: serde_json::Map<String, serde_json::Value> = names
+        .iter()
+        .map(|(job, _)| (job.clone(), json!("skip")))
+        .collect();
+    let declaration = json!({"jobs": order, "dependency_failure": failure});
+    let group = queue_group(store, scope, (declaration, &group_members)).await;
+    let seed = next_member(store, &lease, scope.0).await;
+    let operator = AuditContext {
+        actor: "orders-operator".into(),
+        granting_role: "admin".into(),
+        request_id: Uuid::now_v7(),
+        ip_address: None,
+    };
+    let cancel = FakeChangeRequest {
+        event_id: Uuid::now_v7(),
+        run_id: group.run_id,
+        claim_id: None,
+        change: FakeChange::CancelRequested {
+            actor: operator.actor.clone(),
+            reason: "Cancel the products".into(),
+        },
+    };
+    let ending = [
+        (NodeOutcome::Failed, RunOutcome::Failed),
+        (NodeOutcome::Cancelled, RunOutcome::Cancelled),
+    ][usize::from(cancelled)];
+    for _ in 0..usize::from(cancelled) {
+        apply(store, RunAuthority::Operator(&operator), &cancel)
+            .await
+            .expect("cancel the group");
+    }
+    finish(store, &seed, ending).await;
+    let turn = async {
+        let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+        let (transaction, _) = advance_group::<FakeHost>(
+            transaction,
+            (group.run_id, None, None),
+            &BTreeMap::new(),
+            None,
+        )
+        .await
+        .expect("advance the group");
+        commit(transaction).await.expect("commit");
+        (STATEMENTS.with(Cell::get), ROWS.with(Cell::get))
+    };
+    let (statements, rows) = STATEMENTS
+        .scope(Cell::new(0), ROWS.scope(Cell::new(0), turn))
+        .await;
+    advance(store, &lease, scope.0).await;
+    let ended = [
+        (members_in(store, group.run_id, "skipped").await, members),
+        (
+            members_in(store, group.run_id, "cancelled").await,
+            members + 1,
+        ),
+    ][usize::from(cancelled)];
+    (statements, rows, ended.0 == ended.1)
+}
