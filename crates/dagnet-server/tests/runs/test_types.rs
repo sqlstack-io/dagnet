@@ -22,6 +22,9 @@ pub(crate) struct FakeRequest {
     pub(crate) target: String,
     pub(crate) selection: BTreeSet<String>,
     pub(crate) requested_by: String,
+    /// Higher runs are admitted first.
+    #[serde(default)]
+    pub(crate) priority: i64,
     #[serde(default)]
     pub(crate) pools: BTreeMap<String, PoolSlots>,
     #[serde(default)]
@@ -72,7 +75,7 @@ pub(crate) struct FakeChangeRequest {
     pub(crate) change: FakeChange,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct FakeClaim {
     pub(crate) claim_id: Uuid,
     pub(crate) request: FakeRequest,
@@ -105,4 +108,19 @@ pub(crate) struct ShownGenerationsTestCase {
     /// The generation of the name the run was queued on, when a newer one was published before it started.
     pub(crate) queued_on: Option<i64>,
     pub(crate) expected_generations: (Option<&'static str>, Option<i64>, Option<i64>),
+}
+
+pub(crate) struct ScopedClaimTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_selected_run: u128,
+    pub(crate) expected_unscoped_run: u128,
+}
+
+pub(crate) struct PriorityClaimsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_initial_claims: [u128; 2],
+    pub(crate) expected_claim_events: usize,
+    pub(crate) expected_failed_runs: usize,
 }

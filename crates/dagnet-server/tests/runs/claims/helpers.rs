@@ -1,0 +1,180 @@
+//! Queued fake runs at published snapshots, the scheduler ending a claimed run, and who holds and waits for each node.
+
+use crate::runs::helpers::TARGET;
+use crate::runs::test_types::{FakeChange, FakeChangeRequest, FakeClaim, FakeHost, FakeRequest};
+use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
+use dagnet_server::runs::main::lifecycle::queue_members::queue_members;
+use dagnet_server::runs::models::{RunAuthority, RunOutcome, RunReasonCode};
+use dagnet_server::runs::types::WorkerClaim;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::{ControlStore, Parameter};
+use std::collections::{BTreeMap, BTreeSet};
+use uuid::Uuid;
+
+/// Publish a snapshot of `target` at `location_id` and make it current: its ID.
+pub(crate) async fn published_snapshot(
+    store: &ControlStore,
+    (location_id, target): (Uuid, &str),
+) -> Uuid {
+    let snapshot_id = Uuid::now_v7();
+    let target = target.to_owned();
+    write(store, move |transaction| async move {
+        let now = transaction.now;
+        let (transaction, _) = query(
+            transaction,
+            "INSERT INTO {prefix}snapshots (snapshot_id, location_id, target, generation, git_dirty, \
+             environment_hash, {prefix}version, manifest_digest, published_at) \
+             VALUES ($1, $2, $3, 1, $4, 'e', '0', 'm', $5)",
+            vec![
+                Parameter::Id(snapshot_id),
+                Parameter::Id(location_id),
+                Parameter::Text(target.clone()),
+                Parameter::Boolean(false),
+                Parameter::Time(now),
+            ],
+        )
+        .await?;
+        query(
+            transaction,
+            "INSERT INTO {prefix}current_snapshots (location_id, target, snapshot_id) VALUES ($1, $2, $3)",
+            vec![
+                Parameter::Id(location_id),
+                Parameter::Text(target),
+                Parameter::Id(snapshot_id),
+            ],
+        )
+        .await
+    })
+    .await
+    .expect("publish the snapshot");
+    snapshot_id
+}
+
+/// Run number `id` of `nodes` at `priority`, on the snapshot in `scope`, at the default target.
+pub(crate) fn fake_request(
+    (location_id, snapshot_id): (Uuid, Uuid),
+    id: u128,
+    priority: i64,
+    nodes: &[&str],
+) -> FakeRequest {
+    FakeRequest {
+        run_id: Uuid::from_u128(id),
+        snapshot_id,
+        location_id,
+        target: TARGET.into(),
+        selection: nodes.iter().map(|node| (*node).to_owned()).collect(),
+        requested_by: "tester".into(),
+        priority,
+        pools: BTreeMap::new(),
+        retry: None,
+        stale_reads: Vec::new(),
+    }
+}
+
+/// Queue `requests` as frozen, in order.
+pub(crate) async fn queue_fake(store: &ControlStore, requests: &[FakeRequest]) {
+    let requests = requests.to_vec();
+    write(store, move |transaction| async move {
+        let transaction = queue_members::<FakeHost>(transaction, requests.iter().collect()).await?;
+        Ok((transaction, ()))
+    })
+    .await
+    .expect("queue the runs");
+}
+
+/// The scheduler ends a claimed run failed, as when its worker is lost.
+pub(crate) async fn lose(store: &ControlStore, lease: &SchedulerLease, claim: &FakeClaim) {
+    let change = FakeChangeRequest {
+        event_id: Uuid::new_v5(&claim.claim_id(), b"test-lost"),
+        run_id: claim.request.run_id,
+        claim_id: Some(claim.claim_id()),
+        change: FakeChange::Finished {
+            outcome: RunOutcome::Failed,
+            reason: "synthetic worker exit".into(),
+            reason_code: Some(RunReasonCode::WorkerLost),
+        },
+    };
+    let applied =
+        change_run_batch::<FakeHost>(store, (RunAuthority::Scheduler(lease), &[change]), None)
+            .await
+            .expect("end the run");
+    assert_eq!(applied, [true], "the scheduler ends the run once");
+}
+
+/// Each written node's holding run, by run number.
+pub(crate) async fn holders(store: &ControlStore) -> BTreeMap<String, u128> {
+    claim_rows(store, "SELECT node_key, run_id FROM {prefix}write_claims")
+        .await
+        .into_iter()
+        .collect()
+}
+
+/// Each node's waiting runs, by run number, in the order they were claimed.
+pub(crate) async fn waiters(store: &ControlStore) -> BTreeMap<String, Vec<u128>> {
+    let mut waiting: BTreeMap<String, Vec<u128>> = BTreeMap::new();
+    for (node, run) in claim_rows(
+        store,
+        "SELECT node_key, run_id FROM {prefix}write_claim_waits ORDER BY claimed_storage_id",
+    )
+    .await
+    {
+        waiting.entry(node).or_default().push(run);
+    }
+    waiting
+}
+
+/// How many events of `event_type` the run log holds.
+pub(crate) async fn event_count(store: &ControlStore, event_type: &'static str) -> usize {
+    write(store, move |transaction| async move {
+        query(
+            transaction,
+            "SELECT event_id FROM {prefix}lifecycle_event_log WHERE event_type=$1",
+            vec![Parameter::Text(event_type.into())],
+        )
+        .await
+    })
+    .await
+    .expect("read the run log")
+    .len()
+}
+
+/// The runs in `status`, by run number.
+pub(crate) async fn runs_in(store: &ControlStore, status: &'static str) -> BTreeSet<u128> {
+    write(store, move |transaction| async move {
+        query(
+            transaction,
+            "SELECT run_id FROM {prefix}runs WHERE status=$1",
+            vec![Parameter::Text(status.into())],
+        )
+        .await
+    })
+    .await
+    .expect("read the runs")
+    .iter()
+    .map(|row| run_number(&row["run_id"]))
+    .collect()
+}
+
+async fn claim_rows(store: &ControlStore, sql: &'static str) -> Vec<(String, u128)> {
+    write(store, move |transaction| async move {
+        query(transaction, sql, Vec::new()).await
+    })
+    .await
+    .expect("read the write claims")
+    .iter()
+    .map(|row| {
+        (
+            row["node_key"].as_str().expect("node").to_owned(),
+            run_number(&row["run_id"]),
+        )
+    })
+    .collect()
+}
+
+fn run_number(value: &serde_json::Value) -> u128 {
+    Uuid::parse_str(value.as_str().expect("run ID"))
+        .expect("run ID")
+        .as_u128()
+}

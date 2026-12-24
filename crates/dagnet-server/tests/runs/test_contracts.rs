@@ -1,5 +1,9 @@
+#[path = "claims/helpers.rs"]
+pub(crate) mod claims_helpers;
 #[path = "helpers.rs"]
 pub(crate) mod helpers;
+#[path = "test_claims.rs"]
+mod test_claims;
 #[path = "test_run_core.rs"]
 mod test_run_core;
 #[path = "test_shown_generations.rs"]

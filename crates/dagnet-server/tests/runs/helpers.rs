@@ -30,7 +30,7 @@ impl AdmissionRequest for FakeRequest {
     }
     fn admission(&self) -> Admission<'_> {
         Admission {
-            priority: 0,
+            priority: self.priority,
             snapshot_id: self.snapshot_id,
             group: false,
             run_id: self.run_id,
@@ -103,7 +103,7 @@ impl RunRequestFields for FakeRequest {
         RunKind::Adhoc
     }
     fn priority(&self) -> i64 {
-        0
+        self.priority
     }
     fn chain_run_id(&self) -> Option<Uuid> {
         None
@@ -786,6 +786,7 @@ pub(crate) async fn queued_run(store: &ControlStore) -> (Uuid, Uuid) {
         target: TARGET.into(),
         selection: BTreeSet::from(["orders".to_owned()]),
         requested_by: "tester".into(),
+        priority: 0,
         pools: BTreeMap::new(),
         retry: None,
         stale_reads: Vec::new(),
