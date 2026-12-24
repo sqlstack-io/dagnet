@@ -177,6 +177,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                     error_message: None,
                     phase: None,
                     skipped_because_of: None,
+                    error_code: None,
                 });
                 let before = (node_rows(store, 1).await, run_event_types(store, 1).await);
                 for table in ["dgn_run_nodes", "dgn_runs"] {

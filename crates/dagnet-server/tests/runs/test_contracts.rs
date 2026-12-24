@@ -2,6 +2,8 @@
 pub(crate) mod claims_helpers;
 #[path = "helpers.rs"]
 pub(crate) mod helpers;
+#[path = "takeovers/helpers.rs"]
+pub(crate) mod takeover_helpers;
 #[path = "test_claims.rs"]
 mod test_claims;
 #[path = "test_lifecycle.rs"]
@@ -14,6 +16,8 @@ mod test_reports;
 mod test_run_core;
 #[path = "test_shown_generations.rs"]
 mod test_shown_generations;
+#[path = "test_takeovers.rs"]
+mod test_takeovers;
 #[path = "test_types.rs"]
 pub(crate) mod test_types;
 #[path = "test_unreadable_runs.rs"]

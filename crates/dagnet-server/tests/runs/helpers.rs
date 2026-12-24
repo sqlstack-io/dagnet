@@ -159,6 +159,7 @@ impl RunChangeKind for FakeChange {
                 node_key,
                 outcome,
                 skipped_because_of,
+                error_code,
                 ..
             } => ChangeView::NodeFinished(FinishedNodeView {
                 node_key,
@@ -166,7 +167,7 @@ impl RunChangeKind for FakeChange {
                 rows_affected: None,
                 table_rows: None,
                 no_change_reason: None,
-                error_code: None,
+                error_code: error_code.as_deref(),
                 skipped_because_of: skipped_because_of.as_deref(),
                 action: None,
                 warning_count: 0,
@@ -183,9 +184,15 @@ impl RunChangeKind for FakeChange {
             Self::AuditFailuresIgnored { count } => {
                 ChangeView::AuditFailuresIgnored { count: *count }
             }
-            Self::StatementsConfirmedStopped { node_keys } => {
+            Self::StatementsConfirmedStopped { node_keys, .. } => {
                 ChangeView::StatementsConfirmedStopped { node_keys }
             }
+            Self::WorkerLost { worker_id, .. } => ChangeView::WorkerLost {
+                worker_id: *worker_id,
+            },
+            Self::WarehouseUser { user } => ChangeView::WarehouseUser { user },
+            Self::UntaggedStatements { count } => ChangeView::UntaggedStatements { count: *count },
+            Self::WarehouseDeadline { at } => ChangeView::WarehouseDeadline { at: *at },
             Self::ClaimsReleased { node_keys } => ChangeView::ClaimsReleased { node_keys },
             Self::WorkerSignalled {
                 signal,
@@ -224,6 +231,12 @@ impl RunChangeKind for FakeChange {
             Self::ForceCancelRequested { .. } => "run_force_cancel_requested",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
             Self::StatementsConfirmedStopped { .. } => "run_statements_confirmed_stopped",
+            Self::WorkerLost { .. } => "run_worker_lost",
+            Self::WarehouseUser { .. } => "run_warehouse_user",
+            Self::UntaggedStatements { .. } => {
+                dagnet_server::runs::constants::UNTAGGED_STATEMENTS_EVENT
+            }
+            Self::WarehouseDeadline { .. } => "run_warehouse_deadline",
             Self::ClaimsReleased { .. } => "run_claims_released",
             Self::WorkerSignalled { .. } => dagnet_server::runs::constants::WORKER_SIGNALLED_EVENT,
             Self::Finished { .. } => "run_terminated",
@@ -236,6 +249,9 @@ impl RunChangeKind for FakeChange {
                 | Self::NodeStopping { .. }
                 | Self::NodeFinished { .. }
                 | Self::ClaimsReleased { .. }
+                | Self::WarehouseUser { .. }
+                | Self::UntaggedStatements { .. }
+                | Self::WarehouseDeadline { .. }
         )
     }
     fn stored(payload: &serde_json::Value) -> Result<Option<Self>, ControlError> {
@@ -282,6 +298,7 @@ impl RunChangeKind for FakeChange {
             error_message: end.error_message,
             phase: end.phase,
             skipped_because_of: end.skipped_because_of,
+            error_code: end.error_code,
         }
     }
     fn cancel_requested(actor: String, reason: String) -> Self {
@@ -303,12 +320,16 @@ impl RunChangeKind for FakeChange {
         Self::ForceCancelRequested { actor, reason }
     }
     fn statements_confirmed_stopped(
-        _: String,
-        _: ConfirmedFrom,
+        actor: String,
+        from: ConfirmedFrom,
         _: String,
         node_keys: BTreeSet<String>,
     ) -> Self {
-        Self::StatementsConfirmedStopped { node_keys }
+        Self::StatementsConfirmedStopped {
+            actor,
+            from,
+            node_keys,
+        }
     }
     fn run_ended(outcome: RunOutcome, reason: String, reason_code: Option<RunReasonCode>) -> Self {
         Self::Finished {

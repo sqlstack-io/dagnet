@@ -281,6 +281,7 @@ fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outc
                     error_message: None,
                     phase: None,
                     skipped_because_of: cause.map(str::to_owned),
+                    error_code: None,
                 })
             }));
             change_run_batch::<FakeHost>(store, (worker, &reports), None)

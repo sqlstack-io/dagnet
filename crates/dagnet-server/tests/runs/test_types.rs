@@ -1,5 +1,6 @@
 use dagnet_server::declarations::models::PoolSlots;
 use dagnet_server::groups::models::RunStatus;
+use dagnet_server::lost_runs::models::ConfirmedFrom;
 use dagnet_server::runs::models::{
     NodeOutcome, NodeWait, RunOutcome, RunReasonCode, RunRetry, StaleRead, WorkerStop,
 };
@@ -65,6 +66,9 @@ pub(crate) enum FakeChange {
         /// The failed node a skipped one was blocked by.
         #[serde(default)]
         skipped_because_of: Option<String>,
+        /// The code a failed node ended with, such as `R015` for a node a lost run may still write.
+        #[serde(default)]
+        error_code: Option<String>,
     },
     Unresponsive,
     Recovered,
@@ -80,7 +84,26 @@ pub(crate) enum FakeChange {
         count: u32,
     },
     StatementsConfirmedStopped {
+        actor: String,
+        from: ConfirmedFrom,
         node_keys: BTreeSet<String>,
+    },
+    /// The scheduler's mark that the run's worker is gone.
+    WorkerLost {
+        worker_id: Uuid,
+        exit_code: Option<i64>,
+    },
+    /// The warehouse user the run's worker connected as.
+    WarehouseUser {
+        user: String,
+    },
+    /// How many statements the run sent without its run tag so far.
+    UntaggedStatements {
+        count: u32,
+    },
+    /// When the warehouse itself stops every statement the run sends.
+    WarehouseDeadline {
+        at: chrono::DateTime<chrono::Utc>,
     },
     ClaimsReleased {
         node_keys: BTreeSet<String>,
@@ -247,4 +270,49 @@ pub(crate) struct WaitEventsTestCase {
     pub(crate) backend: crate::store_test_types::Backend,
     pub(crate) holder_location: usize,
     pub(crate) expected_holder: Option<u128>,
+}
+
+/// How a run that started `orders` ends: the changes its worker reports, then those the scheduler records under fixed keys.
+pub(crate) type LostRunEnding =
+    fn(&FakeClaim) -> (Vec<FakeChange>, Vec<(&'static str, FakeChange)>);
+
+pub(crate) struct TakeoverTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) ending: LostRunEnding,
+    pub(crate) rebuilt: &'static [&'static str],
+    pub(crate) expected_takeover: Option<(&'static str, u32)>,
+    pub(crate) expected_error_code: Option<&'static str>,
+}
+
+pub(crate) struct GrantedTakeoverTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) ending: LostRunEnding,
+    pub(crate) expected_while_held: &'static [&'static str],
+    pub(crate) expected_takeover: Option<(&'static str, u32)>,
+}
+
+pub(crate) struct ClearsAtTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) warehouse_deadline_in: Option<i64>,
+    pub(crate) stale_claim_timeout: &'static str,
+    pub(crate) expected_from_deadline: bool,
+    pub(crate) expected_seconds_after: i64,
+}
+
+pub(crate) struct RefusedConfirmationTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) ending: LostRunEnding,
+    pub(crate) rebuilt: &'static [&'static str],
+    pub(crate) reason: &'static str,
+    pub(crate) expected_refusal: &'static str,
+}
+
+pub(crate) struct ConfirmStoppedTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_cleared: &'static [&'static str],
 }
