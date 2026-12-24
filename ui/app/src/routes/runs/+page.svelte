@@ -11,6 +11,7 @@
 	import type { TokenKey } from '@sqlstack/dagnet-ui/runs-list/types';
 	import { PRODUCT, to } from '$lib/app';
 	import { person } from '$lib/person.svelte';
+	import { place } from '$lib/place.svelte';
 	import { runsClient, watchChanges } from '$lib/runs';
 
 	/** Controls inside a row that act on their own rather than open the run. */
@@ -22,9 +23,7 @@
 		return () => clearInterval(tick);
 	});
 
-	/** The first location target the person may view; `dgn server` serves one target per location. */
-	const place = $derived(person.bootstrap?.access.locations[0] ?? null);
-	const scope = $derived(place ? { locationId: place.location_id, target: place.target } : null);
+	const scope = $derived(place.scope);
 
 	// What the list needs of this app; the getters keep it reading the live state.
 	const host: RunsHost = {

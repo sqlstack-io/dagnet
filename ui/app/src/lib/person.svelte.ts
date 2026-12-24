@@ -21,6 +21,12 @@ class Person {
 		}
 	}
 
+	/** A read found the session gone, so the layout sends the person to sign in again. */
+	sessionEnded() {
+		this.bootstrap = null;
+		this.signedOut = true;
+	}
+
 	async endSession() {
 		await session.logout();
 		location.reload();

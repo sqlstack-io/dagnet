@@ -13,6 +13,7 @@
 	import ListIcon from '@lucide/svelte/icons/list';
 	import { appPath, health, healthReads, PRODUCT, to } from '$lib/app';
 	import { person } from '$lib/person.svelte';
+	import { place } from '$lib/place.svelte';
 
 	let { children } = $props();
 
@@ -51,6 +52,16 @@
 							<img src={logoForLight} alt={PRODUCT} class="h-6 w-auto dark:hidden" />
 							<img src={logoForDark} alt={PRODUCT} class="hidden h-6 w-auto dark:block" />
 						</div>
+						{#if place.choices.length > 1}
+							<label class="block px-2 pb-3 text-[12px] text-[var(--sidebar-foreground)]">
+								<span class="sr-only">Location</span>
+								<select class="w-full rounded border border-[var(--sidebar-border)] bg-transparent px-2 py-1" value={place.current?.location_id} onchange={(e) => place.choose(e.currentTarget.value)} data-testid="location-picker">
+									{#each place.choices as choice (choice.location_id)}
+										<option value={choice.location_id}>{choice.name} · {choice.target}</option>
+									{/each}
+								</select>
+							</label>
+						{/if}
 					{/snippet}
 					{#snippet account()}
 						{#if person.bootstrap}

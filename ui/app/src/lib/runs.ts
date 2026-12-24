@@ -5,6 +5,7 @@ import { outputLive, pageQuery, SEARCH_PARTS, toNodeOutputIndex, toNodeOutputPag
 import type { NodeOutputMatches, NodeOutputSearch } from '@sqlstack/dagnet-ui/node-output';
 import { RUN_WINDOW, runRowPageOver, runTabCountsOf, toRun, windowEnd, type RunListingWire, type RunRowPage, type RunWire } from '@sqlstack/dagnet-ui/run-wire';
 import type { Run } from '@sqlstack/dagnet-ui/runs';
+import { person } from '$lib/person.svelte';
 import type { RunNode, RunRowQuery, RunTabCounts } from '@sqlstack/dagnet-ui/runs';
 
 type Scope = { locationId: string; target: string };
@@ -14,6 +15,7 @@ const windows = new Map<string, RunListingWire[]>();
 
 async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
 	const response = await fetch(`/api/control${path}`, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal });
+	if (response.status === 401) person.sessionEnded();
 	if (!response.ok) throw new ApiError((await response.text()) || response.statusText, response.status);
 	return (await response.json()) as T;
 }

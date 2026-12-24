@@ -6,14 +6,13 @@
 	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
 	import { formatAgo, formatDuration, formatStamp } from '@sqlstack/ui-kit/time';
 	import { PRODUCT, to } from '$lib/app';
-	import { person } from '$lib/person.svelte';
+	import { place } from '$lib/place.svelte';
 	import { readRun, watchChanges } from '$lib/runs';
 
 	// A run's status, facts and nodes, each node linking to its output. The shared run page, with its tree, log and
 	// panels, replaces this once its glue moves into @sqlstack/dagnet-ui.
 	const runId = $derived(page.params.id ?? '');
-	const place = $derived(person.bootstrap?.access.locations[0] ?? null);
-	const scope = $derived(place ? { locationId: place.location_id, target: place.target } : null);
+	const scope = $derived(place.scope);
 
 	let now = $state(Date.now());
 	$effect(() => {
@@ -53,7 +52,7 @@
 
 <div class="run-page">
 	<nav class="crumbs"><a href={to('/runs')}>Runs</a><span>/</span><span class="mono">{short}</span></nav>
-	{#if person.bootstrap && !place}
+	{#if !scope}
 		<p class="empty">You can't view any location's runs on this server.</p>
 	{:else if error}
 		<p class="empty" role="alert">Couldn't read this run: {error}</p>
