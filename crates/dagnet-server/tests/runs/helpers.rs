@@ -842,6 +842,30 @@ pub(crate) async fn queued_run(store: &ControlStore) -> (Uuid, Uuid) {
     (location_id, run_id)
 }
 
+/// Microseconds after the run's first event of each of its events, in storage order.
+pub(crate) async fn event_offsets(store: &ControlStore, run_id: Uuid) -> Vec<i64> {
+    let times = write(store, move |transaction| async move {
+        query(
+            transaction,
+            "SELECT occurred_at FROM {events} WHERE invocation_id=$1 ORDER BY storage_id",
+            vec![Parameter::Text(format!("scheduler/{run_id}"))],
+        )
+        .await
+    })
+    .await
+    .expect("read the run's events")
+    .into_iter()
+    .map(|row| {
+        serde_json::from_value::<chrono::DateTime<chrono::Utc>>(row["occurred_at"].clone())
+            .expect("event time")
+    })
+    .collect::<Vec<_>>();
+    times
+        .iter()
+        .map(|at| (*at - times[0]).num_microseconds().expect("offset"))
+        .collect()
+}
+
 pub(crate) async fn stored_run(store: &ControlStore, run_id: Uuid) -> serde_json::Value {
     write(store, move |transaction| async move {
         query(

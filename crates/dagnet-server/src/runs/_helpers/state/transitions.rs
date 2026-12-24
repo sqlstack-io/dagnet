@@ -116,7 +116,9 @@ pub(crate) async fn locked_run(
     };
     let (transaction, rows) = query(
         transaction,
-        &format!("SELECT r.status, r.cancel_requested_at, r.node_counts_json, r.worker_instance FROM {{prefix}}runs r WHERE r.run_id=$1{lock}"),
+        &format!("SELECT r.status, r.cancel_requested_at, r.node_counts_json, r.worker_instance, \
+         (SELECT e.occurred_at FROM {{events}} e WHERE e.storage_id=r.last_event_storage_id) AS last_stamped_at \
+         FROM {{prefix}}runs r WHERE r.run_id=$1{lock}"),
         vec![Parameter::Id(run_id)],
     )
     .await?;
