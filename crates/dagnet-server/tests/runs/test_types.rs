@@ -347,3 +347,17 @@ pub(crate) struct ClaimFailureTestCase {
     pub(crate) backend: crate::store_test_types::Backend,
     pub(crate) expected_run: u128,
 }
+
+pub(crate) struct RunFamilyTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_family: usize,
+    pub(crate) expected_carried_under_way: usize,
+}
+
+/// A started group run: its location, its run ID, and the claim of its staging member.
+pub(crate) struct StartedGroup {
+    pub(crate) location_id: Uuid,
+    pub(crate) group: Uuid,
+    pub(crate) staging: FakeClaim,
+}

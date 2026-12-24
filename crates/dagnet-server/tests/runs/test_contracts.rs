@@ -1,5 +1,7 @@
 #[path = "claims/helpers.rs"]
 pub(crate) mod claims_helpers;
+#[path = "groups/helpers.rs"]
+pub(crate) mod groups_helpers;
 #[path = "helpers.rs"]
 pub(crate) mod helpers;
 #[path = "monitor/helpers.rs"]
@@ -20,6 +22,8 @@ mod test_node_claims;
 mod test_reports;
 #[path = "test_run_core.rs"]
 mod test_run_core;
+#[path = "test_run_family.rs"]
+mod test_run_family;
 #[path = "test_shown_generations.rs"]
 mod test_shown_generations;
 #[path = "test_takeovers.rs"]
