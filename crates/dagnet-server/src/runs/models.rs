@@ -107,6 +107,8 @@ pub struct ChangingRun {
     pub worker_instance: Option<Uuid>,
     pub cancel_requested_at: Option<DateTime<Utc>>,
     pub node_counts_json: BTreeMap<String, i64>,
+    /// When the run's newest event was stamped; the next change is stamped after it.
+    pub last_stamped_at: Option<DateTime<Utc>>,
 }
 
 /// The admission rule of a host event, separate from the host's serialized payload.

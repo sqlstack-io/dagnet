@@ -1,5 +1,6 @@
 //! Retry-safe facts, lifecycle projection and terminal claim release form one transaction.
 
+use chrono::{DateTime, SubsecRound, TimeDelta, Utc};
 use serde_json::json;
 
 use crate::runs::_helpers::state::transitions::locked_run;
@@ -13,7 +14,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, LeaseStep, Parameter};
 
-/// Use authenticated authority, terminal unclaimed cancellation and `origin` (else the lease's) for failure links, in one transaction.
+/// Use authenticated authority, terminal unclaimed cancellation and `origin` (else the lease's) for failure links, in one transaction; the change is stamped after its run's newest event, whatever the store clock reads.
 pub async fn apply_event(
     mut transaction: ControlTransaction,
     (authority, origin): (RunAuthority<'_>, Option<&str>),
@@ -50,6 +51,7 @@ pub async fn apply_event(
         return Ok((transaction, false));
     }
     let (mut transaction, state) = locked_run(transaction, request.run_id).await?;
+    transaction.now = stamped_after(transaction.now, state.last_stamped_at);
     if matches!(request.transition, Transition::LaunchFailed) {
         transaction = check_launch_claim(transaction, request).await?;
     } else {
@@ -127,4 +129,11 @@ async fn audit_cancellation(
         .await?;
     }
     Ok(transaction)
+}
+
+/// `now`, or the store's next microsecond after `last` when the store clock has not passed it.
+fn stamped_after(now: DateTime<Utc>, last: Option<DateTime<Utc>>) -> DateTime<Utc> {
+    last.map_or(now, |last| {
+        now.max(last.trunc_subsecs(6) + TimeDelta::microseconds(1))
+    })
 }

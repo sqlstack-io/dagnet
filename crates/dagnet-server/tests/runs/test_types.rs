@@ -1,3 +1,4 @@
+use crate::store_test_types::Backend;
 use dagnet_server::declarations::models::PoolSlots;
 use dagnet_server::groups::models::{JobGroupDefinition, RunStatus};
 use dagnet_server::lost_runs::models::ConfirmedFrom;
@@ -13,6 +14,14 @@ pub(crate) struct RunCoreTestCase {
     pub(crate) description: &'static str,
     pub(crate) outcome: RunOutcome,
     pub(crate) expected_status: &'static str,
+}
+
+/// A run whose changes arrive in two batches while the store clock stands still.
+pub(crate) struct RunStampsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Microseconds after the store clock of each of the run's events, in storage order.
+    pub(crate) expected_offsets: &'static [i64],
 }
 
 pub(crate) struct FakeHost;
