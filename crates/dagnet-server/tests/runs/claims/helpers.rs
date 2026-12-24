@@ -242,3 +242,22 @@ pub(crate) async fn projected_run(store: &ControlStore, id: u128) -> (String, se
     );
     (row["status"].as_str().expect("status").to_owned(), counts)
 }
+
+/// Run number `id`'s status and the reason it gives.
+pub(crate) async fn stored_status(store: &ControlStore, id: u128) -> (String, String) {
+    let row = write(store, move |transaction| async move {
+        query(
+            transaction,
+            "SELECT status, status_reason FROM {prefix}runs WHERE run_id=$1",
+            vec![Parameter::Id(Uuid::from_u128(id))],
+        )
+        .await
+    })
+    .await
+    .expect("read the run")
+    .remove(0);
+    (
+        row["status"].as_str().expect("status").to_owned(),
+        row["status_reason"].as_str().unwrap_or_default().to_owned(),
+    )
+}

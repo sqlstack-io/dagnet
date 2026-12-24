@@ -43,6 +43,9 @@ pub(crate) enum FakeChange {
         outcome: NodeOutcome,
         error_message: Option<String>,
         phase: Option<String>,
+        /// The failed node a skipped one was blocked by.
+        #[serde(default)]
+        skipped_because_of: Option<String>,
     },
     Unresponsive,
     Recovered,
@@ -135,4 +138,13 @@ pub(crate) struct OperatorCancelTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: crate::store_test_types::Backend,
     pub(crate) expected_status: &'static str,
+}
+
+pub(crate) struct RunVerdictTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) run_number: u128,
+    pub(crate) nodes: [(&'static str, NodeOutcome, Option<&'static str>); 2],
+    pub(crate) expected_outcome: RunOutcome,
+    pub(crate) expected_reason: Option<&'static str>,
+    pub(crate) expected_refused: RunOutcome,
 }

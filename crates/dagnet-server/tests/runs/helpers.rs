@@ -144,7 +144,10 @@ impl RunChangeKind for FakeChange {
         match self {
             Self::Started => ChangeView::Started,
             Self::NodeFinished {
-                node_key, outcome, ..
+                node_key,
+                outcome,
+                skipped_because_of,
+                ..
             } => ChangeView::NodeFinished(FinishedNodeView {
                 node_key,
                 outcome: *outcome,
@@ -152,7 +155,7 @@ impl RunChangeKind for FakeChange {
                 table_rows: None,
                 no_change_reason: None,
                 error_code: None,
-                skipped_because_of: None,
+                skipped_because_of: skipped_because_of.as_deref(),
                 action: None,
                 warning_count: 0,
                 soft_skip: false,
@@ -241,6 +244,7 @@ impl RunChangeKind for FakeChange {
             outcome: end.outcome,
             error_message: end.error_message,
             phase: end.phase,
+            skipped_because_of: end.skipped_because_of,
         }
     }
     fn cancel_requested(actor: String, reason: String) -> Self {

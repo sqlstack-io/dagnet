@@ -1,22 +1,26 @@
-//! An operator's cancellation of unclaimed work is one atomic terminal fact that keeps who asked and stops the run from launching.
+//! An operator's cancellation of unclaimed work is one atomic terminal fact that keeps who asked and stops the run from launching, and a worker ends a run only with the outcome its node facts give.
 
 use crate::fault_helpers::{install_fault, remove_fault};
 use crate::fault_types::TransactionFault;
 use crate::location_helpers::create_location;
 use crate::runs::claims_helpers::{
-    fake_request, projected_run, published_snapshot, queue_fake, run_event_types,
+    fake_request, projected_run, published_snapshot, queue_fake, run_event_types, stored_status,
 };
 use crate::runs::helpers::TARGET;
-use crate::runs::test_types::{FakeChange, FakeChangeRequest, FakeHost, OperatorCancelTestCase};
+use crate::runs::test_types::{
+    FakeChange, FakeChangeRequest, FakeHost, OperatorCancelTestCase, RunVerdictTestCase,
+};
 use crate::store_helpers::{close_test_store, migrate_store, open_test_store, run};
 use crate::store_test_types::Backend;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::main::acquire_lease::acquire_lease;
 use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
-use dagnet_server::runs::models::RunAuthority;
+use dagnet_server::runs::main::execution::run_verdict::run_verdict;
+use dagnet_server::runs::models::{NodeOutcome, RunAuthority, RunOutcome};
+use dagnet_server::runs::types::WorkerClaim;
 use serde_json::json;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 #[test]
@@ -187,4 +191,147 @@ fn given_unclaimed_work_when_an_operator_cancels_then_a_terminal_fact_prevents_l
             close_test_store(fixture).await;
         });
     }
+}
+
+#[test]
+fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outcome_the_worker_derives()
+ {
+    let test_cases = [
+        RunVerdictTestCase {
+            description: "an asset that skipped itself leaves the run successful",
+            run_number: 10,
+            nodes: [
+                ("customers", NodeOutcome::Success, None),
+                ("orders", NodeOutcome::Skipped, None),
+            ],
+            expected_outcome: RunOutcome::Success,
+            expected_reason: None,
+            expected_refused: RunOutcome::Warn,
+        },
+        RunVerdictTestCase {
+            description: "a node skipped below one that skipped itself leaves the run successful",
+            run_number: 11,
+            nodes: [
+                ("customers", NodeOutcome::Skipped, None),
+                ("orders", NodeOutcome::Skipped, Some("customers")),
+            ],
+            expected_outcome: RunOutcome::Success,
+            expected_reason: None,
+            expected_refused: RunOutcome::Warn,
+        },
+        RunVerdictTestCase {
+            description: "a node a failed sibling member blocked fails the run and names the blocker",
+            run_number: 12,
+            nodes: [
+                ("customers", NodeOutcome::Success, None),
+                ("orders", NodeOutcome::Skipped, Some("inventory")),
+            ],
+            expected_outcome: RunOutcome::Failed,
+            expected_reason: Some("orders was blocked by inventory, which failed"),
+            expected_refused: RunOutcome::Success,
+        },
+    ];
+    run(async {
+        let Some(fixture) = open_test_store(Backend::Sqlite).await else {
+            return;
+        };
+        let store = &fixture.store;
+        migrate_store(store).await.expect("migrate");
+        let location = create_location(store, "orders", "tester")
+            .await
+            .expect("location");
+        let scope = (
+            location,
+            published_snapshot(store, (location, TARGET)).await,
+        );
+        let lease = acquire_lease(store, (Uuid::now_v7(), None))
+            .await
+            .expect("elect")
+            .expect("leader");
+        for test_case in &test_cases {
+            queue_fake(
+                store,
+                &[fake_request(
+                    scope,
+                    test_case.run_number,
+                    1,
+                    &["customers", "orders"],
+                )],
+            )
+            .await;
+            let claim = claim_next_run::<FakeHost>(store, &lease, &BTreeMap::new(), None)
+                .await
+                .expect("claim")
+                .expect("available");
+            let worker = RunAuthority::Worker {
+                run_id: claim.request.run_id,
+                claim_id: claim.claim_id(),
+            };
+            let report = |change| FakeChangeRequest {
+                event_id: Uuid::now_v7(),
+                run_id: claim.request.run_id,
+                claim_id: Some(claim.claim_id()),
+                change,
+            };
+            let mut reports = vec![report(FakeChange::Started)];
+            reports.extend(test_case.nodes.iter().map(|(node, outcome, cause)| {
+                report(FakeChange::NodeFinished {
+                    node_key: (*node).into(),
+                    outcome: *outcome,
+                    error_message: None,
+                    phase: None,
+                    skipped_because_of: cause.map(str::to_owned),
+                })
+            }));
+            change_run_batch::<FakeHost>(store, (worker, &reports), None)
+                .await
+                .expect("node facts");
+            let facts: BTreeMap<String, (NodeOutcome, Option<String>)> = test_case
+                .nodes
+                .iter()
+                .map(|(node, outcome, cause)| {
+                    ((*node).to_owned(), (*outcome, cause.map(str::to_owned)))
+                })
+                .collect();
+            let (outcome, reason) = run_verdict(&facts, &BTreeSet::new());
+            assert_eq!(
+                (outcome, reason.as_deref()),
+                (test_case.expected_outcome, test_case.expected_reason),
+                "{}",
+                test_case.description
+            );
+            let finished = |outcome| {
+                report(FakeChange::Finished {
+                    outcome,
+                    reason: reason.clone().unwrap_or_else(|| "completed".into()),
+                    reason_code: None,
+                })
+            };
+            assert!(
+                change_run_batch::<FakeHost>(
+                    store,
+                    (worker, &[finished(test_case.expected_refused)]),
+                    None
+                )
+                .await
+                .is_err(),
+                "{}: the server refuses {:?}",
+                test_case.description,
+                test_case.expected_refused
+            );
+            change_run_batch::<FakeHost>(store, (worker, &[finished(outcome)]), None)
+                .await
+                .expect("the derived outcome");
+            assert_eq!(
+                stored_status(store, test_case.run_number).await,
+                (
+                    test_case.expected_outcome.as_str().to_owned(),
+                    test_case.expected_reason.unwrap_or("completed").to_owned()
+                ),
+                "{}",
+                test_case.description
+            );
+        }
+        close_test_store(fixture).await;
+    });
 }
