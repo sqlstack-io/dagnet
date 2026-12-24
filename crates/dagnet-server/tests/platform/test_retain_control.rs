@@ -5,13 +5,14 @@ use crate::store_test_types::Backend;
 use dagnet_server::platform::main::maintenance::retain_control::retain_control;
 use dagnet_server::platform::models::ControlRetention;
 
-const RUNS: [SeededRun; 9] = [
+const RUNS: [SeededRun; 13] = [
     SeededRun {
         label: "expired",
         ended_days_ago: Some(100),
         parent: None,
         rerun_of: None,
         output_stored: false,
+        finished_storage_id: None,
     },
     SeededRun {
         label: "expired_group",
@@ -19,6 +20,7 @@ const RUNS: [SeededRun; 9] = [
         parent: None,
         rerun_of: None,
         output_stored: false,
+        finished_storage_id: None,
     },
     SeededRun {
         label: "expired_member",
@@ -26,6 +28,7 @@ const RUNS: [SeededRun; 9] = [
         parent: Some("expired_group"),
         rerun_of: None,
         output_stored: false,
+        finished_storage_id: None,
     },
     SeededRun {
         label: "retried",
@@ -33,6 +36,7 @@ const RUNS: [SeededRun; 9] = [
         parent: None,
         rerun_of: None,
         output_stored: false,
+        finished_storage_id: None,
     },
     SeededRun {
         label: "retry",
@@ -40,6 +44,7 @@ const RUNS: [SeededRun; 9] = [
         parent: None,
         rerun_of: Some("retried"),
         output_stored: false,
+        finished_storage_id: None,
     },
     SeededRun {
         label: "kept_group",
@@ -47,6 +52,7 @@ const RUNS: [SeededRun; 9] = [
         parent: None,
         rerun_of: None,
         output_stored: false,
+        finished_storage_id: None,
     },
     SeededRun {
         label: "recent_member",
@@ -54,6 +60,7 @@ const RUNS: [SeededRun; 9] = [
         parent: Some("kept_group"),
         rerun_of: None,
         output_stored: false,
+        finished_storage_id: None,
     },
     SeededRun {
         label: "output_stored",
@@ -61,6 +68,7 @@ const RUNS: [SeededRun; 9] = [
         parent: None,
         rerun_of: None,
         output_stored: true,
+        finished_storage_id: None,
     },
     SeededRun {
         label: "unfinished",
@@ -68,6 +76,39 @@ const RUNS: [SeededRun; 9] = [
         parent: None,
         rerun_of: None,
         output_stored: false,
+        finished_storage_id: None,
+    },
+    SeededRun {
+        label: "running_group",
+        ended_days_ago: None,
+        parent: None,
+        rerun_of: None,
+        output_stored: false,
+        finished_storage_id: None,
+    },
+    SeededRun {
+        label: "member_of_running_group",
+        ended_days_ago: Some(100),
+        parent: Some("running_group"),
+        rerun_of: None,
+        output_stored: false,
+        finished_storage_id: None,
+    },
+    SeededRun {
+        label: "older_outcome",
+        ended_days_ago: Some(100),
+        parent: None,
+        rerun_of: None,
+        output_stored: false,
+        finished_storage_id: Some(1),
+    },
+    SeededRun {
+        label: "newest_outcome",
+        ended_days_ago: Some(100),
+        parent: None,
+        rerun_of: None,
+        output_stored: false,
+        finished_storage_id: Some(2),
     },
 ];
 
@@ -154,6 +195,21 @@ fn given_finished_runs_and_scheduler_events_past_retention_when_control_retentio
             expected_kept: true,
         },
         RetainedTestCase {
+            description: "an expired member of a group still running stays",
+            label: "member_of_running_group",
+            expected_kept: true,
+        },
+        RetainedTestCase {
+            description: "an expired run whose node outcome a later run replaced goes",
+            label: "older_outcome",
+            expected_kept: false,
+        },
+        RetainedTestCase {
+            description: "an expired run holding a node's newest outcome on its target stays",
+            label: "newest_outcome",
+            expected_kept: true,
+        },
+        RetainedTestCase {
             description: "a deleted run's scheduler event goes with it",
             label: "expired_run_event",
             expected_kept: false,
@@ -198,7 +254,7 @@ fn given_finished_runs_and_scheduler_events_past_retention_when_control_retentio
             let [runs, nodes, node_logs, events] = remaining(store).await;
             assert_eq!(
                 (deleted, repeated),
-                (3, 0),
+                (4, 0),
                 "runs deleted, then none on a repeat, on {backend:?}"
             );
             assert_eq!(

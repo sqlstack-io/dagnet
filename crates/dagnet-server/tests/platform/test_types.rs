@@ -7,6 +7,8 @@ pub(crate) struct SeededRun {
     pub(crate) parent: Option<&'static str>,
     pub(crate) rerun_of: Option<&'static str>,
     pub(crate) output_stored: bool,
+    /// Where its node's success was recorded; undecided when absent.
+    pub(crate) finished_storage_id: Option<i64>,
 }
 
 pub(crate) struct SeededEvent {

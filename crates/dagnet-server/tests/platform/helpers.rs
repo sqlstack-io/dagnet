@@ -9,7 +9,7 @@ use dagnet_store::store::models::{ControlStore, Parameter};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
-/// Seeds `runs` in order, so a run's parent or retried run comes before it, each with one node and one node log, then `events`; returns each label's run ID or event ID.
+/// Seeds `runs` in order, so a run's parent or retried run comes before it, each with one node and one node log, recording the node's success where a run says so, then `events`; returns each label's run ID or event ID.
 pub(crate) async fn seed(
     store: &ControlStore,
     runs: &[SeededRun],
@@ -47,10 +47,15 @@ pub(crate) async fn seed(
             )
         })
         .collect();
+    let decided: Vec<(Uuid, i64)> = runs
+        .iter()
+        .filter_map(|run| Some((ids[run.label], run.finished_storage_id?)))
+        .collect();
     let event_ids: Vec<Uuid> = logged.iter().map(|(event_id, ..)| *event_id).collect();
     write(store, move |transaction| {
         let seeded = seeded.clone();
         let logged = logged.clone();
+        let decided = decided.clone();
         async move {
             let now = transaction.now;
             let (mut transaction, _) = query(
@@ -111,6 +116,14 @@ pub(crate) async fn seed(
                     )
                     .await?;
                 }
+            }
+            for (run_id, storage_id) in decided {
+                (transaction, _) = query(
+                    transaction,
+                    "UPDATE {prefix}run_nodes SET finished_storage_id=$2 WHERE run_id=$1",
+                    vec![Parameter::Id(run_id), Parameter::Integer(storage_id)],
+                )
+                .await?;
             }
             for (event_id, ago, producer, run) in logged {
                 (transaction, _) = query(
