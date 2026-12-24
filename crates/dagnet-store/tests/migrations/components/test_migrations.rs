@@ -2,9 +2,9 @@ use crate::migration_helpers::{listed_names, run_outside_transaction, while_buil
 use crate::store_helpers::{close_store, close_test_store, open_store, open_test_store, run};
 use crate::store_test_types::Backend;
 use crate::test_types::{
-    BuildingConcurrentIndexTestCase, ConcurrentIndexTestCase, FailedConcurrentBuildTestCase,
-    HeldConcurrentIndexTestCase, InvalidLeftoverTestCase, MalformedConcurrentIndexTestCase,
-    MigrationTestCase, OtherSchemaIndexTestCase,
+    BuildingConcurrentIndexTestCase, ConcurrentIndexTestCase, ConcurrentOpenersTestCase,
+    FailedConcurrentBuildTestCase, HeldConcurrentIndexTestCase, InvalidLeftoverTestCase,
+    MalformedConcurrentIndexTestCase, MigrationTestCase, OtherSchemaIndexTestCase,
 };
 use dagnet_store::migrations::constants::{CORE, DAGNET_SCHEMA};
 use dagnet_store::migrations::main::{
@@ -143,6 +143,13 @@ const NOTED_AND_KEYED: Schema<'static> = Schema {
         },
     ],
     ..SCHEMA
+};
+/// `NOTED` with an index every open creates on PostgreSQL, on the table the concurrent index is built on, as SQLBuild's Recall index is.
+const NOTED_AND_OPENED: Schema<'static> = Schema {
+    postgres_open_statements: &[
+        "CREATE INDEX IF NOT EXISTS {prefix}orders_opened ON {prefix}orders(note, id)",
+    ],
+    ..NOTED_THEN_KEYED
 };
 /// How long an open may take while another session holds a lock it must not wait on.
 const HELD_OPEN_SECONDS: u64 = 10;
@@ -580,11 +587,23 @@ fn given_another_session_holding_the_table_or_the_build_when_a_postgresql_store_
 #[test]
 fn given_another_server_building_a_concurrent_index_mid_build_when_a_postgresql_store_opens_then_it_does_not_wait_for_the_build()
  {
-    let test_cases = [BuildingConcurrentIndexTestCase {
-        description: "an index the open creates in its transaction already exists on the table being built",
-        schema: &NOTED_AND_KEYED,
-        expected_valid: vec!["dgn_orders_held", "dgn_orders_keyed", "dgn_orders_note"],
-    }];
+    let test_cases = [
+        BuildingConcurrentIndexTestCase {
+            description: "an index the open creates in its transaction already exists on the table being built",
+            schema: &NOTED_AND_KEYED,
+            expected_valid: vec!["dgn_orders_held", "dgn_orders_keyed", "dgn_orders_note"],
+        },
+        BuildingConcurrentIndexTestCase {
+            description: "an index an open statement creates already exists on the table being built",
+            schema: &NOTED_AND_OPENED,
+            expected_valid: vec![
+                "dgn_orders_held",
+                "dgn_orders_keyed_note",
+                "dgn_orders_note",
+                "dgn_orders_opened",
+            ],
+        },
+    ];
     for test_case in test_cases {
         run(async {
             let Some(fixture) = open_test_store(Backend::Postgres).await else {
@@ -779,5 +798,64 @@ fn given_a_concurrent_build_that_fails_when_a_postgresql_store_migrates_then_an_
                 test_case.description
             );
         });
+    }
+}
+
+#[test]
+fn given_many_servers_opening_one_new_postgresql_store_at_once_when_repeated_then_every_open_succeeds_and_builds_every_index()
+ {
+    let test_cases = [ConcurrentOpenersTestCase {
+        description: "sixteen servers open a new store together, twenty times, with concurrent and open-statement indexes on one table",
+        schema: &NOTED_AND_OPENED,
+        openers: 16,
+        rounds: 20,
+        expected_valid: vec![
+            "dgn_orders_keyed_note",
+            "dgn_orders_note",
+            "dgn_orders_opened",
+        ],
+    }];
+    for test_case in test_cases {
+        for round in 0..test_case.rounds {
+            run(async {
+                let Some(fixture) = open_test_store(Backend::Postgres).await else {
+                    return;
+                };
+                let mut servers = Vec::new();
+                for _ in 0..test_case.openers {
+                    servers.push(open_store(&fixture.address).await.expect("a server"));
+                }
+                let opened = tokio::time::timeout(
+                    std::time::Duration::from_secs(HELD_OPEN_SECONDS * 6),
+                    futures_util::future::join_all(
+                        servers
+                            .iter()
+                            .map(|server| migrate(server, test_case.schema)),
+                    ),
+                )
+                .await
+                .map(|opens| {
+                    opens
+                        .into_iter()
+                        .filter_map(Result::err)
+                        .map(|error| error.to_string())
+                        .collect::<Vec<_>>()
+                });
+                migrate(&fixture.store, test_case.schema)
+                    .await
+                    .expect("a later open builds what is left");
+                let valid = listed_names(&fixture.store, POSTGRES_VALID_ORDER_INDEXES).await;
+                for server in servers {
+                    close_store(server).await;
+                }
+                close_test_store(fixture).await;
+                assert_eq!(
+                    (opened, valid.iter().map(String::as_str).collect::<Vec<_>>()),
+                    (Ok(Vec::new()), test_case.expected_valid.clone()),
+                    "{}, round {round}",
+                    test_case.description
+                );
+            });
+        }
     }
 }

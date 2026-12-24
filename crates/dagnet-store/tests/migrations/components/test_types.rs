@@ -95,3 +95,12 @@ pub(crate) struct OtherSchemaIndexTestCase {
     pub(crate) elsewhere: &'static [&'static str],
     pub(crate) expected_valid: Vec<&'static str>,
 }
+
+pub(crate) struct ConcurrentOpenersTestCase {
+    pub(crate) description: &'static str,
+    /// The schema every server opens a new store at, all at once.
+    pub(crate) schema: &'static Schema<'static>,
+    pub(crate) openers: usize,
+    pub(crate) rounds: usize,
+    pub(crate) expected_valid: Vec<&'static str>,
+}
