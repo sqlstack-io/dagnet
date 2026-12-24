@@ -1628,3 +1628,201 @@ async fn warehouse_slots(store: &ControlStore) -> i64 {
         .as_i64()
         .unwrap_or_default()
 }
+
+/// A one-member group run queued at each of two locations, the first's member taking a pool the server sets no limit for, dispatched for the second location only: whether the claimed member is the second's, the statuses of each location's runs once the scheduler ended what it could, and the slots held then.
+pub(crate) async fn dispatch_past_an_unserved_group(
+    store: &ControlStore,
+) -> (bool, [Vec<String>; 2], i64) {
+    use crate::location_helpers::create_location;
+    use crate::runs::claims_helpers::published_snapshot;
+    use dagnet_server::declarations::models::PoolSlots;
+    use dagnet_server::runs::models::RunDispatch;
+    use std::collections::BTreeSet;
+    use std::num::NonZeroU32;
+
+    let (lease, (unserved, unserved_snapshot), _) = setup(store).await;
+    let served = create_location(store, "returns", "orders-admin")
+        .await
+        .expect("served location");
+    let served_snapshot = published_snapshot(store, (served, TARGET)).await;
+    let members: [GroupMember<'_>; 1] = [("stage", &["orders"])];
+    let declaration = json!({"jobs": {"stage": []}});
+    let pools = BTreeMap::from([(
+        "inventory_limit".to_owned(),
+        PoolSlots {
+            amount: NonZeroU32::MIN,
+            limit: NonZeroU32::MIN,
+        },
+    )]);
+    queue_group_with(
+        store,
+        (unserved, unserved_snapshot),
+        (1, declaration.clone(), &members),
+        &pools,
+    )
+    .await;
+    queue_group_with(
+        store,
+        (served, served_snapshot),
+        (2, declaration, &members),
+        &BTreeMap::new(),
+    )
+    .await;
+    let limits = BTreeMap::new();
+    let eligible = BTreeSet::from([(served, TARGET.to_owned())]);
+    let dispatch = RunDispatch {
+        scope: Some((served, TARGET)),
+        eligible: Some(&eligible),
+    };
+    advance_groups::<FakeHost>(store, &lease, (&limits, dispatch))
+        .await
+        .expect("the served group advances");
+    let claim = claim_next_run::<FakeHost>(store, &lease, &limits, dispatch)
+        .await
+        .expect("dispatch")
+        .expect("the served member is claimable");
+    let claimed_served = claim.request.location_id == served;
+    finish(store, &claim, (NodeOutcome::Success, RunOutcome::Success)).await;
+    advance_groups::<FakeHost>(store, &lease, (&limits, dispatch))
+        .await
+        .expect("the served group ends");
+    let mut statuses = [Vec::new(), Vec::new()];
+    for (index, location) in [unserved, served].into_iter().enumerate() {
+        statuses[index] = rows(
+            store,
+            "SELECT status FROM {prefix}runs WHERE location_id=$1 ORDER BY run_id",
+            vec![Parameter::Id(location)],
+        )
+        .await
+        .into_iter()
+        .map(|row| row["status"].as_str().expect("status").to_owned())
+        .collect();
+    }
+    let held = rows(
+        store,
+        "SELECT COUNT(*) AS held FROM {prefix}concurrency_slots",
+        Vec::new(),
+    )
+    .await[0]["held"]
+        .as_i64()
+        .unwrap_or_default();
+    (claimed_served, statuses, held)
+}
+
+/// An older group run whose one member builds `orders` and a newer one whose member builds `inventory`, each group taking its own one-slot pool and allowed to overlap, behind a higher-priority plain run holding the older group's pool: in order, the plain run claimed first, the older and newer groups' statuses after one scheduler pass, each member claimed next as its group's run number and its nodes, and every run's status and the slots held once all ended.
+pub(crate) async fn overlap_past_a_blocked_group(
+    store: &ControlStore,
+) -> (
+    u128,
+    [String; 2],
+    Vec<(u128, Vec<String>)>,
+    Vec<String>,
+    i64,
+) {
+    use dagnet_server::declarations::models::PoolSlots;
+    use std::num::NonZeroU32;
+
+    let (lease, scope, _) = setup(store).await;
+    let one = NonZeroU32::MIN;
+    let pool = |name: &str, limit: NonZeroU32| {
+        BTreeMap::from([(name.to_owned(), PoolSlots { amount: one, limit })])
+    };
+    let hundred = NonZeroU32::new(100).expect("limit");
+    let group = |number: u128, node: &'static str, pools| {
+        let declaration: JobGroupDefinition<()> =
+            serde_json::from_value(json!({"jobs": {"stage": []}})).expect("group declaration");
+        let parent = FakeRequest {
+            job_key: Some("daily".into()),
+            group: Some(declaration),
+            pools,
+            ..fake_request(scope, number, 1, &[])
+        };
+        let member = FakeRequest {
+            run_id: Uuid::new_v5(&parent.run_id, b"stage"),
+            job_key: Some("stage".into()),
+            parent_run_id: Some(parent.run_id),
+            ..fake_request(scope, 0, 0, &[node])
+        };
+        [parent, member]
+    };
+    queue_fake(store, &group(2000, "orders", pool("orders_limit", hundred))).await;
+    queue_fake(
+        store,
+        &group(1000, "inventory", pool("inventory_limit", one)),
+    )
+    .await;
+    let physical = FakeRequest {
+        pools: pool("orders_limit", hundred),
+        ..fake_request(scope, 3000, 10, &["products"])
+    };
+    queue_fake(store, std::slice::from_ref(&physical)).await;
+    let limits = BTreeMap::from([
+        ("orders_limit".to_owned(), one),
+        ("inventory_limit".to_owned(), one),
+    ]);
+    let dispatch = (scope.0, TARGET);
+    let blocker = claim_next_run::<FakeHost>(store, &lease, &limits, Some(dispatch))
+        .await
+        .expect("claim")
+        .expect("the plain run goes first");
+    advance_groups::<FakeHost>(store, &lease, (&limits, dispatch))
+        .await
+        .expect("advance");
+    let status = |number: u128| async move {
+        rows(
+            store,
+            "SELECT status FROM {prefix}runs WHERE run_id=$1",
+            vec![Parameter::Id(Uuid::from_u128(number))],
+        )
+        .await[0]["status"]
+            .as_str()
+            .expect("status")
+            .to_owned()
+    };
+    let passed = [status(2000).await, status(1000).await];
+    let mut members = Vec::new();
+    for ended in [None, Some(&blocker)] {
+        for claim in ended.into_iter() {
+            finish(store, claim, (NodeOutcome::Success, RunOutcome::Success)).await;
+        }
+        advance_groups::<FakeHost>(store, &lease, (&limits, dispatch))
+            .await
+            .expect("advance");
+        let member = claim_next_run::<FakeHost>(store, &lease, &limits, Some(dispatch))
+            .await
+            .expect("claim")
+            .expect("a member is claimable");
+        members.push((
+            member.request.parent_run_id.expect("group").as_u128(),
+            member.request.selection.iter().cloned().collect(),
+        ));
+        finish(store, &member, (NodeOutcome::Success, RunOutcome::Success)).await;
+        advance_groups::<FakeHost>(store, &lease, (&limits, dispatch))
+            .await
+            .expect("advance");
+    }
+    let statuses = rows(
+        store,
+        "SELECT status FROM {prefix}runs ORDER BY run_id",
+        Vec::new(),
+    )
+    .await
+    .into_iter()
+    .map(|row| row["status"].as_str().expect("status").to_owned())
+    .collect();
+    let held = rows(
+        store,
+        "SELECT COUNT(*) AS held FROM {prefix}concurrency_slots",
+        Vec::new(),
+    )
+    .await[0]["held"]
+        .as_i64()
+        .unwrap_or_default();
+    (
+        blocker.request.run_id.as_u128(),
+        passed,
+        members,
+        statuses,
+        held,
+    )
+}

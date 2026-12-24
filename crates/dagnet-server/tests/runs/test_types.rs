@@ -655,3 +655,19 @@ pub(crate) struct PoolAmountTestCase {
     pub(crate) expected_claimed: &'static [u128],
     pub(crate) expected_slots: &'static [(&'static str, i64)],
 }
+
+pub(crate) struct UnservedGroupTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    /// The statuses of the unserved location's runs, then the served one's: group, then member.
+    pub(crate) expected_statuses: [[&'static str; 2]; 2],
+}
+
+pub(crate) struct OverlapAllowTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    /// The older group's status, then the newer one's, after the pass that admits groups.
+    pub(crate) expected_groups: [&'static str; 2],
+    /// Each member claimed, as its group's run number and the node it builds.
+    pub(crate) expected_members: [(u128, &'static str); 2],
+}

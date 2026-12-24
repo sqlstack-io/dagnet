@@ -1,7 +1,12 @@
 //! Group members that share a pool slot run one at a time, and a group run and a plain run waiting for the same slot are admitted by priority, then queue order.
 
-use crate::runs::groups_helpers::{members_sharing_one_slot, mixed_admission_order};
-use crate::runs::test_types::{GroupChildLimitTestCase, MixedAdmissionTestCase};
+use crate::runs::groups_helpers::{
+    dispatch_past_an_unserved_group, members_sharing_one_slot, mixed_admission_order,
+    overlap_past_a_blocked_group,
+};
+use crate::runs::test_types::{
+    GroupChildLimitTestCase, MixedAdmissionTestCase, OverlapAllowTestCase, UnservedGroupTestCase,
+};
 use crate::store_helpers::{close_test_store, open_test_store, run};
 use crate::store_test_types::Backend;
 use std::collections::BTreeMap;
@@ -112,6 +117,88 @@ fn given_mixed_physical_and_parent_waiters_when_admitting_then_priority_and_queu
                     0
                 ),
                 "{}: each run holds the one slot alone, both end, and the slot is free",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_an_unserved_queued_group_when_dispatching_an_eligible_scope_then_unknown_child_limits_do_not_block_it()
+ {
+    let test_cases = [
+        UnservedGroupTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_statuses: [["queued", "queued"], ["success", "success"]],
+        },
+        UnservedGroupTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_statuses: [["queued", "queued"], ["success", "success"]],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let (claimed_served, statuses, held) =
+                dispatch_past_an_unserved_group(&fixture.store).await;
+            assert_eq!(
+                (claimed_served, statuses, held),
+                (
+                    true,
+                    test_case
+                        .expected_statuses
+                        .map(|location| location.map(str::to_owned).to_vec()),
+                    0
+                ),
+                "{}: the served group runs and ends, the other waits untouched, and no slot stays held",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_an_older_blocked_allow_group_when_an_independent_generation_is_queued_then_overlap_allow_still_runs()
+ {
+    let test_cases = [
+        OverlapAllowTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_groups: ["queued", "running"],
+            expected_members: [(1000, "inventory"), (2000, "orders")],
+        },
+        OverlapAllowTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_groups: ["queued", "running"],
+            expected_members: [(1000, "inventory"), (2000, "orders")],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let ended = overlap_past_a_blocked_group(&fixture.store).await;
+            assert_eq!(
+                ended,
+                (
+                    3000,
+                    test_case.expected_groups.map(str::to_owned),
+                    test_case
+                        .expected_members
+                        .map(|(group, node)| (group, vec![node.to_owned()]))
+                        .to_vec(),
+                    vec!["success".to_owned(); 5],
+                    0
+                ),
+                "{}: the newer group runs past the older one its pool blocks, which runs once the pool frees, and all end",
                 test_case.description
             );
             close_test_store(fixture).await;
