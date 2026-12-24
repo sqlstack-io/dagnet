@@ -11,6 +11,18 @@ for manifest in "$dagnet"/crates/*/Cargo.toml; do
     patches+=(--config "patch.\"$source\".$crate.path=\"$(dirname "$manifest")\"")
 done
 cd "$consumer"
+# The consumer's lock keeps its pinned DagNet release when this checkout's version differs, so re-resolve those crates onto the patches.
+locked=()
+for crate in $(cargo metadata --format-version 1 --locked | python3 -c '
+import json, sys
+print(" ".join(sorted({p["name"] for p in json.load(sys.stdin)["packages"]
+                       if (p.get("source") or "").startswith("git+https://github.com/sqlstack-io/dagnet")})))
+'); do
+    locked+=(-p "$crate")
+done
+if ((${#locked[@]})); then
+    cargo update "${patches[@]}" "${locked[@]}"
+fi
 # A DagNet crate still read from git would test the pinned release instead of this change.
 cargo metadata --format-version 1 "${patches[@]}" | python3 -c '
 import json, sys
