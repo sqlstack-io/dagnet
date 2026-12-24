@@ -74,6 +74,6 @@ pub struct Schema<'a> {
     pub components: &'a [Component<'a>],
     /// Creates each of the schema's views the store lacks, after migrations dropped the views they change.
     pub recreate_views: MigrationStep,
-    /// Rendered statements every open runs on PostgreSQL before the indexes.
+    /// Rendered statements every open runs on PostgreSQL before the indexes; one written `CREATE [UNIQUE] INDEX IF NOT EXISTS <name> ON ...` runs only when the catalog lacks the index, and is then built concurrently after the open commits.
     pub postgres_open_statements: &'static [&'static str],
 }

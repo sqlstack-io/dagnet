@@ -20,7 +20,7 @@ use crate::store::main::commit::commit;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
-/// Create `schema` or apply its pending migrations in one transaction, then add any missing additive indexes, and on PostgreSQL build the concurrent ones once it commits, returning the first of those builds that failed.
+/// Create `schema` or apply its pending migrations in one transaction, then add any missing additive indexes, and on PostgreSQL build the concurrent ones once it commits, returning the first of those builds that failed. On PostgreSQL an index an open statement or a component lists that the catalog already has is not created again inside the transaction, and one it lacks is built concurrently after the commit: either would otherwise wait for its table's lock while another server's concurrent build on that table waits for this transaction.
 pub(crate) async fn migrate_with(
     store: &ControlStore,
     schema: &Schema<'_>,
@@ -62,30 +62,31 @@ pub(crate) async fn migrate_with(
         }
     }
     transaction = upgrade_components(transaction, store, schema).await?;
-    if postgres {
-        for statement in schema.postgres_open_statements {
-            (transaction, _) = query(transaction, statement, vec![]).await?;
-        }
-    }
     let present: BTreeMap<String, bool>;
     (transaction, present) = present_indexes(transaction, postgres).await?;
-    for component in schema.components {
-        let in_transaction: &[&str] = if postgres {
-            &[component.indexes]
+    let open: &[&str] = if postgres {
+        schema.postgres_open_statements
+    } else {
+        &[]
+    };
+    let indexes = schema.components.iter().flat_map(|component| {
+        let concurrent: &str = if postgres {
+            ""
         } else {
-            &[component.indexes, component.concurrent_indexes]
+            component.concurrent_indexes
         };
-        for statement in in_transaction.iter().flat_map(|sql| statements(sql)) {
-            let statement: String = render(schema, store, statement);
-            match written_index(&statement)
-                .and_then(|(name, built)| Some((name, built, *present.get(name)?)))
-            {
-                Some((_, _, true)) => {}
-                Some((name, (built, rest), false)) => {
-                    builds.push((name.to_owned(), format!("{built}{rest}")));
-                }
-                None => (transaction, _) = query(transaction, &statement, vec![]).await?,
+        statements(component.indexes).chain(statements(concurrent))
+    });
+    for statement in open.iter().copied().chain(indexes) {
+        let statement: String = render(schema, store, statement);
+        match written_index(&statement)
+            .and_then(|(name, built)| Some((name, built, *present.get(name)?)))
+        {
+            Some((_, _, true)) => {}
+            Some((name, (built, rest), false)) => {
+                builds.push((name.to_owned(), format!("{built}{rest}")));
             }
+            None => (transaction, _) = query(transaction, &statement, vec![]).await?,
         }
     }
     commit(transaction).await?;
