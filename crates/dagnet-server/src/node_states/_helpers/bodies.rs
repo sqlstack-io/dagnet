@@ -20,7 +20,13 @@ pub(crate) async fn nodes_json<H: NodeStateHost>(
     let body = view
         .catalog
         .body
-        .get_or_try_init(|| serialized(move || serde_json::to_vec(&catalog.records)))
+        .get_or_try_init(|| {
+            serialized(move || {
+                #[cfg(any(test, feature = "test-support"))]
+                crate::node_states::testing::count_body(crate::node_states::testing::NODE_LIST);
+                serde_json::to_vec(&catalog.records)
+            })
+        })
         .await?
         .clone();
     Ok(CachedJson {
@@ -41,6 +47,8 @@ pub(crate) async fn states_json<H: NodeStateHost>(
         .states_body
         .get_or_try_init(|| {
             serialized(move || {
+                #[cfg(any(test, feature = "test-support"))]
+                crate::node_states::testing::count_body(crate::node_states::testing::STATES);
                 serde_json::to_vec(&NodeStatesRecord {
                     snapshot_id: held.catalog.snapshot_id,
                     version: held.version,

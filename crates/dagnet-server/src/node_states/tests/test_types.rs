@@ -21,3 +21,10 @@ pub(crate) struct HeldChecksTestCase {
     pub(crate) signals_during_read: usize,
     pub(crate) expected_held: Option<&'static str>,
 }
+
+pub(crate) struct BuiltBodiesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) readers: usize,
+    /// Catalogs, node lists and states bodies built for the first view, then for the next version of the same snapshot.
+    pub(crate) expected_bodies: ([usize; 3], [usize; 3]),
+}
