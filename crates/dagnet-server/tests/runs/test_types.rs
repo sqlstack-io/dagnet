@@ -117,6 +117,9 @@ pub(crate) struct FakeRecord {
     pub(crate) parent_run_id: Option<Uuid>,
     #[serde(default)]
     pub(crate) last_event_storage_id: i64,
+    /// The run's frozen request; a row whose request no release reads is listed as unreadable.
+    #[allow(dead_code)]
+    pub(crate) request_json: FakeRequest,
     /// How the server stopped the run's worker, as listings describe it.
     #[serde(skip)]
     pub(crate) worker_stop: Option<WorkerStop>,
@@ -186,4 +189,23 @@ pub(crate) struct WorkerStopTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: crate::store_test_types::Backend,
     pub(crate) expected_stop: serde_json::Value,
+}
+
+pub(crate) struct UnreadableRunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_newest: (Vec<u128>, Vec<u128>),
+    pub(crate) expected_window_of_two: (Vec<u128>, Vec<u128>),
+    pub(crate) expected_queue: (Vec<u128>, Vec<u128>),
+    pub(crate) expected_after_marker: Vec<u128>,
+    pub(crate) expected_error: &'static str,
+}
+
+pub(crate) struct UnreadableQueuedRunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_queue: (Vec<u128>, Vec<u128>),
+    pub(crate) expected_claims: Vec<Option<u128>>,
+    pub(crate) expected_status: (&'static str, &'static str),
+    pub(crate) expected_reason_code: Option<RunReasonCode>,
 }

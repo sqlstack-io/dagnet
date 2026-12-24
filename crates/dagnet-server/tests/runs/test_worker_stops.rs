@@ -13,7 +13,7 @@ use dagnet_control::scheduler::main::acquire_lease::acquire_lease;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::{RunAuthority, RunOutcome, RunReasonCode};
-use dagnet_server::runs::types::WorkerClaim;
+use dagnet_server::runs::types::{RunsListing, WorkerClaim};
 use dagnet_server::worker::models::WorkerSignal;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -108,11 +108,13 @@ fn given_a_cancelled_run_whose_worker_was_signalled_when_runs_are_listed_then_it
             apply(store, RunAuthority::Scheduler(&lease), &finished)
                 .await
                 .expect("end the run");
-            let listed: BTreeMap<Uuid, _> = listed_runs(store, location)
-                .await
-                .into_iter()
-                .map(|run| (run.run_id, (run.status, json!(run.worker_stop))))
-                .collect();
+            let listed: BTreeMap<Uuid, _> =
+                listed_runs(store, location, RunsListing::Newest(100, None))
+                    .await
+                    .0
+                    .into_iter()
+                    .map(|run| (run.run_id, (run.status, json!(run.worker_stop))))
+                    .collect();
             assert_eq!(
                 listed,
                 BTreeMap::from([

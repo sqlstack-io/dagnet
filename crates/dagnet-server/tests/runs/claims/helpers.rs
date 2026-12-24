@@ -9,7 +9,7 @@ use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
 use dagnet_server::runs::main::lifecycle::list_runs_in::list_runs_in;
 use dagnet_server::runs::main::lifecycle::queue_members::queue_members;
-use dagnet_server::runs::models::{RunAuthority, RunOutcome, RunReasonCode};
+use dagnet_server::runs::models::{RunAuthority, RunOutcome, RunReasonCode, UnreadableRun};
 use dagnet_server::runs::types::{RunsListing, WorkerClaim};
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
@@ -294,16 +294,64 @@ pub(crate) async fn apply(
         .map(|applied| applied[0])
 }
 
-/// The runs at the location's default target, newest first, as the run core lists and describes them for its host.
-pub(crate) async fn listed_runs(store: &ControlStore, location_id: Uuid) -> Vec<FakeRecord> {
+/// The runs at the location's default target in `listing`, as the run core lists and describes them for its host, with a marker for each row it can't read.
+pub(crate) async fn listed_runs(
+    store: &ControlStore,
+    location_id: Uuid,
+    listing: RunsListing,
+) -> (Vec<FakeRecord>, Vec<UnreadableRun>) {
     let transaction = begin(store, TransactionMode::Read).await.expect("begin");
-    let (transaction, (runs, _)) = list_runs_in::<FakeHost>(
-        transaction,
-        (location_id, TARGET),
-        RunsListing::Newest(100, None),
-    )
-    .await
-    .expect("list the runs");
+    let (transaction, listed) =
+        list_runs_in::<FakeHost>(transaction, (location_id, TARGET), listing)
+            .await
+            .expect("list the runs");
     commit(transaction).await.expect("commit");
-    runs
+    listed
+}
+
+/// Run numbers of the readable runs and of the markers, in listing order.
+pub(crate) fn run_numbers(
+    (runs, unreadable): &(Vec<FakeRecord>, Vec<UnreadableRun>),
+) -> (Vec<u128>, Vec<u128>) {
+    (
+        runs.iter().map(|run| run.run_id.as_u128()).collect(),
+        unreadable.iter().map(|run| run.run_id.as_u128()).collect(),
+    )
+}
+
+/// Replace run number `id`'s stored request with one no release reads, and set its status.
+pub(crate) async fn unreadable_request(store: &ControlStore, id: u128, status: &'static str) {
+    write(store, move |transaction| async move {
+        query(
+            transaction,
+            "UPDATE {prefix}runs SET request_json='{}', status=$2 WHERE run_id=$1",
+            vec![
+                Parameter::Id(Uuid::from_u128(id)),
+                Parameter::Text(status.into()),
+            ],
+        )
+        .await
+    })
+    .await
+    .expect("store a request no release reads");
+}
+
+/// The reason code run number `id`'s terminal event gives.
+pub(crate) async fn terminal_reason_code(store: &ControlStore, id: u128) -> Option<RunReasonCode> {
+    let rows = write(store, move |transaction| async move {
+        query(
+            transaction,
+            "SELECT payload_json FROM {prefix}lifecycle_event_log WHERE run_id=$1 AND event_type='run_terminated'",
+            vec![Parameter::Text(Uuid::from_u128(id).to_string())],
+        )
+        .await
+    })
+    .await
+    .expect("read the terminal event");
+    let payload = rows[0]["payload_json"].as_str().map_or_else(
+        || rows[0]["payload_json"].clone(),
+        |text| serde_json::from_str(text).expect("JSON payload"),
+    );
+    serde_json::from_value(payload["change"]["change"]["reason_code"].clone())
+        .expect("a reason code or none")
 }

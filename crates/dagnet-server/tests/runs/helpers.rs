@@ -539,7 +539,7 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
         Ok((transaction, None))
     }
     type Record = FakeRecord;
-    const RUN_FIELDS: &'static str = "r.status AS fake_status";
+    const RUN_FIELDS: &'static str = "r.status AS fake_status, r.request_json";
     const LISTED_NODE_KINDS: &'static str = "'node'";
     type RunNodes = FakeNodes;
 
