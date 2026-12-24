@@ -32,6 +32,7 @@ pub(crate) async fn run_recall_scope(
     Ok((
         transaction,
         Some(RunRecallScope {
+            run_id: Some(run_id),
             namespaces,
             selection,
         }),
