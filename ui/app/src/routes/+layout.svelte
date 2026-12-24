@@ -14,6 +14,7 @@
 	import ListIcon from '@lucide/svelte/icons/list';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import PuzzleIcon from '@lucide/svelte/icons/puzzle';
+	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 	import { appPath, health, healthReads, PRODUCT, to } from '$lib/app';
 	import { person } from '$lib/person.svelte';
 	import { place } from '$lib/place.svelte';
@@ -28,7 +29,8 @@
 			items: [
 				{ label: 'Runs', href: '/runs', icon: ListIcon },
 				{ label: 'Jobs', href: '/jobs', icon: PlayIcon },
-				{ label: 'Triggers', href: '/triggers', icon: ClockIcon }
+				{ label: 'Triggers', href: '/triggers', icon: ClockIcon },
+				{ label: 'Checks', href: '/checks', icon: ShieldCheckIcon }
 			]
 		},
 		{ section: 'Platform', items: [{ label: 'Providers', href: '/providers', icon: PuzzleIcon }] }
