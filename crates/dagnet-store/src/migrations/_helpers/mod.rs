@@ -1,3 +1,4 @@
+pub(crate) mod concurrent_indexes;
 pub(crate) mod events;
 pub(crate) mod plan;
 pub(crate) mod refusal;

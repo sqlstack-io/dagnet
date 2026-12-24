@@ -5,7 +5,7 @@ use crate::migrations::models::Schema;
 use crate::store::errors::ControlError;
 use crate::store::models::ControlStore;
 
-/// Create `schema` or apply its pending migrations in one transaction, then add any missing additive indexes.
+/// Create `schema` or apply its pending migrations in one transaction, then add any missing additive indexes, and on PostgreSQL build the concurrent ones once it commits; a build that fails is logged and left to the next open.
 pub async fn migrate(store: &ControlStore, schema: &Schema<'_>) -> Result<(), ControlError> {
-    migrate_with(store, schema).await
+    migrate_with(store, schema).await.map(drop)
 }

@@ -1,8 +1,14 @@
+use crate::migration_helpers::{listed_names, run_outside_transaction, while_held};
 use crate::store_helpers::{close_store, close_test_store, open_store, open_test_store, run};
 use crate::store_test_types::Backend;
-use crate::test_types::MigrationTestCase;
+use crate::test_types::{
+    ConcurrentIndexTestCase, FailedConcurrentBuildTestCase, HeldConcurrentIndexTestCase,
+    MalformedConcurrentIndexTestCase, MigrationTestCase,
+};
 use dagnet_store::migrations::constants::{CORE, DAGNET_SCHEMA};
-use dagnet_store::migrations::main::{migrate::migrate, plan_migration::plan_migration};
+use dagnet_store::migrations::main::{
+    apply_migrations::apply_migrations, migrate::migrate, plan_migration::plan_migration,
+};
 use dagnet_store::migrations::models::{Component, Migration, MigrationPlan, Schema};
 use dagnet_store::store::main::{begin::begin, commit::commit, query::query};
 use dagnet_store::store::models::TransactionMode;
@@ -19,6 +25,7 @@ const ORDERS: Component<'static> = Component {
     name: "orders",
     schema: "CREATE TABLE {prefix}orders (id BIGINT PRIMARY KEY); CREATE TABLE {prefix}items (order_id BIGINT REFERENCES {prefix}orders(id))",
     indexes: "",
+    concurrent_indexes: "",
     migrations: &[],
     leading_statements: |_| Vec::new(),
 };
@@ -62,6 +69,74 @@ const HISTORY: Schema<'static> = Schema {
     ],
     ..BASE
 };
+
+const NOTE_INDEX: &str =
+    "CREATE UNIQUE INDEX IF NOT EXISTS {prefix}orders_note ON {prefix}orders(note)";
+/// The migration that brings the concurrent note index; its index builds on every open, so it changes no table.
+const ADD_NOTE_INDEX: Migration = Migration {
+    name: "add_note_index",
+    sqlite: "",
+    postgres: "",
+    ..ADD_NOTE
+};
+/// `NEXT` with a concurrent unique index on each order's note.
+const NOTED: Schema<'static> = Schema {
+    components: &[
+        SCHEMA.components[0],
+        Component {
+            concurrent_indexes: NOTE_INDEX,
+            migrations: &[ADD_NOTE, ADD_NOTE_INDEX],
+            ..NEXT.components[1]
+        },
+    ],
+    ..SCHEMA
+};
+/// The migration that brings a second concurrent index, listed after the note index.
+const ADD_KEYED_NOTE_INDEX: Migration = Migration {
+    name: "add_keyed_note_index",
+    ..ADD_NOTE_INDEX
+};
+/// `NOTED` with a second concurrent index listed after the unique note index.
+const NOTED_THEN_KEYED: Schema<'static> = Schema {
+    components: &[
+        SCHEMA.components[0],
+        Component {
+            concurrent_indexes: "CREATE UNIQUE INDEX IF NOT EXISTS {prefix}orders_note ON {prefix}orders(note); \
+                CREATE INDEX IF NOT EXISTS {prefix}orders_keyed_note ON {prefix}orders(id, note)",
+            migrations: &[ADD_NOTE, ADD_NOTE_INDEX, ADD_KEYED_NOTE_INDEX],
+            ..NEXT.components[1]
+        },
+    ],
+    ..SCHEMA
+};
+/// `NEXT` with the concurrent index but without the migration that brings it.
+const UNMIGRATED_NOTE_INDEX: Schema<'static> = Schema {
+    components: &[
+        SCHEMA.components[0],
+        Component {
+            concurrent_indexes: NOTE_INDEX,
+            ..NEXT.components[1]
+        },
+    ],
+    ..SCHEMA
+};
+/// `NOTED` with its concurrent index written without `IF NOT EXISTS`.
+const MALFORMED_NOTE_INDEX: Schema<'static> = Schema {
+    components: &[
+        SCHEMA.components[0],
+        Component {
+            concurrent_indexes: "CREATE UNIQUE INDEX {prefix}orders_note ON {prefix}orders(note)",
+            migrations: &[ADD_NOTE, ADD_NOTE_INDEX],
+            ..NEXT.components[1]
+        },
+    ],
+    ..SCHEMA
+};
+/// How long an open may take while another session holds a lock it must not wait on.
+const HELD_OPEN_SECONDS: u64 = 10;
+const POSTGRES_VALID_ORDER_INDEXES: &str = "SELECT c.relname AS name FROM pg_index i \
+    JOIN pg_class c ON c.oid = i.indexrelid WHERE i.indrelid = to_regclass('dgn_orders') \
+    AND i.indisvalid AND NOT i.indisprimary";
 
 #[test]
 fn given_an_unversioned_store_when_upgrading_then_only_known_baselines_preserve_references() {
@@ -305,6 +380,252 @@ fn given_a_migration_that_breaks_a_reference_when_migrating_then_it_is_refused_u
                 }
             );
             close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_concurrent_index_when_a_store_opens_then_it_is_built_valid_and_needs_a_migration_of_its_own()
+ {
+    let test_cases = [
+        ConcurrentIndexTestCase {
+            description: "SQLite builds it in the open's transaction",
+            backend: Backend::Sqlite,
+            interrupted_build: &[],
+            list_valid_indexes: "SELECT name FROM sqlite_master WHERE type = 'index' \
+                AND tbl_name = 'dgn_orders' AND sql IS NOT NULL",
+            expected_failed_statements: vec![],
+            expected_valid_indexes: vec!["dgn_orders_note"],
+        },
+        ConcurrentIndexTestCase {
+            description: "PostgreSQL builds it concurrently after the open commits",
+            backend: Backend::Postgres,
+            interrupted_build: &[],
+            list_valid_indexes: POSTGRES_VALID_ORDER_INDEXES,
+            expected_failed_statements: vec![],
+            expected_valid_indexes: vec!["dgn_orders_note"],
+        },
+        ConcurrentIndexTestCase {
+            description: "PostgreSQL drops the invalid index an interrupted build left and builds it again",
+            backend: Backend::Postgres,
+            interrupted_build: &[
+                "INSERT INTO dgn_orders (id, note) VALUES (1, 'same'), (2, 'same')",
+                "CREATE UNIQUE INDEX CONCURRENTLY dgn_orders_note ON dgn_orders(note)",
+                "DELETE FROM dgn_orders WHERE id = 2",
+            ],
+            list_valid_indexes: POSTGRES_VALID_ORDER_INDEXES,
+            expected_failed_statements: vec![1],
+            expected_valid_indexes: vec!["dgn_orders_note"],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let Some(fresh) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate(store, &NEXT).await.expect("store before the index");
+            let failed = run_outside_transaction(store, test_case.interrupted_build).await;
+            assert!(
+                migrate(store, &UNMIGRATED_NOTE_INDEX).await.is_err(),
+                "{}: a concurrent index changes the component's checksum, so it needs a migration",
+                test_case.description
+            );
+            migrate(store, &NOTED).await.expect("upgrade");
+            migrate(store, &NOTED).await.expect("reopen");
+            migrate(&fresh.store, &NOTED).await.expect("create");
+            assert_eq!(
+                (
+                    failed,
+                    listed_names(store, test_case.list_valid_indexes).await,
+                    listed_names(&fresh.store, test_case.list_valid_indexes).await,
+                ),
+                (
+                    test_case.expected_failed_statements.clone(),
+                    test_case
+                        .expected_valid_indexes
+                        .iter()
+                        .map(|name| (*name).to_owned())
+                        .collect::<Vec<String>>(),
+                    test_case
+                        .expected_valid_indexes
+                        .iter()
+                        .map(|name| (*name).to_owned())
+                        .collect::<Vec<String>>(),
+                ),
+                "{}: the upgraded store and a store created at the same version hold the same valid indexes",
+                test_case.description
+            );
+            close_test_store(fresh).await;
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_concurrent_index_in_another_form_when_a_store_opens_then_it_is_refused_before_anything_changes()
+ {
+    let test_cases = [
+        MalformedConcurrentIndexTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_still_pending: true,
+        },
+        MalformedConcurrentIndexTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_still_pending: true,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate(store, &NEXT).await.expect("store before the index");
+            let refused = migrate(store, &MALFORMED_NOTE_INDEX).await.is_err();
+            let pending = matches!(
+                plan_migration(store, &NOTED)
+                    .await
+                    .expect("plan")
+                    .components[1]
+                    .1,
+                MigrationPlan::Upgrade { .. }
+            );
+            close_test_store(fixture).await;
+            assert_eq!(
+                (refused, pending),
+                (true, test_case.expected_still_pending),
+                "{}: the statement is refused before its migration is recorded",
+                test_case.description
+            );
+        });
+    }
+}
+
+#[test]
+fn given_another_session_holding_the_table_or_the_build_when_a_postgresql_store_opens_then_it_returns_without_waiting()
+ {
+    let test_cases = [
+        HeldConcurrentIndexTestCase {
+            description: "a valid index is left alone while a build or vacuum holds its table",
+            built_before: &NOTED,
+            held: "LOCK TABLE dgn_orders IN SHARE UPDATE EXCLUSIVE MODE",
+            expected_valid_while_held: vec!["dgn_orders_note"],
+            expected_valid_after: vec!["dgn_orders_note"],
+        },
+        HeldConcurrentIndexTestCase {
+            description: "another opener holding the build lock builds the index, and this open skips it",
+            built_before: &NEXT,
+            held: "SELECT pg_advisory_xact_lock({key})",
+            expected_valid_while_held: vec![],
+            expected_valid_after: vec!["dgn_orders_note"],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(Backend::Postgres).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate(store, test_case.built_before)
+                .await
+                .expect("store before the held open");
+            let opened = while_held(store, test_case.held, async {
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(HELD_OPEN_SECONDS),
+                    migrate(store, &NOTED),
+                )
+                .await
+                .is_ok_and(|opened| opened.is_ok())
+            })
+            .await;
+            let while_held_valid = listed_names(store, POSTGRES_VALID_ORDER_INDEXES).await;
+            migrate(store, &NOTED).await.expect("open once released");
+            let after = listed_names(store, POSTGRES_VALID_ORDER_INDEXES).await;
+            close_test_store(fixture).await;
+            let names = |expected: &[&str]| -> Vec<String> {
+                expected.iter().map(|name| (*name).to_owned()).collect()
+            };
+            assert_eq!(
+                (opened, while_held_valid, after),
+                (
+                    true,
+                    names(&test_case.expected_valid_while_held),
+                    names(&test_case.expected_valid_after)
+                ),
+                "{}",
+                test_case.description
+            );
+        });
+    }
+}
+
+#[test]
+fn given_a_concurrent_build_that_fails_when_a_postgresql_store_migrates_then_an_open_succeeds_an_explicit_migration_fails_and_a_later_open_builds_it()
+ {
+    let test_cases = [
+        FailedConcurrentBuildTestCase {
+            description: "a unique index over duplicate notes",
+            schema: &NOTED,
+            blocking_rows: "INSERT INTO dgn_orders (id, note) VALUES (1, 'same'), (2, 'same')",
+            clearing: "DELETE FROM dgn_orders WHERE id = 2",
+            expected_valid_after_failure: vec![],
+            expected_valid_after_retry: vec!["dgn_orders_note"],
+        },
+        FailedConcurrentBuildTestCase {
+            description: "an index listed after the one that fails",
+            schema: &NOTED_THEN_KEYED,
+            blocking_rows: "INSERT INTO dgn_orders (id, note) VALUES (1, 'same'), (2, 'same')",
+            clearing: "DELETE FROM dgn_orders WHERE id = 2",
+            expected_valid_after_failure: vec!["dgn_orders_keyed_note"],
+            expected_valid_after_retry: vec!["dgn_orders_keyed_note", "dgn_orders_note"],
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(Backend::Postgres).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate(store, &NEXT).await.expect("store before the index");
+            let blocked = run_outside_transaction(store, &[test_case.blocking_rows]).await;
+            let opened = migrate(store, test_case.schema).await.is_ok();
+            let after_failure = listed_names(store, POSTGRES_VALID_ORDER_INDEXES).await;
+            let applied = apply_migrations(store, test_case.schema).await.is_ok();
+            let cleared = run_outside_transaction(store, &[test_case.clearing]).await;
+            let reopened = migrate(store, test_case.schema).await.is_ok();
+            let after_retry = listed_names(store, POSTGRES_VALID_ORDER_INDEXES).await;
+            close_test_store(fixture).await;
+            let names = |expected: &[&str]| -> Vec<String> {
+                expected.iter().map(|name| (*name).to_owned()).collect()
+            };
+            assert_eq!(
+                (
+                    blocked,
+                    opened,
+                    after_failure,
+                    applied,
+                    cleared,
+                    reopened,
+                    after_retry
+                ),
+                (
+                    Vec::new(),
+                    true,
+                    names(&test_case.expected_valid_after_failure),
+                    false,
+                    Vec::new(),
+                    true,
+                    names(&test_case.expected_valid_after_retry)
+                ),
+                "{}: an open that can't build the index still succeeds and builds the others, an explicit migration fails, and a later open builds it",
+                test_case.description
+            );
         });
     }
 }

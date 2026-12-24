@@ -1,5 +1,6 @@
 pub mod available_connections;
 pub mod begin;
+pub mod build_concurrent_indexes;
 pub mod commit;
 pub mod compress;
 pub mod decode_row;

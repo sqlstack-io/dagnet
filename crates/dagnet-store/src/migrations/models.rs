@@ -49,6 +49,8 @@ pub struct Component<'a> {
     pub schema: &'a str,
     /// Its indexes, applied on every open; like `schema`, a change needs a numbered migration.
     pub indexes: &'a str,
+    /// Its indexes that build without blocking writes, applied on every open after `indexes`: PostgreSQL builds each with `CONCURRENTLY` once the open's transaction commits, first dropping one an interrupted build left invalid, and SQLite builds them in the transaction. Each is `CREATE [UNIQUE] INDEX IF NOT EXISTS <name> ON ...`; like `indexes`, a change needs a numbered migration. List a table's other indexes here too, since an index an open builds in its transaction waits on a concurrent build of the same table and one of the two is stopped as a deadlock.
+    pub concurrent_indexes: &'a str,
     /// Its migrations after the baseline, in order: entry `i` brings it to the history's last version plus `i + 1`.
     pub migrations: &'a [Migration],
     /// Rendered statements it creates before `schema`, such as another crate's tables; part of its checksum.
