@@ -407,3 +407,11 @@ pub(crate) struct FinishedGroupNodeTestCase {
 
 /// One member a test group queues: its run number, its job and its nodes.
 pub(crate) type GroupMember<'a> = (u128, &'a str, &'a [&'a str]);
+
+pub(crate) struct GroupDependencyTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) dependency_failure: serde_json::Value,
+    pub(crate) expected_marts: &'static str,
+    pub(crate) expected_inventory: &'static str,
+}

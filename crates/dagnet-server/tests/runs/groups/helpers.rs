@@ -391,3 +391,68 @@ fn node_status(row: &Value) -> (String, String) {
         row["status"].as_str().expect("status").into(),
     )
 }
+
+/// A group whose `marts_job` and `inventory_job` members run after its `staging_job` member under the group's `dependency_failure` policies; staging fails, and the scheduler reacts. Each dependent member's job and whether a worker claimed it, then the group's status once the scheduler ended it.
+pub(crate) async fn dependents_after_a_failure(
+    store: &ControlStore,
+    dependency_failure: Value,
+) -> (BTreeMap<String, String>, String) {
+    let (lease, (location_id, snapshot_id), _) = setup(store).await;
+    let members: [GroupMember<'_>; 3] = [
+        (2, "staging_job", &["customers"]),
+        (3, "marts_job", &["orders"]),
+        (4, "inventory_job", &["inventory"]),
+    ];
+    let declaration = json!({
+        "jobs": {"staging_job": [], "marts_job": ["staging_job"], "inventory_job": ["staging_job"]},
+        "dependency_failure": dependency_failure,
+    });
+    let group = queue_group(store, (location_id, snapshot_id), (declaration, &members)).await;
+    let staging = next_member(store, &lease, location_id).await;
+    let scope = Some((location_id, TARGET));
+    let waiting = claim_next_run::<FakeHost>(store, &lease, &BTreeMap::new(), scope)
+        .await
+        .expect("dependents wait");
+    assert!(
+        waiting.is_none(),
+        "dependents wait for the job they read from"
+    );
+    finish(store, &staging, (NodeOutcome::Failed, RunOutcome::Failed)).await;
+    advance(store, &lease, location_id).await;
+    let mut reactions = BTreeMap::new();
+    for _ in 0..2 {
+        let Some(claim) = claim_next_run::<FakeHost>(store, &lease, &BTreeMap::new(), scope)
+            .await
+            .expect("claim dependent")
+        else {
+            break;
+        };
+        let job = claim.request.job_key.clone().expect("member job");
+        reactions.insert(job, "claimed".to_owned());
+        finish(store, &claim, (NodeOutcome::Success, RunOutcome::Success)).await;
+    }
+    let ended = rows(
+        store,
+        "SELECT job_key, status FROM {prefix}runs WHERE parent_run_id=$1 AND job_key<>'staging_job'",
+        vec![Parameter::Id(group.run_id)],
+    )
+    .await;
+    for row in ended {
+        let job = row["job_key"].as_str().expect("job").to_owned();
+        let status = row["status"].as_str().expect("status").to_owned();
+        reactions.entry(job).or_insert(status);
+    }
+    for _ in 0..2 {
+        advance(store, &lease, location_id).await;
+    }
+    let status = rows(
+        store,
+        "SELECT status FROM {prefix}runs WHERE run_id=$1",
+        vec![Parameter::Id(group.run_id)],
+    )
+    .await;
+    (
+        reactions,
+        status[0]["status"].as_str().expect("status").to_owned(),
+    )
+}
