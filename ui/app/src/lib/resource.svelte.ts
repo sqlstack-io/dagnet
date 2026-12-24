@@ -27,8 +27,9 @@ export function createResource<T>(load: (scope: Scope) => Promise<T>, topics: re
 		).finally(() => ask === asked && (loading = false));
 	};
 	$effect(() => {
+		const before = current;
 		current = place.scope;
-		data = undefined;
+		if (before?.locationId !== current?.locationId || before?.target !== current?.target) data = undefined;
 		refresh();
 		const scope = current;
 		return scope ? watchChanges(scope, (channel) => channelMatches(channel, typeof topics === 'function' ? topics() : topics) && refresh()) : undefined;
