@@ -2,12 +2,16 @@
 pub(crate) mod claims_helpers;
 #[path = "helpers.rs"]
 pub(crate) mod helpers;
+#[path = "monitor/helpers.rs"]
+pub(crate) mod monitor_helpers;
 #[path = "takeovers/helpers.rs"]
 pub(crate) mod takeover_helpers;
 #[path = "test_claims.rs"]
 mod test_claims;
 #[path = "test_lifecycle.rs"]
 mod test_lifecycle;
+#[path = "test_monitor.rs"]
+mod test_monitor;
 #[path = "test_node_claims.rs"]
 mod test_node_claims;
 #[path = "test_reports.rs"]

@@ -316,3 +316,23 @@ pub(crate) struct ConfirmStoppedTestCase {
     pub(crate) backend: crate::store_test_types::Backend,
     pub(crate) expected_cleared: &'static [&'static str],
 }
+
+pub(crate) struct RunMonitorTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_statuses: [RunStatus; 5],
+}
+
+pub(crate) struct MonitorBacklogTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) run_count: usize,
+    pub(crate) expected_batches: [usize; 3],
+}
+
+pub(crate) struct MonitorTurnTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) stale: (usize, usize),
+    pub(crate) expected_marked: (usize, usize),
+}
