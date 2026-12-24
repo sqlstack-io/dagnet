@@ -27,12 +27,14 @@
 	import { shortRunId } from './run-id';
 	import type { Resource } from '@sqlstack/ui-kit/list/resource';
 
-	let { triggers, openRow, to, now, canToggle, canSkip, triggerKindHelp, triggerKindLabel, setStates, resetDefault }: {
+	let { triggers, openRow, to, now, canToggle, refusal = "You don't have permission to pause or turn on schedules and sensors (trigger.toggle)", canSkip, triggerKindHelp, triggerKindLabel, setStates, resetDefault }: {
 		triggers: Resource<Trigger[]>;
 		openRow: (event: MouseEvent, path: string) => void;
 		to: (path: string) => string;
 		now: number;
 		canToggle: boolean;
+		/** Why changes are off when `canToggle` is false. */
+		refusal?: string;
 		canSkip: boolean;
 		triggerKindHelp: Record<TriggerKind, string>;
 		triggerKindLabel: Record<TriggerKind, string>;
@@ -105,7 +107,7 @@
 	// The columns fit a 1440px window's panel. Kind fits "Calendar schedule"; Name and Runs share what is left; the
 	// times sit under their outcome, and the longer values ("Late: was due 12m ago") wrap between words.
 	const tableColumns = $derived<TableColumn[]>([
-		{ id: 'sel', label: '', width: '44px', class: 'check-col', truncate: false, title: canToggle ? undefined : "You don't have permission to pause or turn on schedules and sensors (trigger.toggle)" },
+		{ id: 'sel', label: '', width: '44px', class: 'check-col', truncate: false, title: canToggle ? undefined : refusal },
 		{ id: 'name', label: 'Name', minWidth: 200, truncate: false },
 		{ id: 'kind', label: 'Kind', width: '190px' },
 		{ id: 'runs', label: 'Runs', minWidth: 150 },
@@ -189,12 +191,12 @@
 				<tr onclick={(e) => openRow(e, `/triggers/${t.id}`)}>
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
-					<td class="check-col" onclick={(e) => e.stopPropagation()} title={canToggle ? undefined : "You don't have permission to pause or turn on schedules and sensors (trigger.toggle)"}>
+					<td class="check-col" onclick={(e) => e.stopPropagation()} title={canToggle ? undefined : refusal}>
 						<input type="checkbox" checked={selected.has(t.id)} onchange={() => toggleSel(t.id)} class="sb-check" aria-label="Select {t.name}" disabled={!canToggle} />
 					</td>
 					<td>
 						<div class="cell-name">
-							<span title={canToggle ? (t.state === 'running' ? 'Pause: stop starting runs' : 'Turn on') : "You don't have permission to pause or turn on schedules and sensors (trigger.toggle)"}>
+							<span title={canToggle ? (t.state === 'running' ? 'Pause: stop starting runs' : 'Turn on') : refusal}>
 								<button
 									class="sb-toggle"
 									class:on={t.state === 'running'}

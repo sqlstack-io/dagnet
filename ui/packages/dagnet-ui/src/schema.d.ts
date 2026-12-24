@@ -1,5 +1,21 @@
 // Generated from fixture-host --openapi. Run npm run generate; do not edit.
 export interface paths {
+    "/api/admin/locations/{location_id}/targets/{target}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRoleDefinitions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/people": {
         parameters: {
             query?: never;
@@ -409,6 +425,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/jobs/{job_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/node-errors": {
         parameters: {
             query?: never;
@@ -433,6 +481,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listPersonNodeRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonProviders"];
         put?: never;
         post?: never;
         delete?: never;
@@ -681,6 +745,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/sensors/{name}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonSensorEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/skipped-event-dismissals": {
         parameters: {
             query?: never;
@@ -691,6 +771,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["dismissSkippedEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonSnapshots"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -713,6 +809,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/triggers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonTriggers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/changes": {
         parameters: {
             query?: never;
@@ -721,6 +833,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listPersonTriggerChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/sensor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonSensorState"];
         put?: never;
         post?: never;
         delete?: never;
@@ -896,6 +1024,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Why a tick ended before its function's answer was committed.
+         * @enum {string}
+         */
+        AbandonReason: "unanswered" | "superseded" | "republished" | "paused" | "cursor_reset" | "leader_changed" | "skipped";
         /** @description Marks a run as handled for everyone who can see it, or withdraws the mark; retried with the same event ID it applies once. */
         AcknowledgementRequest: {
             acknowledged: boolean;
@@ -941,6 +1074,8 @@ export interface components {
          * @enum {string}
          */
         ApiErrorCode: "invalid_request" | "malformed_body" | "wrong_shape" | "body_too_large" | "unsupported_media_type" | "conflict" | "not_checking_in" | "unregistered_instance" | "unreadable_snapshot" | "rate_limited" | "release_mismatch" | "other";
+        /** @description A JSON document an asset project declared, shown as it was published. */
+        AssetDocument: Record<string, never>;
         /** @description A person asks `dgn server` to run a published job now; the server resolves the selectors, never the caller. */
         AssetJobRunRequest: {
             /** @description Leave nodes out of the job with `dgn build` selectors. */
@@ -1176,6 +1311,12 @@ export interface components {
         CliLoginStartRequest: {
             client_hash: string;
         };
+        /** @description One column of a changed node: `added`, `removed` or `changed`, with its type or its type change as `detail`. */
+        ColumnChange: {
+            change_kind: string;
+            detail: string;
+            name: string;
+        };
         /** @description One component's details for administrators: where it is, each cause's message, and the failed requests. */
         ComponentDetails: {
             component: components["schemas"]["HealthComponent"];
@@ -1235,6 +1376,23 @@ export interface components {
          * @enum {string}
          */
         ControlCauseCase: "name_lookup" | "unreachable" | "login_rejected" | "no_free_connections" | "restarting" | "pool_exhausted" | "locked" | "session_cut_off" | "other";
+        /** @description A declaration's own source as written: a job or group file, a schedule's table, a sensor's decorated function. */
+        DeclarationSource: {
+            code: string;
+            /**
+             * Format: int32
+             * @description The line `code` starts on.
+             */
+            line: number;
+            /** @description Relative to the project root. */
+            source_file: string;
+        };
+        /** @description Where a declaration was written, relative to the project root. */
+        DeclaredAt: {
+            /** Format: int32 */
+            line: number;
+            path: string;
+        };
         /** @description A control database failure as an error response names it: its case and since when it has been failing. */
         ErrorCause: {
             case: components["schemas"]["ControlCauseCase"];
@@ -1420,6 +1578,47 @@ export interface components {
             account: components["schemas"]["ServiceAccountSummary"];
             key: string;
         };
+        /** @description One job or group as declared, for a person who may list the target. */
+        JobDetailRecord_AssetDocument_Vec_AssetDocument: {
+            /**
+             * Format: int64
+             * @description The job's own `concurrency` setting, nodes building at once in a run; absent uses the project's.
+             */
+            concurrency?: number | null;
+            /** @description The cursor type every selected cursor node shares; absent when none has a cursor or types differ. */
+            cursor_type?: string | null;
+            declaration?: null | components["schemas"]["DeclarationSource"];
+            declared_at?: null | components["schemas"]["DeclaredAt"];
+            description: string;
+            exclude?: string | null;
+            /** @description The job's own `ignore_audit_failures` setting; absent uses the target's, then the project's. */
+            ignore_audit_failures?: boolean | null;
+            job_key: string;
+            kind: components["schemas"]["RunKind"];
+            /** @description The groups this job belongs to. */
+            member_of: string[];
+            /** @description A group's member jobs in run order; empty for a job. */
+            members: components["schemas"]["JobMember"][];
+            on_failure?: null | components["schemas"]["OnFailure"];
+            overlap: components["schemas"]["Overlap"];
+            owner?: string | null;
+            /** @description Each pool the job takes, by pool name. */
+            pools: components["schemas"]["PoolUse"][];
+            resolved_concurrency?: null | components["schemas"]["ResolvedConcurrency"];
+            select?: string | null;
+            selection: string[];
+            /** @description The settings a run executes with, as the host shows them. */
+            settings: {
+                [key: string]: unknown;
+            };
+            /** Format: uuid */
+            snapshot_id: string;
+            /** @description Empty when the declaration applies to every target. */
+            targets: string[];
+            variables: Record<string, never>[];
+            /** @description A JSON document an asset project declared, shown as it was published. */
+            work: Record<string, never>;
+        };
         /** @description One root failure of a group run: a failed member job's failed node, and what was held back because of it. */
         JobGroupRootFailure: {
             /** @description The other member jobs holding a node skipped because of it, by key. */
@@ -1431,6 +1630,17 @@ export interface components {
             job_key: string;
             /** @description Null when the job failed before any node, such as when its project couldn't load. */
             node_key?: string | null;
+        };
+        JobMember: {
+            job_key: string;
+            not_before?: null | components["schemas"]["StartBy"];
+            /** @description Members upstream of it by lineage that it does not wait for, by `wait_for = { exclude }`; `reasons` names their links too. */
+            not_waited_for: string[];
+            /** @description Node by node, why it waits for each of `waits_for`; a wait with none follows lineage through another member. */
+            reasons: components["schemas"]["WaitReason"][];
+            start_by?: null | components["schemas"]["StartBy"];
+            /** @description Members this one waits for, from the lineage between their nodes. */
+            waits_for: string[];
         };
         /** @description What a job run request would run if it were sent now, without queuing anything. */
         JobPlanResponse: {
@@ -1451,6 +1661,34 @@ export interface components {
              * @description The snapshot the run would start on: the newest generation of the requested name.
              */
             snapshot_id: string;
+        };
+        /** @description A job or group of the current published snapshot. Settings are left out of person reads. */
+        JobRecord_AssetDocument: {
+            /**
+             * Format: int64
+             * @description The job's own `concurrency` setting, nodes building at once in a run; absent uses the project's.
+             */
+            concurrency?: number | null;
+            declared_at?: null | components["schemas"]["DeclaredAt"];
+            description: string;
+            /** @description The job's own `ignore_audit_failures` setting; absent uses the target's, then the project's. */
+            ignore_audit_failures?: boolean | null;
+            job_key: string;
+            /** @description `job` or `job_group`; a group's selection is the union of its member jobs' selections. */
+            kind: components["schemas"]["RunKind"];
+            on_failure?: null | components["schemas"]["OnFailure"];
+            overlap: components["schemas"]["Overlap"];
+            owner?: string | null;
+            /** @description Each pool the job takes, by pool name. */
+            pools: components["schemas"]["PoolUse"][];
+            resolved_concurrency?: null | components["schemas"]["ResolvedConcurrency"];
+            /** @description A job's selectors as written; absent for a group and for snapshots published before they were recorded. */
+            select?: string | null;
+            selection: string[];
+            /** Format: uuid */
+            snapshot_id: string;
+            /** @description A JSON document an asset project declared, shown as it was published. */
+            work: Record<string, never>;
         };
         /** @description What a job run request did: the run that builds what it asked for, and whether that run was queued now. */
         JobRunResponse: {
@@ -1553,6 +1791,13 @@ export interface components {
             /** Format: uuid */
             run_id?: string | null;
             status?: null | components["schemas"]["RunStatus"];
+        };
+        /** @description A failed run reruns from failure up to `retries` times, each `retry_delay_seconds` after the last ended. */
+        OnFailure: {
+            /** Format: int32 */
+            retries: number;
+            /** Format: int32 */
+            retry_delay_seconds: number;
         };
         /** @description What a worker printed in one batch window, a segment per node and stream in the order printed. */
         OutputBatch: {
@@ -1687,6 +1932,11 @@ export interface components {
          * @enum {string}
          */
         OutputStream: "stdout" | "stderr";
+        /**
+         * @description What a schedule tick or sensor request does while a run of the same job is active; people's requests always queue.
+         * @enum {string}
+         */
+        Overlap: "queue" | "skip";
         PasswordChangeRequest: {
             current_password: string;
             new_password: string;
@@ -1704,6 +1954,25 @@ export interface components {
         PasswordSessionResponse: {
             csrf_token: string;
             identity: components["schemas"]["SessionIdentity"];
+        };
+        /** @description The events a paused sensor hasn't handled: what it catches up on, or skips, when it's turned on. */
+        PausedBacklog: {
+            /** @description Counted up to 1,000. */
+            events: number;
+            /** @description Whether counting stopped before the newest event, at 1,000 events or a bounded scan, so there may be more; `events` can then be 0. */
+            more: boolean;
+        };
+        /** @description What a person sees of a paused sensor: its backlog, when an operator paused it, and its `on_resume`. */
+        PausedSensor: {
+            backlog: components["schemas"]["PausedBacklog"];
+            /** @description Whether the reader may choose to skip: they hold trigger.toggle and sensor.reset_cursor on every node of the target. */
+            can_skip: boolean;
+            on_resume?: null | components["schemas"]["SensorResume"];
+            /**
+             * Format: date-time
+             * @description When an operator paused it; `None` when its code pauses it.
+             */
+            paused_at?: string | null;
         };
         /** @description What a person may do, for display only: every request still checks its own authorization. */
         PersonAccess: {
@@ -1761,6 +2030,68 @@ export interface components {
             role_key: string;
             target?: string | null;
         };
+        /** @description The event position a condition reads from, and a polling sensor's own value after secret redaction; the value needs view.evidence. */
+        PersonSensorCursor: {
+            custom?: string | null;
+            /** Format: int64 */
+            event_storage_id: number;
+        };
+        PersonSensorEvaluation: {
+            abandoned_because?: null | components["schemas"]["AbandonReason"];
+            cursor_after?: null | components["schemas"]["PersonSensorCursor"];
+            cursor_before: components["schemas"]["PersonSensorCursor"];
+            definition_fingerprint: string;
+            /** @description The traceback or refusal of a failed tick, redacted; needs view.evidence. */
+            error?: string | null;
+            /** Format: uuid */
+            evaluation_id: string;
+            /** @description The event the function was called with; absent for a polling sensor. */
+            event_id?: string | null;
+            event_summary?: string | null;
+            /** @description The failure code of a failed tick. */
+            failure_code?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** @description What the function did: `handled`, `skipped`, `started`, `failed`, `timed_out`, `abandoned`, or `running` while in flight. */
+            outcome: string;
+            /** @description The latest phase: `requested` alone means the tick is in flight; otherwise `completed`, `failed`, `timed_out` or `abandoned`. */
+            phase: string;
+            /** Format: date-time */
+            requested_at: string;
+            /** @description The runs the tick started. */
+            run_ids: string[];
+            /** @description Why the function skipped, redacted; needs view.evidence. */
+            skip_reason?: string | null;
+            /** @description The operator who skipped the tick's event, so the function wasn't called. */
+            skipped_by?: string | null;
+            /** @description For each requested run the job's `skip` overlap dropped, the run that was active. */
+            skipped_for: string[];
+            /** @description Why the tick's details are missing: an earlier release recorded them in a form this one can't read. */
+            unreadable?: string | null;
+        };
+        /** @description A run key is redacted and withheld like the custom cursor it usually derives from: empty without view.evidence. */
+        PersonSensorRunRequest: {
+            /** Format: uuid */
+            evaluation_id: string;
+            /** Format: date-time */
+            queued_at: string;
+            /** Format: uuid */
+            run_id: string;
+            run_key: string;
+            status: components["schemas"]["RunStatus"];
+        };
+        /** @description A sensor's committed position and recent checks, for a person who may list the target. */
+        PersonSensorState: {
+            cursor?: null | components["schemas"]["PersonSensorCursor"];
+            /** @description Fingerprint of the published definition; a check with another one ran older code. */
+            definition_fingerprint: string;
+            /** @description Newest first. */
+            evaluations: components["schemas"]["PersonSensorEvaluation"][];
+            failing?: null | components["schemas"]["SensorFailing"];
+            paused?: null | components["schemas"]["PausedSensor"];
+            /** @description Runs the sensor requested, by run key, newest first. */
+            run_requests: components["schemas"]["PersonSensorRunRequest"][];
+        };
         /** @description A person as administrators see them: how they sign in, their SSO groups and live sessions. */
         PersonSummary: {
             /**
@@ -1802,6 +2133,15 @@ export interface components {
              * @description The publication that was current when the change was made.
              */
             snapshot_id: string;
+        };
+        /** @description A trigger as people list it, with its newest tick so a list needs no read per trigger. */
+        PersonTriggerRecord_AssetDocument: components["schemas"]["TriggerRecord_AssetDocument"] & {
+            declaration?: null | components["schemas"]["DeclarationSource"];
+            latest_sensor_tick?: null | components["schemas"]["PersonSensorEvaluation"];
+            latest_tick?: null | components["schemas"]["TickRecord"];
+            sensor_failing?: null | components["schemas"]["SensorFailing"];
+            /** @description A running schedule's next due times from `next_due_at` on, at most five; empty otherwise. */
+            upcoming: string[];
         };
         /** @description A person asks a location for one named read-only operation, such as a connection test. */
         PersonWorkRequest: {
@@ -1984,6 +2324,33 @@ export interface components {
             started_generation: number;
             target: string;
         };
+        /** @description A pool a job takes: its slots, the pool's limit, and the other jobs and groups taking it. */
+        PoolUse: {
+            /**
+             * Format: int32
+             * @description The slots the job asks for.
+             */
+            amount: number;
+            /**
+             * Format: int32
+             * @description This server's `pool_caps` entry for the location and target; absent when it sets none.
+             */
+            cap?: number | null;
+            /** @description The job asks for more slots than `server_limit`, so on this server it takes the whole pool. */
+            clamped: boolean;
+            /**
+             * Format: int32
+             * @description The project's limit on the target.
+             */
+            limit: number;
+            pool: string;
+            /**
+             * Format: int32
+             * @description The limit on this server: the project's limit, lowered to the cap.
+             */
+            server_limit: number;
+            shared_with: string[];
+        };
         /** @description A new value for one preference. */
         PreferenceUpdate: {
             value: boolean;
@@ -1993,6 +2360,83 @@ export interface components {
          * @enum {string}
          */
         PrincipalKind: "person" | "service";
+        /** @description Code that injects a provider: a node (keyed `kind:name`), an `event_exporter` or a `sink`. */
+        ProviderConsumer: {
+            kind: string;
+            name: string;
+        };
+        /** @description A provider as its location published it, from the class alone: never a setting value. */
+        ProviderRecord: {
+            /** @description The class as `module.qualname`. */
+            class: string;
+            /** @description The class docstring. */
+            description: string;
+            /** @description Each of those jobs with the provider's nodes it selects, in node order. */
+            job_nodes?: {
+                [key: string]: string[];
+            };
+            /** @description Jobs whose selection includes one of those nodes. */
+            jobs?: string[];
+            name: string;
+            /** @description Snapshot nodes that run that code. */
+            nodes?: string[];
+            /** @description The file declaring the class, relative to the project. */
+            path: string;
+            settings: components["schemas"]["ProviderSetting"][];
+            /** @description Code that injects the provider, in discovery order. */
+            used_by: components["schemas"]["ProviderConsumer"][];
+        };
+        /** @description One declared setting field; its value stays in the location's environment. */
+        ProviderSetting: {
+            description?: string | null;
+            /** @description The environment variable the setting is read from. */
+            env: string;
+            /** @description Whether this required secret is unset in the location's environment. */
+            missing?: boolean;
+            name: string;
+            required: boolean;
+            /** @description Whether the annotation is a pydantic secret type. */
+            secret: boolean;
+            /** @description The annotation as written, such as `str` or `SecretStr | None`. */
+            type: string;
+        };
+        /** @description Providers the current snapshot declares; empty before a publish or when the project has none. */
+        ProvidersRead: {
+            providers: components["schemas"]["ProviderRecord"][];
+            /** Format: uuid */
+            snapshot_id?: string | null;
+        };
+        /** @description A changed subject, such as `asset:orders`, or `role:analyst` (`role:` for those who can't assign roles). */
+        PublishedChange: {
+            change_kind: string;
+            /** @description A changed node's columns added, removed or retyped since the previous publication, as its definition lists them. */
+            columns?: components["schemas"]["ColumnChange"][];
+            /** @description A changed node whose source text is the same and whose compiled SQL differs, as through a macro or variable. */
+            compiled_only?: boolean;
+            /** @description What changed in a changed node's own source or config, such as `Python and config changed`; absent when neither did. */
+            detail?: string | null;
+            subject_key: string;
+        };
+        /** @description One publication as people browse it: its commit, environment and changed definitions. */
+        PublishedSnapshot_AssetDocument: {
+            /** @description Added, changed and removed nodes and roles, in publication order. */
+            changes: components["schemas"]["PublishedChange"][];
+            /** @description A JSON document an asset project declared, shown as it was published. */
+            connection?: Record<string, never>;
+            /** @description Digest of the lock file and the Python and host versions; a change means dependencies changed. */
+            environment_hash: string;
+            /** Format: int64 */
+            generation: number;
+            git_author?: string | null;
+            git_dirty: boolean;
+            git_revision?: string | null;
+            /** Format: date-time */
+            published_at: string;
+            /** Format: uuid */
+            snapshot_id: string;
+            /** @description The version of the host that published it. */
+            version: string;
+        };
         /** @description Why the scheduler cannot claim a queued run yet. Runs outside the listed location and target are counted, never named. */
         QueueWait: {
             /** @enum {string} */
@@ -2080,6 +2524,11 @@ export interface components {
             state: components["schemas"]["RepublishState"];
             target: string;
         };
+        /** @description The most of a job's nodes a run of it builds at once on its target. */
+        ResolvedConcurrency: {
+            /** Format: int64 */
+            limit: number;
+        };
         RoleAssignmentRequest: {
             /** Format: uuid */
             location_id?: string | null;
@@ -2096,6 +2545,26 @@ export interface components {
         };
         /** @description A built-in role by name, or a custom role a location publishes. */
         RoleKey: components["schemas"]["BuiltinRole"] | string;
+        /** @description A role usable on one location target: built in, or published by the location's project. */
+        RoleOverview_RoleOverviewGrant_Action: {
+            builtin: boolean;
+            /** @description The project's description; absent for built-in roles. */
+            description?: string | null;
+            /** @description Built-in roles: one grant without selectors, meaning every node. Custom roles: their published grants. */
+            grants: {
+                matched: {
+                    [key: string]: string[];
+                };
+                nodes: string[];
+                permissions: ("view" | "view.evidence" | "job.run" | "run.cancel" | "run.rerun" | "run.rewrite_history" | "run.prioritise" | "run.vars" | "run.janitor" | "trigger.toggle" | "sensor.reset_cursor" | "run.adhoc" | "location.republish" | "snapshot.publish" | "user.manage" | "role.assign" | "audit.view")[];
+            }[];
+            /**
+             * Format: int64
+             * @description Active people holding the role here or everywhere, assigned directly or through an SSO group.
+             */
+            holders: number;
+            key: string;
+        };
         /** @description A run whose latest acknowledgement event marks it handled. */
         RunAcknowledgement: {
             /** Format: date-time */
@@ -2327,6 +2796,20 @@ export interface components {
             /** Format: uuid */
             trigger_id: string;
         };
+        /** @description A sensor whose latest ticks failed: since when, and the event it is stuck on. */
+        SensorFailing: {
+            /** @description The event the failed ticks were called with; absent for a polling sensor. */
+            event_id?: string | null;
+            event_summary?: string | null;
+            failed_ticks: number;
+            /** @description Why the newest failing tick failed, when the function gave no error, as for a location that didn't answer. */
+            reason?: string | null;
+            /**
+             * Format: date-time
+             * @description When the first of the failed ticks since the last good one started.
+             */
+            since: string;
+        };
         /**
          * @description What a sensor turned back on does with the events from while it was paused.
          * @enum {string}
@@ -2463,6 +2946,13 @@ export interface components {
              */
             storage_id: number;
         };
+        /** @description A group member's time of day: for `start_by`, when it starts whether or not the members it runs after have ended; for `not_before`, the earliest it starts; both in a group run a schedule or sensor started. */
+        StartBy: {
+            /** @description The time of day, as `HH:MM`. */
+            time: string;
+            /** @description The time zone the time is read in, such as `Europe/London`. */
+            timezone: string;
+        };
         StartedLogin: {
             browser_code: string;
             /** Format: date-time */
@@ -2564,6 +3054,23 @@ export interface components {
             error: string;
             sensors: components["schemas"]["SensorChoiceNeeded"][];
         };
+        /** @description A published trigger and its state. */
+        TriggerRecord_AssetDocument: {
+            /** @description A JSON document an asset project declared, shown as it was published. */
+            definition_json: Record<string, never>;
+            /** @description The job or group a schedule starts; `None` for a sensor, whose function chooses. */
+            job_key?: string | null;
+            /** Format: date-time */
+            last_tick_for?: string | null;
+            name: string;
+            /** Format: date-time */
+            next_due_at?: string | null;
+            status: components["schemas"]["TriggerStatus"];
+            /** Format: uuid */
+            trigger_id: string;
+        };
+        /** @enum {string} */
+        TriggerStatus: "running" | "paused";
         /** @description A stored platform event this server can't read: what is known about it and why reading it failed. */
         UnreadablePlatformEvent: {
             /** @description Why the event couldn't be read. */
@@ -2596,6 +3103,12 @@ export interface components {
             run_id: string;
         };
         Value: unknown;
+        /** @description One reason a member waits: `from_node` of `upstream_job` feeds its `to_node`, directly or through nodes no member selects. */
+        WaitReason: {
+            from_node: string;
+            to_node: string;
+            upstream_job: string;
+        };
         /** @description Unfinished work's last reported step, absent until its location reports one, and its age. */
         WorkProgress: {
             /** Format: int64 */
@@ -2691,6 +3204,44 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listRoleDefinitions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Built-in roles, then the target's published custom roles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleOverview_RoleOverviewGrant_Action"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     listPeople: {
         parameters: {
             query?: never;
@@ -3809,6 +4360,89 @@ export interface operations {
             };
         };
     };
+    listPersonJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRecord_AssetDocument"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readPersonJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                job_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobDetailRecord_AssetDocument_Vec_AssetDocument"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Needs view on every current node of the target */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description No published job by that name */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     readPersonRunNodeErrors: {
         parameters: {
             query?: never;
@@ -3877,6 +4511,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NodeRunRecord"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readPersonProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Declared providers without setting values */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvidersRead"];
                 };
             };
             /** @description Session rejected */
@@ -4711,6 +5383,67 @@ export interface operations {
             };
         };
     };
+    readPersonSensorEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                name: string;
+                limit: number | null;
+                latest: boolean | null;
+                event: string | null;
+                run: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The published sensor and the chosen events, newest first; reading them changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDocument"];
+                };
+            };
+            /** @description More than one of latest, event and run */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description No such sensor, event or matching run, and why */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     dismissSkippedEvent: {
         parameters: {
             query?: never;
@@ -4744,6 +5477,47 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    listPersonSnapshots: {
+        parameters: {
+            query?: {
+                /** @description Maximum recent publications; defaults to 20, capped at 100 */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Publications newest first, each with its changed nodes and roles */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedSnapshot_AssetDocument"][];
+                };
             };
             /** @description Session rejected */
             401: {
@@ -4805,6 +5579,44 @@ export interface operations {
             };
         };
     };
+    listPersonTriggers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published triggers with their newest tick */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonTriggerRecord_AssetDocument"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     listPersonTriggerChanges: {
         parameters: {
             query?: {
@@ -4846,6 +5658,55 @@ export interface operations {
                 };
             };
             /** @description Trigger not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readPersonSensorState: {
+        parameters: {
+            query?: {
+                /** @description Maximum recent checks and run requests; defaults to 100, capped at 1000 */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                trigger_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cursor, recent checks newest first and requested runs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonSensorState"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Sensor not found for a person who may view the whole target */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -10,7 +10,10 @@
 	import logoForLight from '$brand/dagnet-logo-light.png';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
+	import ClockIcon from '@lucide/svelte/icons/clock-3';
 	import ListIcon from '@lucide/svelte/icons/list';
+	import PlayIcon from '@lucide/svelte/icons/play';
+	import PuzzleIcon from '@lucide/svelte/icons/puzzle';
 	import { appPath, health, healthReads, PRODUCT, to } from '$lib/app';
 	import { person } from '$lib/person.svelte';
 	import { place } from '$lib/place.svelte';
@@ -19,7 +22,17 @@
 
 	const path = $derived(appPath(page.url.pathname));
 	/** The pages a signed-in person reaches from the sidebar. */
-	const NAV = [{ section: 'Operate', items: [{ label: 'Runs', href: '/runs', icon: ListIcon }] }];
+	const NAV = [
+		{
+			section: 'Operate',
+			items: [
+				{ label: 'Runs', href: '/runs', icon: ListIcon },
+				{ label: 'Jobs', href: '/jobs', icon: PlayIcon },
+				{ label: 'Triggers', href: '/triggers', icon: ClockIcon }
+			]
+		},
+		{ section: 'Platform', items: [{ label: 'Providers', href: '/providers', icon: PuzzleIcon }] }
+	];
 	/** Status is public: it shows without a session. */
 	const statusPage = $derived(path === '/status');
 

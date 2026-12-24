@@ -13,7 +13,7 @@ type Scope = { locationId: string; target: string };
 /** The windows of runs read so far for one scope and node filter, newest first. */
 const windows = new Map<string, RunListingWire[]>();
 
-async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
+export async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
 	const response = await fetch(`/api/control${path}`, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal });
 	if (response.status === 401) person.sessionEnded();
 	if (!response.ok) throw new ApiError((await response.text()) || response.statusText, response.status);
