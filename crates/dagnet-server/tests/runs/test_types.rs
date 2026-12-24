@@ -1,6 +1,9 @@
 use dagnet_server::declarations::models::PoolSlots;
 use dagnet_server::groups::models::RunStatus;
-use dagnet_server::runs::models::{NodeOutcome, RunOutcome, RunReasonCode, RunRetry, StaleRead};
+use dagnet_server::runs::models::{
+    NodeOutcome, RunOutcome, RunReasonCode, RunRetry, StaleRead, WorkerStop,
+};
+use dagnet_server::worker::models::WorkerSignal;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
@@ -76,10 +79,18 @@ pub(crate) enum FakeChange {
     StatementsConfirmedStopped {
         node_keys: BTreeSet<String>,
     },
+    WorkerSignalled {
+        signal: WorkerSignal,
+        at: chrono::DateTime<chrono::Utc>,
+        grace_seconds: u32,
+    },
     Finished {
         outcome: RunOutcome,
         reason: String,
         reason_code: Option<RunReasonCode>,
+        /// The worker's exit code, when the server ended the run after it exited.
+        #[serde(default)]
+        exit_code: Option<i64>,
     },
 }
 
@@ -106,6 +117,9 @@ pub(crate) struct FakeRecord {
     pub(crate) parent_run_id: Option<Uuid>,
     #[serde(default)]
     pub(crate) last_event_storage_id: i64,
+    /// How the server stopped the run's worker, as listings describe it.
+    #[serde(skip)]
+    pub(crate) worker_stop: Option<WorkerStop>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -166,4 +180,10 @@ pub(crate) struct AtomicReportsTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: crate::store_test_types::Backend,
     pub(crate) expected_status: &'static str,
+}
+
+pub(crate) struct WorkerStopTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_stop: serde_json::Value,
 }

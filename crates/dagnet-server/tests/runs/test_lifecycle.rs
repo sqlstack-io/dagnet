@@ -305,6 +305,7 @@ fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outc
                     outcome,
                     reason: reason.clone().unwrap_or_else(|| "completed".into()),
                     reason_code: None,
+                    exit_code: None,
                 })
             };
             assert!(

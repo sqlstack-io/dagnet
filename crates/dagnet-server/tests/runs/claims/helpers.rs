@@ -1,13 +1,16 @@
 //! Queued fake runs at published snapshots, the scheduler ending a claimed run, and who holds and waits for each node.
 
 use crate::runs::helpers::TARGET;
-use crate::runs::test_types::{FakeChange, FakeChangeRequest, FakeClaim, FakeHost, FakeRequest};
+use crate::runs::test_types::{
+    FakeChange, FakeChangeRequest, FakeClaim, FakeHost, FakeRecord, FakeRequest,
+};
 use chrono::{TimeDelta, Utc};
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
+use dagnet_server::runs::main::lifecycle::list_runs_in::list_runs_in;
 use dagnet_server::runs::main::lifecycle::queue_members::queue_members;
 use dagnet_server::runs::models::{RunAuthority, RunOutcome, RunReasonCode};
-use dagnet_server::runs::types::WorkerClaim;
+use dagnet_server::runs::types::{RunsListing, WorkerClaim};
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -97,6 +100,7 @@ pub(crate) async fn lose(store: &ControlStore, lease: &SchedulerLease, claim: &F
             outcome: RunOutcome::Failed,
             reason: "synthetic worker exit".into(),
             reason_code: Some(RunReasonCode::WorkerLost),
+            exit_code: None,
         },
     };
     let applied =
@@ -288,4 +292,18 @@ pub(crate) async fn apply(
     change_run_batch::<FakeHost>(store, (authority, std::slice::from_ref(change)), None)
         .await
         .map(|applied| applied[0])
+}
+
+/// The runs at the location's default target, newest first, as the run core lists and describes them for its host.
+pub(crate) async fn listed_runs(store: &ControlStore, location_id: Uuid) -> Vec<FakeRecord> {
+    let transaction = begin(store, TransactionMode::Read).await.expect("begin");
+    let (transaction, (runs, _)) = list_runs_in::<FakeHost>(
+        transaction,
+        (location_id, TARGET),
+        RunsListing::Newest(100, None),
+    )
+    .await
+    .expect("list the runs");
+    commit(transaction).await.expect("commit");
+    runs
 }

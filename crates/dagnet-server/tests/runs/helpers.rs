@@ -186,15 +186,25 @@ impl RunChangeKind for FakeChange {
             Self::StatementsConfirmedStopped { node_keys } => {
                 ChangeView::StatementsConfirmedStopped { node_keys }
             }
+            Self::WorkerSignalled {
+                signal,
+                at,
+                grace_seconds,
+            } => ChangeView::WorkerSignalled {
+                signal: *signal,
+                at: *at,
+                grace_seconds: *grace_seconds,
+            },
             Self::Finished {
                 outcome,
                 reason,
                 reason_code,
+                exit_code,
             } => ChangeView::Finished {
                 outcome: *outcome,
                 reason,
                 reason_code: *reason_code,
-                exit_code: None,
+                exit_code: *exit_code,
                 help: None,
             },
         }
@@ -213,6 +223,7 @@ impl RunChangeKind for FakeChange {
             Self::ForceCancelRequested { .. } => "run_force_cancel_requested",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
             Self::StatementsConfirmedStopped { .. } => "run_statements_confirmed_stopped",
+            Self::WorkerSignalled { .. } => dagnet_server::runs::constants::WORKER_SIGNALLED_EVENT,
             Self::Finished { .. } => "run_terminated",
         }
     }
@@ -299,6 +310,7 @@ impl RunChangeKind for FakeChange {
             outcome,
             reason,
             reason_code,
+            exit_code: None,
         }
     }
 }
@@ -407,7 +419,9 @@ impl RunRecordFields for FakeRecord {
     fn set_node_counts(&mut self, _: BTreeMap<String, i64>) {}
     fn set_queue(&mut self, _: dagnet_server::runs::models::RunQueueState) {}
     fn set_waiting_for(&mut self, _: Vec<dagnet_server::runs::models::NodeWait>) {}
-    fn set_worker_stop(&mut self, _: Option<dagnet_server::runs::models::WorkerStop>) {}
+    fn set_worker_stop(&mut self, stop: Option<dagnet_server::runs::models::WorkerStop>) {
+        self.worker_stop = stop;
+    }
     fn set_not_waited_for(&mut self, _: Vec<dagnet_server::group_outcomes::models::NotWaitedFor>) {}
     fn set_reason(&mut self, _: Option<RunReasonCode>, _: Option<String>) {}
 }

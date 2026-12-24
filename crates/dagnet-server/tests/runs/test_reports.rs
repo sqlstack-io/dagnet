@@ -151,6 +151,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 outcome: RunOutcome::Success,
                 reason: "worker complete".into(),
                 reason_code: None,
+                exit_code: None,
             });
             assert!(
                 apply(store, worker, &success).await.is_err(),
@@ -224,6 +225,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 outcome: RunOutcome::Failed,
                 reason: "independent customer work completed".into(),
                 reason_code: None,
+                exit_code: None,
             });
             let before = run_event_types(store, 1).await;
             let claimed = BTreeMap::from([("customers".to_owned(), 1), ("orders".to_owned(), 1)]);
@@ -320,6 +322,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                     outcome: RunOutcome::Success,
                     reason: "changed retry".into(),
                     reason_code: None,
+                    exit_code: None,
                 },
                 ..failed.clone()
             };

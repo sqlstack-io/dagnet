@@ -14,3 +14,5 @@ mod test_run_core;
 mod test_shown_generations;
 #[path = "test_types.rs"]
 pub(crate) mod test_types;
+#[path = "test_worker_stops.rs"]
+mod test_worker_stops;
