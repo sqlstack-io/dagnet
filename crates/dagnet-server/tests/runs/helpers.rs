@@ -32,11 +32,11 @@ impl AdmissionRequest for FakeRequest {
         Admission {
             priority: self.priority,
             snapshot_id: self.snapshot_id,
-            group: false,
+            group: self.group.is_some(),
             run_id: self.run_id,
             location_id: self.location_id,
             target: &self.target,
-            parent_run_id: None,
+            parent_run_id: self.parent_run_id,
             exclusive_job: None,
             pools: &self.pools,
             write_set: &self.selection,
@@ -73,7 +73,7 @@ impl RunRequestFields for FakeRequest {
         self.job_key.as_deref()
     }
     fn parent_run_id(&self) -> Option<Uuid> {
-        None
+        self.parent_run_id
     }
     fn member_attempt(&self) -> Option<u8> {
         None
@@ -100,7 +100,11 @@ impl RunRequestFields for FakeRequest {
         self.requested_by = requested_by;
     }
     fn kind(&self) -> RunKind {
-        RunKind::Adhoc
+        match (&self.group, &self.job_key) {
+            (Some(_), _) => RunKind::JobGroup,
+            (None, Some(_)) => RunKind::Job,
+            (None, None) => RunKind::Adhoc,
+        }
     }
     fn priority(&self) -> i64 {
         self.priority
@@ -124,10 +128,10 @@ impl RunRequestFields for FakeRequest {
         QueuedRun {
             admission: self.admission(),
             image_id: None,
-            kind: "adhoc",
+            kind: self.kind().as_str(),
             origin: "manual",
             job_key: self.job_key.as_deref(),
-            root_run_id: self.run_id,
+            root_run_id: self.parent_run_id.unwrap_or(self.run_id),
             trigger_id: None,
             tick_id: None,
             rerun_of_run_id: None,
@@ -416,7 +420,7 @@ impl FamilyMember for FakeRecord {
         self.status
     }
     fn is_group(&self) -> bool {
-        false
+        self.request_json.group.is_some()
     }
 }
 
@@ -605,10 +609,10 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
     type Definitions = ();
     type Job = ();
     fn group_declaration<'a>(
-        _: &'a FakeRequest,
+        request: &'a FakeRequest,
         _: &'a (),
     ) -> Option<&'a dagnet_server::groups::models::JobGroupDefinition<()>> {
-        None
+        request.group.as_ref()
     }
     type FitCache = ();
     const VERSION_SKIPPED_EVENT: &'static str = "run_version_skipped";
@@ -879,6 +883,8 @@ pub(crate) async fn queued_run(store: &ControlStore) -> (Uuid, Uuid) {
         pools: BTreeMap::new(),
         retry: None,
         stale_reads: Vec::new(),
+        group: None,
+        parent_run_id: None,
     };
     let run_id = request.run_id;
     let stored = serde_json::to_value(&request).expect("request");

@@ -1,5 +1,5 @@
 use dagnet_server::declarations::models::PoolSlots;
-use dagnet_server::groups::models::RunStatus;
+use dagnet_server::groups::models::{JobGroupDefinition, RunStatus};
 use dagnet_server::lost_runs::models::ConfirmedFrom;
 use dagnet_server::runs::models::{
     NodeOutcome, NodeWait, RunOutcome, RunReasonCode, RunRetry, StaleRead, WorkerStop,
@@ -38,6 +38,12 @@ pub(crate) struct FakeRequest {
     pub(crate) retry: Option<RunRetry>,
     #[serde(default)]
     pub(crate) stale_reads: Vec<StaleRead>,
+    /// The group a group run runs; none for every other run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) group: Option<JobGroupDefinition<()>>,
+    /// The group run this run is a member of, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) parent_run_id: Option<Uuid>,
 }
 
 /// The changes the core itself makes, and the ones a worker reports in these tests.
@@ -147,7 +153,6 @@ pub(crate) struct FakeRecord {
     #[serde(default)]
     pub(crate) last_event_storage_id: i64,
     /// The run's frozen request; a row whose request no release reads is listed as unreadable.
-    #[allow(dead_code)]
     pub(crate) request_json: FakeRequest,
     /// How the server stopped the run's worker, as listings describe it.
     #[serde(skip)]

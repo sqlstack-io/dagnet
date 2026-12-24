@@ -85,6 +85,8 @@ pub(crate) fn fake_request(
         pools: BTreeMap::new(),
         retry: None,
         stale_reads: Vec::new(),
+        group: None,
+        parent_run_id: None,
     }
 }
 
