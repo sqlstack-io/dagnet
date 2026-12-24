@@ -124,3 +124,9 @@ pub(crate) struct PriorityClaimsTestCase {
     pub(crate) expected_claim_events: usize,
     pub(crate) expected_failed_runs: usize,
 }
+
+pub(crate) struct BacklogClaimTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_independent_run: u128,
+}

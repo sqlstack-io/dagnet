@@ -2,14 +2,17 @@
 
 use crate::runs::helpers::TARGET;
 use crate::runs::test_types::{FakeChange, FakeChangeRequest, FakeClaim, FakeHost, FakeRequest};
+use chrono::{TimeDelta, Utc};
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
 use dagnet_server::runs::main::lifecycle::queue_members::queue_members;
 use dagnet_server::runs::models::{RunAuthority, RunOutcome, RunReasonCode};
 use dagnet_server::runs::types::WorkerClaim;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::main::write::write;
-use dagnet_store::store::models::{ControlStore, Parameter};
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
@@ -73,15 +76,15 @@ pub(crate) fn fake_request(
     }
 }
 
-/// Queue `requests` as frozen, in order.
+/// Queue `requests` as frozen, in order, ten per writer turn so a long backlog stays within the writer's statement budget.
 pub(crate) async fn queue_fake(store: &ControlStore, requests: &[FakeRequest]) {
-    let requests = requests.to_vec();
-    write(store, move |transaction| async move {
-        let transaction = queue_members::<FakeHost>(transaction, requests.iter().collect()).await?;
-        Ok((transaction, ()))
-    })
-    .await
-    .expect("queue the runs");
+    for batch in requests.chunks(10) {
+        let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+        let transaction = queue_members::<FakeHost>(transaction, batch.iter().collect())
+            .await
+            .expect("queue the runs");
+        commit(transaction).await.expect("commit the runs");
+    }
 }
 
 /// The scheduler ends a claimed run failed, as when its worker is lost.
@@ -177,4 +180,28 @@ fn run_number(value: &serde_json::Value) -> u128 {
     Uuid::parse_str(value.as_str().expect("run ID"))
         .expect("run ID")
         .as_u128()
+}
+
+/// Hold `lease` for a day, so a long test never loses it mid-claim.
+pub(crate) async fn hold_lease(store: &ControlStore, lease: SchedulerLease) -> SchedulerLease {
+    let expires_at = Utc::now() + TimeDelta::days(1);
+    let held = write(store, move |transaction| async move {
+        query(
+            transaction,
+            "UPDATE {prefix}scheduler_lease SET expires_at=$1 WHERE name='scheduler' AND holder=$2 AND epoch=$3 RETURNING holder",
+            vec![
+                Parameter::Time(expires_at),
+                Parameter::Id(lease.holder),
+                Parameter::Integer(lease.epoch),
+            ],
+        )
+        .await
+    })
+    .await
+    .expect("hold the lease");
+    assert_eq!(held.len(), 1, "the held lease is the current one");
+    SchedulerLease {
+        expires_at,
+        ..lease
+    }
 }

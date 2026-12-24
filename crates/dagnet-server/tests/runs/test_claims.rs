@@ -2,10 +2,13 @@
 
 use crate::location_helpers::create_location;
 use crate::runs::claims_helpers::{
-    event_count, fake_request, holders, lose, published_snapshot, queue_fake, runs_in, waiters,
+    event_count, fake_request, hold_lease, holders, lose, published_snapshot, queue_fake, runs_in,
+    waiters,
 };
 use crate::runs::helpers::TARGET;
-use crate::runs::test_types::{FakeClaim, FakeHost, PriorityClaimsTestCase, ScopedClaimTestCase};
+use crate::runs::test_types::{
+    BacklogClaimTestCase, FakeClaim, FakeHost, PriorityClaimsTestCase, ScopedClaimTestCase,
+};
 use crate::store_helpers::{
     close_store, close_test_store, migrate_store, open_store, open_test_store, run,
 };
@@ -14,6 +17,8 @@ use dagnet_control::scheduler::main::acquire_lease::acquire_lease;
 use dagnet_server::runs::constants::{RUN_CLAIMED_EVENT, RUN_TERMINATED_EVENT};
 use dagnet_server::runs::main::claims::list_run_claims::list_run_claims;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_store::store::testing::STATEMENTS;
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
@@ -287,6 +292,98 @@ fn given_overlapping_priority_queues_when_two_launchers_claim_then_free_nodes_ar
                 test_case.description
             );
             close_store(second).await;
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_more_than_one_page_of_runs_writing_a_held_node_when_claiming_then_each_waits_in_claim_order_without_more_work_per_claim()
+ {
+    let test_cases = [
+        BacklogClaimTestCase {
+            description: "SQLite admits more than a page of waiters in claim order",
+            backend: Backend::Sqlite,
+            expected_independent_run: 105,
+        },
+        BacklogClaimTestCase {
+            description: "PostgreSQL admits more than a page of waiters in claim order",
+            backend: Backend::Postgres,
+            expected_independent_run: 105,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let location = create_location(store, "orders", "tester")
+                .await
+                .expect("location");
+            let scope = (
+                location,
+                published_snapshot(store, (location, TARGET)).await,
+            );
+            let elected = acquire_lease(store, (Uuid::now_v7(), None))
+                .await
+                .expect("elect")
+                .expect("leader");
+            let lease = hold_lease(store, elected).await;
+            let limits = BTreeMap::new();
+            queue_fake(store, &[fake_request(scope, 1, 0, &["orders"])]).await;
+            claim_next_run::<FakeHost>(store, &lease, &limits, None)
+                .await
+                .expect("claim the holder")
+                .expect("available");
+            let mut backlog: Vec<_> = (2..=104)
+                .map(|id| fake_request(scope, id, 0, &["orders"]))
+                .collect();
+            backlog.push(fake_request(scope, 105, -1, &["customers"]));
+            queue_fake(store, &backlog).await;
+            let mut claimed = Vec::new();
+            let mut statements = Vec::new();
+            for _ in 2..=105 {
+                let (claim, issued) = STATEMENTS
+                    .scope(Cell::new(0), async {
+                        let claim = claim_next_run::<FakeHost>(store, &lease, &limits, None).await;
+                        (claim, STATEMENTS.with(Cell::get))
+                    })
+                    .await;
+                claimed.push(
+                    claim
+                        .expect("claim")
+                        .expect("every queued run is admitted")
+                        .request
+                        .run_id
+                        .as_u128(),
+                );
+                statements.push(issued);
+            }
+            assert_eq!(
+                claimed,
+                (2..=105).collect::<Vec<u128>>(),
+                "{}: runs are admitted in queue order",
+                test_case.description
+            );
+            assert_eq!(
+                (waiters(store).await, holders(store).await),
+                (
+                    BTreeMap::from([("orders".to_owned(), (2..=104).collect::<Vec<u128>>())]),
+                    BTreeMap::from([
+                        ("customers".to_owned(), test_case.expected_independent_run),
+                        ("orders".to_owned(), 1)
+                    ])
+                ),
+                "{}",
+                test_case.description
+            );
+            assert!(
+                statements.iter().all(|issued| *issued <= statements[0]),
+                "{}: a claim issues no more statements as waiters pile up: {statements:?}",
+                test_case.description
+            );
             close_test_store(fixture).await;
         });
     }
