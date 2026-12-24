@@ -415,6 +415,15 @@ trusted_peers = ["127.0.0.1"]
         jobs = {job["job_key"]: job for job in read("/jobs")}
         assert jobs["orders_job"]["kind"] == "job", jobs
         assert {"asset:orders", "check:counted"} <= set(jobs["orders_job"]["selection"]), jobs
+        detail = read("/jobs/orders_job")
+        assert detail["selection"] == jobs["orders_job"]["selection"], detail
+        assert detail["members"] == [] and detail["member_of"] == [], detail
+        assert detail["variables"] == [] and detail["select"] == "tag:daily", detail
+        try:
+            with urlopen(Request(base + "/jobs/no_such_job", headers=headers), timeout=5):
+                raise AssertionError("an unknown job must not be found")
+        except HTTPError as error:
+            assert error.code == 404
         providers = read("/providers")
         assert providers["snapshot_id"] == snapshot and providers["providers"] == [], providers
         (published, *_) = read("/snapshots?limit=5")
@@ -426,7 +435,7 @@ trusted_peers = ["127.0.0.1"]
         ) as reply:
             roles = {role["key"]: role for role in json.loads(reply.read())}
         assert roles["admin"]["builtin"] and roles["admin"]["holders"] >= 1, roles
-        for path in ("jobs", "providers", "snapshots"):
+        for path in ("jobs", "jobs/{job_key}", "providers", "snapshots"):
             assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
         assert "/api/admin/locations/{location_id}/targets/{target}/roles" in contract["paths"]
         print("PASS published reads")
@@ -436,18 +445,18 @@ trusted_peers = ["127.0.0.1"]
         assert schedule["latest_tick"]["trigger_id"] == schedule["trigger_id"], schedule
         watch = listed["watch_orders"]
         assert watch["job_key"] is None and watch["upcoming"] == [], watch
-        def skipped():
-            state = read(f"/triggers/{watch['trigger_id']}/sensor?limit=5")
-            done = [tick for tick in state["evaluations"] if tick["outcome"] == "skipped"]
-            return done and state["cursor"] and (state, done[0])
-
-        sensor, tick = wait_for(skipped, server, seconds=60)
-        assert sensor["cursor"]["custom"] == "seen", sensor
-        assert tick["skip_reason"] == "No new orders" and tick["phase"] == "completed", tick
-        assert sensor["failing"] is None and sensor["paused"] is None, sensor
-        assert sensor["definition_fingerprint"] == tick["definition_fingerprint"], sensor
-        newest = {trigger["name"]: trigger for trigger in read("/triggers")}["watch_orders"]
-        assert newest["latest_sensor_tick"]["evaluation_id"], newest
+        assert watch["status"] == "paused", watch
+        sensor = read(f"/triggers/{watch['trigger_id']}/sensor?limit=5")
+        assert sensor["evaluations"] == [] and sensor["run_requests"] == [], sensor
+        assert sensor["cursor"] is None and sensor["failing"] is None, sensor
+        assert sensor["paused"] == {
+            "backlog": {"events": 0, "more": False},
+            "paused_at": None,
+            "on_resume": None,
+            "can_skip": True,
+        }, sensor
+        assert len(sensor["definition_fingerprint"]) == 64, sensor
+        assert "latest_sensor_tick" not in watch and "sensor_failing" not in watch, watch
         try:
             with urlopen(Request(base + f"/triggers/{UUID(int=1)}/sensor", headers=headers), timeout=5):
                 raise AssertionError("an unknown sensor must not be found")

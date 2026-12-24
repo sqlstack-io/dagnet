@@ -9,6 +9,12 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
+/// Job groups as a snapshot declares them, by name.
+pub type PublishedGroups<W> = BTreeMap<
+    String,
+    crate::groups::models::JobGroupDefinition<crate::declarations::models::JobDefinition<W>>,
+>;
+
 /// The host's published declarations as a person reads them.
 pub trait PublishedReadHost {
     /// A published trigger's definition as stored: a schedule or a sensor.
@@ -43,6 +49,26 @@ pub trait PublishedReadHost {
     /// What a reader is shown of that work.
     type ShownWork: Serialize + Send;
     fn shown_work(work: &Self::Work) -> Self::ShownWork;
+    /// The variables a run of a job sets, as a reader is shown them.
+    type Variables: Serialize + Send;
+    /// A job's settings and variables as a reader sees them, with their values only when `values` is set.
+    fn shown_settings(
+        job: &crate::declarations::models::JobDefinition<Self::Work>,
+        values: bool,
+    ) -> (BTreeMap<String, serde_json::Value>, Self::Variables);
+    /// The job groups `snapshot_id` declares, by name.
+    fn groups(
+        transaction: ControlTransaction,
+        snapshot_id: Uuid,
+    ) -> impl Future<
+        Output = Result<(ControlTransaction, PublishedGroups<Self::Work>), ControlError>,
+    > + Send;
+    /// The one cursor type the `selection` of `snapshot_id` shares, so a backfill window can be typed.
+    fn cursor_type(
+        transaction: ControlTransaction,
+        snapshot_id: Uuid,
+        selection: &std::collections::BTreeSet<String>,
+    ) -> impl Future<Output = Result<(ControlTransaction, Option<String>), ControlError>> + Send;
     /// A publication's connection settings as people browse them.
     type Connection: Serialize + Send;
     /// The connection settings of the target's newest `$3` publications in `scope` (`$1` location, `$2` target), by snapshot; none for one that published none.

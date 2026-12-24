@@ -873,7 +873,8 @@ pub(crate) struct PublicationApproval {
         crate::api::_helpers::transport::asset_reads::providers,
         crate::api::_helpers::transport::asset_reads::snapshots,
         crate::api::_helpers::transport::asset_reads::triggers,
-        crate::api::_helpers::transport::asset_reads::sensor_state
+        crate::api::_helpers::transport::asset_reads::sensor_state,
+        crate::api::_helpers::transport::asset_reads::job
     ),
     components(schemas(
         crate::access::models::PersonAccess,

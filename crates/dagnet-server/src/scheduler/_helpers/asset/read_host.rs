@@ -1,9 +1,10 @@
 //! What asset projects show of their published jobs, triggers and snapshots.
-use crate::declarations::models::PublishedDeclarations;
-use crate::declarations::types::PublishedReadHost;
-use crate::scheduler::models::AssetRunHost;
+use crate::declarations::models::{JobDefinition, PublishedDeclarations};
+use crate::declarations::types::{PublishedGroups, PublishedReadHost};
+use crate::scheduler::models::{AssetDocument, AssetRunHost};
 use crate::sensors::models::AssetSensor;
 use dagnet_control::scheduler::models::Schedule;
+use dagnet_core::redaction::main::redact_text::redact_text;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 use serde_json::Value;
@@ -11,9 +12,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 impl PublishedReadHost for AssetRunHost {
-    type Trigger = Value;
-    fn schedule(trigger: &Value) -> Result<Option<Schedule>, ControlError> {
+    type Trigger = AssetDocument;
+    fn schedule(trigger: &AssetDocument) -> Result<Option<Schedule>, ControlError> {
         trigger
+            .0
             .get("schedule")
             .map(|schedule| serde_json::from_value(schedule.clone()))
             .transpose()
@@ -36,16 +38,50 @@ impl PublishedReadHost for AssetRunHost {
         Ok((transaction, PublishedDeclarations::default()))
     }
     type Work = Value;
-    type ShownWork = Value;
-    fn shown_work(work: &Value) -> Value {
-        work.clone()
+    type ShownWork = AssetDocument;
+    fn shown_work(work: &Value) -> AssetDocument {
+        AssetDocument(work.clone())
+    }
+    /// Asset jobs declare no variables; their settings pass through secret redaction.
+    type Variables = Vec<AssetDocument>;
+    fn shown_settings(
+        job: &JobDefinition<Value>,
+        _: bool,
+    ) -> (BTreeMap<String, Value>, Vec<AssetDocument>) {
+        let settings: BTreeMap<String, Value> = job
+            .settings
+            .iter()
+            .map(|(name, value)| {
+                let shown = match value {
+                    Value::String(text) => Value::String(redact_text(text)),
+                    other => other.clone(),
+                };
+                (name.clone(), shown)
+            })
+            .collect();
+        (settings, Vec::new())
+    }
+    /// Asset projects declare no job groups.
+    async fn groups(
+        transaction: ControlTransaction,
+        _: Uuid,
+    ) -> Result<(ControlTransaction, PublishedGroups<Value>), ControlError> {
+        Ok((transaction, BTreeMap::new()))
+    }
+    /// Assets have no cursors.
+    async fn cursor_type(
+        transaction: ControlTransaction,
+        _: Uuid,
+        _: &BTreeSet<String>,
+    ) -> Result<(ControlTransaction, Option<String>), ControlError> {
+        Ok((transaction, None))
     }
     /// Asset locations publish no connection settings.
-    type Connection = Value;
+    type Connection = AssetDocument;
     async fn connections(
         transaction: ControlTransaction,
         _: Vec<Parameter>,
-    ) -> Result<(ControlTransaction, BTreeMap<Uuid, Value>), ControlError> {
+    ) -> Result<(ControlTransaction, BTreeMap<Uuid, AssetDocument>), ControlError> {
         Ok((transaction, BTreeMap::new()))
     }
 }

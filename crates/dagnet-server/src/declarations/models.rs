@@ -344,3 +344,46 @@ pub struct PersonTriggerRecord<T> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub declaration: Option<DeclarationSource>,
 }
+
+/// One job or group as declared, for a person who may list the target.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct JobDetailRecord<S, V> {
+    pub job_key: String,
+    pub kind: crate::runs::models::RunKind,
+    pub description: String,
+    pub snapshot_id: Uuid,
+    pub selection: BTreeSet<String>,
+    /// Each pool the job takes, by pool name.
+    pub pools: Vec<PoolUse>,
+    /// The job's own `concurrency` setting, nodes building at once in a run; absent uses the project's.
+    pub concurrency: Option<u64>,
+    /// The job's own `ignore_audit_failures` setting; absent uses the target's, then the project's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ignore_audit_failures: Option<bool>,
+    /// The most of the job's nodes a run builds at once on the snapshot's target; absent for older snapshots.
+    pub resolved_concurrency: Option<ResolvedConcurrency>,
+    /// The settings a run executes with, as the host shows them.
+    pub settings: BTreeMap<String, serde_json::Value>,
+    /// The variables a run of the job sets, as the host shows them.
+    pub variables: V,
+    /// A group's member jobs in run order; empty for a job.
+    pub members: Vec<crate::groups::models::JobMember>,
+    /// The groups this job belongs to.
+    pub member_of: BTreeSet<String>,
+    pub select: Option<String>,
+    pub exclude: Option<String>,
+    /// Empty when the declaration applies to every target.
+    pub targets: BTreeSet<String>,
+    pub declared_at: Option<DeclaredAt>,
+    /// The job's or group's file as published; absent for snapshots published without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declaration: Option<DeclarationSource>,
+    /// The cursor type every selected cursor node shares; absent when none has a cursor or types differ.
+    pub cursor_type: Option<String>,
+    pub owner: Option<String>,
+    pub overlap: Overlap,
+    /// Also applies to the job inside a group run: the group retries it while the members that depend on it wait.
+    pub on_failure: Option<OnFailure>,
+    /// What a run of the job does, as on `JobRecord`.
+    pub work: S,
+}

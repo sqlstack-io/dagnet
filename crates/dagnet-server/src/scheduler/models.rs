@@ -656,3 +656,9 @@ pub struct AssetRunFollow {
     pub events: Vec<AssetRunEvent>,
     pub output: crate::run_output::models::FollowedOutput,
 }
+
+/// A JSON document an asset project declared, shown as it was published.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(transparent)]
+#[schema(value_type = Object)]
+pub struct AssetDocument(pub serde_json::Value);
