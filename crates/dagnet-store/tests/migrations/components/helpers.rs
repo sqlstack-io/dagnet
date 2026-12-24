@@ -62,3 +62,41 @@ pub(crate) async fn while_held<T>(
     holder.commit().await.expect("release");
     result
 }
+
+/// `during`'s result, awaited while another server's `build` (a `CREATE INDEX CONCURRENTLY`) waits mid-build for an older transaction that holds a snapshot of `snapshot`; whether the build then finished. A SQLite store builds nothing.
+pub(crate) async fn while_building<T>(
+    (store, other): (&ControlStore, &ControlStore),
+    (snapshot, build): (&str, &'static str),
+    during: impl std::future::Future<Output = T>,
+) -> (T, bool) {
+    let (ControlStore::Postgres(postgres), ControlStore::Postgres(other)) = (store, other) else {
+        return (during.await, true);
+    };
+    let mut older = other
+        .pool
+        .begin()
+        .await
+        .expect("begin the older transaction");
+    for statement in ["SET TRANSACTION ISOLATION LEVEL REPEATABLE READ", snapshot] {
+        sqlx_core::query::query(statement)
+            .execute(&mut *older)
+            .await
+            .expect("hold a snapshot");
+    }
+    let pool = other.pool.clone();
+    let builder = tokio::spawn(async move { sqlx_core::query::query(build).execute(&pool).await });
+    let wait: String = WAIT_FOR_BUILD.replace("{build}", build);
+    let waiting = sqlx_core::query::query(&wait).execute(&postgres.pool);
+    tokio::time::timeout(std::time::Duration::from_secs(10), waiting)
+        .await
+        .expect("the build waits for the older transaction")
+        .expect("read the build's wait");
+    let result = during.await;
+    older.commit().await.expect("end the older transaction");
+    let built = builder.await.expect("build task").is_ok();
+    (result, built)
+}
+
+/// Returns once a session running `{build}` waits on a lock, as a concurrent index build waits for older transactions.
+const WAIT_FOR_BUILD: &str = "DO $$ BEGIN WHILE NOT EXISTS (SELECT 1 FROM pg_stat_activity \
+    WHERE query = '{build}' AND wait_event_type = 'Lock') LOOP PERFORM pg_sleep(0.05); PERFORM pg_stat_clear_snapshot(); END LOOP; END $$";

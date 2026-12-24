@@ -32,13 +32,19 @@ pub(crate) fn concurrent_builds(
 
 /// The index a concurrent statement names and the statement PostgreSQL builds it with, or why the statement is not one.
 fn concurrent_build(statement: &str) -> Result<(String, String), ControlError> {
-    for (written, built) in CONCURRENT_FORMS {
-        if let Some(rest) = statement.strip_prefix(written) {
-            let name: &str = rest.split_whitespace().next().unwrap_or_default();
-            return Ok((name.to_owned(), format!("{built}{rest}")));
-        }
-    }
-    Err(ControlError::Schema(format!(
-        "a concurrent index is written as `CREATE [UNIQUE] INDEX IF NOT EXISTS <name> ON ...`, not `{statement}`"
-    )))
+    written_index(statement)
+        .map(|(name, (built, rest))| (name.to_owned(), format!("{built}{rest}")))
+        .ok_or_else(|| {
+            ControlError::Schema(format!(
+                "a concurrent index is written as `CREATE [UNIQUE] INDEX IF NOT EXISTS <name> ON ...`, not `{statement}`"
+            ))
+        })
+}
+
+/// The index `statement` creates when it is written as `CREATE [UNIQUE] INDEX IF NOT EXISTS <name> ON ...`, with the concurrent form of its opening and the rest of the statement.
+pub(crate) fn written_index(statement: &str) -> Option<(&str, (&'static str, &str))> {
+    CONCURRENT_FORMS.iter().find_map(|(written, built)| {
+        let rest: &str = statement.strip_prefix(written)?;
+        Some((rest.split_whitespace().next()?, (*built, rest)))
+    })
 }

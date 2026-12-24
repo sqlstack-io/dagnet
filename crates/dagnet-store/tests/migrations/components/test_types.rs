@@ -72,3 +72,10 @@ pub(crate) struct FailedConcurrentBuildTestCase {
     pub(crate) expected_valid_after_failure: Vec<&'static str>,
     pub(crate) expected_valid_after_retry: Vec<&'static str>,
 }
+
+pub(crate) struct BuildingConcurrentIndexTestCase {
+    pub(crate) description: &'static str,
+    /// The schema the store opens at, before and while another server builds an index on its orders table.
+    pub(crate) schema: &'static Schema<'static>,
+    pub(crate) expected_valid: Vec<&'static str>,
+}

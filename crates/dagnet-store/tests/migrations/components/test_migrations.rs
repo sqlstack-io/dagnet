@@ -1,9 +1,9 @@
-use crate::migration_helpers::{listed_names, run_outside_transaction, while_held};
+use crate::migration_helpers::{listed_names, run_outside_transaction, while_building, while_held};
 use crate::store_helpers::{close_store, close_test_store, open_store, open_test_store, run};
 use crate::store_test_types::Backend;
 use crate::test_types::{
-    ConcurrentIndexTestCase, FailedConcurrentBuildTestCase, HeldConcurrentIndexTestCase,
-    MalformedConcurrentIndexTestCase, MigrationTestCase,
+    BuildingConcurrentIndexTestCase, ConcurrentIndexTestCase, FailedConcurrentBuildTestCase,
+    HeldConcurrentIndexTestCase, MalformedConcurrentIndexTestCase, MigrationTestCase,
 };
 use dagnet_store::migrations::constants::{CORE, DAGNET_SCHEMA};
 use dagnet_store::migrations::main::{
@@ -128,6 +128,17 @@ const MALFORMED_NOTE_INDEX: Schema<'static> = Schema {
             concurrent_indexes: "CREATE UNIQUE INDEX {prefix}orders_note ON {prefix}orders(note)",
             migrations: &[ADD_NOTE, ADD_NOTE_INDEX],
             ..NEXT.components[1]
+        },
+    ],
+    ..SCHEMA
+};
+/// `NOTED` with an index its migration creates in the same transaction, on the table the concurrent index is built on.
+const NOTED_AND_KEYED: Schema<'static> = Schema {
+    components: &[
+        SCHEMA.components[0],
+        Component {
+            indexes: "CREATE INDEX IF NOT EXISTS {prefix}orders_keyed ON {prefix}orders(id, note)",
+            ..NOTED.components[1]
         },
     ],
     ..SCHEMA
@@ -558,6 +569,59 @@ fn given_another_session_holding_the_table_or_the_build_when_a_postgresql_store_
                     names(&test_case.expected_valid_while_held),
                     names(&test_case.expected_valid_after)
                 ),
+                "{}",
+                test_case.description
+            );
+        });
+    }
+}
+
+#[test]
+fn given_another_server_building_a_concurrent_index_mid_build_when_a_postgresql_store_opens_then_it_does_not_wait_for_the_build()
+ {
+    let test_cases = [BuildingConcurrentIndexTestCase {
+        description: "an index the open creates in its transaction already exists on the table being built",
+        schema: &NOTED_AND_KEYED,
+        expected_valid: vec!["dgn_orders_held", "dgn_orders_keyed", "dgn_orders_note"],
+    }];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(Backend::Postgres).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate(store, test_case.schema)
+                .await
+                .expect("the first server opens the store");
+            let other = open_store(&fixture.address)
+                .await
+                .expect("the other server");
+            let (opened, built) = while_building(
+                (store, &other),
+                (
+                    "SELECT count(*) FROM dgn_items",
+                    "CREATE INDEX CONCURRENTLY dgn_orders_held ON dgn_orders(note, id)",
+                ),
+                async {
+                    tokio::time::timeout(
+                        std::time::Duration::from_secs(HELD_OPEN_SECONDS),
+                        migrate(store, test_case.schema),
+                    )
+                    .await
+                    .is_ok_and(|opened| opened.is_ok())
+                },
+            )
+            .await;
+            let valid = listed_names(store, POSTGRES_VALID_ORDER_INDEXES).await;
+            close_store(other).await;
+            close_test_store(fixture).await;
+            assert_eq!(
+                (
+                    opened,
+                    built,
+                    valid.iter().map(String::as_str).collect::<Vec<_>>()
+                ),
+                (true, true, test_case.expected_valid.clone()),
                 "{}",
                 test_case.description
             );

@@ -103,3 +103,7 @@ pub const DAGNET_SCHEMA: Schema<'static> = Schema {
     recreate_views: |transaction| Box::pin(async move { Ok(transaction) }),
     postgres_open_statements: &[],
 };
+
+/// The indexes visible on a PostgreSQL store's search path, by name, from the catalog alone, so reading them locks no table.
+pub(crate) const POSTGRES_VISIBLE_INDEXES: &str = "SELECT c.relname AS name FROM pg_catalog.pg_class c \
+     WHERE c.relkind IN ('i', 'I') AND pg_catalog.pg_table_is_visible(c.oid)";
