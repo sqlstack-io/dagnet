@@ -3,7 +3,8 @@ use crate::store_helpers::{close_store, close_test_store, open_store, open_test_
 use crate::store_test_types::Backend;
 use crate::test_types::{
     BuildingConcurrentIndexTestCase, ConcurrentIndexTestCase, FailedConcurrentBuildTestCase,
-    HeldConcurrentIndexTestCase, MalformedConcurrentIndexTestCase, MigrationTestCase,
+    HeldConcurrentIndexTestCase, InvalidLeftoverTestCase, MalformedConcurrentIndexTestCase,
+    MigrationTestCase, OtherSchemaIndexTestCase,
 };
 use dagnet_store::migrations::constants::{CORE, DAGNET_SCHEMA};
 use dagnet_store::migrations::main::{
@@ -622,6 +623,93 @@ fn given_another_server_building_a_concurrent_index_mid_build_when_a_postgresql_
                     valid.iter().map(String::as_str).collect::<Vec<_>>()
                 ),
                 (true, true, test_case.expected_valid.clone()),
+                "{}",
+                test_case.description
+            );
+        });
+    }
+}
+
+#[test]
+fn given_an_invalid_leftover_of_an_index_the_migration_creates_when_a_postgresql_store_opens_then_it_rebuilds_it()
+ {
+    let test_cases = [InvalidLeftoverTestCase {
+        description: "a failed concurrent build left the keyed index invalid",
+        leftover: &[
+            "DROP INDEX dgn_orders_keyed",
+            "INSERT INTO dgn_orders (id, note) VALUES (1, 'first'), (2, 'second')",
+            "CREATE UNIQUE INDEX CONCURRENTLY dgn_orders_keyed ON dgn_orders((1))",
+        ],
+        expected_failed_statements: vec![2],
+        expected_valid_before: vec!["dgn_orders_note"],
+        expected_valid_after: vec!["dgn_orders_keyed", "dgn_orders_note"],
+    }];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(Backend::Postgres).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate(store, &NOTED_AND_KEYED)
+                .await
+                .expect("open the store");
+            let failed = run_outside_transaction(store, test_case.leftover).await;
+            let before = listed_names(store, POSTGRES_VALID_ORDER_INDEXES).await;
+            let reopened = migrate(store, &NOTED_AND_KEYED).await.is_ok();
+            let after = listed_names(store, POSTGRES_VALID_ORDER_INDEXES).await;
+            close_test_store(fixture).await;
+            assert_eq!(
+                (
+                    failed,
+                    before.iter().map(String::as_str).collect::<Vec<_>>(),
+                    reopened,
+                    after.iter().map(String::as_str).collect::<Vec<_>>()
+                ),
+                (
+                    test_case.expected_failed_statements.clone(),
+                    test_case.expected_valid_before.clone(),
+                    true,
+                    test_case.expected_valid_after.clone()
+                ),
+                "{}",
+                test_case.description
+            );
+        });
+    }
+}
+
+#[test]
+fn given_an_index_of_the_same_name_in_a_later_schema_on_the_search_path_when_a_postgresql_store_opens_then_it_creates_its_own()
+ {
+    let test_cases = [OtherSchemaIndexTestCase {
+        description: "another store's keyed index in a schema after this store's",
+        elsewhere: &[
+            "CREATE SCHEMA elsewhere",
+            "CREATE TABLE elsewhere.dgn_orders (id BIGINT PRIMARY KEY, note TEXT)",
+            "CREATE INDEX dgn_orders_keyed ON elsewhere.dgn_orders(id, note)",
+        ],
+        expected_valid: vec!["dgn_orders_keyed", "dgn_orders_note"],
+    }];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(Backend::Postgres).await else {
+                return;
+            };
+            let failed = run_outside_transaction(&fixture.store, test_case.elsewhere).await;
+            let store = open_store(&format!("{}%2Celsewhere", fixture.address))
+                .await
+                .expect("the store with a later schema on its search path");
+            let opened = migrate(&store, &NOTED_AND_KEYED).await.is_ok();
+            let valid = listed_names(&store, POSTGRES_VALID_ORDER_INDEXES).await;
+            close_store(store).await;
+            close_test_store(fixture).await;
+            assert_eq!(
+                (
+                    failed,
+                    opened,
+                    valid.iter().map(String::as_str).collect::<Vec<_>>()
+                ),
+                (Vec::<usize>::new(), true, test_case.expected_valid.clone()),
                 "{}",
                 test_case.description
             );

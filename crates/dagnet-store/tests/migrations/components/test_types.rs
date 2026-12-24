@@ -79,3 +79,19 @@ pub(crate) struct BuildingConcurrentIndexTestCase {
     pub(crate) schema: &'static Schema<'static>,
     pub(crate) expected_valid: Vec<&'static str>,
 }
+
+pub(crate) struct InvalidLeftoverTestCase {
+    pub(crate) description: &'static str,
+    /// Statements run outside a transaction after the store opens, leaving an invalid index of a name the schema creates in its migration transaction.
+    pub(crate) leftover: &'static [&'static str],
+    pub(crate) expected_failed_statements: Vec<usize>,
+    pub(crate) expected_valid_before: Vec<&'static str>,
+    pub(crate) expected_valid_after: Vec<&'static str>,
+}
+
+pub(crate) struct OtherSchemaIndexTestCase {
+    pub(crate) description: &'static str,
+    /// Statements that build a schema named `elsewhere`, listed after the store's own schema on its search path.
+    pub(crate) elsewhere: &'static [&'static str],
+    pub(crate) expected_valid: Vec<&'static str>,
+}
