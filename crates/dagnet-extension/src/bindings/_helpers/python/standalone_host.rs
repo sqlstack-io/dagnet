@@ -59,6 +59,8 @@ impl dagnet_server::api::types::ServerConfiguration for StandaloneFacts {
                 heartbeat_days: None,
                 location_health_days: None,
                 sensor_evaluation_days: None,
+                run_summary_days: Some(i64::from(self.control_retention.run_summary_days)),
+                scheduler_event_days: Some(i64::from(self.control_retention.scheduler_event_days)),
             },
         }
     }

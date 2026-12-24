@@ -2926,6 +2926,16 @@ export interface components {
              * @description Finished runs per location target that keep their logs.
              */
             run_logs_kept?: number | null;
+            /**
+             * Format: int64
+             * @description Days the control database keeps a finished run and its node statuses.
+             */
+            run_summary_days?: number | null;
+            /**
+             * Format: int64
+             * @description Days the control database keeps the scheduler's events that name no kept run.
+             */
+            scheduler_event_days?: number | null;
             /** Format: int64 */
             sensor_evaluation_days?: number | null;
             /**

@@ -687,6 +687,10 @@ pub struct ServerRetention {
     pub heartbeat_days: Option<i64>,
     pub location_health_days: Option<i64>,
     pub sensor_evaluation_days: Option<i64>,
+    /// Days the control database keeps a finished run and its node statuses.
+    pub run_summary_days: Option<i64>,
+    /// Days the control database keeps the scheduler's events that name no kept run.
+    pub scheduler_event_days: Option<i64>,
 }
 
 /// Who asks for or reads a republish: the signed-in person, or no one on a request `AnonymousRepublisher` marks; any other request is refused before the handler runs.

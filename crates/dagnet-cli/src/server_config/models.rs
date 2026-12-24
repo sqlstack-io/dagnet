@@ -76,6 +76,10 @@ pub struct RetentionSection {
     pub unused_environment_hours: Option<u16>,
     /// Days the control database keeps the requests the server recorded in diagnostics.
     pub server_request_days: Option<u16>,
+    /// Days the control database keeps a finished run, its node statuses and its scheduler events; at least `run_log_days`, and 90 or `run_log_days` unless set.
+    pub run_summary_days: Option<u16>,
+    /// Days the control database keeps the scheduler's events that name no kept run; 90 unless set.
+    pub scheduler_event_days: Option<u16>,
 }
 
 /// Where run output is kept and how much of one run is kept.

@@ -26,6 +26,7 @@ pub(crate) struct Run {
 pub(crate) struct StandaloneFacts {
     pub(crate) scheduler: bool,
     pub(crate) run_output_days: i64,
+    pub(crate) control_retention: dagnet_server::platform::models::ControlRetention,
 }
 
 /// A change feed without node states: it holds the sending side of their channel open, and never sends on it.

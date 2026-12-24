@@ -172,6 +172,8 @@ executable = {json.dumps(str(executable))}
 origin = "{origin}"
 username_header = "X-Dagnet-User"
 trusted_peers = ["127.0.0.1"]
+[retention]
+scheduler_event_days = 30
 ''')
         server, _ = start("server", "--config", str(config))
         wait_for(lambda: serving(origin), server)
@@ -281,6 +283,16 @@ trusted_peers = ["127.0.0.1"]
         ) as response:
             retention = json.loads(response.read())["retention"]
         assert retention["run_log_days"] == 14 and retention["audit_days"] is None
+        assert (retention["run_summary_days"], retention["scheduler_event_days"]) == (90, 30)
+        short = root / "short-summaries.toml"
+        short.write_text(
+            config.read_text()
+            .replace(f"port = {port}", "port = 0")
+            .replace("scheduler_event_days = 30", "run_summary_days = 3")
+        )
+        refused = run("server", "--config", str(short))
+        assert refused.returncode != 0, refused
+        assert "run_summary_days (3) must be at least run_log_days (14)" in refused.stderr, refused
         (trigger,) = db.execute(
             "SELECT trigger_id FROM dgn_triggers WHERE location_id=? AND target='local'",
             (location,),
