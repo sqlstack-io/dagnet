@@ -1,4 +1,4 @@
-//! Asset runs read through the run core; the asset scheduler queues, claims and ends them itself, so every hook that would change one refuses.
+//! Asset runs go through the run core: a person reads, cancels and reruns them there, and the asset scheduler queues, claims and ends them itself.
 use crate::groups::models::{JobGroupDefinition, RunStatus, VersionPolicy};
 use crate::runs::models::{
     AppendedEvent, ChangeView, FinishedNodeView, NodeEnd, NodeOutcome, PlannedNodes, QueuedRun,
@@ -10,7 +10,15 @@ use crate::runs::types::{
     ListedRunNodesFields, NodeFailure, NodeMaterializations, NodeReport, NodeScope, RunChangeKind,
     RunHost, RunRecordFields, RunRequestFields, SchedulerEvent,
 };
+use crate::api::models::DefaultRole;
+use crate::declarations::models::{AssetDefinitions, JobDefinition};
+use crate::snapshots::main::read_snapshot_documents::read_snapshot_documents;
+use crate::scheduler::_helpers::asset::changes::{
+    authorize_asset_cancel, authorize_asset_run, freeze_rerun, rerun_writes, run_action,
+};
 use crate::scheduler::_helpers::asset::events::append;
+use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
+use dagnet_auth::access::models::PermissionScope;
 use crate::scheduler::_helpers::asset::generations::with_generations;
 use crate::scheduler::models::{
     AssetChange, AssetChangeRequest, AssetClaim, AssetNodeRecord, AssetRun, AssetRunEvent,
@@ -62,10 +70,10 @@ impl RunRequestFields for AssetRun {
         Some(&self.job_key)
     }
     fn parent_run_id(&self) -> Option<Uuid> {
-        None
+        self.parent_run_id
     }
     fn member_attempt(&self) -> Option<u8> {
-        None
+        self.member_attempt
     }
     fn retry(&self) -> Option<RunRetry> {
         None
@@ -86,21 +94,25 @@ impl RunRequestFields for AssetRun {
             .as_deref()
             .unwrap_or(crate::scheduler::constants::SCHEDULER_ACTOR)
     }
-    fn set_requested_by(&mut self, _: String) {}
+    fn set_requested_by(&mut self, requested_by: String) {
+        self.requested_by = Some(requested_by);
+    }
     fn kind(&self) -> RunKind {
-        RunKind::Job
+        self.kind
     }
     fn priority(&self) -> i64 {
         self.priority
     }
     fn chain_run_id(&self) -> Option<Uuid> {
-        None
+        self.chain_run_id
     }
     fn rerun_of_run_id(&self) -> Option<Uuid> {
-        None
+        self.rerun_of_run_id
     }
     fn origin(&self) -> RunOrigin {
-        if self.requested_by.is_some() {
+        if self.rerun_of_run_id.is_some() {
+            RunOrigin::Rerun
+        } else if self.requested_by.is_some() {
             RunOrigin::Manual
         } else if self.tick_id.is_some() {
             RunOrigin::Schedule
@@ -119,6 +131,27 @@ impl RunRequestFields for AssetRun {
             ..self.project()
         }
     }
+}
+
+impl crate::runs::types::RerunExecution for AssetRun {
+    fn job_key(&self) -> Option<&str> {
+        Some(&self.job_key)
+    }
+}
+
+/// Run events as the asset event log stores them; each must name its run.
+fn run_events(
+    events: Vec<crate::events::models::ControlEvent<'_>>,
+) -> Result<Vec<((Uuid, Uuid), &str, serde_json::Value)>, ControlError> {
+    events
+        .into_iter()
+        .map(|event| {
+            let run = event
+                .run_id
+                .ok_or_else(|| ControlError::Invalid("an asset run event names no run".into()))?;
+            Ok(((run, event.event_id), event.event_type, event.payload))
+        })
+        .collect()
 }
 
 /// A node's status as the asset worker reports it, as a node outcome.
@@ -471,21 +504,61 @@ impl RunHost for AssetRunHost {
         Ok(runs)
     }
     type NodeRecord = AssetNodeRecord;
-    type Definitions = ();
-    type Job = ();
-    fn group_declaration<'a>(_: &'a AssetRun, _: &'a ()) -> Option<&'a JobGroupDefinition<()>> {
-        None
+    type Definitions = AssetDefinitions;
+    type Job = JobDefinition<serde_json::Value>;
+    fn group_declaration<'a>(
+        request: &'a AssetRun,
+        definitions: &'a AssetDefinitions,
+    ) -> Option<&'a JobGroupDefinition<JobDefinition<serde_json::Value>>> {
+        (request.kind == RunKind::JobGroup)
+            .then(|| definitions.job_groups.get(&request.job_key))
+            .flatten()
     }
     type FitCache = ();
     const VERSION_SKIPPED_EVENT: &'static str = "run_version_skipped";
     const MEMBER_NEWER_VERSION_EVENT: &'static str = "run_member_newer_version";
 
+    /// A member moves to a newer version that still has it in its group, building that version's job within what the group run selects.
     async fn refit_member(
         transaction: ControlTransaction,
-        _: (&AssetRun, &AssetRun),
-        _: (&Row, &mut ()),
+        (parent, member): (&AssetRun, &AssetRun),
+        (version, _): (&Row, &mut ()),
     ) -> Result<(ControlTransaction, VersionFit<AssetRun>), ControlError> {
-        Ok((transaction, VersionFit::Own))
+        let snapshot_id: Uuid = serde_json::from_value(version["snapshot_id"].clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        if snapshot_id == member.snapshot_id {
+            return Ok((transaction, VersionFit::Own));
+        }
+        let (transaction, definitions) = Self::definitions(transaction, snapshot_id).await?;
+        let job = definitions
+            .job_groups
+            .get(&parent.job_key)
+            .filter(|group| group.jobs.contains_key(&member.job_key))
+            .and(definitions.jobs.get(&member.job_key));
+        let Some(job) = job else {
+            return Ok((
+                transaction,
+                VersionFit::Skipped(
+                    "member_removed",
+                    format!("It no longer has {} in {}.", member.job_key, parent.job_key),
+                ),
+            ));
+        };
+        let selection: BTreeSet<String> =
+            job.selection.intersection(&parent.selection).cloned().collect();
+        let mut fitted = AssetRun {
+            snapshot_id,
+            settings: job.settings.clone(),
+            pools: job.pools.clone(),
+            ..member.clone()
+        };
+        fitted.write_set = selection
+            .iter()
+            .filter(|key| key.starts_with("asset:"))
+            .cloned()
+            .collect();
+        fitted.selection = selection;
+        Ok((transaction, VersionFit::Serves(Box::new(fitted))))
     }
     async fn start_on_newest(
         transaction: ControlTransaction,
@@ -495,9 +568,20 @@ impl RunHost for AssetRunHost {
     }
     async fn version_policy(
         transaction: ControlTransaction,
-        _: &AssetRun,
+        group: &AssetRun,
     ) -> Result<(ControlTransaction, Option<VersionPolicy>), ControlError> {
-        Ok((transaction, None))
+        if group.kind != RunKind::JobGroup {
+            return Ok((transaction, None));
+        }
+        let (transaction, definitions) = Self::definitions(transaction, group.snapshot_id).await?;
+        let policy = definitions.job_groups.get(&group.job_key).map(|declared| {
+            if declared.pin_version {
+                VersionPolicy::Pinned
+            } else {
+                VersionPolicy::Newest
+            }
+        });
+        Ok((transaction, policy))
     }
     async fn node_inputs(
         transaction: ControlTransaction,
@@ -536,18 +620,19 @@ impl RunHost for AssetRunHost {
         Ok((transaction, Ok(None)))
     }
     async fn rerun_scope(
-        _: ControlTransaction,
-        _: &AssetRun,
-        _: &BTreeSet<String>,
+        transaction: ControlTransaction,
+        source: &AssetRun,
+        nodes: &BTreeSet<String>,
     ) -> Result<(ControlTransaction, NodeScope), ControlError> {
-        refused()
+        Ok((transaction, (nodes.clone(), rerun_writes(source, nodes))))
     }
     async fn frozen_rerun(
-        _: ControlTransaction,
-        _: &AuditContext,
-        _: &RerunRequest,
+        transaction: ControlTransaction,
+        context: &AuditContext,
+        rerun: &RerunRequest,
     ) -> Result<(ControlTransaction, AssetRun), ControlError> {
-        refused()
+        let (transaction, (_, frozen)) = freeze_rerun(transaction, (context, None), rerun).await?;
+        Ok((transaction, frozen))
     }
     async fn frozen_retry(
         _: ControlTransaction,
@@ -557,10 +642,10 @@ impl RunHost for AssetRunHost {
         refused()
     }
     async fn queue_run(
-        _: ControlTransaction,
-        _: &AssetRun,
+        transaction: ControlTransaction,
+        request: &AssetRun,
     ) -> Result<ControlTransaction, ControlError> {
-        refused()
+        request.enqueue(transaction).await
     }
     async fn retry_reads(
         _: &ControlStore,
@@ -577,41 +662,56 @@ impl RunHost for AssetRunHost {
         Ok(BTreeSet::new())
     }
     async fn authorize_run(
-        _: ControlTransaction,
-        _: (&AuditContext, Uuid),
-        _: (&AssetRun, RunAction),
+        transaction: ControlTransaction,
+        credentials: (&AuditContext, Uuid),
+        (run, action): (&AssetRun, RunAction),
     ) -> Result<(ControlTransaction, AuditContext), ControlError> {
-        refused()
+        authorize_asset_run(transaction, credentials, (run, run_action(action))).await
     }
     async fn authorize_runs(
-        _: ControlTransaction,
-        _: (&AuditContext, Uuid),
-        _: (&[AssetRun], RunAction),
+        mut transaction: ControlTransaction,
+        credentials: (&AuditContext, Uuid),
+        (runs, action): (&[AssetRun], RunAction),
     ) -> Result<ControlTransaction, ControlError> {
-        refused()
+        for run in runs {
+            (transaction, _) =
+                authorize_asset_run(transaction, credentials, (run, run_action(action))).await?;
+        }
+        Ok(transaction)
     }
     async fn authorize_run_cancel(
-        _: ControlTransaction,
-        _: (&AuditContext, Uuid),
-        _: Uuid,
+        transaction: ControlTransaction,
+        credentials: (&AuditContext, Uuid),
+        run_id: Uuid,
     ) -> Result<(ControlTransaction, AuditContext), ControlError> {
-        refused()
+        authorize_asset_cancel(transaction, credentials, run_id).await
     }
     async fn authorize_action(
-        _: ControlTransaction,
-        _: (&AuditContext, Uuid),
-        _: RunAction,
+        transaction: ControlTransaction,
+        credentials: (&AuditContext, Uuid),
+        action: RunAction,
     ) -> Result<ControlTransaction, ControlError> {
-        refused()
+        let (transaction, _) = authorize_person(
+            transaction,
+            credentials,
+            &PermissionScope::action(run_action(action), None),
+            DefaultRole::None,
+        )
+        .await?;
+        Ok(transaction)
     }
     fn next_attempt(
         latest: &AssetRun,
-        (run_id, _): (Uuid, u8),
+        (run_id, attempt): (Uuid, u8),
         scope: NodeScope,
-        _: Option<&str>,
+        requested_by: Option<&str>,
     ) -> AssetRun {
         let mut next = AssetRun {
             run_id,
+            member_attempt: Some(attempt),
+            rerun_of_run_id: Some(latest.run_id),
+            chain_run_id: Some(latest.chain_run_id.unwrap_or(latest.run_id)),
+            requested_by: requested_by.map(str::to_owned).or_else(|| latest.requested_by.clone()),
             ..latest.clone()
         };
         next.set_scope(scope);
@@ -633,20 +733,32 @@ impl RunHost for AssetRunHost {
     }
     fn member_retry(
         source: &AssetRun,
-        (run_id, _): (Uuid, u8),
+        (run_id, attempt): (Uuid, u8),
         scope: (BTreeSet<String>, BTreeSet<String>),
         _: RunRetry,
     ) -> AssetRun {
         let mut retry = AssetRun {
             run_id,
+            member_attempt: source.parent_run_id.map(|_| attempt),
+            rerun_of_run_id: Some(source.run_id),
+            chain_run_id: Some(source.chain_run_id.unwrap_or(source.run_id)),
             ..source.clone()
         };
         retry.set_scope(scope);
         retry
     }
-    const DEFINITION_DOCUMENTS: &'static [&'static str] = &[];
-    async fn decode_definitions(_: Uuid, _: Vec<Row>) -> Result<(), ControlError> {
-        Ok(())
+    const DEFINITION_DOCUMENTS: &'static [&'static str] =
+        &[crate::scheduler::constants::DEFINITIONS_DOCUMENT];
+    /// A snapshot published before groups ran has no `definitions` document, so it declares none.
+    async fn decode_definitions(_: Uuid, rows: Vec<Row>) -> Result<AssetDefinitions, ControlError> {
+        let Some(row) = rows
+            .iter()
+            .find(|row| row["kind"] == crate::scheduler::constants::DEFINITIONS_DOCUMENT)
+        else {
+            return Ok(AssetDefinitions::default());
+        };
+        serde_json::from_slice(&dagnet_store::store::main::decompress::decompress(&row["body"])?)
+            .map_err(|error| ControlError::Invalid(error.to_string()))
     }
     fn log(line: &str) {
         <crate::scheduler::models::AssetScheduler as crate::scheduler::types::SchedulerHost>::log(
@@ -655,9 +767,21 @@ impl RunHost for AssetRunHost {
     }
     async fn definitions(
         transaction: ControlTransaction,
-        _: Uuid,
-    ) -> Result<(ControlTransaction, ()), ControlError> {
-        Ok((transaction, ()))
+        snapshot_id: Uuid,
+    ) -> Result<(ControlTransaction, AssetDefinitions), ControlError> {
+        let (transaction, mut documents) = read_snapshot_documents(
+            transaction,
+            snapshot_id,
+            Some(Self::DEFINITION_DOCUMENTS),
+        )
+        .await?;
+        let definitions = documents
+            .remove(crate::scheduler::constants::DEFINITIONS_DOCUMENT)
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|error| ControlError::Invalid(error.to_string()))?
+            .unwrap_or_default();
+        Ok((transaction, definitions))
     }
     fn planned_nodes(_: &AssetRun) -> PlannedNodes {
         PlannedNodes::Fixed
@@ -701,16 +825,26 @@ impl RunHost for AssetRunHost {
         ))
     }
     async fn append_events<'a>(
-        _: ControlTransaction,
-        _: (&'a str, Vec<crate::events::models::ControlEvent<'a>>),
+        transaction: ControlTransaction,
+        (_, events): (&'a str, Vec<crate::events::models::ControlEvent<'a>>),
     ) -> Result<(ControlTransaction, Vec<i64>), ControlError> {
-        refused()
+        append(transaction, run_events(events)?).await
     }
+    /// As `append_event`, for events of several runs at once.
     async fn append_events_of_runs(
-        _: ControlTransaction,
-        _: Vec<crate::events::models::ControlEvent<'_>>,
+        transaction: ControlTransaction,
+        events: Vec<crate::events::models::ControlEvent<'_>>,
     ) -> Result<(ControlTransaction, Vec<AppendedEvent>), ControlError> {
-        refused()
+        let (transaction, cursors) = append(transaction, run_events(events)?).await?;
+        let appended = cursors
+            .into_iter()
+            .map(|cursor| AppendedEvent {
+                inserted: false,
+                storage_id: Some(cursor),
+                conflicting: false,
+            })
+            .collect();
+        Ok((transaction, appended))
     }
 }
 

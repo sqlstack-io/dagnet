@@ -85,14 +85,10 @@ def _declarations(*, args: SimpleNamespace, plan: AssetPlan) -> dict:
         root=args.project.parent, target=args.target, targets=targets
     )
     jobs: dict = result["jobs"]
+    authored: set[str] = set(jobs)
     for name, job in list(jobs.items()):
         job.pop("name")
-        allowed: set[str] = set(job.get("targets", []))
-        if allowed - targets:
-            raise SnapshotError(
-                f"Job {name}: unknown targets {sorted(allowed - targets)}"
-            )
-        if allowed and args.target not in allowed:
+        if not _for_target(f"Job {name}", job, args=args, targets=targets):
             del jobs[name]
             continue
         if not job.get("select"):
@@ -100,19 +96,51 @@ def _declarations(*, args: SimpleNamespace, plan: AssetPlan) -> dict:
         job["selection"] = _selection(
             plan=plan, args=args, select=job["select"], exclude=job.get("exclude", "")
         )
-        schedule: dict | None = job.pop("schedule", None)
-        if schedule is not None:
-            if name in result["schedules"]:
-                raise SnapshotError(f"Duplicate schedule: {name}")
-            result["schedules"][name] = {
-                "description": job["description"],
-                "job_key": name,
-                "targets": sorted(allowed),
-                "schedule": {
-                    "kind": "cron",
-                    "expression": schedule.pop("cron"),
-                    "timezone": schedule.pop("timezone", "UTC"),
-                },
-                **schedule,
-            }
+        _move_schedule(name, job, result["schedules"])
+    groups: dict = result["job_groups"]
+    for name, group in list(groups.items()):
+        group.pop("name")
+        if name in authored:
+            raise SnapshotError(f"Job group {name}: a job has the same name")
+        members: list = group.get("jobs", [])
+        if not members or len(set(members)) != len(members):
+            raise SnapshotError(f"Job group {name}: list each member job once")
+        if unknown := sorted(set(members) - authored):
+            raise SnapshotError(f"Job group {name}: no job declares {unknown}")
+        if not _for_target(f"Job group {name}", group, args=args, targets=targets):
+            del groups[name]
+            continue
+        group["jobs"] = [member for member in members if member in jobs]
+        if not group["jobs"]:
+            del groups[name]
+            continue
+        _move_schedule(name, group, result["schedules"])
     return result
+
+
+def _for_target(
+    label: str, declaration: dict, *, args: SimpleNamespace, targets: set[str]
+) -> bool:
+    allowed: set[str] = set(declaration.get("targets", []))
+    if allowed - targets:
+        raise SnapshotError(f"{label}: unknown targets {sorted(allowed - targets)}")
+    return not allowed or args.target in allowed
+
+
+def _move_schedule(name: str, declaration: dict, schedules: dict) -> None:
+    schedule: dict | None = declaration.pop("schedule", None)
+    if schedule is None:
+        return
+    if name in schedules:
+        raise SnapshotError(f"Duplicate schedule: {name}")
+    schedules[name] = {
+        "description": declaration["description"],
+        "job_key": name,
+        "targets": sorted(declaration.get("targets", [])),
+        "schedule": {
+            "kind": "cron",
+            "expression": schedule.pop("cron"),
+            "timezone": schedule.pop("timezone", "UTC"),
+        },
+        **schedule,
+    }

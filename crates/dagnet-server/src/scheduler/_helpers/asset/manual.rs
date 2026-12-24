@@ -256,6 +256,11 @@ pub(crate) async fn queue_own(
         selection,
         settings: job.settings,
         pools: job.pools,
+        rerun_of_run_id: None,
+        chain_run_id: None,
+        kind: crate::runs::models::RunKind::Job,
+        parent_run_id: None,
+        member_attempt: None,
     };
     let transaction = run.enqueue(transaction).await?;
     let transaction = record_authored(transaction, context, (request.run_id, authored)).await?;

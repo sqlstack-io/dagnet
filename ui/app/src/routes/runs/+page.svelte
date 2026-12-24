@@ -48,14 +48,14 @@
 		get userName() {
 			return person.bootstrap?.access.name ?? null;
 		},
-		// Runs start, cancel and rerun from the asset scheduler until `dgn server` changes them.
-		can: () => false,
-		supports: () => false,
+		// A person cancels runs here and reruns them from their page; the server decides whether they may.
+		can: (permission) => permission === 'run.cancel',
+		supports: (method) => method === 'cancelMatchingRuns',
 		client: {
 			listRunRows: (s, query) => runsClient.listRunRows({ ...s, target: scope?.target ?? '' }, query),
 			runTabCounts: (s, query) => runsClient.runTabCounts({ ...s, target: scope?.target ?? '' }, query),
-			cancelRun: () => runsClient.cancelRun(),
-			cancelMatchingRuns: () => runsClient.cancelMatchingRuns()
+			cancelRun: (s, runId) => runsClient.cancelRun({ ...s, target: scope?.target ?? '' }, runId),
+			cancelMatchingRuns: (s, query) => runsClient.cancelMatchingRuns({ ...s, target: scope?.target ?? '' }, query)
 		},
 		onChange: (handler) => (scope ? watchChanges(scope, handler) : () => {}),
 		selectionHref: () => to('/runs'),

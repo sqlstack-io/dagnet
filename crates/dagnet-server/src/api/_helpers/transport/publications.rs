@@ -7,10 +7,10 @@ use crate::api::models::{
 use crate::api::types::PublicationTargets;
 use crate::declarations::{
     main::{
-        publish_jobs::publish_jobs, publish_schedules::publish_schedules,
-        validate_triggers::validate_triggers,
+        compile_asset_groups::compile_asset_groups, publish_jobs::publish_jobs,
+        publish_schedules::publish_schedules, validate_triggers::validate_triggers,
     },
-    models::AssetDeclarations,
+    models::{AssetDeclarations, AssetDefinitions},
 };
 use crate::platform::models::SnapshotRecord;
 use crate::run_output::main::receive_bundle::receive_bundle;
@@ -44,7 +44,7 @@ use dagnet_store::store::{
 };
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 pub(crate) async fn resolve_location(
@@ -331,7 +331,7 @@ pub(crate) async fn finish(
                 declarations.roles,
             )
             .await?;
-            let tx = publish_jobs(tx, &snapshot, &declarations.jobs, &BTreeMap::new()).await?;
+            let tx = publish_jobs(tx, &snapshot, &declarations.jobs, &declarations.groups).await?;
             let (tx, dropped) = publish_schedules(tx, &snapshot, declarations.schedules).await?;
             if !dropped.is_empty() {
                 return Err(ControlError::Invalid(
@@ -432,16 +432,34 @@ fn prepare(
             return Err(ControlError::Invalid(format!("Invalid sensor {name}")));
         }
     }
+    let mut deps: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for edge in graph["edges"].as_array().into_iter().flatten() {
+        if let (Some(from), Some(to)) = (edge["from_id"].as_str(), edge["to_id"].as_str()) {
+            deps.entry(to.to_owned()).or_default().insert(from.to_owned());
+        }
+    }
+    compile_asset_groups(&mut declarations, &deps)?;
     validate_triggers(&declarations.schedules, |key| {
-        declarations.jobs.contains_key(key)
+        declarations.jobs.contains_key(key) || declarations.groups.contains_key(key)
     })?;
+    let definitions = canonical_bytes(&serde_json::json!(AssetDefinitions {
+        jobs: declarations.jobs.clone(),
+        job_groups: declarations.groups.clone(),
+    }))
+    .map_err(|_| invalid())?;
     Ok((
         PreparedSnapshot {
             nodes,
-            documents: [(
-                crate::scheduler::constants::MANIFEST_DOCUMENT.into(),
-                (manifest_digest.clone(), compress(&bytes)?),
-            )]
+            documents: [
+                (
+                    crate::scheduler::constants::MANIFEST_DOCUMENT.into(),
+                    (manifest_digest.clone(), compress(&bytes)?),
+                ),
+                (
+                    crate::scheduler::constants::DEFINITIONS_DOCUMENT.into(),
+                    (sha256_hex(&definitions), compress(&definitions)?),
+                ),
+            ]
             .into(),
             manifest_digest,
         },

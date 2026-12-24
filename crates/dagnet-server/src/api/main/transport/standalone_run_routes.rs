@@ -4,6 +4,9 @@ use crate::api::_helpers::transport::asset_runs::{
     run_events, run_family, run_lost_run_blocks, run_node_changes, run_node_error, run_node_errors,
     run_nodes, run_output, run_root_failures, runs, target_lost_run_blocks,
 };
+use crate::api::_helpers::transport::asset_run_changes::{
+    cancel_member, cancel_run, rerun, retry_member,
+};
 use axum::{
     Router,
     routing::{get, post},
@@ -72,6 +75,10 @@ pub fn standalone_run_routes() -> Router<ControlStore> {
             "/api/control/runs/{run_id}/confirm-stopped",
             post(confirm_stopped),
         )
+        .route("/api/control/runs/cancel", post(cancel_run))
+        .route("/api/control/runs/rerun", post(rerun))
+        .route("/api/control/runs/retry-member", post(retry_member))
+        .route("/api/control/runs/cancel-member", post(cancel_member))
         .route("/api/control/runs", post(request_job))
         .route("/api/control/runs/plan", post(plan_job));
     crate::api::constants::STANDALONE_RUN_CHANGES

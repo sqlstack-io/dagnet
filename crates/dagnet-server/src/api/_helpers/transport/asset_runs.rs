@@ -530,7 +530,7 @@ pub(crate) async fn confirm_stopped(
     ))
 }
 
-/// Refuses each other change to a run: the asset scheduler cancels and retries runs itself until `dgn server` can.
+/// Refuses an ad-hoc run: `dgn server` runs only published jobs.
 pub(crate) async fn run_change_refused() -> ApiError {
     ControlError::Invalid(crate::access::constants::RUN_CHANGES_UNAVAILABLE.into()).into()
 }

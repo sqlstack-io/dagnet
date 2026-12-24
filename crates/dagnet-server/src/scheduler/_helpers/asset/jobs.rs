@@ -6,12 +6,12 @@ use crate::runs::{
         liveness::monitor_runs::monitor_runs,
         queue::{insert_pending_nodes::insert_pending_nodes, queue_members::queue_members},
     },
-    models::{Admission, QueuedRun},
-    types::AdmissionRequest,
+    models::{Admission, QueuedRun, RunKind},
+    types::{AdmissionRequest, RunHost},
 };
 use crate::scheduler::{
     _helpers::asset::events::{append, unresponsive},
-    models::{AssetRun, AssetScheduler},
+    models::{AssetRun, AssetRunHost, AssetScheduler},
     types::{PublishedSchedule, SchedulerHost},
 };
 use dagnet_control::scheduler::{
@@ -38,42 +38,96 @@ impl AdmissionRequest for AssetRun {
         Admission {
             priority: self.priority,
             snapshot_id: self.snapshot_id,
-            group: false,
+            group: self.kind == RunKind::JobGroup,
             run_id: self.run_id,
             location_id: self.location_id,
             target: &self.target,
-            parent_run_id: None,
-            exclusive_job: Some(&self.job_key),
+            parent_run_id: self.parent_run_id,
+            exclusive_job: self.rerun_of_run_id.is_none().then_some(self.job_key.as_str()),
             pools: &self.pools,
             write_set: &self.write_set,
         }
     }
 }
 impl AssetRun {
+    /// Queue the run, and a group run's members with it.
     pub(crate) async fn enqueue(
         &self,
         tx: ControlTransaction,
     ) -> Result<ControlTransaction, ControlError> {
-        let tx = queue_members(tx, &[self], AssetRun::project, append).await?;
-        let nodes: Vec<Value> = self
-            .selection
+        let (tx, members) = self.members(tx).await?;
+        let runs: Vec<&AssetRun> = std::iter::once(self).chain(&members).collect();
+        let tx = queue_members(tx, &runs, AssetRun::project, append).await?;
+        let nodes: Vec<Value> = runs
             .iter()
-            .map(|key| json!({"run_id":self.run_id,"node_key":key,"writes":self.write_set.contains(key)}))
+            .flat_map(|run| {
+                run.selection.iter().map(move |key| {
+                    json!({"run_id":run.run_id,"node_key":key,"writes":run.write_set.contains(key)})
+                })
+            })
             .collect();
         insert_pending_nodes(tx, nodes).await
+    }
+
+    /// A group run's member runs, one per member job that builds part of its selection; none for a job run.
+    async fn members(
+        &self,
+        tx: ControlTransaction,
+    ) -> Result<(ControlTransaction, Vec<AssetRun>), ControlError> {
+        if self.kind != RunKind::JobGroup {
+            return Ok((tx, Vec::new()));
+        }
+        let (tx, definitions) =
+            <AssetRunHost as RunHost>::definitions(tx, self.snapshot_id).await?;
+        let group = definitions.job_groups.get(&self.job_key).ok_or_else(|| {
+            ControlError::Invalid("group is absent from the pinned snapshot".into())
+        })?;
+        let mut members = Vec::new();
+        for name in group.jobs.keys() {
+            let job = definitions.jobs.get(name).ok_or_else(|| {
+                ControlError::Invalid(format!("group member {name} is absent from the pinned snapshot"))
+            })?;
+            let selection: std::collections::BTreeSet<String> =
+                job.selection.intersection(&self.selection).cloned().collect();
+            if selection.is_empty() {
+                continue;
+            }
+            let member = |id: Uuid| Uuid::new_v5(&id, name.as_bytes());
+            members.push(AssetRun {
+                run_id: member(self.run_id),
+                job_key: name.clone(),
+                kind: RunKind::Job,
+                parent_run_id: Some(self.run_id),
+                member_attempt: None,
+                write_set: selection
+                    .iter()
+                    .filter(|key| key.starts_with("asset:"))
+                    .cloned()
+                    .collect(),
+                selection,
+                settings: job.settings.clone(),
+                pools: job.pools.clone(),
+                select: Vec::new(),
+                exclude: Vec::new(),
+                rerun_of_run_id: self.rerun_of_run_id.map(member),
+                chain_run_id: self.chain_run_id.map(member),
+                ..self.clone()
+            });
+        }
+        Ok((tx, members))
     }
 
     pub(super) fn project(&self) -> QueuedRun<'_> {
         QueuedRun {
             admission: self.admission(),
             image_id: None,
-            kind: "job",
+            kind: self.kind.as_str(),
             origin: crate::runs::types::RunRequestFields::origin(self).as_str(),
             job_key: Some(&self.job_key),
-            root_run_id: self.run_id,
+            root_run_id: self.parent_run_id.unwrap_or(self.run_id),
             trigger_id: self.trigger_id,
             tick_id: self.tick_id,
-            rerun_of_run_id: None,
+            rerun_of_run_id: self.rerun_of_run_id,
             requested_by: crate::runs::types::RunRequestFields::requested_by(self),
             selection: &self.selection,
             pending: self.selection.len(),
@@ -123,6 +177,9 @@ impl SchedulerHost for AssetScheduler {
         tx: ControlTransaction,
         trigger: &PublishedSchedule<Self>,
     ) -> Result<(ControlTransaction, Self::Inputs), ControlError> {
+        if trigger.run_kind == RunKind::JobGroup.as_str() {
+            return Ok((tx, std::collections::BTreeSet::new()));
+        }
         Ok((
             tx,
             trigger
@@ -157,6 +214,15 @@ impl SchedulerHost for AssetScheduler {
             write_set: writes.clone(),
             settings: job.settings.clone(),
             pools: job.pools.clone(),
+            rerun_of_run_id: None,
+            chain_run_id: None,
+            kind: if trigger.run_kind == RunKind::JobGroup.as_str() {
+                RunKind::JobGroup
+            } else {
+                RunKind::Job
+            },
+            parent_run_id: None,
+            member_attempt: None,
         };
         request.enqueue(tx).await
     }

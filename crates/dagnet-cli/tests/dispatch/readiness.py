@@ -472,7 +472,7 @@ scheduler_event_days = 30
                 raise AssertionError("dgn server must refuse confirming an asset run stopped")
         except HTTPError as error:
             assert error.code == 400
-            assert "queues and ends its runs itself" in error.read().decode()
+            assert "wasn't lost" in error.read().decode()
         assert read("/nodes/asset:orders/runs")[0]["run_id"] == run_id
         assert read("/nodes/check:counted/runs")[0]["run_id"] == run_id
         assert read("/runs?node=check:counted&limit=5")["runs"][0]["run_id"] == run_id
@@ -484,16 +484,16 @@ scheduler_event_days = 30
         try:
             with urlopen(
                 Request(
-                    origin + "/api/control/runs/cancel",
+                    origin + "/api/control/runs/adhoc",
                     data=json.dumps({"run_id": run_id}).encode(),
                     headers=headers,
                 ),
                 timeout=5,
             ):
-                raise AssertionError("dgn server must refuse run changes")
+                raise AssertionError("dgn server must refuse ad-hoc runs")
         except HTTPError as error:
             assert error.code == 400
-            assert "cannot change runs yet" in error.read().decode()
+            assert "runs only published jobs" in error.read().decode()
         assert "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/edges" in contract["paths"]
         events = read(f"/runs/{run_id}/events")
         assert any(
@@ -726,6 +726,55 @@ scheduler_event_days = 30
         nodes = read(f"/runs/{alone['run_id']}/nodes")
         assert [node["node_key"] for node in nodes] == ["check:counted"], nodes
         print("PASS manual launch")
+
+        def change(path, body):
+            try:
+                with urlopen(
+                    Request(origin + "/api/control/runs/" + path, data=json.dumps(body).encode(), headers=headers),
+                    timeout=5,
+                ) as reply:
+                    return 200, json.loads(reply.read())
+            except HTTPError as error:
+                return error.code, error.read().decode()
+
+        def ended(run, status):
+            return wait_for(
+                lambda: db.execute(
+                    "SELECT origin, rerun_of_run_id FROM dgn_runs WHERE run_id=? AND status=?",
+                    (run, status),
+                ).fetchone(),
+                server,
+                seconds=150,
+            )
+
+        rerun = {
+            "run_id": str(uuid4()),
+            "source_run_id": manual["run_id"],
+            "from_failure": False,
+            "reason": "readiness",
+            "priority": 0,
+            "nodes": ["asset:orders"],
+        }
+        outside = change("rerun", {**rerun, "nodes": ["check:counted"]})
+        assert outside[0] == 400 and "in the source run's selection" in outside[1], outside
+        succeeded = change("rerun", {**rerun, "nodes": [], "from_failure": True})
+        assert succeeded[0] == 400 and "no failed, cancelled" in succeeded[1], succeeded
+        assert change("rerun", rerun) == (200, {"applied": True})
+        assert change("rerun", rerun) == (200, {"applied": False})
+        assert ended(rerun["run_id"], "success") == ("rerun", manual["run_id"])
+        assert [node["node_key"] for node in read(f"/runs/{rerun['run_id']}/nodes")] == ["asset:orders"]
+        assert rerun["run_id"] in read(f"/runs/{manual['run_id']}/family")["run_ids"]
+        stopped = {**manual, "run_id": str(uuid4()), "exclude": []}
+        assert launch(stopped)[1]["applied"]
+        cancel = {"run_id": stopped["run_id"], "event_id": str(uuid4()), "reason": "readiness"}
+        cancelled = change("cancel", cancel)
+        assert cancelled == (200, {"applied": True}), cancelled
+        assert change("cancel", cancel) == (200, {"applied": False})
+        ended(stopped["run_id"], "cancelled")
+        again = {**rerun, "run_id": str(uuid4()), "source_run_id": stopped["run_id"], "nodes": [], "from_failure": True}
+        assert change("rerun", again) == (200, {"applied": True})
+        assert ended(again["run_id"], "success") == ("rerun", stopped["run_id"])
+        print("PASS run changes")
         env[LOCATION_TOKEN_ENV] = json.loads(
             invoke(
                 "admin",
