@@ -236,9 +236,9 @@ pub(crate) async fn projected_run(store: &ControlStore, id: u128) -> (String, se
     .await
     .expect("read the run")
     .remove(0);
-    let counts = match &row["node_counts_json"] {
-        serde_json::Value::String(text) => serde_json::from_str(text).expect("node counts"),
-        counts => counts.clone(),
-    };
+    let counts = row["node_counts_json"].as_str().map_or_else(
+        || row["node_counts_json"].clone(),
+        |text| serde_json::from_str(text).expect("node counts"),
+    );
     (row["status"].as_str().expect("status").to_owned(), counts)
 }
