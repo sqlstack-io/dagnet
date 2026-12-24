@@ -905,7 +905,11 @@ pub(crate) struct PublicationApproval {
         crate::api::_helpers::transport::asset_checks::checks,
         crate::api::_helpers::transport::asset_checks::check_history,
         crate::api::_helpers::transport::asset_checks::check_evidence,
-        crate::api::_helpers::transport::asset_checks::run_check_evidence
+        crate::api::_helpers::transport::asset_checks::run_check_evidence,
+        crate::api::_helpers::transport::asset_selection::evaluate,
+        crate::api::_helpers::transport::asset_selection::vocabulary,
+        crate::api::_helpers::transport::asset_selection::variables,
+        crate::api::_helpers::transport::asset_selection::past_runs
     ),
     components(schemas(
         crate::access::models::PersonAccess,

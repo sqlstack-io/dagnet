@@ -683,3 +683,16 @@ pub struct AssetRunFollow {
 #[serde(transparent)]
 #[schema(value_type = Object)]
 pub struct AssetDocument(pub serde_json::Value);
+
+/// The values asset selectors take in one snapshot, with how many nodes each selects.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AssetVocabulary {
+    /// The publication described; `None` before the first one.
+    pub snapshot_id: Option<Uuid>,
+    /// `tag:` values: the assets and checks with each tag.
+    pub tags: Vec<crate::runs::models::VocabularyEntry>,
+    /// Node kinds, `asset` and `check`, with how many of each.
+    pub kinds: Vec<crate::runs::models::VocabularyEntry>,
+    /// Asset and check names, one node each.
+    pub names: Vec<crate::runs::models::VocabularyEntry>,
+}

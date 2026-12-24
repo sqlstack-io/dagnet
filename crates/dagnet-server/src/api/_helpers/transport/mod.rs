@@ -2,6 +2,7 @@ pub(crate) mod acknowledgements;
 pub(crate) mod asset_checks;
 pub(crate) mod asset_reads;
 pub(crate) mod asset_runs;
+pub(crate) mod asset_selection;
 pub(crate) mod audit;
 pub(crate) mod bootstrap;
 pub(crate) mod changes;

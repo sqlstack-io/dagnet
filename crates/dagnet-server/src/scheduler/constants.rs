@@ -30,6 +30,7 @@ pub(crate) const MANUAL_JOB_AUDIT_TAG: &[u8] = b"manual-job-request";
 pub(crate) const JOINED_JOB_AUDIT_TAG: &[u8] = b"manual-job-joined";
 /// The node kind of a check in a snapshot's nodes.
 pub(crate) const CHECK_KIND: &str = "check";
+pub(crate) const ASSET_KIND: &str = "asset";
 /// The prefix of a signed-in person's actor, before their principal ID.
 pub(crate) const PRINCIPAL_ACTOR: &str = "principal:";
 

@@ -140,3 +140,8 @@ pub(crate) const SCHEDULER_INVOCATION_PREFIX: &str = "scheduler/";
 pub const RUN_CHANGES_PER_TURN: usize = 2;
 /// The most node errors one read may ask for.
 pub const MAX_NODE_ERRORS_PER_READ: usize = 100;
+
+/// The selected keys one selection page lists unless the request names a size.
+pub const SELECTION_PAGE_DEFAULT: u32 = 1_000;
+/// The most selected keys one selection page lists.
+pub const SELECTION_PAGE_MAX: u32 = 10_000;

@@ -6,6 +6,9 @@ use crate::api::_helpers::transport::asset_reads::{
     discovered, job, jobs, node_states, nodes, providers, roles, sensor_events, sensor_state,
     snapshots, triggers,
 };
+use crate::api::_helpers::transport::asset_selection::{
+    evaluate, past_runs, variables, vocabulary,
+};
 use axum::{Router, routing::get};
 use dagnet_store::store::models::ControlStore;
 
@@ -70,6 +73,22 @@ pub fn standalone_read_routes() -> Router<ControlStore> {
         .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/checks/{result_id}/evidence",
             get(run_check_evidence),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/selection",
+            get(evaluate),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/selection/vocabulary",
+            get(vocabulary),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/selection/variables",
+            get(variables),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/selection/runs",
+            get(past_runs),
         )
         .merge(
             crate::api::main::transport::republish_routes::republish_routes::<

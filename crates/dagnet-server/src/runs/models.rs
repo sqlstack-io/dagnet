@@ -911,3 +911,141 @@ pub struct RunNodeErrorRead {
     /// The audited decision behind a refusal; null when allowed.
     pub decision_id: Option<Uuid>,
 }
+
+/// A selection to evaluate, as typed: `select` and `exclude` each hold space-separated selectors, as `build -s … --exclude …` takes them.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SelectionQuery {
+    #[serde(default)]
+    pub select: String,
+    #[serde(default)]
+    pub exclude: String,
+    /// How many sorted keys to skip.
+    pub offset: Option<u32>,
+    /// Page size; defaults to 1,000, clamped to 1..10,000.
+    pub limit: Option<u32>,
+}
+
+/// The nodes a selection picks in the current publication, or why the host refuses the selectors.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SelectionEvaluation {
+    /// The publication evaluated; `None` before the first one.
+    pub snapshot_id: Option<Uuid>,
+    /// Every selected node and audit, across all pages.
+    pub count: u64,
+    /// How many of them are audits, for a host that has them.
+    #[serde(default)]
+    pub audits: u64,
+    /// One page of the selected `kind:name` keys, sorted.
+    pub keys: Vec<String>,
+    /// The offset of the next page, when there is one.
+    pub next_offset: Option<u32>,
+    pub error: Option<SelectionProblem>,
+}
+
+/// Why the host refuses a selection, where, and what might have been meant.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SelectionProblem {
+    /// The selector error code, such as `S007`; `None` when the selection as a whole is refused.
+    pub code: Option<String>,
+    pub message: String,
+    /// The host's own help line, such as "did you mean 'orders'?".
+    pub help: Option<String>,
+    /// The selector token the error comes from, when one token causes it.
+    pub location: Option<SelectionLocation>,
+    /// Replacements for that whole token, closest first.
+    pub suggestions: Vec<String>,
+    /// The comma part of that token the host refused, when it names one selector value.
+    pub refused: Option<SelectionRefusal>,
+}
+
+/// One refused comma part: its exact text and position in the token, its selector type and value.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SelectionRefusal {
+    /// The part as typed, such as `+tag:finanse`.
+    pub part: String,
+    /// Which comma part of the token it is, from 0.
+    pub index: u32,
+    /// The selector type, such as `tag`, `name`, or a node type such as `asset`.
+    #[serde(rename = "type")]
+    pub selector_type: String,
+    /// The value the part names, without its type prefix or `+` markers, such as `finanse`.
+    pub value: String,
+}
+
+/// One selector token in the request's `select` or `exclude` text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SelectionLocation {
+    pub field: SelectionField,
+    pub token: String,
+    /// Where the token starts and ends in its field, in UTF-16 code units, as JavaScript indexes strings.
+    pub start: u32,
+    pub end: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SelectionField {
+    Select,
+    Exclude,
+}
+
+/// One selector value and the number of nodes it selects.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct VocabularyEntry {
+    pub value: String,
+    pub count: u64,
+}
+
+/// The past runs to read for a command's run selectors.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PastRunsQuery {
+    /// Comma-separated run IDs, full or a unique prefix of at least 8 characters.
+    #[serde(default)]
+    pub ids: String,
+}
+
+/// The past runs read, each by the ID as given, or why one can't be: too short, unknown or ambiguous.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct PastRunsRead<R> {
+    /// Each run by the ID as given; empty when `error` is set.
+    pub runs: BTreeMap<String, R>,
+    pub error: Option<String>,
+}
+
+/// The project's variables on a target, as a plan offers them after `--vars`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SelectionVariables {
+    /// The publication described; `None` before the first one.
+    pub snapshot_id: Option<Uuid>,
+    /// Python nodes that may read any variable through `ctx.vars`.
+    pub any_readers: usize,
+    /// By name.
+    pub variables: Vec<SelectionVariable>,
+}
+
+/// One variable: what declares it, each value set for it, and how many nodes read it by name.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SelectionVariable {
+    pub name: String,
+    /// The project declares it; false for one only a target or job sets, or a node reads.
+    pub declared: bool,
+    pub description: Option<String>,
+    /// The only values it takes, when its declaration lists them; withheld like a value.
+    pub allowed: Option<Vec<serde_json::Value>>,
+    pub project_default: Option<serde_json::Value>,
+    /// Its value on this target, which overrides the project's.
+    pub target_value: Option<serde_json::Value>,
+    /// The jobs whose settings set it.
+    pub jobs: Vec<JobVariableValue>,
+    /// Nodes that read it by name.
+    pub read_by: usize,
+}
+
+/// A job's own value for a variable.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct JobVariableValue {
+    pub job: String,
+    pub value: serde_json::Value,
+}

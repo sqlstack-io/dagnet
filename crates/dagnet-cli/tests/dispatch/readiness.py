@@ -411,6 +411,46 @@ scheduler_event_days = 30
                 raise AssertionError("asset checks keep no evidence")
         except HTTPError as error:
             assert error.code == 404
+        everything = read("/selection")
+        assert (everything["count"], everything["keys"], everything["error"]) == (
+            2,
+            ["asset:orders", "check:counted"],
+            None,
+        ), everything
+        snapshot_id = everything["snapshot_id"]
+        assert read("/selection?select=orders&exclude=counted")["keys"] == ["asset:orders"]
+        assert read("/selection?select=tag:daily&limit=1") == {
+            "snapshot_id": snapshot_id,
+            "count": 2,
+            "audits": 0,
+            "keys": ["asset:orders"],
+            "next_offset": 1,
+            "error": None,
+        }
+        refused = read("/selection?select=nothing")
+        assert (refused["count"], refused["error"]["code"], refused["error"]["message"]) == (
+            0,
+            None,
+            "Unknown asset selector: nothing",
+        ), refused
+        assert read("/selection/vocabulary") == {
+            "snapshot_id": snapshot_id,
+            "tags": [{"value": "daily", "count": 2}],
+            "kinds": [{"value": "asset", "count": 1}, {"value": "check", "count": 1}],
+            "names": [{"value": "counted", "count": 1}, {"value": "orders", "count": 1}],
+        }
+        assert read("/selection/variables") == {
+            "snapshot_id": snapshot_id,
+            "any_readers": 0,
+            "variables": [],
+        }
+        assert read("/selection/runs") == {"runs": {}, "error": None}
+        assert read(f"/selection/runs?ids={run_id[:8]}") == {
+            "runs": {},
+            "error": "asset selectors name no past runs",
+        }
+        for path in ("selection", "selection/vocabulary", "selection/variables", "selection/runs"):
+            assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
         assert read("/lost-run-blocks") == []
         assert "/api/control/locations/{location_id}/targets/{target}/lost-run-blocks" in contract["paths"]
         try:

@@ -921,6 +921,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["evaluateSelection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/selection/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPastRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/selection/variables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readSelectionVariables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/selection/vocabulary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readSelectionVocabulary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/sensors/{name}/events": {
         parameters: {
             query?: never;
@@ -1431,6 +1495,20 @@ export interface components {
             trigger_name?: string | null;
             waiting_for?: components["schemas"]["NodeWait"][];
             worker_stop?: null | components["schemas"]["WorkerStop"];
+        };
+        /** @description The values asset selectors take in one snapshot, with how many nodes each selects. */
+        AssetVocabulary: {
+            /** @description Node kinds, `asset` and `check`, with how many of each. */
+            kinds: components["schemas"]["VocabularyEntry"][];
+            /** @description Asset and check names, one node each. */
+            names: components["schemas"]["VocabularyEntry"][];
+            /**
+             * Format: uuid
+             * @description The publication described; `None` before the first one.
+             */
+            snapshot_id?: string | null;
+            /** @description `tag:` values: the assets and checks with each tag. */
+            tags: components["schemas"]["VocabularyEntry"][];
         };
         /** @description A condition whose latest acknowledgement event marks it handled. */
         AttentionAcknowledgement: {
@@ -1979,6 +2057,11 @@ export interface components {
              */
             run_id: string;
         };
+        /** @description A job's own value for a variable. */
+        JobVariableValue: {
+            job: string;
+            value: unknown;
+        };
         /** @description One current target a person may view, with the actions they hold on it. */
         LocationAccess: {
             actions: components["schemas"]["Action"][];
@@ -2279,6 +2362,14 @@ export interface components {
         PasswordSessionResponse: {
             csrf_token: string;
             identity: components["schemas"]["SessionIdentity"];
+        };
+        /** @description The past runs read, each by the ID as given, or why one can't be: too short, unknown or ambiguous. */
+        PastRunsRead_Value: {
+            error?: string | null;
+            /** @description Each run by the ID as given; empty when `error` is set. */
+            runs: {
+                [key: string]: unknown;
+            };
         };
         /** @description The events a paused sensor hasn't handled: what it catches up on, or skips, when it's turned on. */
         PausedBacklog: {
@@ -3111,6 +3202,100 @@ export interface components {
             /** Format: int64 */
             storage_id: number;
         };
+        /** @description The nodes a selection picks in the current publication, or why the host refuses the selectors. */
+        SelectionEvaluation: {
+            /**
+             * Format: int64
+             * @description How many of them are audits, for a host that has them.
+             */
+            audits?: number;
+            /**
+             * Format: int64
+             * @description Every selected node and audit, across all pages.
+             */
+            count: number;
+            error?: null | components["schemas"]["SelectionProblem"];
+            /** @description One page of the selected `kind:name` keys, sorted. */
+            keys: string[];
+            /**
+             * Format: int32
+             * @description The offset of the next page, when there is one.
+             */
+            next_offset?: number | null;
+            /**
+             * Format: uuid
+             * @description The publication evaluated; `None` before the first one.
+             */
+            snapshot_id?: string | null;
+        };
+        /** @enum {string} */
+        SelectionField: "select" | "exclude";
+        /** @description One selector token in the request's `select` or `exclude` text. */
+        SelectionLocation: {
+            /** Format: int32 */
+            end: number;
+            field: components["schemas"]["SelectionField"];
+            /**
+             * Format: int32
+             * @description Where the token starts and ends in its field, in UTF-16 code units, as JavaScript indexes strings.
+             */
+            start: number;
+            token: string;
+        };
+        /** @description Why the host refuses a selection, where, and what might have been meant. */
+        SelectionProblem: {
+            /** @description The selector error code, such as `S007`; `None` when the selection as a whole is refused. */
+            code?: string | null;
+            /** @description The host's own help line, such as "did you mean 'orders'?". */
+            help?: string | null;
+            location?: null | components["schemas"]["SelectionLocation"];
+            message: string;
+            refused?: null | components["schemas"]["SelectionRefusal"];
+            /** @description Replacements for that whole token, closest first. */
+            suggestions: string[];
+        };
+        /** @description One refused comma part: its exact text and position in the token, its selector type and value. */
+        SelectionRefusal: {
+            /**
+             * Format: int32
+             * @description Which comma part of the token it is, from 0.
+             */
+            index: number;
+            /** @description The part as typed, such as `+tag:finanse`. */
+            part: string;
+            /** @description The selector type, such as `tag`, `name`, or a node type such as `asset`. */
+            type: string;
+            /** @description The value the part names, without its type prefix or `+` markers, such as `finanse`. */
+            value: string;
+        };
+        /** @description One variable: what declares it, each value set for it, and how many nodes read it by name. */
+        SelectionVariable: {
+            /** @description The only values it takes, when its declaration lists them; withheld like a value. */
+            allowed?: unknown[] | null;
+            /** @description The project declares it; false for one only a target or job sets, or a node reads. */
+            declared: boolean;
+            description?: string | null;
+            /** @description The jobs whose settings set it. */
+            jobs: components["schemas"]["JobVariableValue"][];
+            name: string;
+            project_default?: unknown;
+            /** @description Nodes that read it by name. */
+            read_by: number;
+            /** @description Its value on this target, which overrides the project's. */
+            target_value?: unknown;
+        };
+        /** @description The project's variables on a target, as a plan offers them after `--vars`. */
+        SelectionVariables: {
+            /** @description Python nodes that may read any variable through `ctx.vars`. */
+            any_readers: number;
+            /**
+             * Format: uuid
+             * @description The publication described; `None` before the first one.
+             */
+            snapshot_id?: string | null;
+            /** @description By name. */
+            variables: components["schemas"]["SelectionVariable"][];
+        };
         /** @description A paused sensor that a change would turn on with missed events and neither a `resume` nor an `on_resume` to say what to do with them. */
         SensorChoiceNeeded: {
             /** @description Counted up to 1,000. */
@@ -3438,6 +3623,12 @@ export interface components {
             run_id: string;
         };
         Value: unknown;
+        /** @description One selector value and the number of nodes it selects. */
+        VocabularyEntry: {
+            /** Format: int64 */
+            count: number;
+            value: string;
+        };
         /** @description One reason a member waits: `from_node` of `upstream_job` feeds its `to_node`, directly or through nodes no member selects. */
         WaitReason: {
             from_node: string;
@@ -6210,6 +6401,177 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    evaluateSelection: {
+        parameters: {
+            query?: {
+                /** @description Space-separated selectors, as `dgn build -s` takes them; empty selects every node */
+                select?: string;
+                /** @description Space-separated selectors, as `--exclude` takes them */
+                exclude?: string;
+                /** @description Sorted keys to skip */
+                offset?: number;
+                /** @description Page size; defaults to 1,000, clamped to 1..10,000 */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The selected keys, or why the selectors are refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionEvaluation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readPastRuns: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated run IDs, each full or a unique prefix of at least 8 characters */
+                ids?: string;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Asset selectors name no past runs: empty for no IDs, otherwise an error */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PastRunsRead_Value"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readSelectionVariables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Empty: asset projects declare no variables */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionVariables"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readSelectionVocabulary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetVocabulary"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
             };
         };
     };
