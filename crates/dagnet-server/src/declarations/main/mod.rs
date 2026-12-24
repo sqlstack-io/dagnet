@@ -1,3 +1,4 @@
+pub mod current_jobs;
 pub mod limits_and_reasons;
 pub mod list_person_jobs;
 pub mod list_person_triggers;

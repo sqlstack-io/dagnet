@@ -207,3 +207,10 @@ pub struct SnapshotRecord {
     pub manifest_digest: String,
     pub published_at: chrono::DateTime<chrono::Utc>,
 }
+
+/// How long the control database keeps finished runs with their node statuses, `[retention] run_summary_days`, and the scheduler's events that no kept run owns, `scheduler_event_days`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ControlRetention {
+    pub run_summary_days: u16,
+    pub scheduler_event_days: u16,
+}

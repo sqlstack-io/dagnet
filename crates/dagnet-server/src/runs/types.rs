@@ -590,3 +590,61 @@ pub trait RunReadHost: RunHost {
 
 /// The request a run starts with on a newer version, with each newer version it passed over; none to start as queued.
 pub type NewerStart<R> = Option<(R, Vec<crate::runs::models::SkippedVersion>)>;
+
+/// Every key a selection picks, sorted, or why the host refuses its selectors.
+pub type Evaluated = Result<Vec<String>, Box<crate::runs::models::SelectionProblem>>;
+/// Past runs by the ID as given, or why one can't be read.
+pub type PastRunsFound<R> = Result<BTreeMap<String, R>, String>;
+
+/// The host evaluates selector text against a target's current publication and describes what its selectors can name.
+pub trait SelectionHost: Send + Sync + 'static {
+    /// The form of one publication the host evaluates selections against.
+    type Publication: Send + Sync + 'static;
+    /// The values each of the host's selector types takes, with the publication described.
+    type Vocabulary: serde::Serialize + Default + Send + 'static;
+    /// What one past run selected, failed and skipped, for selectors naming past runs.
+    type PastRun: serde::Serialize + Send + 'static;
+    /// Selected keys starting with it are audits, counted apart; `None` when the host has none.
+    const AUDIT_KEY_PREFIX: Option<&'static str>;
+    /// Snapshot `snapshot_id` of `scope` in the form selections evaluate against.
+    fn publication(
+        &self,
+        transaction: ControlTransaction,
+        current: ((Uuid, &str), Uuid),
+    ) -> impl Future<
+        Output = Result<(ControlTransaction, std::sync::Arc<Self::Publication>), ControlError>,
+    > + Send;
+    /// Every key `select` (or everything) less `exclude` picks in `publication`, sorted, or why the host refuses the selectors.
+    fn evaluate(
+        &self,
+        transaction: ControlTransaction,
+        target: ((Uuid, &str), &Self::Publication),
+        selectors: (&str, &str),
+    ) -> impl Future<Output = Result<(ControlTransaction, Evaluated), ControlError>> + Send;
+    /// The values each selector type takes in `publication`, which is snapshot `snapshot_id`.
+    fn vocabulary(
+        &self,
+        publication: (Uuid, &Self::Publication),
+    ) -> impl Future<Output = Result<Self::Vocabulary, ControlError>> + Send;
+    /// The project's variables in snapshot `snapshot_id`, with values only when `principal` may read them over `nodes`.
+    fn variables(
+        &self,
+        transaction: ControlTransaction,
+        reader: (Uuid, (Uuid, &str), BTreeSet<String>),
+        snapshot_id: Uuid,
+    ) -> impl Future<
+        Output = Result<
+            (ControlTransaction, crate::runs::models::SelectionVariables),
+            ControlError,
+        >,
+    > + Send;
+    /// The runs `ids` name in `scope`, by the ID as given, or why one can't be read.
+    fn past_runs(
+        &self,
+        transaction: ControlTransaction,
+        scope: (Uuid, &str),
+        ids: &BTreeSet<String>,
+    ) -> impl Future<
+        Output = Result<(ControlTransaction, PastRunsFound<Self::PastRun>), ControlError>,
+    > + Send;
+}

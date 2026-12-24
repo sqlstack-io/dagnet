@@ -30,8 +30,13 @@ pub(crate) const MANUAL_JOB_AUDIT_TAG: &[u8] = b"manual-job-request";
 pub(crate) const JOINED_JOB_AUDIT_TAG: &[u8] = b"manual-job-joined";
 /// The node kind of a check in a snapshot's nodes.
 pub(crate) const CHECK_KIND: &str = "check";
+pub(crate) const ASSET_KIND: &str = "asset";
 /// The prefix of a signed-in person's actor, before their principal ID.
 pub(crate) const PRINCIPAL_ACTOR: &str = "principal:";
 
 /// The snapshot document holding an asset project's published manifest.
 pub(crate) const MANIFEST_DOCUMENT: &str = "manifest";
+
+/// Why `dgn server` refuses to publish a target again: no location agent claims the work.
+pub(crate) const REPUBLISH_UNAVAILABLE: &str =
+    "dgn server has no location agent to publish again; publish with dgn publish";

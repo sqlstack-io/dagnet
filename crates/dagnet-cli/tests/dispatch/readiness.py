@@ -157,6 +157,7 @@ def main() -> None:
 host = "127.0.0.1"
 port = {port}
 allow_http_login = true
+stale_claim_timeout = "45m"
 [targets.local]
 artifact_store = "{(root / "objects").as_uri()}"
 allow_named_snapshots = true
@@ -171,6 +172,8 @@ executable = {json.dumps(str(executable))}
 origin = "{origin}"
 username_header = "X-Dagnet-User"
 trusted_peers = ["127.0.0.1"]
+[retention]
+scheduler_event_days = 30
 ''')
         server, _ = start("server", "--config", str(config))
         wait_for(lambda: serving(origin), server)
@@ -253,6 +256,13 @@ trusted_peers = ["127.0.0.1"]
         with urlopen(decision, timeout=5) as response:
             assert response.status == 204
         assert publish.wait(timeout=60) == 0
+        (checked_in,) = wait_for(
+            lambda: db.execute(
+                "SELECT health_json FROM dgn_location_instances WHERE location_id=? AND target='local'",
+                (location,),
+            ).fetchone(),
+            location_process,
+        )
         stop(location_process)
         (snapshot,) = db.execute(
             "SELECT snapshot_id FROM dgn_current_snapshots WHERE location_id=? AND target='local'",
@@ -280,6 +290,16 @@ trusted_peers = ["127.0.0.1"]
         ) as response:
             retention = json.loads(response.read())["retention"]
         assert retention["run_log_days"] == 14 and retention["audit_days"] is None
+        assert (retention["run_summary_days"], retention["scheduler_event_days"]) == (90, 30)
+        short = root / "short-summaries.toml"
+        short.write_text(
+            config.read_text()
+            .replace(f"port = {port}", "port = 0")
+            .replace("scheduler_event_days = 30", "run_summary_days = 3")
+        )
+        refused = run("server", "--config", str(short))
+        assert refused.returncode != 0, refused
+        assert "run_summary_days (3) must be at least run_log_days (14)" in refused.stderr, refused
         (trigger,) = db.execute(
             "SELECT trigger_id FROM dgn_triggers WHERE location_id=? AND target='local'",
             (location,),
@@ -317,7 +337,6 @@ trusted_peers = ["127.0.0.1"]
         with urlopen(origin + "/api/openapi.json", timeout=5) as response:
             contract = json.load(response)
         assert "/api/control/bootstrap" in contract["paths"]
-        assert not any("republish" in path for path in contract["paths"])
         assert "PersonAccess" in contract["components"]["schemas"]
         print("PASS signed-in shell")
         (run_id,) = wait_for(
@@ -362,6 +381,98 @@ trusted_peers = ["127.0.0.1"]
         }, changes
         assert {"from": "asset:orders", "to": "check:counted"} in read(f"/runs/{run_id}/edges")
         assert read(f"/runs/{run_id}/root-failures") == []
+        assert read(f"/runs/{run_id}/lost-run-blocks") == {"blocked_by": [], "blocking": None}
+        listed_nodes = {node["key"]: node for node in read("/nodes")}
+        assert listed_nodes["check:counted"]["check"], listed_nodes
+        assert listed_nodes["check:counted"]["depends_on"] == ["asset:orders"], listed_nodes
+        node_states = read("/node-states")
+        assert node_states["version"] >= 1, node_states
+        assert {
+            key: (state["status"], state["run_id"]) for key, state in node_states["states"].items()
+        } == {"asset:orders": ("success", run_id), "check:counted": ("success", run_id)}, node_states
+        for path in ("nodes", "node-states"):
+            assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
+        with urlopen(Request(base + "/checks", headers=headers), timeout=5) as reply:
+            checks_tag = reply.headers["ETag"]
+            latest_checks = json.loads(reply.read())
+        assert [(check["node_key"], check["status"]) for check in latest_checks] == [
+            ("check:counted", "success")
+        ], latest_checks
+        try:
+            with urlopen(
+                Request(base + "/checks", headers={**headers, "If-None-Match": checks_tag}),
+                timeout=5,
+            ):
+                raise AssertionError("an unchanged check list must answer 304")
+        except HTTPError as error:
+            assert error.code == 304
+        history = read("/checks/check:counted?limit=5")
+        assert history and history[0]["run_id"] == latest_checks[0]["run_id"], history
+        assert read("/checks/check:nothing") == []
+        assert read(f"/checks/check:counted/results/{UUID(int=2)}/evidence") is None
+        try:
+            with urlopen(
+                Request(base + f"/runs/{run_id}/checks/check:counted/evidence", headers=headers),
+                timeout=5,
+            ):
+                raise AssertionError("asset checks keep no evidence")
+        except HTTPError as error:
+            assert error.code == 404
+        everything = read("/selection")
+        assert (everything["count"], everything["keys"], everything["error"]) == (
+            2,
+            ["asset:orders", "check:counted"],
+            None,
+        ), everything
+        snapshot_id = everything["snapshot_id"]
+        assert read("/selection?select=orders&exclude=counted")["keys"] == ["asset:orders"]
+        assert read("/selection?select=tag:daily&limit=1") == {
+            "snapshot_id": snapshot_id,
+            "count": 2,
+            "audits": 0,
+            "keys": ["asset:orders"],
+            "next_offset": 1,
+            "error": None,
+        }
+        refused = read("/selection?select=nothing")
+        assert (refused["count"], refused["error"]["code"], refused["error"]["message"]) == (
+            0,
+            None,
+            "Unknown asset selector: nothing",
+        ), refused
+        assert read("/selection/vocabulary") == {
+            "snapshot_id": snapshot_id,
+            "tags": [{"value": "daily", "count": 2}],
+            "kinds": [{"value": "asset", "count": 1}, {"value": "check", "count": 1}],
+            "names": [{"value": "counted", "count": 1}, {"value": "orders", "count": 1}],
+        }
+        assert read("/selection/variables") == {
+            "snapshot_id": snapshot_id,
+            "any_readers": 0,
+            "variables": [],
+        }
+        assert read("/selection/runs") == {"runs": {}, "error": None}
+        assert read(f"/selection/runs?ids={run_id[:8]}") == {
+            "runs": {},
+            "error": "asset selectors name no past runs",
+        }
+        for path in ("selection", "selection/vocabulary", "selection/variables", "selection/runs"):
+            assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
+        assert read("/lost-run-blocks") == []
+        assert "/api/control/locations/{location_id}/targets/{target}/lost-run-blocks" in contract["paths"]
+        try:
+            with urlopen(
+                Request(
+                    origin + f"/api/control/runs/{run_id}/confirm-stopped",
+                    data=json.dumps({"reason": "checked the warehouse"}).encode(),
+                    headers=headers,
+                ),
+                timeout=5,
+            ):
+                raise AssertionError("dgn server must refuse confirming an asset run stopped")
+        except HTTPError as error:
+            assert error.code == 400
+            assert "queues and ends its runs itself" in error.read().decode()
         assert read("/nodes/asset:orders/runs")[0]["run_id"] == run_id
         assert read("/nodes/check:counted/runs")[0]["run_id"] == run_id
         assert read("/runs?node=check:counted&limit=5")["runs"][0]["run_id"] == run_id
@@ -438,6 +549,23 @@ trusted_peers = ["127.0.0.1"]
         for path in ("jobs", "jobs/{job_key}", "providers", "snapshots"):
             assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
         assert "/api/admin/locations/{location_id}/targets/{target}/roles" in contract["paths"]
+        discovered = read("/discovered")
+        assert discovered["snapshot_id"] == snapshot and discovered["sets"] == [], discovered
+        try:
+            with urlopen(
+                Request(
+                    base + "/republish",
+                    data=json.dumps({"request_id": str(uuid4()), "reason": "readiness"}).encode(),
+                    headers=headers,
+                ),
+                timeout=5,
+            ):
+                raise AssertionError("dgn server must refuse republishing")
+        except HTTPError as error:
+            assert error.code == 400
+            assert "no location agent to publish again" in error.read().decode()
+        for path in ("discovered", "republish", "republish/{request_id}"):
+            assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
         print("PASS published reads")
         listed = {trigger["name"]: trigger for trigger in read("/triggers")}
         schedule = listed["orders_job"]
@@ -474,6 +602,58 @@ trusted_peers = ["127.0.0.1"]
         for path in ("triggers", "triggers/{trigger_id}/sensor", "sensors/{name}/events"):
             assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
         print("PASS triggers and sensor state")
+
+        def problems():
+            with urlopen(Request(origin + "/api/control/platform/problems", headers=headers), timeout=5) as reply:
+                return json.loads(reply.read())
+
+        quiet = wait_for(lambda: (listed := problems())["broken_locations"] and listed, server, seconds=120)
+        assert set(quiet) == {
+            "scheduler_leader",
+            "scheduler_lease_expires_at",
+            "scheduler_lease_holder",
+            "scheduler_lease_epoch",
+            "servers",
+            "broken_locations",
+            "failing_locations",
+            "failing_forwarding",
+            "overdue_ticks",
+            "low_calendars",
+            "skipped_triggers",
+            "dropped_calendar_times",
+            "rechecked_sensors",
+            "skipped_events",
+        }, quiet
+        assert quiet["scheduler_leader"] is True and quiet["scheduler_lease_epoch"] >= 1, quiet
+        UUID(quiet["scheduler_lease_holder"])
+        (broken,) = quiet["broken_locations"]
+        assert (broken["location_id"], broken["location_name"], broken["target"], broken["tier"]) == (
+            location,
+            "orders",
+            "local",
+            "needs_attention",
+        ), broken
+        for key in (
+            "failing_locations",
+            "failing_forwarding",
+            "low_calendars",
+            "skipped_triggers",
+            "dropped_calendar_times",
+            "rechecked_sensors",
+            "skipped_events",
+        ):
+            assert quiet[key] == [], (key, quiet[key])
+        target_health = read("/health")
+        assert set(target_health) == {"state", "verdict", "observations", "release_refusal", "failed_deploy"}
+        assert target_health["state"] == "not_checking_in", target_health
+        assert target_health["verdict"] == {"fact": "not_checking_in", "tier": "needs_attention"}, target_health
+        (seen,) = target_health["observations"]
+        heartbeat = json.loads(checked_in) if isinstance(checked_in, str) else checked_in
+        assert seen["report"] == {**heartbeat, "health": {"kind": "heartbeat"}}, seen
+        assert target_health["release_refusal"] is None and target_health["failed_deploy"] is None
+        for path in ("/api/control/platform/problems", "/api/control/locations/{location_id}/targets/{target}/health"):
+            assert path in contract["paths"], path
+        print("PASS problems and health")
         assert "verified 17 orders" in invoke("logs", run_id, *scope)
         check = ["logs", run_id, *scope, "--node", "check:counted", "--stream"]
         assert "verified 17 orders" in invoke(*check, "stdout")
@@ -503,6 +683,11 @@ trusted_peers = ["127.0.0.1"]
             "priority": 0,
             "exclude": ["check:counted"],
         }
+        watched = urlopen(
+            Request(f"{origin}/api/control/locations/{location}/targets/local/changes", headers=headers),
+            timeout=5,
+        )
+        watched_states = read("/node-states")
         assert launch(manual) == (200, {"applied": True, "run_id": manual["run_id"]})
         assert launch(manual) == (200, {"applied": False, "run_id": manual["run_id"]})
         assert launch({**manual, "reason": "another"})[0] == 400
@@ -520,6 +705,14 @@ trusted_peers = ["127.0.0.1"]
         )
         nodes = read(f"/runs/{manual['run_id']}/nodes")
         assert [node["node_key"] for node in nodes] == ["asset:orders"], nodes
+        wait_for(
+            lambda: read("/node-states")["states"]["asset:orders"]["run_id"]
+            != watched_states["states"]["asset:orders"]["run_id"],
+            server,
+            seconds=30,
+        )
+        assert read("/node-states")["version"] > watched_states["version"]
+        watched.close()
         print("PASS manual launch")
         env[LOCATION_TOKEN_ENV] = json.loads(
             invoke(

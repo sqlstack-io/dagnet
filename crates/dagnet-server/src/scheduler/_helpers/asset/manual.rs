@@ -136,29 +136,8 @@ pub(crate) fn narrow(
     job_selection: &BTreeSet<String>,
     (select, exclude): (&str, &str),
 ) -> Result<BTreeSet<String>, String> {
-    let keys: HashMap<String, &AssetNode> = nodes
-        .iter()
-        .map(|node| (bare_name(&node.key), node))
-        .collect();
-    let order = dagnet_planner::plan::main::asset_order::asset_order(
-        nodes
-            .iter()
-            .map(|node| (bare_name(&node.key), parent_names(node)))
-            .collect(),
-        nodes
-            .iter()
-            .map(|node| (bare_name(&node.key), node.tags.clone()))
-            .collect(),
-        nodes
-            .iter()
-            .filter(|node| node.check)
-            .map(|node| bare_name(&node.key))
-            .collect(),
-        (select, exclude, false),
-    )?;
-    let kept: Vec<&AssetNode> = order
-        .iter()
-        .filter_map(|name| keys.get(name).copied())
+    let kept: Vec<&AssetNode> = selected_nodes(nodes, (select, exclude))?
+        .into_iter()
         .filter(|node| job_selection.contains(&node.key))
         .collect();
     let selection: BTreeSet<String> = kept.iter().map(|node| node.key.clone()).collect();
@@ -179,6 +158,37 @@ pub(crate) fn narrow(
         }
     }
     Ok(selection)
+}
+
+/// The assets and checks of `nodes` that `select` (or everything) less `exclude` picks, in build order, as `dgn build` resolves them.
+pub(crate) fn selected_nodes<'a>(
+    nodes: &'a [AssetNode],
+    (select, exclude): (&str, &str),
+) -> Result<Vec<&'a AssetNode>, String> {
+    let keys: HashMap<String, &AssetNode> = nodes
+        .iter()
+        .map(|node| (bare_name(&node.key), node))
+        .collect();
+    let order = dagnet_planner::plan::main::asset_order::asset_order(
+        nodes
+            .iter()
+            .map(|node| (bare_name(&node.key), parent_names(node)))
+            .collect(),
+        nodes
+            .iter()
+            .map(|node| (bare_name(&node.key), node.tags.clone()))
+            .collect(),
+        nodes
+            .iter()
+            .filter(|node| node.check)
+            .map(|node| bare_name(&node.key))
+            .collect(),
+        (select, exclude, false),
+    )?;
+    Ok(order
+        .iter()
+        .filter_map(|name| keys.get(name).copied())
+        .collect())
 }
 
 /// Every asset and check of one snapshot, with its upstream keys and tags.
@@ -227,7 +237,7 @@ fn parent_names(node: &AssetNode) -> Vec<String> {
 }
 
 /// A node key without its kind, as selectors name it.
-fn bare_name(key: &str) -> String {
+pub(crate) fn bare_name(key: &str) -> String {
     key.split_once(':').map_or(key, |(_, name)| name).to_owned()
 }
 

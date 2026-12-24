@@ -421,14 +421,35 @@ pub(crate) struct NamedPublication {
     pub(crate) manifest: serde_json::Value,
 }
 
-/// One asset or check of a published snapshot, as a manual run's selectors resolve over it.
-#[derive(Debug)]
-pub(crate) struct AssetNode {
-    pub(crate) key: String,
-    pub(crate) check: bool,
+/// One asset or check of a published snapshot, as a manual run's selectors resolve over it and the node list shows it.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AssetNode {
+    pub key: String,
+    pub check: bool,
     /// Its upstream node keys.
-    pub(crate) depends_on: Vec<String>,
-    pub(crate) tags: Vec<String>,
+    pub depends_on: Vec<String>,
+    pub tags: Vec<String>,
+}
+
+/// An asset's or check's latest success or failure on the target; a node with neither has no state.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AssetNodeState {
+    /// `success` or `failed`.
+    pub status: String,
+    pub run_id: Uuid,
+    pub ended_at: Option<DateTime<Utc>>,
+    /// Where in the event log the outcome was recorded; a later read starts after the newest one held.
+    #[serde(default, skip_serializing)]
+    #[schema(ignore)]
+    pub(crate) storage_id: i64,
+}
+
+/// An asset's or check's success or failure in one run, as the node states and check results show it.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DecidedNode {
+    pub node_key: String,
+    #[serde(flatten)]
+    pub state: AssetNodeState,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -662,3 +683,48 @@ pub struct AssetRunFollow {
 #[serde(transparent)]
 #[schema(value_type = Object)]
 pub struct AssetDocument(pub serde_json::Value);
+
+/// The values asset selectors take in one snapshot, with how many nodes each selects.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AssetVocabulary {
+    /// The publication described; `None` before the first one.
+    pub snapshot_id: Option<Uuid>,
+    /// `tag:` values: the assets and checks with each tag.
+    pub tags: Vec<crate::runs::models::VocabularyEntry>,
+    /// Node kinds, `asset` and `check`, with how many of each.
+    pub kinds: Vec<crate::runs::models::VocabularyEntry>,
+    /// Asset and check names, one node each.
+    pub names: Vec<crate::runs::models::VocabularyEntry>,
+}
+
+/// A location agent's check-in as `dgn server` keeps it: the sensor-polling instance and its target.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AssetReport {
+    pub event_id: Uuid,
+    pub session_id: Uuid,
+    pub target: String,
+    #[serde(default)]
+    pub health: AssetHealth,
+}
+
+/// What an asset location's report says.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AssetHealth {
+    #[default]
+    Heartbeat,
+    /// Jobs and groups this server's `pool_caps` clamp, derived by the server, never reported by a location.
+    PoolCapped {
+        generation: i64,
+        jobs: Vec<crate::location_health::models::PoolCapWarning>,
+    },
+}
+
+/// An asset target's state: its location agent, if it ever had one, still checks in or has gone quiet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AssetLocationState {
+    Healthy,
+    /// The agent that publishes and evaluates sensors stopped checking in; the server still runs scheduled jobs.
+    NotCheckingIn,
+}

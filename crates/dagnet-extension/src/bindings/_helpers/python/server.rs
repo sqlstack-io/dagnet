@@ -23,6 +23,9 @@ use dagnet_server::api::main::transport::{
 use dagnet_server::api::models::{MachineRelease, PublicationStore};
 use dagnet_server::health::main::probe_control_database::probe_control_database;
 use dagnet_server::health::models::{Liveness, ServerHealth};
+use dagnet_server::platform::main::maintenance::retain_control::retain_control;
+use dagnet_server::platform::main::maintenance::run_maintenance::run_maintenance;
+use dagnet_server::platform::models::ControlRetention;
 use dagnet_server::process::main::{application::application, serve_http::serve_http};
 use dagnet_server::run_output::main::open_output_store::open_output_store;
 use dagnet_server::run_output::main::prune_run_output::prune_run_output;
@@ -111,6 +114,10 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         )
         .map_err(ControlError::Invalid)?,
     )?;
+    let stale_claim_timeout = config.server.stale_claim_timeout.as_deref().map_or(
+        Ok(dagnet_server::lost_runs::models::StaleClaimTimeout::default()),
+        dagnet_server::lost_runs::models::StaleClaimTimeout::parse,
+    )?;
     let (stop, stopped) = watch::channel(false);
     let mut roles = JoinSet::new();
     let run_output_days = config
@@ -118,6 +125,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         .run_output_days
         .or(config.retention.run_log_days)
         .unwrap_or(14);
+    let control_retention = control_retention(&config.retention)?;
     let pool_caps = if scheduler {
         if run_output_days == 0 {
             return Err(ControlError::Invalid(
@@ -152,6 +160,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
             (&store, &output),
             (stopped.clone(), run_output_days),
         );
+        maintain(&mut roles, &store, (stopped.clone(), control_retention));
         pool_caps
     } else {
         dagnet_server::declarations::models::ServerPoolCaps::default()
@@ -184,13 +193,17 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
     )
     .await?;
     let people = person_layers(
-        people.layer(Extension(policy)).layer(Extension(pool_caps)),
+        people
+            .layer(Extension(policy))
+            .layer(Extension(pool_caps))
+            .layer(Extension(stale_claim_timeout)),
         &store,
         (&mut roles, stopped.clone()),
         (
             StandaloneFacts {
                 scheduler,
                 run_output_days: i64::from(run_output_days),
+                control_retention,
             },
             config.server.attention_snooze.as_deref(),
         ),
@@ -246,6 +259,31 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
     result
 }
 
+/// `[retention] run_summary_days` and `scheduler_event_days`, at least a day each; a run summary outlives the run's log, so by default it is kept for 90 days or `run_log_days`, whichever is longer.
+fn control_retention(
+    retention: &dagnet_cli::server_config::models::RetentionSection,
+) -> Result<ControlRetention, ControlError> {
+    let default = dagnet_server::platform::constants::DEFAULT_CONTROL_RETENTION_DAYS;
+    let run_log_days = retention.run_log_days.unwrap_or(14);
+    let run_summary_days = retention
+        .run_summary_days
+        .unwrap_or(default.max(run_log_days));
+    let scheduler_event_days = retention.scheduler_event_days.unwrap_or(default);
+    match (run_summary_days, scheduler_event_days) {
+        (0, _) | (_, 0) => Err(ControlError::Invalid(
+            "[retention] run_summary_days and scheduler_event_days must each be at least one day"
+                .into(),
+        )),
+        (days, _) if days < run_log_days => Err(ControlError::Invalid(format!(
+            "[retention] run_summary_days ({days}) must be at least run_log_days ({run_log_days}), so a run outlives its log"
+        ))),
+        _ => Ok(ControlRetention {
+            run_summary_days,
+            scheduler_event_days,
+        }),
+    }
+}
+
 /// `[retention] unused_environment_hours`, a day unless set; at least an hour.
 fn environment_hours(
     retention: &dagnet_cli::server_config::models::RetentionSection,
@@ -259,6 +297,28 @@ fn environment_hours(
                 .unwrap_or(dagnet_server::launchers::constants::DEFAULT_UNUSED_ENVIRONMENT_HOURS))
         }
     }
+}
+
+/// Runs maintenance, with control retention as its retention step, until the server stops.
+fn maintain(
+    roles: &mut JoinSet<Result<(), ControlError>>,
+    store: &dagnet_store::store::models::ControlStore,
+    (signal, control_retention): (watch::Receiver<bool>, ControlRetention),
+) {
+    let control = store.clone();
+    roles.spawn(async move {
+        run_maintenance(
+            &control,
+            || async { Ok(()) },
+            || async {
+                retain_control(&control, control_retention, &[])
+                    .await
+                    .map(|_| 0)
+            },
+            (|_| {}, log, signal),
+        )
+        .await
+    });
 }
 
 /// Deletes run output past `days` every hour until the server stops.

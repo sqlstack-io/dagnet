@@ -425,6 +425,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonChecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/checks/{binding_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonCheckHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/checks/{binding_key}/results/{event_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonCheckEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/discovered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readDiscovered"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonLocationHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/jobs": {
         parameters: {
             query?: never;
@@ -457,6 +537,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/lost-run-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonLostRunBlocks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/node-errors": {
         parameters: {
             query?: never;
@@ -467,6 +563,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["readPersonRunNodeErrors"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/node-states": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonNodeStates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonCatalogNodes"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -505,6 +633,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/republish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["requestRepublish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/republish/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readRepublish"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/runs": {
         parameters: {
             query?: never;
@@ -513,6 +673,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listPersonRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/checks/{result_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonRunCheckEvidence"];
         put?: never;
         post?: never;
         delete?: never;
@@ -577,6 +753,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["followPersonRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/lost-run-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonLostRunBlocks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -745,6 +937,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["evaluateSelection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/selection/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPastRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/selection/variables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readSelectionVariables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/selection/vocabulary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readSelectionVocabulary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/sensors/{name}/events": {
         parameters: {
             query?: never;
@@ -889,6 +1145,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/platform/problems": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonPlatformProblems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/preferences/{key}": {
         parameters: {
             query?: never;
@@ -933,6 +1205,22 @@ export interface paths {
         put?: never;
         /** What a run request would build now, without queuing it. */
         post: operations["planJobRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/runs/{run_id}/confirm-stopped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmStatementsStopped"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1076,6 +1364,17 @@ export interface components {
         ApiErrorCode: "invalid_request" | "malformed_body" | "wrong_shape" | "body_too_large" | "unsupported_media_type" | "conflict" | "not_checking_in" | "unregistered_instance" | "unreadable_snapshot" | "rate_limited" | "release_mismatch" | "other";
         /** @description A JSON document an asset project declared, shown as it was published. */
         AssetDocument: Record<string, never>;
+        /** @description What an asset location's report says. */
+        AssetHealth: {
+            /** @enum {string} */
+            kind: "heartbeat";
+        } | {
+            /** Format: int64 */
+            generation: number;
+            jobs: components["schemas"]["PoolCapWarning"][];
+            /** @enum {string} */
+            kind: "pool_capped";
+        };
         /** @description A person asks `dgn server` to run a published job now; the server resolves the selectors, never the caller. */
         AssetJobRunRequest: {
             /** @description Leave nodes out of the job with `dgn build` selectors. */
@@ -1097,6 +1396,19 @@ export interface components {
             snapshot?: string | null;
             target: string;
         };
+        /**
+         * @description An asset target's state: its location agent, if it ever had one, still checks in or has gone quiet.
+         * @enum {string}
+         */
+        AssetLocationState: "healthy" | "not_checking_in";
+        /** @description One asset or check of a published snapshot, as a manual run's selectors resolve over it and the node list shows it. */
+        AssetNode: {
+            check: boolean;
+            /** @description Its upstream node keys. */
+            depends_on: string[];
+            key: string;
+            tags: string[];
+        };
         /** @description One node of an asset run. */
         AssetNodeRecord: {
             /** Format: date-time */
@@ -1110,6 +1422,24 @@ export interface components {
             status: string;
             /** Format: int64 */
             warning_count?: number;
+        };
+        /** @description An asset's or check's latest success or failure on the target; a node with neither has no state. */
+        AssetNodeState: {
+            /** Format: date-time */
+            ended_at?: string | null;
+            /** Format: uuid */
+            run_id: string;
+            /** @description `success` or `failed`. */
+            status: string;
+        };
+        /** @description A location agent's check-in as `dgn server` keeps it: the sensor-polling instance and its target. */
+        AssetReport: {
+            /** Format: uuid */
+            event_id: string;
+            health?: components["schemas"]["AssetHealth"];
+            /** Format: uuid */
+            session_id: string;
+            target: string;
         };
         /** @description One event of an asset run, without its payload beyond the node, outcome and reason it names. */
         AssetRunEvent: {
@@ -1223,6 +1553,20 @@ export interface components {
             waiting_for?: components["schemas"]["NodeWait"][];
             worker_stop?: null | components["schemas"]["WorkerStop"];
         };
+        /** @description The values asset selectors take in one snapshot, with how many nodes each selects. */
+        AssetVocabulary: {
+            /** @description Node kinds, `asset` and `check`, with how many of each. */
+            kinds: components["schemas"]["VocabularyEntry"][];
+            /** @description Asset and check names, one node each. */
+            names: components["schemas"]["VocabularyEntry"][];
+            /**
+             * Format: uuid
+             * @description The publication described; `None` before the first one.
+             */
+            snapshot_id?: string | null;
+            /** @description `tag:` values: the assets and checks with each tag. */
+            tags: components["schemas"]["VocabularyEntry"][];
+        };
         /** @description A condition whose latest acknowledgement event marks it handled. */
         AttentionAcknowledgement: {
             /** Format: date-time */
@@ -1272,6 +1616,17 @@ export interface components {
             error: string;
             /** Format: uuid */
             request_id: string;
+        };
+        /** @description Every instance of this location target has missed two check-ins. */
+        BrokenLocation: {
+            /** Format: date-time */
+            last_seen_at: string;
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            target: string;
+            /** @description The host's tier for a target that stopped checking in. */
+            tier: components["schemas"]["ProblemTier"];
         };
         /** @enum {string} */
         BuiltinRole: "viewer" | "operator" | "developer" | "admin";
@@ -1356,6 +1711,22 @@ export interface components {
             since?: string | null;
             status: components["schemas"]["HealthStatus"];
         };
+        /** @description A person's confirmation that a lost run's warehouse statements stopped, which clears every node it still blocks. */
+        ConfirmStoppedRequest: {
+            /** @description Where the person confirmed it, recorded with the confirmation; `api` when not given. */
+            from?: components["schemas"]["ConfirmedFrom"];
+            reason: string;
+        };
+        /**
+         * @description Where a person confirmed a lost run's statements stopped.
+         * @enum {string}
+         */
+        ConfirmedFrom: "ui" | "cli" | "api";
+        /** @description The nodes a confirmation cleared, and whether it was new; a replay clears nothing more. */
+        ConfirmedStopped: {
+            applied: boolean;
+            node_keys: string[];
+        };
         /** @description What the UI needs first: how people sign in, and what this person may see and do. */
         ControlBootstrap: {
             access: components["schemas"]["PersonAccess"];
@@ -1376,6 +1747,10 @@ export interface components {
          * @enum {string}
          */
         ControlCauseCase: "name_lookup" | "unreachable" | "login_rejected" | "no_free_connections" | "restarting" | "pool_exhausted" | "locked" | "session_cut_off" | "other";
+        /** @description An asset's or check's success or failure in one run, as the node states and check results show it. */
+        DecidedNode: components["schemas"]["AssetNodeState"] & {
+            node_key: string;
+        };
         /** @description A declaration's own source as written: a job or group file, a schedule's table, a sensor's decorated function. */
         DeclarationSource: {
             code: string;
@@ -1393,6 +1768,72 @@ export interface components {
             line: number;
             path: string;
         };
+        /** @description The node one item of a discovered set became under one `for_each` asset. */
+        DiscoveredNodeReadback: {
+            /** @description The item's arguments; one that is not a string reads as its JSON text. */
+            args: {
+                [key: string]: string;
+            };
+            asset: string;
+            /** @description The node key, `asset:<asset>[<item>]`. */
+            key: string;
+            /** @description The item's ID, or `*` for the placeholder of a set that never succeeded. */
+            step: string;
+        };
+        /** @description The discovered sets of a target's current snapshot; empty when it saved none. */
+        DiscoveredReadback: {
+            /** Format: int64 */
+            generation: number;
+            /** Format: date-time */
+            published_at: string;
+            sets: components["schemas"]["DiscoveredSetReadback"][];
+            /** Format: uuid */
+            snapshot_id: string;
+        };
+        /** @description One discovered set of the current snapshot, as a deploy reads it back. */
+        DiscoveredSetReadback: {
+            /** @description The `for_each` assets that read the set. */
+            assets: string[];
+            /** Format: int64 */
+            check_every_seconds?: number | null;
+            digest?: string | null;
+            error?: string | null;
+            /** Format: date-time */
+            fetched_at?: string | null;
+            /** Format: int64 */
+            items: number;
+            /** Format: date-time */
+            last_good_at?: string | null;
+            name: string;
+            /** @description The node each served item became under each of `assets`, or each asset's placeholder. */
+            nodes: components["schemas"]["DiscoveredNodeReadback"][];
+            status: components["schemas"]["DiscoveredSetStatus"];
+            /** @description The tags of the result the set serves (its newest, or its last good one), each as text. */
+            tags: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * @description How a set's newest attempt went.
+         * @enum {string}
+         */
+        DiscoveredSetStatus: "ok" | "failed" | "never";
+        /** @description A calendar whose pending past-due times a republish dropped, because its previous definition can't be read; it clears at its next successful tick. */
+        DroppedCalendarTimes: {
+            /** Format: date-time */
+            dropped_at: string;
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            name: string;
+            target: string;
+            /** @description Always `needs_attention`. */
+            tier: components["schemas"]["ProblemTier"];
+            /** @description The times that were due by the republish but never ticked, oldest first. */
+            times: string[];
+            /** Format: uuid */
+            trigger_id: string;
+        };
         /** @description A control database failure as an error response names it: its case and since when it has been failing. */
         ErrorCause: {
             case: components["schemas"]["ControlCauseCase"];
@@ -1407,6 +1848,46 @@ export interface components {
             principal_id: string;
             /** Format: uuid */
             session_id: string;
+        };
+        /** @description The newest load a location reported failing after the current publication. */
+        FailedDeploy_NoExtra: Record<string, never> & {
+            /** Format: date-time */
+            attempted_at: string;
+            error?: string | null;
+            git_revision?: string | null;
+            image_id?: string | null;
+        };
+        /** @description An event webhook this server can't deliver to: since when, and why; its events stay queued. */
+        FailingForwarding: {
+            /** Format: date-time */
+            last_success_at?: string | null;
+            /** @description Such as `Platform event forwarding`. */
+            name: string;
+            reason: string;
+            /** Format: date-time */
+            since: string;
+        };
+        /** @description A checking-in location whose latest report says it is failing, and what it serves instead. */
+        FailingLocation_AssetLocationState: {
+            /** @description What failed, redacted; absent when an older location reported no text. */
+            error?: string | null;
+            /**
+             * Format: date-time
+             * @description When the failure was reported.
+             */
+            failed_at: string;
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            serving?: null | components["schemas"]["SnapshotRecord"];
+            /**
+             * @description An asset target's state: its location agent, if it ever had one, still checks in or has gone quiet.
+             * @enum {string}
+             */
+            state: "healthy" | "not_checking_in";
+            target: string;
+            /** @description Whether the failure stops runs, by the host's tier of `state`. */
+            tier: components["schemas"]["ProblemTier"];
         };
         /** @description A run and the runs its page shows beside it (its group run, member runs, the run it reruns and its reruns), changed since a version. */
         FamilyPage_AssetRunRecord: {
@@ -1700,6 +2181,11 @@ export interface components {
              */
             run_id: string;
         };
+        /** @description A job's own value for a variable. */
+        JobVariableValue: {
+            job: string;
+            value: unknown;
+        };
         /** @description One current target a person may view, with the actions they hold on it. */
         LocationAccess: {
             actions: components["schemas"]["Action"][];
@@ -1707,6 +2193,15 @@ export interface components {
             location_id: string;
             name: string;
             target: string;
+        };
+        /** @description A target's health verdict: its worst open fact and its tier, none when nothing is open. */
+        LocationVerdict_ProblemFact: {
+            /**
+             * @description The open facts the server detects about a target, worst first; a host's own facts take these in the same order.
+             * @enum {string}
+             */
+            fact: "not_checking_in" | "work_refused" | "schedule_overdue" | "trigger_skipped" | "calendar_low" | "calendar_times_dropped" | "sensor_rechecked" | "event_skipped" | "healthy";
+            tier?: null | components["schemas"]["ProblemTier"];
         };
         /** @description A location's report that it is still working on a claimed plan or republish. */
         LocationWorkProgress: {
@@ -1725,6 +2220,55 @@ export interface components {
         LoginModeAnswer: {
             login_mode: components["schemas"]["LoginMode"];
         };
+        /** @description Nodes a lost run blocks while its warehouse statements may still write them, until they clear by themselves or a person confirms its statements stopped. */
+        LostRunBlock: {
+            /**
+             * Format: date-time
+             * @description When the nodes clear by themselves.
+             */
+            clears_at: string;
+            /**
+             * Format: date-time
+             * @description When the scheduler ended the run because its worker was lost.
+             */
+            lost_at: string;
+            node_keys: string[];
+            /**
+             * Format: uuid
+             * @description The lost run.
+             */
+            run_id: string;
+            /** @description The warehouse user its worker connected as, whose query history shows whether its statements stopped, when it reported one. */
+            warehouse_user?: string | null;
+        };
+        /** @description What a run's page offers to confirm stopped: the lost runs still blocking the nodes this run failed for them, and the nodes this run, if lost, still blocks. */
+        LostRunBlocks: {
+            /** @description Each lost run still blocking nodes this run failed with `R015`. */
+            blocked_by: components["schemas"]["LostRunBlock"][];
+            blocking?: null | components["schemas"]["LostRunBlock"];
+        };
+        /** @description A running calendar schedule whose last date is at most a day away, or which has none left. */
+        LowCalendar: {
+            /**
+             * Format: date-time
+             * @description The calendar's last date; absent when none are left.
+             */
+            horizon_end?: string | null;
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            name: string;
+            /**
+             * Format: date-time
+             * @description When the location next works out the calendar's dates.
+             */
+            refresh_at: string;
+            target: string;
+            /** @description Always `needs_attention`. */
+            tier: components["schemas"]["ProblemTier"];
+            /** Format: uuid */
+            trigger_id: string;
+        };
         MutationResponse: {
             applied: boolean;
         };
@@ -1734,6 +2278,8 @@ export interface components {
             name: string;
             role: components["schemas"]["BuiltinRole"];
         };
+        /** @description What a host that shows nothing beside its node states adds to them. */
+        NoExtra: Record<string, never>;
         /** @description One line a node logged with `ctx.log`. */
         NodeLogLine: {
             level: string;
@@ -1777,6 +2323,23 @@ export interface components {
              */
             table_rows?: number | null;
         };
+        /** @description Every current node's state at one version, with what the host shows beside them; `snapshot_id` is null before the first publication. */
+        NodeStatesRecord_AssetNodeState_NoExtra: Record<string, never> & {
+            /** Format: uuid */
+            snapshot_id?: string | null;
+            states: {
+                [key: string]: {
+                    /** Format: date-time */
+                    ended_at?: string | null;
+                    /** Format: uuid */
+                    run_id: string;
+                    /** @description `success` or `failed`. */
+                    status: string;
+                };
+            };
+            /** Format: int64 */
+            version: number;
+        };
         /** @description A node a claimed run waits for and the run holding it, unnamed when that run is in another location or target. */
         NodeWait: {
             /** @description The holding run's job, in a run listing; absent for a run of no job, a holder that isn't named, and in the run's log. */
@@ -1791,6 +2354,20 @@ export interface components {
             /** Format: uuid */
             run_id?: string | null;
             status?: null | components["schemas"]["RunStatus"];
+        };
+        /** @description One report as the server received it. */
+        Observation_AssetReport: {
+            /** Format: date-time */
+            received_at: string;
+            /** @description A location agent's check-in as `dgn server` keeps it: the sensor-polling instance and its target. */
+            report: {
+                /** Format: uuid */
+                event_id: string;
+                health?: components["schemas"]["AssetHealth"];
+                /** Format: uuid */
+                session_id: string;
+                target: string;
+            };
         };
         /** @description A failed run reruns from failure up to `retries` times, each `retry_delay_seconds` after the last ended. */
         OnFailure: {
@@ -1932,6 +2509,20 @@ export interface components {
          * @enum {string}
          */
         OutputStream: "stdout" | "stderr";
+        /** @description A running schedule whose next tick is more than 30 seconds late. */
+        OverdueTick: {
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            name: string;
+            /** Format: date-time */
+            scheduled_for: string;
+            target: string;
+            /** @description Always `needs_attention`. */
+            tier: components["schemas"]["ProblemTier"];
+            /** Format: uuid */
+            trigger_id: string;
+        };
         /**
          * @description What a schedule tick or sensor request does while a run of the same job is active; people's requests always queue.
          * @enum {string}
@@ -1954,6 +2545,14 @@ export interface components {
         PasswordSessionResponse: {
             csrf_token: string;
             identity: components["schemas"]["SessionIdentity"];
+        };
+        /** @description The past runs read, each by the ID as given, or why one can't be: too short, unknown or ambiguous. */
+        PastRunsRead_Value: {
+            error?: string | null;
+            /** @description Each run by the ID as given; empty when `error` is set. */
+            runs: {
+                [key: string]: unknown;
+            };
         };
         /** @description The events a paused sensor hasn't handled: what it catches up on, or skips, when it's turned on. */
         PausedBacklog: {
@@ -1988,6 +2587,20 @@ export interface components {
         PersonCreated: {
             /** Format: uuid */
             principal_id: string;
+        };
+        /** @description A target's health as people read it: its state, computed only here, and the newest observations it was computed from. */
+        PersonLocationHealth_AssetLocationState_ProblemFact_NoExtra_AssetReport_NoExtra: Record<string, never> & {
+            failed_deploy?: null | components["schemas"]["FailedDeploy_NoExtra"];
+            /** @description Newest first, with this server's pool-cap warning on the current snapshot. */
+            observations: components["schemas"]["Observation_AssetReport"][];
+            release_refusal?: null | components["schemas"]["ReleaseRefusal"];
+            /**
+             * @description An asset target's state: its location agent, if it ever had one, still checks in or has gone quiet.
+             * @enum {string}
+             */
+            state: "healthy" | "not_checking_in";
+            /** @description The target's health as every page shows it: its worst open fact, and whether it stops runs. */
+            verdict: components["schemas"]["LocationVerdict_ProblemFact"];
         };
         /** @description A stored platform event a person may see; the location target is absent for server-wide events. */
         PersonPlatformEvent: {
@@ -2324,6 +2937,55 @@ export interface components {
             started_generation: number;
             target: string;
         };
+        /** @description Problems derived from live state when read; nothing here is stored. */
+        PlatformProblems_AssetLocationState_NoExtra: Record<string, never> & {
+            broken_locations: components["schemas"]["BrokenLocation"][];
+            /** @description Calendars whose pending times a republish dropped, until their next successful tick. */
+            dropped_calendar_times?: components["schemas"]["DroppedCalendarTimes"][];
+            /** @description This server's event webhooks that can't deliver, until one delivers again. */
+            failing_forwarding?: components["schemas"]["FailingForwarding"][];
+            /** @description Checking-in locations whose latest report says they are failing. */
+            failing_locations?: components["schemas"]["FailingLocation_AssetLocationState"][];
+            /** @description Running calendar schedules whose dates run out within a day. */
+            low_calendars?: components["schemas"]["LowCalendar"][];
+            overdue_ticks: components["schemas"]["OverdueTick"][];
+            /** @description Sensors checked again from scratch because their last check can't be read, until a check completes. */
+            rechecked_sensors?: components["schemas"]["RecheckedSensor"][];
+            scheduler_leader: boolean;
+            /**
+             * Format: int64
+             * @description How many times a server has taken the lease; absent until a server first leads.
+             */
+            scheduler_lease_epoch?: number | null;
+            /**
+             * Format: date-time
+             * @description When the last scheduler lease ran out, or will run out; absent until a server first leads.
+             */
+            scheduler_lease_expires_at?: string | null;
+            /**
+             * Format: uuid
+             * @description The server that holds, or last held, the scheduler lease; absent until a server first leads.
+             */
+            scheduler_lease_holder?: string | null;
+            /** @description Servers that checked in within the last few minutes, newest first. */
+            servers?: components["schemas"]["ServerCheckIn"][];
+            /** @description Stored events webhook delivery or a platform sensor skipped because this server can't read them, while they are kept and still can't be read. */
+            skipped_events?: components["schemas"]["SkippedEvent"][];
+            /** @description Triggers skipped because their stored job or pinned snapshot can't be read, until their location publishes again. */
+            skipped_triggers?: components["schemas"]["SkippedTrigger"][];
+        };
+        /** @description A job or group asking for more of a pool than this server's cap, so it runs alone in that pool. */
+        PoolCapWarning: {
+            /** Format: int32 */
+            amount: number;
+            /** Format: int32 */
+            cap: number;
+            job_key: string;
+            kind: components["schemas"]["RunKind"];
+            /** @description Such as "job X takes 3 of pool warehouse_heavy; this server caps it at 1, so it runs alone in that pool". */
+            message: string;
+            pool: string;
+        };
         /** @description A pool a job takes: its slots, the pool's limit, and the other jobs and groups taking it. */
         PoolUse: {
             /**
@@ -2360,6 +3022,16 @@ export interface components {
          * @enum {string}
          */
         PrincipalKind: "person" | "service";
+        /**
+         * @description The open facts the server detects about a target, worst first; a host's own facts take these in the same order.
+         * @enum {string}
+         */
+        ProblemFact: "not_checking_in" | "work_refused" | "schedule_overdue" | "trigger_skipped" | "calendar_low" | "calendar_times_dropped" | "sensor_rechecked" | "event_skipped" | "healthy";
+        /**
+         * @description How serious a location's open problem is: whether its runs can happen at all.
+         * @enum {string}
+         */
+        ProblemTier: "stops_runs" | "needs_attention";
         /** @description Code that injects a provider: a node (keyed `kind:name`), an `event_exporter` or a `sink`. */
         ProviderConsumer: {
             kind: string;
@@ -2495,6 +3167,27 @@ export interface components {
             kind: "not_before";
             time: string;
             timezone: string;
+        };
+        /** @description A sensor whose last check, recorded by an earlier release, can't be read, so it is checked again from scratch; it clears once a check completes. */
+        RecheckedSensor: {
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            name: string;
+            /** Format: date-time */
+            rechecked_at: string;
+            target: string;
+            /** @description Always `needs_attention`. */
+            tier: components["schemas"]["ProblemTier"];
+            /** Format: uuid */
+            trigger_id: string;
+        };
+        /** @description The server's newest refusal of a location that runs another release than the server. */
+        ReleaseRefusal: {
+            /** @description The refusal the location received, naming both releases. */
+            reason: string;
+            /** Format: date-time */
+            refused_at: string;
         };
         /**
          * @description Where a republish request stands.
@@ -2786,6 +3479,100 @@ export interface components {
             /** Format: int64 */
             storage_id: number;
         };
+        /** @description The nodes a selection picks in the current publication, or why the host refuses the selectors. */
+        SelectionEvaluation: {
+            /**
+             * Format: int64
+             * @description How many of them are audits, for a host that has them.
+             */
+            audits?: number;
+            /**
+             * Format: int64
+             * @description Every selected node and audit, across all pages.
+             */
+            count: number;
+            error?: null | components["schemas"]["SelectionProblem"];
+            /** @description One page of the selected `kind:name` keys, sorted. */
+            keys: string[];
+            /**
+             * Format: int32
+             * @description The offset of the next page, when there is one.
+             */
+            next_offset?: number | null;
+            /**
+             * Format: uuid
+             * @description The publication evaluated; `None` before the first one.
+             */
+            snapshot_id?: string | null;
+        };
+        /** @enum {string} */
+        SelectionField: "select" | "exclude";
+        /** @description One selector token in the request's `select` or `exclude` text. */
+        SelectionLocation: {
+            /** Format: int32 */
+            end: number;
+            field: components["schemas"]["SelectionField"];
+            /**
+             * Format: int32
+             * @description Where the token starts and ends in its field, in UTF-16 code units, as JavaScript indexes strings.
+             */
+            start: number;
+            token: string;
+        };
+        /** @description Why the host refuses a selection, where, and what might have been meant. */
+        SelectionProblem: {
+            /** @description The selector error code, such as `S007`; `None` when the selection as a whole is refused. */
+            code?: string | null;
+            /** @description The host's own help line, such as "did you mean 'orders'?". */
+            help?: string | null;
+            location?: null | components["schemas"]["SelectionLocation"];
+            message: string;
+            refused?: null | components["schemas"]["SelectionRefusal"];
+            /** @description Replacements for that whole token, closest first. */
+            suggestions: string[];
+        };
+        /** @description One refused comma part: its exact text and position in the token, its selector type and value. */
+        SelectionRefusal: {
+            /**
+             * Format: int32
+             * @description Which comma part of the token it is, from 0.
+             */
+            index: number;
+            /** @description The part as typed, such as `+tag:finanse`. */
+            part: string;
+            /** @description The selector type, such as `tag`, `name`, or a node type such as `asset`. */
+            type: string;
+            /** @description The value the part names, without its type prefix or `+` markers, such as `finanse`. */
+            value: string;
+        };
+        /** @description One variable: what declares it, each value set for it, and how many nodes read it by name. */
+        SelectionVariable: {
+            /** @description The only values it takes, when its declaration lists them; withheld like a value. */
+            allowed?: unknown[] | null;
+            /** @description The project declares it; false for one only a target or job sets, or a node reads. */
+            declared: boolean;
+            description?: string | null;
+            /** @description The jobs whose settings set it. */
+            jobs: components["schemas"]["JobVariableValue"][];
+            name: string;
+            project_default?: unknown;
+            /** @description Nodes that read it by name. */
+            read_by: number;
+            /** @description Its value on this target, which overrides the project's. */
+            target_value?: unknown;
+        };
+        /** @description The project's variables on a target, as a plan offers them after `--vars`. */
+        SelectionVariables: {
+            /** @description Python nodes that may read any variable through `ctx.vars`. */
+            any_readers: number;
+            /**
+             * Format: uuid
+             * @description The publication described; `None` before the first one.
+             */
+            snapshot_id?: string | null;
+            /** @description By name. */
+            variables: components["schemas"]["SelectionVariable"][];
+        };
         /** @description A paused sensor that a change would turn on with missed events and neither a `resume` nor an `on_resume` to say what to do with them. */
         SensorChoiceNeeded: {
             /** @description Counted up to 1,000. */
@@ -2815,6 +3602,20 @@ export interface components {
          * @enum {string}
          */
         SensorResume: "catch_up" | "skip";
+        /** @description A server as its newest heartbeat describes it. */
+        ServerCheckIn: {
+            /** Format: date-time */
+            last_seen_at: string;
+            /** @description Whether it runs a scheduler; absent for servers that predate reporting it. */
+            scheduler?: boolean | null;
+            /**
+             * Format: uuid
+             * @description The ID it checks in and holds the scheduler lease under.
+             */
+            server_id: string;
+            /** @description Its software version; absent for servers that predate reporting it. */
+            version?: string | null;
+        };
         /** @description How long the server keeps each kind of record; null where it keeps them until they are removed. */
         ServerRetention: {
             /** Format: int64 */
@@ -2835,6 +3636,16 @@ export interface components {
              * @description Finished runs per location target that keep their logs.
              */
             run_logs_kept?: number | null;
+            /**
+             * Format: int64
+             * @description Days the control database keeps a finished run and its node statuses.
+             */
+            run_summary_days?: number | null;
+            /**
+             * Format: int64
+             * @description Days the control database keeps the scheduler's events that name no kept run.
+             */
+            scheduler_event_days?: number | null;
             /** Format: int64 */
             sensor_evaluation_days?: number | null;
             /**
@@ -2936,6 +3747,31 @@ export interface components {
             /** Format: uuid */
             session_id: string;
         };
+        /** @description A stored event webhook delivery or a platform sensor skipped because this server can't read it; it clears once the event can be read or is pruned. */
+        SkippedEvent: {
+            /** Format: uuid */
+            event_id: string;
+            /** @description The stored type, such as `platform_run_failed`. */
+            event_type: string;
+            /**
+             * Format: uuid
+             * @description The location target the event concerns; absent when it names none that can be read.
+             */
+            location_id?: string | null;
+            location_name?: string | null;
+            /** @description Why the event couldn't be read. */
+            reason: string;
+            /**
+             * Format: date-time
+             * @description When it was first skipped.
+             */
+            skipped_at: string;
+            /** Format: int64 */
+            storage_id: number;
+            target?: string | null;
+            /** @description Always `needs_attention`, by `LocationFact::problem_tier`. */
+            tier: components["schemas"]["ProblemTier"];
+        };
         /** @description Dismisses the problem of one stored event webhooks and sensors skipped because it can't be read; an event ID applies once. */
         SkippedEventDismissalRequest: {
             /** Format: uuid */
@@ -2945,6 +3781,37 @@ export interface components {
              * @description The skipped stored event's storage ID, as the problem lists it.
              */
             storage_id: number;
+        };
+        /** @description A trigger the scheduler skips because its stored job or pinned snapshot can't be read, or a sensor whose check failed; it clears once its location publishes again or, for a sensor, a later check completes. */
+        SkippedTrigger: {
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            name: string;
+            reason: string;
+            /**
+             * Format: date-time
+             * @description When it was first skipped for this snapshot.
+             */
+            skipped_at: string;
+            target: string;
+            /** @description Always `needs_attention`. */
+            tier: components["schemas"]["ProblemTier"];
+            /** Format: uuid */
+            trigger_id: string;
+        };
+        /** @description Immutable publication metadata. Generations increase independently per location and target. */
+        SnapshotRecord: {
+            /** Format: int64 */
+            generation: number;
+            /** Format: uuid */
+            location_id: string;
+            manifest_digest: string;
+            /** Format: date-time */
+            published_at: string;
+            /** Format: uuid */
+            snapshot_id: string;
+            target: string;
         };
         /** @description A group member's time of day: for `start_by`, when it starts whether or not the members it runs after have ended; for `not_before`, the earliest it starts; both in a group run a schedule or sensor started. */
         StartBy: {
@@ -3103,6 +3970,12 @@ export interface components {
             run_id: string;
         };
         Value: unknown;
+        /** @description One selector value and the number of nodes it selects. */
+        VocabularyEntry: {
+            /** Format: int64 */
+            count: number;
+            value: string;
+        };
         /** @description One reason a member waits: `from_node` of `upstream_job` feeds its `to_node`, directly or through nodes no member selects. */
         WaitReason: {
             from_node: string;
@@ -4360,6 +5233,214 @@ export interface operations {
             };
         };
     };
+    listPersonChecks: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An ETag from an earlier response; 304 while every check's newest result is unchanged */
+                "If-None-Match"?: string | null;
+            };
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest success or failure of every check */
+            200: {
+                headers: {
+                    /** @description "<snapshot_id>:<digest of the body>", or "<digest>" before the first publication */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecidedNode"][];
+                };
+            };
+            /** @description Unchanged since the If-None-Match ETag */
+            304: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readPersonCheckHistory: {
+        parameters: {
+            query?: {
+                /** @description Maximum results, newest first; defaults to 50, capped at 1000 */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                binding_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Empty for an unknown check */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecidedNode"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readPersonCheckEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                binding_key: string;
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Null: asset checks keep no rows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readDiscovered: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["DiscoveredReadback"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readPersonLocationHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description This target's state and the newest check-ins of its location agent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonLocationHealth_AssetLocationState_ProblemFact_NoExtra_AssetReport_NoExtra"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     listPersonJobs: {
         parameters: {
             query?: never;
@@ -4443,6 +5524,44 @@ export interface operations {
             };
         };
     };
+    listPersonLostRunBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every lost run still blocking nodes on the target, the oldest loss first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LostRunBlock"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     readPersonRunNodeErrors: {
         parameters: {
             query?: never;
@@ -4485,6 +5604,95 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    readPersonNodeStates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every current node's latest success or failure at the state version node_status events continue from */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeStatesRecord_AssetNodeState_NoExtra"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    listPersonCatalogNodes: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description An ETag from an earlier response; 304 when the snapshot is unchanged */
+                "If-None-Match"?: string | null;
+            };
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every asset and check of the current snapshot without its state, which node-states serves; empty before the first publication */
+            200: {
+                headers: {
+                    /** @description "<snapshot_id>"; absent before the first publication */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetNode"][];
+                };
+            };
+            /** @description Unchanged since the If-None-Match ETag */
+            304: {
+                headers: {
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
             };
         };
     };
@@ -4568,6 +5776,110 @@ export interface operations {
             };
         };
     };
+    requestRepublish: {
+        parameters: {
+            query?: {
+                /** @description Seconds to wait for the new snapshot or the publish error, at most 60; 0 or absent returns at once */
+                wait?: number;
+            };
+            header: {
+                "x-dgn-csrf": string;
+            };
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonWorkRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepublishStatus"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description The location isn't checking in */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readRepublish: {
+        parameters: {
+            query?: {
+                /** @description Seconds to wait while the republish is pending, at most 60 */
+                wait?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["RepublishStatus"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     listPersonRuns: {
         parameters: {
             query?: {
@@ -4620,6 +5932,54 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiErrorBody"];
                 };
+            };
+        };
+    };
+    readPersonRunCheckEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+                /** @description One check result of this run */
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rows the run kept of the check's result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run or check result not found; asset checks keep no rows */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4804,6 +6164,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AssetRunFollow"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Run not found for a person who may view the whole target */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readPersonLostRunBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lost runs still blocking nodes the run failed with R015, and the nodes it still blocks if it is lost itself */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LostRunBlocks"];
                 };
             };
             /** @description Session rejected */
@@ -5383,6 +6789,177 @@ export interface operations {
             };
         };
     };
+    evaluateSelection: {
+        parameters: {
+            query?: {
+                /** @description Space-separated selectors, as `dgn build -s` takes them; empty selects every node */
+                select?: string;
+                /** @description Space-separated selectors, as `--exclude` takes them */
+                exclude?: string;
+                /** @description Sorted keys to skip */
+                offset?: number;
+                /** @description Page size; defaults to 1,000, clamped to 1..10,000 */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The selected keys, or why the selectors are refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionEvaluation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readPastRuns: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated run IDs, each full or a unique prefix of at least 8 characters */
+                ids?: string;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Asset selectors name no past runs: empty for no IDs, otherwise an error */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PastRunsRead_Value"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readSelectionVariables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Empty: asset projects declare no variables */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionVariables"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readSelectionVocabulary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetVocabulary"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     readPersonSensorEvents: {
         parameters: {
             query?: never;
@@ -5795,6 +7372,33 @@ export interface operations {
             };
         };
     };
+    readPersonPlatformProblems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Live scheduler state, and locations that went quiet, late ticks and trigger problems of targets the person lists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformProblems_AssetLocationState_NoExtra"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     setPreference: {
         parameters: {
             query?: never;
@@ -5913,6 +7517,58 @@ export interface operations {
                 };
             };
             /** @description No such job, or selectors that leave nothing or drop an upstream asset */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    confirmStatementsStopped: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf": string;
+            };
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmStoppedRequest"];
+            };
+        };
+        responses: {
+            /** @description The nodes the confirmation cleared; replaying it returns them again with applied false */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmedStopped"];
+                };
+            };
+            /** @description The run wasn't found, wasn't lost, no longer blocks a node, or the reason is empty */
             400: {
                 headers: {
                     [name: string]: unknown;

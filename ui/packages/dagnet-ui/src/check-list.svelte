@@ -9,14 +9,26 @@
 	import type { Resource } from '@sqlstack/ui-kit/list/resource';
 	import { checkOutcomeLabel, checkOutcomeTone, checkValue, ignoredFailure, kindLabel, outcomeOf, type CheckRow } from './checks';
 
-	let { checks, filtered, now, opensCheck, openRow, to, details }: {
+	/** The four attributes of an audit-style check, which `details` draws by default. */
+	const AUDIT_COLUMNS: TableColumn[] = [
+		{ id: 'node', label: 'Attached to', width: '17%' },
+		{ id: 'severity', label: 'Severity', width: '80px' },
+		{ id: 'phase', label: 'Scope', width: '120px', truncate: false },
+		{ id: 'mode', label: 'Result type', width: '110px', truncate: false }
+	];
+
+	let { checks, filtered, now, opensCheck, openRow, to, details, detailColumns = AUDIT_COLUMNS, results = true }: {
 		checks: Resource<C[]>;
 		filtered: C[];
 		now: number;
 		opensCheck: (id: string) => boolean;
 		openRow: (event: MouseEvent, path: string) => void;
 		to: (path: string) => string;
+		/** One cell per detail column. */
 		details: Snippet<[C]>;
+		detailColumns?: TableColumn[];
+		/** Show each check's violations or measured value; off for checks that only pass or fail. */
+		results?: boolean;
 	} = $props();
 	const all = $derived(checks.data ?? []);
 	const hasRecent = $derived(all.some((c) => c.recentOutcomes !== null));
@@ -29,11 +41,8 @@
 		// than cutting, so together the columns fit a 1,440 px window without scrolling sideways.
 		{ id: 'check', label: 'Check', minWidth: 260 },
 		{ id: 'outcome', label: 'Outcome', width: '145px', truncate: false },
-		{ id: 'node', label: 'Attached to', width: '17%' },
-		{ id: 'severity', label: 'Severity', width: '80px' },
-		{ id: 'phase', label: 'Scope', width: '120px', truncate: false },
-		{ id: 'mode', label: 'Result type', width: '110px', truncate: false },
-		{ id: 'result', label: 'Result', width: '80px', align: 'right' },
+		...detailColumns,
+		...(results ? [{ id: 'result', label: 'Result', width: '80px', align: 'right' as const }] : []),
 		...(hasRecent ? [{ id: 'recent', label: 'Recent', width: '100px' }] : []),
 		{ id: 'checked', label: 'Last checked', width: '110px' }
 	]);
@@ -57,7 +66,7 @@
 				{#if ignoredFailure(c)}<span class="ignored" title="Its build let this failure through instead of stopping: audit failures don't stop that job">ignored</span>{/if}
 			</td>
 			{@render details(c)}
-			<td class="num" style:color={o === 'pass' ? 'var(--muted-foreground)' : checkOutcomeTone[o]}>{checkValue(c.latest, c.evaluationMode)}</td>
+			{#if results}<td class="num" style:color={o === 'pass' ? 'var(--muted-foreground)' : checkOutcomeTone[o]}>{checkValue(c.latest, c.evaluationMode)}</td>{/if}
 			{#if hasRecent}<td><span class="mini-strip">{#each (c.recentOutcomes ?? []).slice(-RECENT_SHOWN) as r, i (i)}<i style:background={checkOutcomeTone[r]}></i>{/each}</span></td>{/if}
 			<td><RelativeTime value={formatAgo(c.latest?.evaluatedAt, now)} exact={formatStamp(c.latest?.evaluatedAt)} /></td>
 		</tr>

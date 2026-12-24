@@ -585,6 +585,22 @@ pub struct CachedJson {
     pub etag: Option<String>,
     pub body: axum::body::Bytes,
 }
+/// One result of one check of a target.
+#[derive(Debug, Deserialize)]
+pub(crate) struct CheckResultPath {
+    pub(crate) location_id: Uuid,
+    pub(crate) target: String,
+    pub(crate) binding_key: String,
+    pub(crate) event_id: Uuid,
+}
+/// One check result of one run.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RunCheckResultPath {
+    pub(crate) location_id: Uuid,
+    pub(crate) target: String,
+    pub(crate) run_id: Uuid,
+    pub(crate) result_id: String,
+}
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReadQuery {
@@ -687,6 +703,10 @@ pub struct ServerRetention {
     pub heartbeat_days: Option<i64>,
     pub location_health_days: Option<i64>,
     pub sensor_evaluation_days: Option<i64>,
+    /// Days the control database keeps a finished run and its node statuses.
+    pub run_summary_days: Option<i64>,
+    /// Days the control database keeps the scheduler's events that name no kept run.
+    pub scheduler_event_days: Option<i64>,
 }
 
 /// Who asks for or reads a republish: the signed-in person, or no one on a request `AnonymousRepublisher` marks; any other request is refused before the handler runs.
@@ -868,6 +888,9 @@ pub(crate) struct PublicationApproval {
         crate::api::_helpers::transport::asset_runs::follow_run,
         crate::api::_helpers::transport::asset_runs::request_job,
         crate::api::_helpers::transport::asset_runs::plan_job,
+        crate::api::_helpers::transport::asset_runs::run_lost_run_blocks,
+        crate::api::_helpers::transport::asset_runs::target_lost_run_blocks,
+        crate::api::_helpers::transport::asset_runs::confirm_stopped,
         crate::api::_helpers::transport::asset_reads::jobs,
         crate::api::_helpers::transport::asset_reads::roles,
         crate::api::_helpers::transport::asset_reads::providers,
@@ -875,7 +898,20 @@ pub(crate) struct PublicationApproval {
         crate::api::_helpers::transport::asset_reads::triggers,
         crate::api::_helpers::transport::asset_reads::sensor_state,
         crate::api::_helpers::transport::asset_reads::job,
-        crate::api::_helpers::transport::asset_reads::sensor_events
+        crate::api::_helpers::transport::asset_reads::sensor_events,
+        crate::api::_helpers::transport::asset_reads::discovered,
+        crate::api::_helpers::transport::asset_reads::nodes,
+        crate::api::_helpers::transport::asset_reads::node_states,
+        crate::api::_helpers::transport::asset_checks::checks,
+        crate::api::_helpers::transport::asset_checks::check_history,
+        crate::api::_helpers::transport::asset_checks::check_evidence,
+        crate::api::_helpers::transport::asset_checks::run_check_evidence,
+        crate::api::_helpers::transport::asset_selection::evaluate,
+        crate::api::_helpers::transport::asset_selection::vocabulary,
+        crate::api::_helpers::transport::asset_selection::variables,
+        crate::api::_helpers::transport::asset_selection::past_runs,
+        crate::api::_helpers::transport::asset_health::problems,
+        crate::api::_helpers::transport::asset_health::health
     ),
     components(schemas(
         crate::access::models::PersonAccess,

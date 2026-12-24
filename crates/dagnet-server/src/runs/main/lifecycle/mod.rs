@@ -10,6 +10,7 @@ pub mod lost_run_blocks;
 pub mod node_changes_in;
 pub mod node_warnings;
 pub mod queue_members;
+pub mod read_person_lost_run_blocks;
 pub mod replace_queued_retries;
 pub mod run_family_in;
 pub mod run_nodes_in;
