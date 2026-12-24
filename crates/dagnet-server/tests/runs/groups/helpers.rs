@@ -1314,3 +1314,50 @@ pub(crate) async fn member_not_waiting_for_one(
         .not_waited_for;
     (jobs, waited, recorded, products.request.run_id)
 }
+
+/// A run of `chain_retried`, whose policy retries it once at once, over customers, inventory and orders: it starts, an operator asks it to cancel `cancel_requests` times, its nodes end as `outcomes` in that order and it ends as `run_outcome`. The nodes of the retry claimed next, if any.
+pub(crate) async fn retried_after_cancels(
+    store: &ControlStore,
+    (outcomes, run_outcome, cancel_requests): ([NodeOutcome; 3], RunOutcome, usize),
+) -> Vec<String> {
+    let (lease, (location_id, snapshot_id), (context, _)) = setup(store).await;
+    let source = FakeRequest {
+        job_key: Some("chain_retried".into()),
+        ..fake_request(
+            (location_id, snapshot_id),
+            1,
+            0,
+            &["customers", "inventory", "orders"],
+        )
+    };
+    queue_fake(store, std::slice::from_ref(&source)).await;
+    let scope = Some((location_id, TARGET));
+    let claim = claim_next_run::<FakeHost>(store, &lease, &BTreeMap::new(), scope)
+        .await
+        .expect("claim")
+        .expect("source run");
+    report(store, &claim, FakeChange::Started).await;
+    for _ in 0..cancel_requests {
+        let cancel = crate::runs::test_types::FakeChangeRequest {
+            event_id: Uuid::now_v7(),
+            run_id: source.run_id,
+            claim_id: None,
+            change: FakeChange::CancelRequested {
+                actor: context.actor.clone(),
+                reason: "Stop".into(),
+            },
+        };
+        apply(store, RunAuthority::Operator(&context), &cancel)
+            .await
+            .expect("cancel");
+    }
+    for (node, outcome) in source.selection.iter().zip(outcomes) {
+        report(store, &claim, node_finished(node, outcome)).await;
+    }
+    report(store, &claim, member_finished(run_outcome)).await;
+    claim_next_run::<FakeHost>(store, &lease, &BTreeMap::new(), scope)
+        .await
+        .expect("look for a retry")
+        .map(|retry| retry.request.selection.into_iter().collect())
+        .unwrap_or_default()
+}

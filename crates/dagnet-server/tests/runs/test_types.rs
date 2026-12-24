@@ -581,3 +581,11 @@ pub(crate) struct NotWaitedForTestCase {
     pub(crate) expected_first: Vec<&'static str>,
     pub(crate) expected_not_waited_for: (&'static str, dagnet_server::groups::models::RunStatus),
 }
+
+pub(crate) struct CancelledRetryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) outcomes: [NodeOutcome; 3],
+    pub(crate) run_outcome: RunOutcome,
+    pub(crate) cancel_requests: usize,
+    pub(crate) expected_retried: Vec<&'static str>,
+}

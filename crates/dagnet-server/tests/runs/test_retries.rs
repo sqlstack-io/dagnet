@@ -1,9 +1,10 @@
-//! A job's retry policy reruns its failed run until the retries are spent, a retry waits out its delay, and cancelling a waiting retry ends the chain.
+//! A job's retry policy reruns its failed run until the retries are spent, a retry waits out its delay, cancelling a waiting retry ends the chain, and a run a person cancelled isn't retried.
 
-use crate::runs::groups_helpers::retry_job_runs;
-use crate::runs::test_types::RetryChainTestCase;
+use crate::runs::groups_helpers::{retried_after_cancels, retry_job_runs};
+use crate::runs::test_types::{CancelledRetryTestCase, RetryChainTestCase};
 use crate::store_helpers::{close_test_store, open_test_store, run};
 use crate::store_test_types::Backend;
+use dagnet_server::runs::models::{NodeOutcome, RunOutcome};
 
 #[test]
 fn given_a_job_with_a_retry_policy_when_its_runs_fail_then_retries_rerun_it_until_spent_or_cancelled()
@@ -66,5 +67,91 @@ fn given_a_job_with_a_retry_policy_when_its_runs_fail_then_retries_rerun_it_unti
             );
             close_test_store(fixture).await;
         });
+    }
+}
+
+#[test]
+fn given_cancelled_nodes_when_a_job_retries_then_only_runs_nobody_cancelled_retry_and_they_retry_every_unfinished_node()
+ {
+    let test_cases = [
+        CancelledRetryTestCase {
+            description: "a person cancels mid-chain",
+            outcomes: [
+                NodeOutcome::Success,
+                NodeOutcome::Cancelled,
+                NodeOutcome::Cancelled,
+            ],
+            run_outcome: RunOutcome::Cancelled,
+            cancel_requests: 1,
+            expected_retried: vec![],
+        },
+        CancelledRetryTestCase {
+            description: "a person cancels after a failure",
+            outcomes: [
+                NodeOutcome::Success,
+                NodeOutcome::Failed,
+                NodeOutcome::Cancelled,
+            ],
+            run_outcome: RunOutcome::Failed,
+            cancel_requests: 1,
+            expected_retried: vec![],
+        },
+        CancelledRetryTestCase {
+            description: "a failed run nobody cancelled retries its cancelled node too",
+            outcomes: [
+                NodeOutcome::Failed,
+                NodeOutcome::Cancelled,
+                NodeOutcome::Cancelled,
+            ],
+            run_outcome: RunOutcome::Failed,
+            cancel_requests: 0,
+            expected_retried: vec!["customers", "inventory", "orders"],
+        },
+        CancelledRetryTestCase {
+            description: "a run with a success nobody cancelled retries failed and cancelled nodes",
+            outcomes: [
+                NodeOutcome::Success,
+                NodeOutcome::Failed,
+                NodeOutcome::Cancelled,
+            ],
+            run_outcome: RunOutcome::Failed,
+            cancel_requests: 0,
+            expected_retried: vec!["inventory", "orders"],
+        },
+        CancelledRetryTestCase {
+            description: "a stopped worker with only cancelled nodes left retries them",
+            outcomes: [
+                NodeOutcome::Success,
+                NodeOutcome::Cancelled,
+                NodeOutcome::Cancelled,
+            ],
+            run_outcome: RunOutcome::Failed,
+            cancel_requests: 0,
+            expected_retried: vec!["inventory", "orders"],
+        },
+    ];
+    for test_case in test_cases {
+        for backend in [Backend::Sqlite, Backend::Postgres] {
+            run(async {
+                let Some(fixture) = open_test_store(backend).await else {
+                    return;
+                };
+                let retried = retried_after_cancels(
+                    &fixture.store,
+                    (
+                        test_case.outcomes,
+                        test_case.run_outcome,
+                        test_case.cancel_requests,
+                    ),
+                )
+                .await;
+                assert_eq!(
+                    retried, test_case.expected_retried,
+                    "{}",
+                    test_case.description
+                );
+                close_test_store(fixture).await;
+            });
+        }
     }
 }
