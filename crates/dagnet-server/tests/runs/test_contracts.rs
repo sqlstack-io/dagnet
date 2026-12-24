@@ -18,6 +18,8 @@ mod test_group_admission;
 mod test_group_dependencies;
 #[path = "test_group_finish.rs"]
 mod test_group_finish;
+#[path = "test_group_member_waits.rs"]
+mod test_group_member_waits;
 #[path = "test_group_overlap.rs"]
 mod test_group_overlap;
 #[path = "test_group_retries.rs"]

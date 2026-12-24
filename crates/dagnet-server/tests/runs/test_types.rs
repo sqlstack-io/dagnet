@@ -175,6 +175,9 @@ pub(crate) struct FakeRecord {
     /// Where a queued run stands and what holds it back, as the queue listing describes it.
     #[serde(skip)]
     pub(crate) queue: Option<dagnet_server::runs::models::RunQueueState>,
+    /// The upstream members a group member doesn't wait for, as they stood when it started.
+    #[serde(skip)]
+    pub(crate) not_waited_for: Vec<dagnet_server::group_outcomes::models::NotWaitedFor>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -570,4 +573,11 @@ pub(crate) struct GroupChildLimitTestCase {
     pub(crate) backend: crate::store_test_types::Backend,
     pub(crate) expected_claimed_together: usize,
     pub(crate) expected_jobs: Vec<&'static str>,
+}
+
+pub(crate) struct NotWaitedForTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_first: Vec<&'static str>,
+    pub(crate) expected_not_waited_for: (&'static str, dagnet_server::groups::models::RunStatus),
 }

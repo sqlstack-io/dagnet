@@ -1252,3 +1252,65 @@ pub(crate) async fn members_sharing_one_slot(
     jobs.sort_unstable();
     (together, slots, jobs)
 }
+
+/// The members a worker claims now, by job.
+async fn claim_ready(
+    store: &ControlStore,
+    lease: &SchedulerLease,
+    location_id: Uuid,
+) -> BTreeMap<String, FakeClaim> {
+    advance(store, lease, location_id).await;
+    let mut claimed = BTreeMap::new();
+    for _ in 0..3 {
+        let Some(claim) =
+            claim_next_run::<FakeHost>(store, lease, &BTreeMap::new(), Some((location_id, TARGET)))
+                .await
+                .expect("claim")
+        else {
+            break;
+        };
+        claimed.insert(claim.request.job_key.clone().unwrap_or_default(), claim);
+    }
+    claimed
+}
+
+/// A group whose `orders_job` runs after `staging_job` and doesn't wait for `products_job`: the jobs claimed first, whether orders waited while only products had failed, and what orders records of products once it starts, with products' run ID.
+pub(crate) async fn member_not_waiting_for_one(
+    store: &ControlStore,
+) -> (
+    Vec<String>,
+    bool,
+    Vec<dagnet_server::group_outcomes::models::NotWaitedFor>,
+    Uuid,
+) {
+    let (lease, (location_id, snapshot_id), _) = setup(store).await;
+    let members: [GroupMember<'_>; 3] = [
+        ("staging_job", &["customers"]),
+        ("products_job", &["products"]),
+        ("orders_job", &["orders"]),
+    ];
+    let declaration = json!({
+        "jobs": {"staging_job": [], "products_job": [], "orders_job": ["staging_job"]},
+        "not_waited_for": {"orders_job": ["products_job"]},
+    });
+    queue_group(store, (location_id, snapshot_id), (declaration, &members)).await;
+    let mut first = claim_ready(store, &lease, location_id).await;
+    let jobs: Vec<String> = first.keys().cloned().collect();
+    let products = first.remove("products_job").expect("products_job claimed");
+    finish(store, &products, (NodeOutcome::Failed, RunOutcome::Failed)).await;
+    let waited = claim_ready(store, &lease, location_id).await.is_empty();
+    let staging = first.remove("staging_job").expect("staging_job claimed");
+    finish(store, &staging, (NodeOutcome::Success, RunOutcome::Success)).await;
+    let orders = claim_ready(store, &lease, location_id)
+        .await
+        .remove("orders_job")
+        .expect("the failed products_job, excluded, doesn't hold orders_job back");
+    let family = run_family(store, (location_id, TARGET), (orders.request.run_id, None)).await;
+    let recorded = family
+        .runs
+        .into_iter()
+        .find(|run| run.run_id == orders.request.run_id)
+        .expect("orders_job listed")
+        .not_waited_for;
+    (jobs, waited, recorded, products.request.run_id)
+}

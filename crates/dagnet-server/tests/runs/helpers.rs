@@ -456,7 +456,12 @@ impl RunRecordFields for FakeRecord {
     fn set_worker_stop(&mut self, stop: Option<dagnet_server::runs::models::WorkerStop>) {
         self.worker_stop = stop;
     }
-    fn set_not_waited_for(&mut self, _: Vec<dagnet_server::group_outcomes::models::NotWaitedFor>) {}
+    fn set_not_waited_for(
+        &mut self,
+        facts: Vec<dagnet_server::group_outcomes::models::NotWaitedFor>,
+    ) {
+        self.not_waited_for = facts;
+    }
     fn set_reason(&mut self, _: Option<RunReasonCode>, _: Option<String>) {}
 }
 
