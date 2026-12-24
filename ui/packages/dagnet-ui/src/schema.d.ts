@@ -7466,7 +7466,7 @@ export interface operations {
                     "application/json": components["schemas"]["JobRunResponse"];
                 };
             };
-            /** @description No such job, a run ID reused for another request, or selectors that leave nothing or drop an upstream asset */
+            /** @description No such job, a run ID reused for another request, or selectors that leave nothing */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7516,7 +7516,7 @@ export interface operations {
                     "application/json": components["schemas"]["JobPlanResponse"];
                 };
             };
-            /** @description No such job, or selectors that leave nothing or drop an upstream asset */
+            /** @description No such job, or selectors that leave nothing */
             400: {
                 headers: {
                     [name: string]: unknown;

@@ -30,3 +30,11 @@ class CheckCase:
     item: str
     expected_status: str
     severity: str = "error"
+
+
+@dataclass(frozen=True)
+class DownstreamCase:
+    description: str
+    expected_first_error: str
+    expected_summary: int
+    expected_orders_runs: int

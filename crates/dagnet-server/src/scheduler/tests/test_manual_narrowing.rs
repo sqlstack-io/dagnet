@@ -31,16 +31,16 @@ fn given_selectors_on_a_manual_run_when_the_server_narrows_the_job_then_it_keeps
             expected_selection: Ok(vec!["asset:orders", "asset:raw", "check:counted"]),
         },
         ManualNarrowingTestCase {
-            description: "an asset without its upstream asset is refused as dgn build refuses it",
+            description: "an asset without its upstream asset runs with its check, as dgn build runs it",
             select: "asset:orders",
             exclude: "",
-            expected_selection: Err("Include upstream raw with +orders"),
+            expected_selection: Ok(vec!["asset:orders", "check:counted"]),
         },
         ManualNarrowingTestCase {
-            description: "leaving out an asset a check reads is refused as dgn build refuses it",
+            description: "leaving out an asset a check reads keeps the rest, as dgn build keeps it",
             select: "",
             exclude: "asset:orders",
-            expected_selection: Err("Include upstream orders with +counted"),
+            expected_selection: Ok(vec!["asset:raw", "check:counted"]),
         },
         ManualNarrowingTestCase {
             description: "a tag reaching outside the job keeps only the job's nodes",

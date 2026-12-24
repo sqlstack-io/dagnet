@@ -130,7 +130,7 @@ async fn narrowed_selection(
     Ok((transaction, selection))
 }
 
-/// The nodes of `job_selection` that `select` (or everything) less `exclude` keeps, as `dgn build` resolves them over `nodes`; refused when that leaves nothing or drops an asset's upstream asset.
+/// The nodes of `job_selection` that `select` (or everything) less `exclude` keeps, as `dgn build` resolves them over `nodes`; refused when that leaves nothing. A node whose upstream asset is left out reads that asset's latest result when it runs.
 pub(crate) fn narrow(
     nodes: &[AssetNode],
     job_selection: &BTreeSet<String>,
@@ -143,19 +143,6 @@ pub(crate) fn narrow(
     let selection: BTreeSet<String> = kept.iter().map(|node| node.key.clone()).collect();
     if selection.is_empty() {
         return Err("the selectors leave nothing of the job to run".into());
-    }
-    for node in kept {
-        if let Some(missing) = node
-            .depends_on
-            .iter()
-            .find(|parent| !selection.contains(*parent))
-        {
-            return Err(format!(
-                "Include upstream {} with +{}",
-                bare_name(missing),
-                bare_name(&node.key)
-            ));
-        }
     }
     Ok(selection)
 }

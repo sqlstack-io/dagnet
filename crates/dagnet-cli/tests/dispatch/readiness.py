@@ -693,8 +693,8 @@ scheduler_event_days = 30
         assert launch({**manual, "reason": "another"})[0] == 400
         unknown = launch({**manual, "run_id": str(uuid4()), "job_key": "missing_job"})
         assert unknown[0] == 400 and "no job missing_job" in json.dumps(unknown[1]), unknown
-        orphaned = launch({**manual, "run_id": str(uuid4()), "exclude": ["asset:orders"]})
-        assert orphaned[0] == 400 and "Include upstream orders" in json.dumps(orphaned[1]), orphaned
+        emptied = launch({**manual, "run_id": str(uuid4()), "exclude": ["asset:orders", "check:counted"]})
+        assert emptied[0] == 400 and "Empty asset selection" in json.dumps(emptied[1]), emptied
         wait_for(
             lambda: db.execute(
                 "SELECT 1 FROM dgn_runs WHERE run_id=? AND origin='manual' AND status='success' AND requested_by LIKE 'principal:%' AND trigger_id IS NULL",
@@ -713,6 +713,18 @@ scheduler_event_days = 30
         )
         assert read("/node-states")["version"] > watched_states["version"]
         watched.close()
+        alone = {**manual, "run_id": str(uuid4()), "exclude": ["asset:orders"]}
+        assert launch(alone) == (200, {"applied": True, "run_id": alone["run_id"]})
+        wait_for(
+            lambda: db.execute(
+                "SELECT 1 FROM dgn_runs WHERE run_id=? AND status='success'",
+                (alone["run_id"],),
+            ).fetchone(),
+            server,
+            seconds=150,
+        )
+        nodes = read(f"/runs/{alone['run_id']}/nodes")
+        assert [node["node_key"] for node in nodes] == ["check:counted"], nodes
         print("PASS manual launch")
         env[LOCATION_TOKEN_ENV] = json.loads(
             invoke(
