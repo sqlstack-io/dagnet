@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/sqlstack-io/dagnet/compare/v0.10.0...v0.11.0) (2026-12-24)
+
+
+### Features
+
+* run named snapshots and read jobs, triggers and sensors on dgn server ([#48](https://github.com/sqlstack-io/dagnet/issues/48)) ([4a305a7](https://github.com/sqlstack-io/dagnet/commit/4a305a7716e460d782bcad7ffebd4b73ff5e70ae))
+
 ## [0.10.0](https://github.com/sqlstack-io/dagnet/compare/v0.9.1...v0.10.0) (2026-12-23)
 
 
