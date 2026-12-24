@@ -4,3 +4,6 @@ pub mod types;
 
 pub(crate) mod _helpers;
 pub mod constants;
+
+#[cfg(test)]
+mod tests;

@@ -15,6 +15,7 @@ class ArtifactVersion:
     retention: str = "keep"
     partition: tuple[tuple[str, str], ...] = ()
     item: str | None = None
+    snapshot: str = "default"
 
 
 @dataclass(frozen=True)

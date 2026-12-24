@@ -17,7 +17,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-from uuid import UUID
+from uuid import UUID, uuid4
 
 
 def stop(process):
@@ -95,7 +95,7 @@ def main() -> None:
 
         def invoke(*args):
             result = run(*args)
-            result.check_returncode()
+            assert result.returncode == 0, (args, result.stderr)
             return result.stdout
 
         def start(*args):
@@ -159,6 +159,7 @@ port = {port}
 allow_http_login = true
 [targets.local]
 artifact_store = "{(root / "objects").as_uri()}"
+allow_named_snapshots = true
 [[launchers.local]]
 location = "orders"
 target = "local"
@@ -411,11 +412,279 @@ trusted_peers = ["127.0.0.1"]
         assert first["error"]["node_key"] == "asset:orders" and first["refusal"] is None
         assert unknown["error"] is None and unknown["refusal"] is None
         print("PASS run reads")
+        jobs = {job["job_key"]: job for job in read("/jobs")}
+        assert jobs["orders_job"]["kind"] == "job", jobs
+        assert {"asset:orders", "check:counted"} <= set(jobs["orders_job"]["selection"]), jobs
+        detail = read("/jobs/orders_job")
+        assert detail["selection"] == jobs["orders_job"]["selection"], detail
+        assert detail["members"] == [] and detail["member_of"] == [], detail
+        assert detail["variables"] == [] and detail["select"] == "tag:daily", detail
+        try:
+            with urlopen(Request(base + "/jobs/no_such_job", headers=headers), timeout=5):
+                raise AssertionError("an unknown job must not be found")
+        except HTTPError as error:
+            assert error.code == 404
+        providers = read("/providers")
+        assert providers["snapshot_id"] == snapshot and providers["providers"] == [], providers
+        (published, *_) = read("/snapshots?limit=5")
+        assert published["snapshot_id"] == snapshot and published["version"], published
+        assert published["connection"] is None, published
+        with urlopen(
+            Request(f"{origin}/api/admin/locations/{location}/targets/local/roles", headers=headers),
+            timeout=5,
+        ) as reply:
+            roles = {role["key"]: role for role in json.loads(reply.read())}
+        assert roles["admin"]["builtin"] and roles["admin"]["holders"] >= 1, roles
+        for path in ("jobs", "jobs/{job_key}", "providers", "snapshots"):
+            assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
+        assert "/api/admin/locations/{location_id}/targets/{target}/roles" in contract["paths"]
+        print("PASS published reads")
+        listed = {trigger["name"]: trigger for trigger in read("/triggers")}
+        schedule = listed["orders_job"]
+        assert schedule["job_key"] == "orders_job" and len(schedule["upcoming"]) == 5, schedule
+        assert schedule["latest_tick"]["trigger_id"] == schedule["trigger_id"], schedule
+        watch = listed["watch_orders"]
+        assert watch["job_key"] is None and watch["upcoming"] == [], watch
+        assert watch["status"] == "paused", watch
+        sensor = read(f"/triggers/{watch['trigger_id']}/sensor?limit=5")
+        assert sensor["evaluations"] == [] and sensor["run_requests"] == [], sensor
+        assert sensor["cursor"] is None and sensor["failing"] is None, sensor
+        assert sensor["paused"] == {
+            "backlog": {"events": 0, "more": False},
+            "paused_at": None,
+            "on_resume": None,
+            "can_skip": True,
+        }, sensor
+        assert len(sensor["definition_fingerprint"]) == 64, sensor
+        assert "latest_sensor_tick" not in watch and "sensor_failing" not in watch, watch
+        try:
+            with urlopen(Request(base + f"/triggers/{UUID(int=1)}/sensor", headers=headers), timeout=5):
+                raise AssertionError("an unknown sensor must not be found")
+        except HTTPError as error:
+            assert error.code == 404
+        trial = read("/sensors/watch_orders/events?latest=true")
+        assert trial["sensor"] == "watch_orders" and trial["function"] == "watch_orders", trial
+        assert trial["when"] is None and trial["events"] == [], trial
+        for missing in ("/sensors/no_such_sensor/events", "/sensors/watch_orders/events?run=" + str(UUID(int=1))):
+            try:
+                with urlopen(Request(base + missing, headers=headers), timeout=5):
+                    raise AssertionError("a trial with nothing to choose must conflict")
+            except HTTPError as error:
+                assert error.code == 409, (missing, error.code)
+        for path in ("triggers", "triggers/{trigger_id}/sensor", "sensors/{name}/events"):
+            assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
+        print("PASS triggers and sensor state")
         assert "verified 17 orders" in invoke("logs", run_id, *scope)
         check = ["logs", run_id, *scope, "--node", "check:counted", "--stream"]
         assert "verified 17 orders" in invoke(*check, "stdout")
         assert "verified 17 orders" not in invoke(*check, "stderr")
         print("PASS compute log")
+
+        def launch(request):
+            try:
+                with urlopen(
+                    Request(
+                        origin + "/api/control/runs",
+                        data=json.dumps(request).encode(),
+                        headers=headers,
+                    ),
+                    timeout=5,
+                ) as reply:
+                    return 200, json.loads(reply.read())
+            except HTTPError as error:
+                return error.code, json.loads(error.read())
+
+        manual = {
+            "run_id": str(uuid4()),
+            "location_id": location,
+            "target": "local",
+            "job_key": "orders_job",
+            "reason": "readiness",
+            "priority": 0,
+            "exclude": ["check:counted"],
+        }
+        assert launch(manual) == (200, {"applied": True, "run_id": manual["run_id"]})
+        assert launch(manual) == (200, {"applied": False, "run_id": manual["run_id"]})
+        assert launch({**manual, "reason": "another"})[0] == 400
+        unknown = launch({**manual, "run_id": str(uuid4()), "job_key": "missing_job"})
+        assert unknown[0] == 400 and "no job missing_job" in json.dumps(unknown[1]), unknown
+        orphaned = launch({**manual, "run_id": str(uuid4()), "exclude": ["asset:orders"]})
+        assert orphaned[0] == 400 and "Include upstream orders" in json.dumps(orphaned[1]), orphaned
+        wait_for(
+            lambda: db.execute(
+                "SELECT 1 FROM dgn_runs WHERE run_id=? AND origin='manual' AND status='success' AND requested_by LIKE 'principal:%' AND trigger_id IS NULL",
+                (manual["run_id"],),
+            ).fetchone(),
+            server,
+            seconds=150,
+        )
+        nodes = read(f"/runs/{manual['run_id']}/nodes")
+        assert [node["node_key"] for node in nodes] == ["asset:orders"], nodes
+        print("PASS manual launch")
+        env[LOCATION_TOKEN_ENV] = json.loads(
+            invoke(
+                "admin",
+                "issue-location-token",
+                location,
+                "--expires-at",
+                (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+                "--json",
+            )
+        )["bearer"]
+        location_process, _ = start("location", "serve", *scope)
+        del env[LOCATION_TOKEN_ENV]
+        named = {**manual, "run_id": str(uuid4()), "snapshot": "my_branch"}
+        unpublished = launch(named)
+        assert unpublished[0] == 400 and "as snapshot my_branch" in json.dumps(
+            unpublished[1]
+        ), unpublished
+        invoke("publish", "--snapshot", "my_branch", *scope)
+        stop(location_process)
+        unnamed = run("build", "--snapshot", "my_branch", *scope)
+        assert unnamed.returncode == 2 and "job:<name>" in unnamed.stderr, unnamed
+        queued = json.loads(
+            invoke(
+                "build",
+                "job:orders_job",
+                "--exclude",
+                "check:counted",
+                "--snapshot",
+                "my_branch",
+                "--json",
+                *scope,
+            )
+        )
+        assert queued["snapshot"] == "my_branch", queued
+        wait_for(
+            lambda: db.execute(
+                "SELECT 1 FROM dgn_runs r JOIN dgn_publications p ON p.snapshot_id=r.snapshot_id "
+                "WHERE r.run_id=? AND r.status='success' AND p.name='my_branch' AND r.origin='manual'",
+                (queued["run_id"],),
+            ).fetchone(),
+            server,
+            seconds=150,
+        )
+        written = {path.name for path in root.rglob("snapshot=*") if path.is_dir()}
+        assert written == {"snapshot=default", "snapshot=my_branch"}, written
+        environments = [path for path in (project / ".dagnet/envs").iterdir() if path.is_dir()]
+        assert environments and all((path / ".used").is_file() for path in environments), environments
+        print("PASS named snapshot launch")
+        launched = config.read_text()
+        config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
+        stop(server)
+        server, _ = start("server", "--config", str(config))
+        wait_for(lambda: serving(origin), server)
+        waiting = json.loads(
+            invoke(
+                "build", "job:orders_job", "--exclude", "check:counted",
+                "--snapshot", "my_branch", "--json", *scope,
+            )
+        )
+        joined = json.loads(
+            invoke(
+                "build", "job:orders_job", "--exclude", "check:counted",
+                "--snapshot", "my_branch", "--json", *scope,
+            )
+        )
+        assert joined["joined"] and joined["run_id"] == waiting["run_id"], joined
+        separate = json.loads(
+            invoke(
+                "build", "job:orders_job", "asset:orders",
+                "--snapshot", "my_branch", "--json", *scope,
+            )
+        )
+        assert not separate["joined"] and separate["run_id"] != waiting["run_id"], separate
+        urgent = launch({**manual, "run_id": str(uuid4()), "snapshot": "my_branch", "priority": 5})
+        assert urgent[0] == 200 and urgent[1]["run_id"] != waiting["run_id"], urgent
+        (project / "python/nodes/returns.py").write_text(
+            "from dagnet.assets import asset\n\n\n"
+            '@asset(tags=["daily"])\ndef returns(ctx):\n    """Count returns."""\n    return 3\n'
+        )
+        env[LOCATION_TOKEN_ENV] = json.loads(
+            invoke(
+                "admin", "issue-location-token", location, "--expires-at",
+                (datetime.now(UTC) + timedelta(hours=1)).isoformat(), "--json",
+            )
+        )["bearer"]
+        location_process, _ = start("location", "serve", *scope)
+        del env[LOCATION_TOKEN_ENV]
+        invoke("publish", "--snapshot", "my_branch", *scope)
+        stop(location_process)
+        config.write_text(launched)
+        stop(server)
+        server, _ = start("server", "--config", str(config))
+        wait_for(lambda: serving(origin), server)
+        wait_for(
+            lambda: db.execute(
+                "SELECT 1 FROM dgn_runs r JOIN dgn_publications p ON p.snapshot_id=r.snapshot_id "
+                "WHERE r.run_id=? AND r.status='success' AND p.name='my_branch' "
+                "AND r.snapshot_id<>(SELECT snapshot_id FROM dgn_runs WHERE run_id=?)",
+                (waiting["run_id"], queued["run_id"]),
+            ).fetchone(),
+            server,
+            seconds=150,
+        )
+        built = {node["node_key"] for node in read(f"/runs/{waiting['run_id']}/nodes")}
+        assert built == {"asset:orders", "asset:returns"}, built
+        (shown,) = [row for row in read("/runs?limit=20")["runs"] if row["run_id"] == waiting["run_id"]]
+        assert shown["snapshot_name"] == "my_branch", shown
+        assert shown["queued_generation"] < shown["name_generation"], shown
+        wait_for(
+            lambda: db.execute(
+                "SELECT 1 FROM dgn_runs WHERE run_id=? AND status='success'", (separate["run_id"],)
+            ).fetchone(),
+            server,
+            seconds=150,
+        )
+        built = {node["node_key"] for node in read(f"/runs/{separate['run_id']}/nodes")}
+        assert built == {"asset:orders"}, built
+        print("PASS waiting run moves to the newest generation")
+        print("PASS identical waiting runs join")
+        config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
+        stop(server)
+        server, _ = start("server", "--config", str(config))
+        wait_for(lambda: serving(origin), server)
+        same = ("build", "job:orders_job", "--exclude", "check:counted", "--snapshot", "my_branch", "--json", *scope)
+        pinned = json.loads(invoke(*same))
+        (project / "python/nodes/returns.py").write_text(
+            "from dagnet.assets import asset\n\n\n"
+            '@asset(tags=["daily"])\ndef returns(ctx):\n    """Count returns."""\n    return 4\n'
+        )
+        env[LOCATION_TOKEN_ENV] = json.loads(
+            invoke(
+                "admin", "issue-location-token", location, "--expires-at",
+                (datetime.now(UTC) + timedelta(hours=1)).isoformat(), "--json",
+            )
+        )["bearer"]
+        location_process, _ = start("location", "serve", *scope)
+        del env[LOCATION_TOKEN_ENV]
+        invoke("publish", "--snapshot", "my_branch", "--pin-queued", *scope)
+        stop(location_process)
+        newest = json.loads(invoke(*same))
+        assert not newest["joined"] and newest["run_id"] != pinned["run_id"], newest
+        plan = json.loads(invoke("plan", *same[1:]))
+        assert plan["generation"] == db.execute(
+            "SELECT MAX(generation) FROM dgn_publications WHERE name='my_branch'"
+        ).fetchone()[0], plan
+        assert plan["selection"] == ["asset:orders", "asset:returns"], plan
+        assert plan["joins"] == newest["run_id"], plan
+        config.write_text(launched)
+        stop(server)
+        server, _ = start("server", "--config", str(config))
+        wait_for(lambda: serving(origin), server)
+        finished = "SELECT snapshot_id FROM dgn_runs WHERE run_id=? AND status='success'"
+        wait_for(lambda: db.execute(finished, (newest["run_id"],)).fetchone(), server, seconds=150)
+        wait_for(lambda: db.execute(finished, (pinned["run_id"],)).fetchone(), server, seconds=150)
+        on = {
+            run: db.execute(
+                "SELECT p.generation FROM dgn_runs r JOIN dgn_publications p ON p.snapshot_id=r.snapshot_id WHERE r.run_id=?",
+                (run,),
+            ).fetchone()[0]
+            for run in (waiting["run_id"], pinned["run_id"], newest["run_id"])
+        }
+        assert on[pinned["run_id"]] == on[waiting["run_id"]] < on[newest["run_id"]], on
+        print("PASS publish --pin-queued keeps waiting runs")
+        print("PASS plan --snapshot")
 
 
 if __name__ == "__main__":

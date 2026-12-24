@@ -24,3 +24,14 @@ pub(crate) const RESTART_WINDOW: std::time::Duration = std::time::Duration::from
 pub(crate) const MAX_RESTARTS: usize = 3;
 /// Who asks for the runs the scheduler queues.
 pub(crate) const SCHEDULER_ACTOR: &str = "system:scheduler";
+/// Names the audit event of a manual job request, derived from its run ID.
+pub(crate) const MANUAL_JOB_AUDIT_TAG: &[u8] = b"manual-job-request";
+/// Names the audit event of a manual job request that joined a waiting run, derived from its run ID.
+pub(crate) const JOINED_JOB_AUDIT_TAG: &[u8] = b"manual-job-joined";
+/// The node kind of a check in a snapshot's nodes.
+pub(crate) const CHECK_KIND: &str = "check";
+/// The prefix of a signed-in person's actor, before their principal ID.
+pub(crate) const PRINCIPAL_ACTOR: &str = "principal:";
+
+/// The snapshot document holding an asset project's published manifest.
+pub(crate) const MANIFEST_DOCUMENT: &str = "manifest";

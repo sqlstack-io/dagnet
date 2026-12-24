@@ -1,5 +1,6 @@
 pub mod authorize_listed_nodes;
 pub mod authorize_listing;
+pub mod holds_target_in;
 pub mod list_role_definitions;
 pub mod listing_read;
 pub mod person_holds_view;

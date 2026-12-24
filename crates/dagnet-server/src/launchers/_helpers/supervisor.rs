@@ -1,6 +1,6 @@
 //! One scheduler owns all local and container workers through leadership changes.
 use crate::declarations::models::ServerPoolCaps;
-use crate::launchers::constants::SLOW_SCHEDULER_CYCLE;
+use crate::launchers::constants::{DEFAULT_UNUSED_ENVIRONMENT_HOURS, SLOW_SCHEDULER_CYCLE};
 use crate::launchers::models::{LaunchResult, Launcher, Launchers, Workers};
 use crate::launchers::types::SupervisedWorker;
 use crate::runs::types::{AdmissionRequest, WorkerClaim};
@@ -31,8 +31,14 @@ impl<C> Workers<C> {
             output: None,
             recovered_epoch: None,
             snapshot_files: (days, None),
+            unused_environment_hours: DEFAULT_UNUSED_ENVIRONMENT_HOURS,
             max_cancel_grace,
         }
+    }
+    /// Keep a worker environment `hours` after a run last started from it, instead of a day.
+    pub fn with_unused_environment_hours(mut self, hours: u16) -> Self {
+        self.unused_environment_hours = hours;
+        self
     }
     pub fn configuration(&self) -> &Launchers {
         &self.configuration
@@ -81,7 +87,12 @@ impl<C: SupervisedWorker> crate::scheduler::types::RunLauncher for Workers<C> {
             self.snapshot_files.1 =
                 crate::launchers::main::_prune_worker_snapshots::prune_worker_snapshots(
                     (&self.configuration, C::SNAPSHOT_FILES_DIRECTORY),
-                    self.snapshot_files,
+                    (
+                        self.snapshot_files,
+                        self.active
+                            .is_empty()
+                            .then_some(self.unused_environment_hours),
+                    ),
                     (store, lease),
                 )
                 .await?;

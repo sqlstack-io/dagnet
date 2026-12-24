@@ -26,6 +26,7 @@ dagnet-cursor.workspace = true
 dagnet-auth.workspace = true
 dagnet-control.workspace = true
 dagnet-engine.workspace = true
+dagnet-planner.workspace = true
 openidconnect.workspace = true
 serde.workspace = true
 serde_ignored.workspace = true

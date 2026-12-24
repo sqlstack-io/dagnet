@@ -50,6 +50,7 @@ fn given_two_names_when_compilation_fails_or_repeats_then_generations_stay_indep
                 branch: Some("feature/orders".into()),
                 commit: None,
                 dirty: true,
+                pin_queued: false,
             };
             let disabled = Target {
                 allow_named_snapshots: false,

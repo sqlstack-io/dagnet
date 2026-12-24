@@ -1,0 +1,170 @@
+// How the run page words a DagNet run: its log's lines, and the small hosts its tree, panels and menu take.
+import type { DetailsDrawerHost, DetailsProvenance } from '@sqlstack/dagnet-ui/run-drawers/details-drawer';
+import type { JobDrawerHost } from '@sqlstack/dagnet-ui/run-drawers/job-drawer';
+import type { NodeDrawerHost } from '@sqlstack/dagnet-ui/run-drawers/node-drawer';
+import type { NodeMenuHost } from '@sqlstack/dagnet-ui/run-menus/node-menu';
+import { runLog, secsText, type LogLine, type RunLogHost } from '@sqlstack/dagnet-ui/run-pane/log';
+import type { LogTabHost } from '@sqlstack/dagnet-ui/run-pane/log-tab';
+import type { RunTreeViewHost } from '@sqlstack/dagnet-ui/run-tree/run-tree-view';
+import { nodeStatusLabel, nodeStatusTone } from '@sqlstack/dagnet-ui/node-status';
+import type { Run, RunEventLevel, RunNode } from '@sqlstack/dagnet-ui/runs';
+import type { Resource } from '@sqlstack/ui-kit/list/resource';
+import { to } from '$lib/app';
+import type { DagEvent } from '$lib/run-page';
+
+export type DagLine = LogLine<RunNode>;
+
+/** The app's clock, which the page and its panels read. */
+export const clock = $state({ now: Date.now() });
+if (typeof window !== 'undefined') setInterval(() => (clock.now = Date.now()), 1000);
+
+const levelOf = (e: DagEvent): RunEventLevel => (e.type.endsWith('_failed') || e.outcome === 'failed' ? 'error' : e.type.endsWith('_warned') ? 'warn' : 'info');
+const toneOf: Record<RunEventLevel, string> = {
+	debug: 'var(--sb-text-faint)',
+	info: 'var(--sb-text-faint)',
+	warn: 'var(--sb-warning)',
+	error: 'var(--sb-error)'
+};
+
+/** One of the run's events as a log line: its type in words, then its message. */
+function lineOf(e: DagEvent): DagLine {
+	const level = levelOf(e);
+	const words = e.type.replace(/^run_/, 'run ').replaceAll('_', ' ');
+	return {
+		id: e.id,
+		runId: e.runId,
+		at: e.occurredAt,
+		nodeKey: e.nodeKey,
+		level,
+		category: e.nodeKey ? 'nodes' : 'run',
+		text: e.message ? `${words}: ${e.message}` : words,
+		title: `${e.type}${e.producer ? ` (${e.producer})` : ''}${e.message ? `: ${e.message}` : ''}`,
+		tone: toneOf[level],
+		stream: null,
+		pinned: false,
+		...(e.outcome ? { outcome: e.outcome } : {})
+	};
+}
+
+/** How a node ended, in words that start with its mark, as the Log tab draws them. */
+function outcomeWords(n: RunNode, said: string | null, skip: string | null): string {
+	const took = n.startedAt && n.endedAt ? secsText(Date.parse(n.endedAt) - Date.parse(n.startedAt)) : null;
+	const join = (parts: (string | null)[]) => parts.filter(Boolean).join(' · ');
+	switch (n.status) {
+		case 'success':
+		case 'warn':
+			return join([`${n.status === 'warn' ? '⚠' : '✓'} ${n.kind === 'check' ? 'passed' : 'built'}`, took]);
+		case 'failed':
+			return join([`✗ failed ${[n.errorCode && `[${n.errorCode}]`, n.errorMessage ?? said ?? 'loading error…'].filter(Boolean).join(' ')}`]);
+		case 'skipped':
+			return join(['⊘ skipped', skip?.replace(/^skipped: /, '') ?? null]);
+		case 'running':
+			return `▸ ${n.kind === 'check' ? 'checking' : 'building'}`;
+		default:
+			return nodeStatusLabel[n.status].toLowerCase();
+	}
+}
+
+/** A node's one line: how it ended, from its events in time order. */
+function nodeLine(n: RunNode, evs: readonly DagEvent[], skip: string | null, at: string): DagLine {
+	const level: RunEventLevel = n.status === 'failed' ? 'error' : n.status === 'warn' ? 'warn' : 'info';
+	const said = evs.findLast((e) => e.message)?.message ?? null;
+	return {
+		id: `node-${n.runId}-${n.nodeKey}`,
+		runId: n.runId,
+		at,
+		nodeKey: n.nodeKey,
+		level,
+		category: 'nodes',
+		text: outcomeWords(n, said, skip),
+		title: evs.map((e) => `${e.type}${e.message ? `: ${e.message}` : ''}`).join('\n'),
+		tone: nodeStatusTone[n.status],
+		stream: null,
+		pinned: false,
+		tag: { text: nodeStatusLabel[n.status].toLowerCase(), tone: nodeStatusTone[n.status], repeats: true },
+		node: n,
+		code: n.errorCode
+	};
+}
+
+const LOG: RunLogHost<DagEvent, RunNode, DagLine, 'build'> = {
+	work: 'build',
+	printed: {},
+	lineOf,
+	nodeLine: (n, evs, skip, at) => nodeLine(n, evs, skip, at),
+	// DagNet's events report no steps of their own.
+	stepOf: () => undefined,
+	stepFailed: () => false,
+	covers: () => null
+};
+
+export const { logParts } = runLog(LOG);
+
+const outputHref = (runId: string, nodeKey: string) => `/runs/${runId}/output/${encodeURIComponent(nodeKey)}`;
+
+export const LOG_TAB: LogTabHost<DagLine> = {
+	to,
+	clock,
+	outputHref: (runId, nodeKey) => to(outputHref(runId, nodeKey)),
+	kindOf: (e) => (e.category === 'nodes' ? 'node' : e.category === 'output' ? 'log' : 'run'),
+	outcomeOf: (e) => e.node?.status ?? e.outcome ?? null,
+	outcomes: ['success', 'failed', 'skipped', 'running'],
+	kindsHint: 'node, run, log',
+	outcomesHint: 'success, failed, skipped, running; a,b for either',
+	quick: [],
+	states: {
+		failed: 'outcome:failed',
+		built: 'outcome:success',
+		skipped: 'outcome:skipped',
+		running: 'outcome:running'
+	},
+	plainLong: () => true,
+	keys: { node: 'dagnet.log.node', job: 'dagnet.log.job' }
+};
+
+export const TREE_VIEW: RunTreeViewHost<RunNode> = {
+	to,
+	did: () => null,
+	soFar: () => null,
+	nameKey: 'dagnet.run.treeName'
+};
+
+export const NODE_DRAWER: NodeDrawerHost<RunNode> = {
+	to,
+	now: () => clock.now,
+	did: () => null,
+	outputHref: (runId, nodeKey) => to(outputHref(runId, nodeKey))
+};
+
+export const NODE_MENU: NodeMenuHost<Run> = {
+	// dgn server doesn't rerun or cancel runs yet, so the menu offers nothing.
+	off: true,
+	can: () => false,
+	newestVersion: () => null,
+	rerunsByNode: () => false,
+	carriedFlags: () => [],
+	words: {
+		cancels: 'Cancels the job.',
+		unwaited: 'Stops its worker now, without waiting for its steps to stop.'
+	}
+};
+
+export function jobDrawer(recentRuns: (jobKey: () => string, limit: number) => Resource<Run[]>): JobDrawerHost<Run> {
+	return {
+		to,
+		now: () => clock.now,
+		canCancel: () => false,
+		recentRuns,
+		jobsAfter: async () => []
+	};
+}
+
+export const DETAILS_DRAWER: DetailsDrawerHost<DetailsProvenance> = {
+	to,
+	now: () => clock.now,
+	units: (command) => command.split(/\s+/).filter(Boolean),
+	binary: 'dgn',
+	version: () => '',
+	withheld: 'Hidden: reading variable values needs view on the job',
+	queueTitle: 'Queue'
+};

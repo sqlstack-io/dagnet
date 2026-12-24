@@ -10,6 +10,8 @@ use crate::runs::types::{
     ListedRunNodesFields, NodeFailure, NodeMaterializations, NodeReport, NodeScope, RunChangeKind,
     RunHost, RunRecordFields, RunRequestFields, SchedulerEvent,
 };
+use crate::scheduler::_helpers::asset::events::append;
+use crate::scheduler::_helpers::asset::generations::with_generations;
 use crate::scheduler::models::{
     AssetChange, AssetChangeRequest, AssetClaim, AssetNodeRecord, AssetRun, AssetRunEvent,
     AssetRunHost, AssetRunNodes, AssetRunOutput, AssetRunRecord,
@@ -80,14 +82,16 @@ impl RunRequestFields for AssetRun {
         self.write_set = write_set;
     }
     fn requested_by(&self) -> &str {
-        crate::scheduler::constants::SCHEDULER_ACTOR
+        self.requested_by
+            .as_deref()
+            .unwrap_or(crate::scheduler::constants::SCHEDULER_ACTOR)
     }
     fn set_requested_by(&mut self, _: String) {}
     fn kind(&self) -> RunKind {
         RunKind::Job
     }
     fn priority(&self) -> i64 {
-        0
+        self.priority
     }
     fn chain_run_id(&self) -> Option<Uuid> {
         None
@@ -96,7 +100,9 @@ impl RunRequestFields for AssetRun {
         None
     }
     fn origin(&self) -> RunOrigin {
-        if self.tick_id.is_some() {
+        if self.requested_by.is_some() {
+            RunOrigin::Manual
+        } else if self.tick_id.is_some() {
             RunOrigin::Schedule
         } else {
             RunOrigin::Sensor
@@ -456,7 +462,7 @@ impl RunHost for AssetRunHost {
         transaction: ControlTransaction,
         runs: Vec<AssetRunRecord>,
     ) -> Result<(ControlTransaction, Vec<AssetRunRecord>), ControlError> {
-        Ok((transaction, runs))
+        with_generations(transaction, runs).await
     }
     fn describe_events(
         runs: Vec<AssetRunRecord>,
@@ -480,6 +486,12 @@ impl RunHost for AssetRunHost {
         _: (&Row, &mut ()),
     ) -> Result<(ControlTransaction, VersionFit<AssetRun>), ControlError> {
         Ok((transaction, VersionFit::Own))
+    }
+    async fn start_on_newest(
+        transaction: ControlTransaction,
+        request: &AssetRun,
+    ) -> Result<(ControlTransaction, crate::runs::types::NewerStart<AssetRun>), ControlError> {
+        crate::scheduler::_helpers::asset::named::named_on_newest(transaction, request).await
     }
     async fn version_policy(
         transaction: ControlTransaction,
@@ -666,11 +678,27 @@ impl RunHost for AssetRunHost {
     ) -> Result<(ControlTransaction, BTreeMap<Uuid, String>), ControlError> {
         Ok((transaction, BTreeMap::new()))
     }
+    /// The asset event log marks the run changed itself when the event is new, so the outcome never asks for it again.
     async fn append_event(
-        _: ControlTransaction,
-        _: crate::events::models::ControlEvent<'_>,
+        transaction: ControlTransaction,
+        event: crate::events::models::ControlEvent<'_>,
     ) -> Result<(ControlTransaction, AppendedEvent), ControlError> {
-        refused()
+        let run = event
+            .run_id
+            .ok_or_else(|| ControlError::Invalid("an asset run event names no run".into()))?;
+        let (transaction, cursors) = append(
+            transaction,
+            vec![((run, event.event_id), event.event_type, event.payload)],
+        )
+        .await?;
+        Ok((
+            transaction,
+            AppendedEvent {
+                inserted: false,
+                storage_id: cursors.first().copied(),
+                conflicting: false,
+            },
+        ))
     }
     async fn append_events<'a>(
         _: ControlTransaction,
@@ -735,7 +763,7 @@ impl crate::runs::types::RunReadHost for AssetRunHost {
         _: (Uuid, &str, BTreeSet<String>),
         runs: Vec<AssetRunRecord>,
     ) -> Result<(ControlTransaction, Vec<AssetRunRecord>), ControlError> {
-        Ok((transaction, runs))
+        with_generations(transaction, runs).await
     }
 
     async fn run_edges(

@@ -1,0 +1,108 @@
+//! What asset projects show of their published jobs, triggers and snapshots.
+use crate::declarations::models::{JobDefinition, PublishedDeclarations};
+use crate::declarations::types::{PublishedGroups, PublishedReadHost};
+use crate::scheduler::models::SensorEventChoice;
+use crate::scheduler::models::{AssetDocument, AssetRunHost};
+use crate::sensors::main::read_trial::read_trial;
+use crate::sensors::models::AssetSensor;
+use dagnet_control::scheduler::models::Schedule;
+use dagnet_core::redaction::main::redact_text::redact_text;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+use uuid::Uuid;
+
+impl PublishedReadHost for AssetRunHost {
+    type Trigger = AssetDocument;
+    fn schedule(trigger: &AssetDocument) -> Result<Option<Schedule>, ControlError> {
+        trigger
+            .0
+            .get("schedule")
+            .map(|schedule| serde_json::from_value(schedule.clone()))
+            .transpose()
+            .map_err(|error| ControlError::Invalid(format!("stored schedule: {error}")))
+    }
+    type Sensor = AssetSensor;
+    /// Asset sensors are Python functions, which view already shows.
+    async fn may_read_sources(
+        transaction: ControlTransaction,
+        _: Uuid,
+        _: (Uuid, &str, BTreeSet<String>),
+    ) -> Result<(ControlTransaction, bool), ControlError> {
+        Ok((transaction, true))
+    }
+    /// Asset publications carry no declaration sources yet.
+    async fn declarations(
+        transaction: ControlTransaction,
+        _: Uuid,
+    ) -> Result<(ControlTransaction, PublishedDeclarations), ControlError> {
+        Ok((transaction, PublishedDeclarations::default()))
+    }
+    type Work = Value;
+    type ShownWork = AssetDocument;
+    fn shown_work(work: &Value) -> AssetDocument {
+        AssetDocument(work.clone())
+    }
+    /// Asset jobs declare no variables; their settings pass through secret redaction.
+    type Variables = Vec<AssetDocument>;
+    fn shown_settings(
+        job: &JobDefinition<Value>,
+        _: bool,
+    ) -> (BTreeMap<String, Value>, Vec<AssetDocument>) {
+        let settings: BTreeMap<String, Value> = job
+            .settings
+            .iter()
+            .map(|(name, value)| {
+                let shown = match value {
+                    Value::String(text) => Value::String(redact_text(text)),
+                    other => other.clone(),
+                };
+                (name.clone(), shown)
+            })
+            .collect();
+        (settings, Vec::new())
+    }
+    /// Asset projects declare no job groups.
+    async fn groups(
+        transaction: ControlTransaction,
+        _: Uuid,
+    ) -> Result<(ControlTransaction, PublishedGroups<Value>), ControlError> {
+        Ok((transaction, BTreeMap::new()))
+    }
+    /// Assets have no cursors.
+    async fn cursor_type(
+        transaction: ControlTransaction,
+        _: Uuid,
+        _: &BTreeSet<String>,
+    ) -> Result<(ControlTransaction, Option<String>), ControlError> {
+        Ok((transaction, None))
+    }
+    /// The sensor's name, function, condition and timeout, and the chosen events, newest first; an unknown sensor or event fails the read as invalid.
+    type Trial = AssetDocument;
+    async fn sensor_trial(
+        transaction: ControlTransaction,
+        scope: (Uuid, &str),
+        (name, choice): (&str, &SensorEventChoice),
+        _: Option<&str>,
+    ) -> Result<(ControlTransaction, Result<AssetDocument, String>), ControlError> {
+        let (transaction, (definition, events)) =
+            read_trial(transaction, scope, (name, choice)).await?;
+        let trial = json!({
+            "sensor": name,
+            "function": definition["function"],
+            "when": definition["when"],
+            "timeout_seconds": definition["timeout_seconds"],
+            "events": events,
+        });
+        Ok((transaction, Ok(AssetDocument(trial))))
+    }
+    /// Asset locations publish no connection settings.
+    type Connection = AssetDocument;
+    async fn connections(
+        transaction: ControlTransaction,
+        _: Vec<Parameter>,
+    ) -> Result<(ControlTransaction, BTreeMap<Uuid, AssetDocument>), ControlError> {
+        Ok((transaction, BTreeMap::new()))
+    }
+}

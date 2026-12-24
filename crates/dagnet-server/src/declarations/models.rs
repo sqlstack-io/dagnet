@@ -218,3 +218,172 @@ pub(crate) struct AssetDeclarations {
     #[serde(default)]
     pub(crate) sensors: BTreeMap<String, crate::sensors::models::AssetSensor>,
 }
+
+/// A job or group of the current published snapshot. Settings are left out of person reads.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct JobRecord<S> {
+    pub job_key: String,
+    /// `job` or `job_group`; a group's selection is the union of its member jobs' selections.
+    pub kind: crate::runs::models::RunKind,
+    pub description: String,
+    pub selection: BTreeSet<String>,
+    /// Each pool the job takes, by pool name.
+    pub pools: Vec<PoolUse>,
+    /// The job's own `concurrency` setting, nodes building at once in a run; absent uses the project's.
+    pub concurrency: Option<u64>,
+    /// The job's own `ignore_audit_failures` setting; absent uses the target's, then the project's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ignore_audit_failures: Option<bool>,
+    /// The most of the job's nodes a run builds at once on the snapshot's target; absent for older snapshots.
+    pub resolved_concurrency: Option<ResolvedConcurrency>,
+    pub snapshot_id: Uuid,
+    /// A job's selectors as written; absent for a group and for snapshots published before they were recorded.
+    pub select: Option<String>,
+    pub declared_at: Option<DeclaredAt>,
+    pub owner: Option<String>,
+    pub overlap: Overlap,
+    pub on_failure: Option<OnFailure>,
+    /// What a run of the job does, as the host shows it.
+    pub work: S,
+}
+
+/// A `jobs` row as stored.
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct StoredJob<W: Default + PartialEq> {
+    pub job_key: String,
+    pub kind: crate::runs::models::RunKind,
+    pub snapshot_id: Uuid,
+    pub definition_json: JobDefinition<W>,
+}
+
+/// Providers the current snapshot declares; empty before a publish or when the project has none.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ProvidersRead {
+    pub snapshot_id: Option<Uuid>,
+    pub providers: Vec<ProviderRecord>,
+}
+
+/// A provider as its location published it, from the class alone: never a setting value.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ProviderRecord {
+    pub name: String,
+    /// The class as `module.qualname`.
+    pub class: String,
+    /// The class docstring.
+    pub description: String,
+    /// The file declaring the class, relative to the project.
+    pub path: String,
+    pub settings: Vec<ProviderSetting>,
+    /// Code that injects the provider, in discovery order.
+    pub used_by: Vec<ProviderConsumer>,
+    /// Snapshot nodes that run that code.
+    #[serde(default)]
+    pub nodes: Vec<String>,
+    /// Jobs whose selection includes one of those nodes.
+    #[serde(default)]
+    pub jobs: Vec<String>,
+    /// Each of those jobs with the provider's nodes it selects, in node order.
+    #[serde(default)]
+    pub job_nodes: BTreeMap<String, Vec<String>>,
+}
+
+/// One declared setting field; its value stays in the location's environment.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ProviderSetting {
+    pub name: String,
+    /// The annotation as written, such as `str` or `SecretStr | None`.
+    #[serde(rename = "type")]
+    pub type_name: String,
+    pub required: bool,
+    /// Whether the annotation is a pydantic secret type.
+    pub secret: bool,
+    /// The environment variable the setting is read from.
+    pub env: String,
+    pub description: Option<String>,
+    /// Whether this required secret is unset in the location's environment.
+    #[serde(default)]
+    pub missing: bool,
+}
+
+/// Code that injects a provider: a node (keyed `kind:name`), an `event_exporter` or a `sink`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ProviderConsumer {
+    pub kind: String,
+    pub name: String,
+}
+
+/// A published trigger and its state.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct TriggerRecord<T> {
+    pub trigger_id: Uuid,
+    pub name: String,
+    /// The job or group a schedule starts; `None` for a sensor, whose function chooses.
+    pub job_key: Option<String>,
+    pub definition_json: T,
+    pub status: TriggerStatus,
+    pub last_tick_for: Option<DateTime<Utc>>,
+    pub next_due_at: Option<DateTime<Utc>>,
+}
+
+/// A trigger as people list it, with its newest tick so a list needs no read per trigger.
+#[derive(Clone, Debug, PartialEq, Serialize, utoipa::ToSchema)]
+pub struct PersonTriggerRecord<T> {
+    #[serde(flatten)]
+    pub trigger: TriggerRecord<T>,
+    /// A schedule's newest tick.
+    pub latest_tick: Option<dagnet_control::scheduler::models::TickRecord>,
+    /// A sensor's newest tick, as its own history lists it first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_sensor_tick: Option<crate::sensors::models::PersonSensorEvaluation>,
+    /// A running schedule's next due times from `next_due_at` on, at most five; empty otherwise.
+    pub upcoming: Vec<DateTime<Utc>>,
+    /// A sensor whose latest ticks failed: since when and the event it is stuck on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sensor_failing: Option<crate::sensors::models::SensorFailing>,
+    /// The trigger's source in the current snapshot; absent for snapshots published without it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub declaration: Option<DeclarationSource>,
+}
+
+/// One job or group as declared, for a person who may list the target.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct JobDetailRecord<S, V> {
+    pub job_key: String,
+    pub kind: crate::runs::models::RunKind,
+    pub description: String,
+    pub snapshot_id: Uuid,
+    pub selection: BTreeSet<String>,
+    /// Each pool the job takes, by pool name.
+    pub pools: Vec<PoolUse>,
+    /// The job's own `concurrency` setting, nodes building at once in a run; absent uses the project's.
+    pub concurrency: Option<u64>,
+    /// The job's own `ignore_audit_failures` setting; absent uses the target's, then the project's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ignore_audit_failures: Option<bool>,
+    /// The most of the job's nodes a run builds at once on the snapshot's target; absent for older snapshots.
+    pub resolved_concurrency: Option<ResolvedConcurrency>,
+    /// The settings a run executes with, as the host shows them.
+    pub settings: BTreeMap<String, serde_json::Value>,
+    /// The variables a run of the job sets, as the host shows them.
+    pub variables: V,
+    /// A group's member jobs in run order; empty for a job.
+    pub members: Vec<crate::groups::models::JobMember>,
+    /// The groups this job belongs to.
+    pub member_of: BTreeSet<String>,
+    pub select: Option<String>,
+    pub exclude: Option<String>,
+    /// Empty when the declaration applies to every target.
+    pub targets: BTreeSet<String>,
+    pub declared_at: Option<DeclaredAt>,
+    /// The job's or group's file as published; absent for snapshots published without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declaration: Option<DeclarationSource>,
+    /// The cursor type every selected cursor node shares; absent when none has a cursor or types differ.
+    pub cursor_type: Option<String>,
+    pub owner: Option<String>,
+    pub overlap: Overlap,
+    /// Also applies to the job inside a group run: the group retries it while the members that depend on it wait.
+    pub on_failure: Option<OnFailure>,
+    /// What a run of the job does, as on `JobRecord`.
+    pub work: S,
+}

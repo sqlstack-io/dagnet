@@ -21,6 +21,7 @@ class AssetPlan:
         target: str,
         targets: set[str],
         checks_only: bool = False,
+        only: set[str] | None = None,
     ) -> None:
         self.off_target: dict[str, str] = {}
         self.assets: dict[str, AssetDefinition] = {}
@@ -71,6 +72,8 @@ class AssetPlan:
             if self.functions or select
             else []
         )
+        if only is not None:
+            order = [key for key in order if key in only or key not in self.checks]
         selected: set[str] = set(order)
         for key in order:
             if not checks_only and not selected.issuperset(self.parents[key]):

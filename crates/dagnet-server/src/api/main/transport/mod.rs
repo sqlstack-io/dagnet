@@ -25,6 +25,7 @@ pub mod runs_listing;
 pub mod serve_standby;
 pub mod serve_ui;
 pub mod standalone_openapi_document;
+pub mod standalone_read_routes;
 pub mod standalone_run_routes;
 pub mod time_request;
 pub mod work_woken;

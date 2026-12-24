@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		"./schema": "./src/schema.d.ts",
 		"./changes": "./src/changes.ts",
 		"./checks": "./src/checks.ts",
 		"./compact-title": "./src/compact-title.ts",

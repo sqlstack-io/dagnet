@@ -14,8 +14,9 @@ use dagnet_server::runs::models::{
 };
 use dagnet_server::runs::types::{
     AdmissionRequest, ChangeRequestFields, FamilyMember, NodeFailure, NodeReport, NodeScope,
-    RunChangeKind, RunRecordFields, RunRequestFields, StopEvent, WorkerClaim,
+    RunChangeKind, RunHost, RunReadHost, RunRecordFields, RunRequestFields, StopEvent, WorkerClaim,
 };
+use dagnet_server::scheduler::models::{AssetRunHost, AssetRunRecord};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::main::write::write;
@@ -856,4 +857,64 @@ pub(crate) async fn stored_run(store: &ControlStore, run_id: Uuid) -> serde_json
     .next()
     .map(|row| serde_json::to_value(row).expect("row"))
     .expect("the run")
+}
+
+/// An asset run of generation 2 of the name `nightly`, as run listings show it; with `queued_on`, it was queued on that generation and moved to 2 before it started.
+pub(crate) async fn shown_asset_run(
+    store: &ControlStore,
+    queued_on: Option<i64>,
+) -> AssetRunRecord {
+    let location_id = create_location(store, "orders", "test")
+        .await
+        .expect("location");
+    let run_id = Uuid::now_v7();
+    let snapshots = [(Uuid::now_v7(), 1_i64), (Uuid::now_v7(), 2)];
+    let now = chrono::Utc::now();
+    write(store, |mut transaction| async move {
+        for (snapshot_id, generation) in snapshots {
+            (transaction, _) = query(
+                transaction,
+                "INSERT INTO {prefix}publications(snapshot_id,location_id,target,name,source,requested_at,completed_at,generation) \
+                 VALUES($1,$2,'local','nightly','{}',$3,$3,$4)",
+                vec![Parameter::Id(snapshot_id), Parameter::Id(location_id), Parameter::Time(now), Parameter::Integer(generation)],
+            )
+            .await?;
+        }
+        let moves: Vec<serde_json::Value> = queued_on
+            .map(|generation| snapshots[(generation - 1) as usize].0)
+            .map(|queued| serde_json::json!({"version": {"run_id": run_id, "queued_snapshot_id": queued, "snapshot_id": snapshots[1].0}}))
+            .into_iter()
+            .collect();
+        for moved in moves {
+            (transaction, _) = query(
+                transaction,
+                "INSERT INTO {prefix}lifecycle_event_log(event_id,schema_version,producer,event_type,occurred_at,received_at,invocation_id,run_id,payload_json,content_digest) \
+                 VALUES($1,1,'scheduler',$2,$3,$3,$4,$5,$6,'digest')",
+                vec![
+                    Parameter::Text(Uuid::now_v7().to_string()),
+                    Parameter::Text(<AssetRunHost as RunHost>::MEMBER_NEWER_VERSION_EVENT.into()),
+                    Parameter::Time(now),
+                    Parameter::Text(format!("scheduler/{run_id}")),
+                    Parameter::Text(run_id.to_string()),
+                    Parameter::Text(moved.to_string()),
+                ],
+            )
+            .await?;
+        }
+        let record: AssetRunRecord = serde_json::from_value(serde_json::json!({
+            "run_id": run_id, "location_id": location_id, "target": "local", "snapshot_id": snapshots[1].0,
+            "job_key": "orders_job", "kind": "job", "origin": "manual", "parent_run_id": null, "root_run_id": run_id,
+            "trigger_id": null, "trigger_name": null, "tick_id": null, "rerun_of_run_id": null, "requested_by": "test",
+            "requester_name": null, "priority": 0, "status": "queued", "status_reason": null, "queued_at": now,
+            "launched_at": null, "started_at": null, "ended_at": null, "cancel_requested_at": null,
+            "node_counts_json": {}, "last_event_storage_id": 0
+        }))
+        .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        let (transaction, shown) =
+            AssetRunHost::shown_runs(transaction, Uuid::now_v7(), (location_id, "local", BTreeSet::new()), vec![record]).await?;
+        Ok((transaction, shown))
+    })
+    .await
+    .expect("show the run")
+    .remove(0)
 }

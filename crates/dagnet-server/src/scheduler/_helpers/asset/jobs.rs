@@ -36,7 +36,7 @@ impl AdmissionRequest for AssetRun {
     }
     fn admission(&self) -> Admission<'_> {
         Admission {
-            priority: 0,
+            priority: self.priority,
             snapshot_id: self.snapshot_id,
             group: false,
             run_id: self.run_id,
@@ -68,17 +68,13 @@ impl AssetRun {
             admission: self.admission(),
             image_id: None,
             kind: "job",
-            origin: if self.tick_id.is_some() {
-                "schedule"
-            } else {
-                "sensor"
-            },
+            origin: crate::runs::types::RunRequestFields::origin(self).as_str(),
             job_key: Some(&self.job_key),
             root_run_id: self.run_id,
-            trigger_id: Some(self.trigger_id),
+            trigger_id: self.trigger_id,
             tick_id: self.tick_id,
             rerun_of_run_id: None,
-            requested_by: crate::scheduler::constants::SCHEDULER_ACTOR,
+            requested_by: crate::runs::types::RunRequestFields::requested_by(self),
             selection: &self.selection,
             pending: self.selection.len(),
             stored: json!(self),
@@ -147,7 +143,12 @@ impl SchedulerHost for AssetScheduler {
         let request = AssetRun {
             run_id,
             tick_id: Some(tick_id),
-            trigger_id: trigger.trigger_id,
+            trigger_id: Some(trigger.trigger_id),
+            requested_by: None,
+            priority: 0,
+            snapshot: None,
+            select: Vec::new(),
+            exclude: Vec::new(),
             location_id: trigger.location_id,
             target: trigger.target.clone(),
             snapshot_id: trigger.snapshot_id,

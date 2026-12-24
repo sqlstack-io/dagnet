@@ -14,6 +14,7 @@ use pyo3::types::{PyDict, PyInt};
 use serde_json::json;
 use std::sync::OnceLock;
 
+const BUILD: &str = "build";
 const JANITOR: &str = "janitor";
 const INIT: &str = "init";
 const DEBUG: &str = "debug";
@@ -61,7 +62,7 @@ fn command_table() -> Result<ParserSpec, serde_json::Error> {
     let groups = json!([{"title":"positional arguments"},{"title":"options"}]);
     let directory = json!({"kind":"store","options":["--project-dir"],"dest":"project_dir","default":{"suppress":true},"group":1});
     let mut commands: Vec<serde_json::Value> = Vec::new();
-    for command in ["build", "plan", JANITOR, INIT, DEBUG] {
+    for command in [BUILD, "plan", JANITOR, INIT, DEBUG] {
         let mut actions = vec![directory.clone()];
         for name in ["help", "debug", "no_color"] {
             actions.push(json!({"shared":name}));
@@ -84,6 +85,19 @@ fn command_table() -> Result<ParserSpec, serde_json::Error> {
                 "concurrency",
                 "fail_fast",
             ] {
+                actions.push(json!({"shared":name}));
+            }
+        }
+        if matches!(command, BUILD | "plan") {
+            let help = if command == BUILD {
+                "run the selected job of this published snapshot on the server instead of building the checkout"
+            } else {
+                "show what the selected job of this published snapshot would build on the server now"
+            };
+            actions.push(json!({"kind":"store","options":["--snapshot"],"dest":"snapshot","default":null,"group":1,"help":help}));
+            actions.push(json!({"kind":"store","options":["--server"],"dest":"login_server","group":1,
+                "help":"DagNet server origin for --snapshot (defaults to DAGNET_CONTROL_SERVER or project control settings)"}));
+            for name in ["login_ca", "person_location", "allow_http_login"] {
                 actions.push(json!({"shared":name}));
             }
         }
@@ -167,7 +181,9 @@ pub(crate) fn dispatch_cli_arguments<'py>(
     if matches!(
         command.as_deref(),
         Some("runs" | "logs" | "location" | "publish")
-    ) {
+    ) || matches!(command.as_deref(), Some(BUILD | "plan"))
+        && dagnet_commands::argv::main::text::text(&args, "snapshot").is_some()
+    {
         args = match dagnet_commands::person_login::main::resolve_control::resolve_control(
             LOGIN_HOST, args,
         ) {
@@ -194,6 +210,11 @@ pub(crate) fn dispatch_cli_arguments<'py>(
     }
     if let Some(code) = py.detach(|| {
         run_login_invocation(LOGIN_HOST, &args)
+            .or_else(|| {
+                dagnet_commands::person_login::main::run_snapshot_build::run_snapshot_build(
+                    LOGIN_HOST, &args,
+                )
+            })
             .or_else(|| super::runs::read(LOGIN_HOST, &args))
             .or_else(|| super::store::control(&args))
     }) {

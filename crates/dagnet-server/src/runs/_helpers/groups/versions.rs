@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::events::models::ControlEvent;
 use crate::groups::models::VersionPolicy;
 use crate::runs::_helpers::lifecycle::events::append_run_event;
-use crate::runs::_helpers::lifecycle::queued::{record_stale_reads, reproject_queued_run};
+use crate::runs::_helpers::lifecycle::queued::reproject_queued_run;
 use crate::runs::constants::BUILT_NODE_STATUSES;
 use crate::runs::constants::NODES_PER_STATEMENT;
 use crate::runs::main::groups::recorded_skip::recorded_skip;
@@ -19,14 +19,11 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
 
-/// The request `request` starts with: a member of a group whose version policy is `newest` moves to the newest published version, from the location's current snapshot down to its own, that can still serve it, and keeps the inputs it reads that are stale. On its group run it records each newer version it passed over and, when it starts on a newer version than the group, that it does. Every other run starts as queued.
-pub(crate) async fn member_on_newest<H: RunHost>(
+/// The group run of `parent_id` when its version policy is `newest`, with the versions its member `request` could move to, newest first: the location's current snapshot and every one published after the member's own and before it.
+pub(crate) async fn newest_group<H: RunHost>(
     transaction: ControlTransaction,
-    request: &H::Request,
-) -> Result<(ControlTransaction, H::Request), ControlError> {
-    let Some(parent_id) = request.parent_run_id() else {
-        return Ok((transaction, request.clone()));
-    };
+    (parent_id, request): (Uuid, &H::Request),
+) -> Result<(ControlTransaction, Option<(H::Request, Vec<Row>)>), ControlError> {
     let (transaction, rows) = query(
         transaction,
         "SELECT request_json FROM {prefix}runs WHERE run_id=$1",
@@ -39,13 +36,13 @@ pub(crate) async fn member_on_newest<H: RunHost>(
         .transpose()
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     let Some(parent) = parent else {
-        return Ok((transaction, request.clone()));
+        return Ok((transaction, None));
     };
     let (transaction, policy) = H::version_policy(transaction, &parent).await?;
     if policy != Some(VersionPolicy::Newest) {
-        return Ok((transaction, request.clone()));
+        return Ok((transaction, None));
     }
-    let (mut transaction, versions) = query(
+    let (transaction, versions) = query(
         transaction,
         "SELECT s.snapshot_id, s.image_id, s.generation, o.generation AS own_generation, g.generation AS group_generation \
          FROM {prefix}current_snapshots c JOIN {prefix}snapshots n ON n.snapshot_id=c.snapshot_id \
@@ -61,14 +58,30 @@ pub(crate) async fn member_on_newest<H: RunHost>(
         ],
     )
     .await?;
+    Ok((transaction, Some((parent, versions))))
+}
+
+/// Tries `versions`, newest first, for the member `request` of `parent`'s group: returns the newer versions it passed over and the request and generation it moves to, if any.
+pub(crate) async fn fit_versions<H: RunHost>(
+    mut transaction: ControlTransaction,
+    (parent, request): (&H::Request, &H::Request),
+    versions: &[Row],
+) -> Result<
+    (
+        ControlTransaction,
+        Vec<SkippedVersion>,
+        Option<(H::Request, i64)>,
+    ),
+    ControlError,
+> {
     let mut skipped: Vec<SkippedVersion> = Vec::new();
     let mut moved: Option<(H::Request, i64)> = None;
     let mut cache = H::FitCache::default();
-    for row in &versions {
+    for row in versions {
         let generation: i64 = generation_of(row, "generation")?;
         let fit;
         (transaction, fit) =
-            H::refit_member(transaction, (&parent, request), (row, &mut cache)).await?;
+            H::refit_member(transaction, (parent, request), (row, &mut cache)).await?;
         match fit {
             VersionFit::Own => break,
             VersionFit::Serves(fitting) => {
@@ -83,36 +96,58 @@ pub(crate) async fn member_on_newest<H: RunHost>(
             }),
         }
     }
-    let mut starting: H::Request = moved
-        .as_ref()
-        .map_or_else(|| request.clone(), |(fitting, _)| fitting.clone());
-    let reads;
-    (transaction, reads) = stale_reads::<H>(transaction, (parent_id, &starting)).await?;
-    starting.set_stale_reads(reads);
-    if moved.is_some() {
+    Ok((transaction, skipped, moved))
+}
+
+/// A run outside any group starts on the newer version its host moves it to, recording on itself each newer version it passed over and the version it moved to; it starts as queued when a worker already claimed it.
+pub(crate) async fn own_on_newest<H: RunHost>(
+    transaction: ControlTransaction,
+    request: &H::Request,
+) -> Result<(ControlTransaction, H::Request), ControlError> {
+    let (mut transaction, newest) = H::start_on_newest(transaction, request).await?;
+    let Some((starting, skipped)) = newest else {
+        return Ok((transaction, request.clone()));
+    };
+    let moved = starting.snapshot_id() != request.snapshot_id();
+    if moved {
         let unclaimed;
         (transaction, unclaimed) = reproject_queued_run::<H>(transaction, &starting, None).await?;
         if !unclaimed {
             return Ok((transaction, request.clone()));
         }
-    } else if !starting.stale_reads().is_empty() {
-        transaction = record_stale_reads::<H>(transaction, &starting).await?;
     }
-    let Some(first) = versions.first() else {
-        return Ok((transaction, starting));
-    };
-    let own: i64 = generation_of(first, "own_generation")?;
-    let generations = (
-        moved.map_or(own, |(_, generation)| generation),
-        generation_of(first, "group_generation")?,
-    );
-    let transaction =
-        record_versions::<H>(transaction, (parent_id, &starting), (&skipped, generations)).await?;
+    let run_id = request.run_id();
+    for skip in &skipped {
+        (transaction, _) = append_run_event::<H>(
+            transaction,
+            (
+                run_id,
+                Uuid::new_v5(
+                    &run_id,
+                    format!("{}/{}", H::VERSION_SKIPPED_EVENT, skip.generation).as_bytes(),
+                ),
+            ),
+            H::VERSION_SKIPPED_EVENT,
+            json!({"version": {"run_id": run_id, "skipped": {
+                "generation": skip.generation, "reason_code": skip.reason_code, "message": skip.message
+            }}}),
+        )
+        .await?;
+    }
+    if moved {
+        (transaction, _) = append_run_event::<H>(
+            transaction,
+            (run_id, Uuid::new_v5(&run_id, H::MEMBER_NEWER_VERSION_EVENT.as_bytes())),
+            H::MEMBER_NEWER_VERSION_EVENT,
+            json!({"version": {"run_id": run_id, "queued_snapshot_id": request.snapshot_id(), "snapshot_id": starting.snapshot_id()}}),
+        )
+        .await?;
+    }
     Ok((transaction, starting))
 }
 
 /// On group run `parent_id`, a warning for each version member `starting` passed over, with a platform event for alerts, and, when the member starts on a newer version than the group run, an info event saying so; `generations` are the member's and the group run's. The warning keeps the skip under `version` as servers before `job_key` read it, and alerts once per job and version in the group run, so a retry that passes over the same version again repeats none.
-async fn record_versions<H: RunHost>(
+pub(crate) async fn record_versions<H: RunHost>(
     mut transaction: ControlTransaction,
     (parent_id, starting): (Uuid, &H::Request),
     (skipped, (generation, group_generation)): (&[SkippedVersion], (i64, i64)),
@@ -193,14 +228,14 @@ async fn record_versions<H: RunHost>(
     Ok(transaction)
 }
 
-fn generation_of(row: &Row, column: &str) -> Result<i64, ControlError> {
+pub(crate) fn generation_of(row: &Row, column: &str) -> Result<i64, ControlError> {
     row[column]
         .as_i64()
         .ok_or_else(|| ControlError::Invalid(format!("snapshot {column} is missing")))
 }
 
 /// The inputs `request` reads, outside its own selection, that another member of group run `parent_id` built on an older version and whose content differs in the version `request` runs, by node key.
-async fn stale_reads<H: RunHost>(
+pub(crate) async fn stale_reads<H: RunHost>(
     transaction: ControlTransaction,
     (parent_id, request): (Uuid, &H::Request),
 ) -> Result<(ControlTransaction, Vec<StaleRead>), ControlError> {

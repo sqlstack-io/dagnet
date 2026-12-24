@@ -61,4 +61,5 @@ def prepare_generation(
                 },
             )
             ready.touch()
+        (environment / ".used").touch()
     return project, interpreter, env

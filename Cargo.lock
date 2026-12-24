@@ -1170,7 +1170,9 @@ dependencies = [
 name = "dagnet-planner"
 version = "0.10.0"
 dependencies = [
+ "dagnet-core",
  "dagnet-discovery",
+ "dagnet-selector-syntax",
 ]
 
 [[package]]
@@ -1219,6 +1221,7 @@ dependencies = [
  "dagnet-core",
  "dagnet-cursor",
  "dagnet-engine",
+ "dagnet-planner",
  "dagnet-process",
  "dagnet-store",
  "dagnet-worker",

@@ -145,6 +145,40 @@ impl crate::run_output::types::OutputAccess for Action {
     }
 }
 
+impl crate::access::types::RoleDescriptions for Action {
+    async fn descriptions(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        snapshot_id: Uuid,
+    ) -> Result<
+        (
+            dagnet_store::store::models::ControlTransaction,
+            std::collections::BTreeMap<String, String>,
+        ),
+        dagnet_store::store::errors::ControlError,
+    > {
+        let (transaction, mut documents) =
+            crate::snapshots::main::read_snapshot_documents::read_snapshot_documents(
+                transaction,
+                snapshot_id,
+                Some(&[crate::scheduler::constants::MANIFEST_DOCUMENT]),
+            )
+            .await?;
+        let manifest = documents
+            .remove(crate::scheduler::constants::MANIFEST_DOCUMENT)
+            .unwrap_or_default();
+        Ok((
+            transaction,
+            crate::access::_helpers::custom_roles::decode_role_descriptions(manifest.get("roles"))?,
+        ))
+    }
+}
+
+impl crate::sensors::types::SensorReadAccess for Action {
+    const VIEW_EVIDENCE: Self = Action::ViewEvidence;
+    const TRIGGER_TOGGLE: Self = Action::TriggerToggle;
+    const SENSOR_RESET_CURSOR: Self = Action::SensorResetCursor;
+}
+
 impl crate::access::types::AuditAccess for Action {
     fn audit_view() -> Self {
         Self::AuditView

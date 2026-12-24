@@ -369,13 +369,75 @@ pub struct AssetWorker {
     pub(crate) killed: bool,
 }
 
+/// A person asks `dgn server` to run a published job now; the server resolves the selectors, never the caller.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AssetJobRunRequest {
+    /// A new random (UUID v4) or time-ordered (UUID v7) ID; resending it with the same request changes nothing.
+    pub run_id: Uuid,
+    pub location_id: Uuid,
+    pub target: String,
+    pub job_key: String,
+    pub reason: String,
+    pub priority: i64,
+    /// Narrow the job with `dgn build` selectors; only nodes already in the job can remain.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub select: Vec<String>,
+    /// Leave nodes out of the job with `dgn build` selectors.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude: Vec<String>,
+    /// The published snapshot to run, at its newest generation; `default` when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot: Option<String>,
+}
+
+/// What a job run request did: the run that builds what it asked for, and whether that run was queued now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct JobRunResponse {
+    /// False when the same run ID already queued the same request, or when the request joined a run still waiting on the same named snapshot.
+    pub applied: bool,
+    /// The request's own run, or the waiting run it joined.
+    pub run_id: Uuid,
+}
+
+/// What a job run request would run if it were sent now, without queuing anything.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct JobPlanResponse {
+    /// The snapshot the run would start on: the newest generation of the requested name.
+    pub snapshot_id: Uuid,
+    /// That snapshot's generation of its name.
+    pub generation: Option<i64>,
+    /// The nodes the run would build, in key order.
+    pub selection: Vec<String>,
+    /// The run still waiting on the same named snapshot that the same build request would join instead of queuing its own.
+    pub joins: Option<Uuid>,
+}
+
+/// One completed publication of a named snapshot, with its manifest.
+#[derive(Debug)]
+pub(crate) struct NamedPublication {
+    pub(crate) snapshot_id: Uuid,
+    pub(crate) generation: i64,
+    pub(crate) manifest: serde_json::Value,
+}
+
+/// One asset or check of a published snapshot, as a manual run's selectors resolve over it.
+#[derive(Debug)]
+pub(crate) struct AssetNode {
+    pub(crate) key: String,
+    pub(crate) check: bool,
+    /// Its upstream node keys.
+    pub(crate) depends_on: Vec<String>,
+    pub(crate) tags: Vec<String>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AssetClaim {
     pub claim_id: Uuid,
     pub request: AssetRun,
 }
 
-/// Frozen inputs of a scheduled asset run, pinned to the published bundle.
+/// Frozen inputs of a scheduled or manual asset run, pinned to the published bundle.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AssetRun {
     pub run_id: Uuid,
@@ -383,8 +445,22 @@ pub struct AssetRun {
     pub target: String,
     pub snapshot_id: Uuid,
     pub job_key: String,
-    pub trigger_id: Uuid,
+    /// The trigger that queued the run; absent for a run a person asked for.
+    pub trigger_id: Option<Uuid>,
     pub tick_id: Option<Uuid>,
+    /// The person who asked for a manual run; absent when the scheduler queued it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_by: Option<String>,
+    #[serde(default)]
+    pub priority: i64,
+    /// The named snapshot whose outputs the run writes and reads; null for `default`.
+    #[serde(default)]
+    pub snapshot: Option<String>,
+    /// The selectors a person narrowed the job with, which a run on a named snapshot resolves again on the generation it starts on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub select: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude: Vec<String>,
     pub selection: std::collections::BTreeSet<String>,
     pub write_set: std::collections::BTreeSet<String>,
     pub settings: std::collections::BTreeMap<String, serde_json::Value>,
@@ -456,6 +532,15 @@ pub struct AssetRunRecord {
     pub snapshot_id: Uuid,
     #[serde(default)]
     pub snapshot_generation: Option<i64>,
+    /// The name the run's snapshot was published under, such as `default` or a branch's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot_name: Option<String>,
+    /// The generation of that name the run builds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_generation: Option<i64>,
+    /// The generation of that name the run was queued on, when it started on a newer one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queued_generation: Option<i64>,
     #[serde(default)]
     pub git_revision: Option<String>,
     #[serde(default)]
@@ -571,3 +656,9 @@ pub struct AssetRunFollow {
     pub events: Vec<AssetRunEvent>,
     pub output: crate::run_output::models::FollowedOutput,
 }
+
+/// A JSON document an asset project declared, shown as it was published.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(transparent)]
+#[schema(value_type = Object)]
+pub struct AssetDocument(pub serde_json::Value);

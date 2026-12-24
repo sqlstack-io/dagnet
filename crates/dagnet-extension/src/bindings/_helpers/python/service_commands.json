@@ -1459,6 +1459,18 @@
           "group": 1
         },
         {
+          "kind": "store_true",
+          "options": [
+            "--pin-queued"
+          ],
+          "dest": "pin_queued",
+          "nargs": 0,
+          "const": true,
+          "default": false,
+          "help": "keep runs already waiting on this snapshot on the generation they were queued on",
+          "group": 1
+        },
+        {
           "shared": "login_no_browser"
         },
         {

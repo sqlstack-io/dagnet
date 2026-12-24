@@ -1,3 +1,4 @@
+pub mod prune_environments;
 pub mod prune_snapshot_files;
 pub mod snapshot_copy;
 pub mod write_snapshot_files;

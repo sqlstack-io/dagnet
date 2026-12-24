@@ -82,7 +82,7 @@ The first command previews the actions as JSON. The second asks for confirmation
 | `transient` | Deletes the output once it is a day old. |
 | `90d` | Archives the output once it is 90 days old and has reached the job's minimum age (`retention_days`). Use another positive day count to change the duration. |
 
-The job keeps archived outputs for seven more days (`archive_retention_days`) and excludes matching inventory paths. Cleanup preserves pinned outputs and the latest durable version of each asset. It removes incomplete uploads only when the local index identifies the writer and its upload lock has been released.
+The job keeps archived outputs for seven more days (`archive_retention_days`) and excludes matching inventory paths. Each output lives under `snapshot=<name>/` in the store, such as `snapshot=default/artifacts/inventory/v=<run ID>/`. A pattern matches either the whole path or the part after the snapshot, so `snapshot=my_branch/*` excludes one snapshot's outputs. Cleanup preserves pinned outputs and the latest durable version of each asset in each snapshot. It removes incomplete uploads only when the local index identifies the writer and its upload lock has been released.
 
 ## Recover after losing the index
 

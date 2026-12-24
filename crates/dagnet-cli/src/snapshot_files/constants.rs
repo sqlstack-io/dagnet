@@ -8,3 +8,5 @@ pub(crate) const MANIFEST_EXTENSION: &str = "blobs";
 pub(crate) const UNFINISHED_PREFIX: &str = ".unfinished-";
 /// How old an unfinished copy or content file must be before pruning removes it, so it never races a publication still writing it.
 pub(crate) const UNFINISHED_SECONDS: u64 = 24 * 60 * 60;
+/// The file inside a worker environment whose modification time is when a worker last started from it.
+pub(crate) const ENVIRONMENT_USED_MARKER: &str = ".used";

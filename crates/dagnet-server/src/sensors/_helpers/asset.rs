@@ -51,6 +51,9 @@ impl Sensor for AssetSensor {
     fn subject(event: &Value) -> &str {
         event["id"].as_str().unwrap_or_default()
     }
+    fn timeout_seconds(&self) -> u32 {
+        self.timeout_seconds.get()
+    }
     fn fingerprint(&self) -> Result<String, ControlError> {
         let behaviour = Self {
             targets: Default::default(),

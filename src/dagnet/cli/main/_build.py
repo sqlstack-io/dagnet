@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from uuid6 import uuid7
 
 from dagnet.artifacts.classes.blob_store import BlobStore
+from dagnet.artifacts.constants import DEFAULT_SNAPSHOT
 from dagnet.artifacts.main.open_artifact_store import open_artifact_store
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.cli._helpers.capture import capture_command
@@ -76,6 +77,11 @@ def build_assets(args: SimpleNamespace) -> int:
             ):
                 raise SnapshotError("Worker selection does not match the pinned run")
         args.artifact_run_id = uuid7()
+        args.artifact_snapshot = (
+            DEFAULT_SNAPSHOT
+            if claim is None
+            else claim["snapshot"] or DEFAULT_SNAPSHOT
+        )
         identity_id: str = (
             str(args.artifact_run_id) if claim is None else claim["run_id"]
         )
@@ -107,6 +113,7 @@ def _execute(
         run_id=args.artifact_run_id,
         vars=args.vars,
         reuse=not args.no_cache,
+        snapshot=args.artifact_snapshot,
         config_fingerprint=hashlib.sha256(
             json.dumps(args.config, sort_keys=True, default=str).encode()
             + b"\0"

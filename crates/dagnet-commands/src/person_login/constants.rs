@@ -18,3 +18,12 @@ pub(super) const FOLLOW_POLL_MILLIS: u64 = 1_000;
 /// The commands that read runs and their output from the control server.
 pub(crate) const RUNS_COMMAND: &str = "runs";
 pub(crate) const LOGS_COMMAND: &str = "logs";
+pub(crate) const BUILD_COMMAND: &str = "build";
+/// The command that plans a run of a published snapshot's job when given `--snapshot`.
+pub(crate) const PLAN_COMMAND: &str = "plan";
+/// The server route that queues a published job's run.
+pub(crate) const RUN_PATH: &str = "/api/control/runs";
+/// The server route that plans a published job's run without queuing it.
+pub(crate) const RUN_PLAN_PATH: &str = "/api/control/runs/plan";
+/// The selector prefix that names a published job.
+pub(crate) const JOB_SELECTOR: &str = "job:";

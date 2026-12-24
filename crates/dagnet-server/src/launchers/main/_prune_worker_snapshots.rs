@@ -1,4 +1,4 @@
-//! The owner of local launchers removes the snapshot file copies no run needs any more, at most once an hour.
+//! The owner of local launchers removes the snapshot file copies no run needs any more, and the worker environments no run started from for a while, at most once an hour.
 
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -11,13 +11,14 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;
 
-use crate::launchers::constants::PRUNE_INTERVAL_SECONDS;
+use crate::launchers::constants::{ENVIRONMENTS_DIRECTORY, PRUNE_INTERVAL_SECONDS};
 use crate::launchers::models::Launchers;
+use dagnet_cli::snapshot_files::main::prune_environments::prune_environments;
 use dagnet_cli::snapshot_files::main::prune_snapshot_files::prune_snapshot_files;
 
 pub(in crate::launchers) async fn prune_worker_snapshots(
     (configuration, folder): (&Launchers, &'static str),
-    (days, pruned_at): (u16, Option<Instant>),
+    ((days, pruned_at), environment_hours): ((u16, Option<Instant>), Option<u16>),
     (store, lease): (&ControlStore, &SchedulerLease),
 ) -> Result<Option<Instant>, ControlError> {
     if pruned_at.is_some_and(|at| at.elapsed() < Duration::from_secs(PRUNE_INTERVAL_SECONDS)) {
@@ -35,7 +36,14 @@ pub(in crate::launchers) async fn prune_worker_snapshots(
         );
         let kept: BTreeSet<Uuid> = snapshot_files_kept(store, location_id, days).await?;
         let pruned = tokio::task::spawn_blocking(move || {
-            prune_snapshot_files(&project_dir.join(folder), location_id, &kept)
+            prune_snapshot_files(&project_dir.join(folder), location_id, &kept)?;
+            match environment_hours {
+                Some(hours) => prune_environments(
+                    &project_dir.join(ENVIRONMENTS_DIRECTORY),
+                    Duration::from_secs(u64::from(hours) * 60 * 60),
+                ),
+                None => Ok(()),
+            }
         })
         .await
         .map_err(std::io::Error::other)
@@ -43,7 +51,7 @@ pub(in crate::launchers) async fn prune_worker_snapshots(
         if let Err(error) = pruned {
             drop(writeln!(
                 std::io::stderr().lock(),
-                "Snapshot file copies of location {location_id} could not be pruned; a later prune retries: {error}"
+                "Snapshot file copies or worker environments of location {location_id} could not be pruned; a later prune retries: {error}"
             ));
         }
     }

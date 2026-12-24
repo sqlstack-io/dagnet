@@ -6,21 +6,28 @@ from sqlite3 import Row
 import obstore
 
 from dagnet.artifacts.classes.blob_store import BlobStore
+from dagnet.artifacts.constants import DEFAULT_SNAPSHOT, SNAPSHOT_KEY
 from dagnet.artifacts.models import ArtifactVersion, Manifest
 
 
 def reuse_result(
-    *, store: BlobStore, requested: str, cache_key: str
+    *, store: BlobStore, requested: str, cache_key: str, snapshot: str
 ) -> ArtifactVersion | None:
     with store.index.transaction() as db:
         rows: list[Row] = db.execute(
             """
             SELECT r.source, r.digest FROM dgn_asset_results r
             JOIN dgn_artifacts a ON a.base=r.base AND a.prefix=r.source
-            WHERE r.base=? AND r.cache_key=? AND r.cached=0 AND a.status='committed'
-            ORDER BY a.committed_at DESC
+            WHERE r.base=?3 AND r.cache_key=?4 AND r.cached=0 AND a.status='committed'
+              AND (r.source GLOB ?1 OR r.source GLOB ?2)
+            ORDER BY r.source GLOB ?1 DESC, a.committed_at DESC
             """,
-            (store.uri, cache_key),
+            (
+                f"{SNAPSHOT_KEY}={snapshot}/*",
+                f"{SNAPSHOT_KEY}={DEFAULT_SNAPSHOT}/*",
+                store.uri,
+                cache_key,
+            ),
         ).fetchall()
     for row in rows:
         prefix: str = row["source"]

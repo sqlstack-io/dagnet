@@ -6,6 +6,8 @@ pub mod list_person_ticks;
 pub mod list_person_trigger_changes;
 pub mod list_trigger_events;
 pub mod open_triggers;
+pub mod plan_person_job_run;
+pub mod request_person_job_run;
 pub mod run_scheduler;
 
 pub(in crate::scheduler) mod _evaluate_trigger;

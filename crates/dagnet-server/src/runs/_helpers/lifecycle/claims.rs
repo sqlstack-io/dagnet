@@ -21,8 +21,8 @@ use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 
 use crate::runs::_helpers::groups::selection::child_ready;
-use crate::runs::_helpers::groups::versions::member_on_newest;
 use crate::runs::main::claims::reserve_claims::reserve_claims;
+use crate::runs::main::groups::member_on_newest::member_on_newest;
 use crate::runs::main::queue::admission_limits::admission_limits;
 use crate::runs::main::queue::earlier_waiter_blocks::earlier_waiter_blocks;
 use crate::runs::models::JobGroupContext;
