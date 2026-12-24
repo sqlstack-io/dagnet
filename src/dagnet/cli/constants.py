@@ -22,3 +22,12 @@ ENV_FILE: str = "env_file"
 UNSTORED_DECLARATION_KEYS: tuple[str, ...] = ("name", "schedule")
 
 CRON_SCHEDULE_KEYS: tuple[str, ...] = ("cron", "timezone")
+
+UPSTREAM_OUTCOMES: str = "upstream_outcomes"
+
+UPSTREAM_VERDICTS: dict[str, str] = {
+    "succeeded": "success",
+    "failed": "failed",
+    "not_run": "hard",
+    "kept": "soft",
+}

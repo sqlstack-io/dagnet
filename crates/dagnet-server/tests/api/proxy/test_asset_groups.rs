@@ -41,13 +41,13 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
         AssetGroupTestCase {
             description: "SQLite",
             backend: Backend::Sqlite,
-            expected_published: [Value::Null, Value::Null, Value::Null, Value::Null, json!(1)],
+            expected_published: [Value::Null, Value::Null, Value::Null, json!(1)],
             expected_group_status: "success",
         },
         AssetGroupTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
-            expected_published: [Value::Null, Value::Null, Value::Null, Value::Null, json!(1)],
+            expected_published: [Value::Null, Value::Null, Value::Null, json!(1)],
             expected_group_status: "success",
         },
     ];
@@ -151,8 +151,6 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
                 json!({"description":"Nightly","jobs":["orders_only_job","counted_job"],"retry":{"retries":1}}),
                 json!({"description":"Nightly","jobs":["orders_only_job","counted_job"],
                     "dependencies":{"counted_job":{"not_before":"25:00"}}}),
-                json!({"description":"Nightly","jobs":["orders_only_job","counted_job"],
-                    "dependencies":{"on_failure":"partial"}}),
                 group.clone(),
             ] {
                 published.push(publish(&declared).await);

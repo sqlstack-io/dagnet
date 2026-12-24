@@ -47,8 +47,10 @@ class AssetBuild:
         config_fingerprint: str,
         reuse: bool,
         snapshot: str = DEFAULT_SNAPSHOT,
+        upstream: dict[str, str],
     ) -> None:
         self.store = store
+        self.upstream = upstream
         self.run_id = run_id
         self.snapshot = snapshot
         self.vars = vars
@@ -64,7 +66,12 @@ class AssetBuild:
 
     def build(self, *, plan: AssetPlan, fail_fast: bool, concurrency: int) -> None:
         self.fail_fast = fail_fast
-        self.verdicts = BuildVerdicts(list(plan.parents.items()))
+        self.verdicts = BuildVerdicts(
+            list(plan.parents.items())
+            + [(key, []) for key in self.upstream if key not in plan.parents]
+        )
+        for key, verdict in self.upstream.items():
+            self.verdicts.record(key, verdict)
         self.plan = plan
         order: list[str] = plan.order
         slots: Queue[BlobStore] = Queue()

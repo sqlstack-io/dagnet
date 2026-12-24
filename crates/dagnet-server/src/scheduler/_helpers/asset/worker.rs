@@ -7,6 +7,7 @@ use crate::launchers::{
     types::SupervisedWorker,
 };
 use crate::runs::main::execution::advance_groups::advance_groups;
+use crate::runs::main::groups::upstream_outcomes::upstream_outcomes;
 use crate::runs::models::RunDispatch;
 use crate::runs::models::RunOutcome;
 use crate::scheduler::models::AssetRunHost;
@@ -17,8 +18,8 @@ use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_process::ownership::models::WorkerNames;
 use dagnet_store::store::{
     errors::ControlError,
-    main::read_records::read_records,
-    models::{ControlStore, Parameter},
+    main::{begin::begin, commit::commit, read_records::read_records},
+    models::{ControlStore, Parameter, TransactionMode},
 };
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -117,6 +118,24 @@ impl SupervisedWorker for AssetWorker {
                 .await?;
             return Ok(LaunchResult::Rejected);
         };
+        let read = begin(session.0, TransactionMode::Read).await?;
+        let upstream = match upstream_outcomes::<AssetRunHost>(read, run).await {
+            Ok((transaction, upstream)) => {
+                commit(transaction).await?;
+                upstream
+            }
+            Err(error) => {
+                self.claim
+                    .progress(
+                        session,
+                        Some(RunOutcome::Failed),
+                        &error.to_string(),
+                        &Default::default(),
+                    )
+                    .await?;
+                return Ok(LaunchResult::Rejected);
+            }
+        };
         let mut command = std::process::Command::new(&local.executable);
         command
             .current_dir(&local.project_dir)
@@ -131,7 +150,7 @@ impl SupervisedWorker for AssetWorker {
             .env_remove(format!("{control}_FILE"))
             .env(
                 "DAGNET_WORKER_REQUEST",
-                json!({"run":run,"source":source["source"]}).to_string(),
+                json!({"run":run,"source":source["source"],"upstream":upstream}).to_string(),
             );
         for name in [
             "DAGNET_CONTROL_DATABASE_URL",

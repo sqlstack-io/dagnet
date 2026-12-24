@@ -138,8 +138,8 @@ pub(crate) struct ReleaseHandshakeTestCase {
 pub(crate) struct AssetGroupTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,
-    /// Each publication's generation: four refused groups, then the valid one.
-    pub(crate) expected_published: [serde_json::Value; 5],
+    /// Each publication's generation: three refused groups, then the valid one.
+    pub(crate) expected_published: [serde_json::Value; 4],
     pub(crate) expected_group_status: &'static str,
 }
 pub(crate) struct PublicationTestCase {

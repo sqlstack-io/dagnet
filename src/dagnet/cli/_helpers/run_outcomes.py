@@ -4,6 +4,7 @@ import json
 import os
 from typing import TextIO
 
+from dagnet.cli.constants import UPSTREAM_OUTCOMES, UPSTREAM_VERDICTS
 from dagnet.engine.classes.asset_build import AssetBuild
 from dagnet.runtime.observability.classes.run_lifecycle import RunLifecycle
 
@@ -43,3 +44,11 @@ def worker_report() -> TextIO:
     report: TextIO = os.fdopen(os.dup(1), "w", encoding="utf-8")
     os.dup2(2, 1)
     return report
+
+
+def upstream_verdicts(claim: dict | None) -> dict[str, str]:
+    """How each node of a group member's upstream members ended, by bare key, as the build records a verdict; none outside a group or without a claim."""
+    return {
+        outcome["node_key"].split(":", 1)[1]: UPSTREAM_VERDICTS[outcome["outcome"]]
+        for outcome in (claim or {}).get(UPSTREAM_OUTCOMES, [])
+    }

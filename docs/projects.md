@@ -55,9 +55,10 @@ must belong to one member only. A group also accepts `pin_version`,
 `[dependencies]`, `schedule`, `targets`, `owner`, `overlap` and `pools`. The
 server doesn't retry runs automatically, so a group with `[retry]` fails to publish.
 
-When a member doesn't succeed, the members that wait for it end skipped. Set
-`on_failure = "run"` under `[dependencies]`, or under `[dependencies.<member>]`
-for one member, to run them anyway. `"partial"` isn't supported for asset jobs.
+When a member doesn't succeed, the members that wait for it still run, but skip
+the nodes downstream of what failed. Set `on_failure = "skip"` under
+`[dependencies]`, or under `[dependencies.<member>]` for one member, to skip
+those members entirely, or `"run"` to run every node anyway.
 
 On a group's run page, you can cancel a member that is still queued or running.
 While the group runs, you can retry a member that failed or was cancelled. Once a
