@@ -671,3 +671,25 @@ pub(crate) struct OverlapAllowTestCase {
     /// Each member claimed, as its group's run number and the node it builds.
     pub(crate) expected_members: [(u128, &'static str); 2],
 }
+
+/// What reporting one batch of node results cost, and what it stored.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct BatchTurnCost {
+    /// The statements of the costliest writer turn applying the batch.
+    pub(crate) statements_per_turn: usize,
+    /// Whether every change of the batch was new.
+    pub(crate) new_on_first: bool,
+    /// Whether the run then held every node result reported so far.
+    pub(crate) stored: bool,
+    /// The changes new when the same batch was sent again.
+    pub(crate) new_on_retry: usize,
+}
+
+pub(crate) struct BatchTurnCostTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) batches: (usize, usize),
+    pub(crate) expected_stored: bool,
+    pub(crate) expected_new_on_retry: usize,
+    pub(crate) expected_ordered: bool,
+}
