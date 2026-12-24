@@ -397,17 +397,7 @@ pub(crate) async fn dependents_after_a_failure(
     store: &ControlStore,
     dependency_failure: Value,
 ) -> (BTreeMap<String, String>, String) {
-    let (lease, (location_id, snapshot_id), _) = setup(store).await;
-    let members: [GroupMember<'_>; 3] = [
-        (2, "staging_job", &["customers"]),
-        (3, "marts_job", &["orders"]),
-        (4, "inventory_job", &["inventory"]),
-    ];
-    let declaration = json!({
-        "jobs": {"staging_job": [], "marts_job": ["staging_job"], "inventory_job": ["staging_job"]},
-        "dependency_failure": dependency_failure,
-    });
-    let group = queue_group(store, (location_id, snapshot_id), (declaration, &members)).await;
+    let (lease, location_id, group) = dependency_group(store, dependency_failure).await;
     let staging = next_member(store, &lease, location_id).await;
     let scope = Some((location_id, TARGET));
     let waiting = claim_next_run::<FakeHost>(store, &lease, &BTreeMap::new(), scope)
@@ -453,6 +443,63 @@ pub(crate) async fn dependents_after_a_failure(
     .await;
     (
         reactions,
+        status[0]["status"].as_str().expect("status").to_owned(),
+    )
+}
+
+/// A group whose `marts_job` and `inventory_job` members run after its `staging_job` member under the group's `dependency_failure` policies, queued at a new location: the scheduler's lease, the location and the group's request.
+async fn dependency_group(
+    store: &ControlStore,
+    dependency_failure: Value,
+) -> (SchedulerLease, Uuid, FakeRequest) {
+    let (lease, (location_id, snapshot_id), _) = setup(store).await;
+    let members: [GroupMember<'_>; 3] = [
+        (2, "staging_job", &["customers"]),
+        (3, "marts_job", &["orders"]),
+        (4, "inventory_job", &["inventory"]),
+    ];
+    let declaration = json!({
+        "jobs": {"staging_job": [], "marts_job": ["staging_job"], "inventory_job": ["staging_job"]},
+        "dependency_failure": dependency_failure,
+    });
+    let group = queue_group(store, (location_id, snapshot_id), (declaration, &members)).await;
+    (lease, location_id, group)
+}
+
+/// The dependency group run with each member ending as `outcomes` says for its job: the jobs that ran, sorted, and the group's status once the scheduler ended it.
+pub(crate) async fn group_ending_as(
+    store: &ControlStore,
+    outcomes: &BTreeMap<&str, (NodeOutcome, RunOutcome)>,
+) -> (Vec<String>, String) {
+    let (lease, location_id, group) = dependency_group(store, json!({})).await;
+    let scope = Some((location_id, TARGET));
+    let mut ended = Vec::new();
+    for _ in 0..3 {
+        advance(store, &lease, location_id).await;
+        for _ in 0..2 {
+            let Some(claim) = claim_next_run::<FakeHost>(store, &lease, &BTreeMap::new(), scope)
+                .await
+                .expect("claim member")
+            else {
+                break;
+            };
+            let job = claim.request.job_key.clone().expect("member job");
+            finish(store, &claim, outcomes[job.as_str()]).await;
+            ended.push(job);
+        }
+    }
+    for _ in 0..2 {
+        advance(store, &lease, location_id).await;
+    }
+    ended.sort_unstable();
+    let status = rows(
+        store,
+        "SELECT status FROM {prefix}runs WHERE run_id=$1",
+        vec![Parameter::Id(group.run_id)],
+    )
+    .await;
+    (
+        ended,
         status[0]["status"].as_str().expect("status").to_owned(),
     )
 }

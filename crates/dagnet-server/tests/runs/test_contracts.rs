@@ -16,6 +16,8 @@ mod test_claims;
 mod test_group_dependencies;
 #[path = "test_group_finish.rs"]
 mod test_group_finish;
+#[path = "test_group_warnings.rs"]
+mod test_group_warnings;
 #[path = "test_lifecycle.rs"]
 mod test_lifecycle;
 #[path = "test_monitor.rs"]

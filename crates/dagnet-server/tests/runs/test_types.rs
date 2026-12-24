@@ -415,3 +415,10 @@ pub(crate) struct GroupDependencyTestCase {
     pub(crate) expected_marts: &'static str,
     pub(crate) expected_inventory: &'static str,
 }
+
+pub(crate) struct GroupWarnTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) members: [(&'static str, (NodeOutcome, RunOutcome)); 3],
+    pub(crate) expected_group: &'static str,
+}
