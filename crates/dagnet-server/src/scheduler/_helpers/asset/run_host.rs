@@ -518,7 +518,7 @@ impl RunHost for AssetRunHost {
     const VERSION_SKIPPED_EVENT: &'static str = "run_version_skipped";
     const MEMBER_NEWER_VERSION_EVENT: &'static str = "run_member_newer_version";
 
-    /// A member moves to a newer version that still has it in its group, building that version's job within what the group run selects.
+    /// A member moves to a newer version that still has it in its group: it keeps the nodes it was queued with, such as a retry's narrowed ones, and adds those the newer job newly selects, within what the group run selects. A version whose job drops one of its nodes can't serve it.
     async fn refit_member(
         transaction: ControlTransaction,
         (parent, member): (&AssetRun, &AssetRun),
@@ -544,9 +544,30 @@ impl RunHost for AssetRunHost {
                 ),
             ));
         };
-        let selection: BTreeSet<String> = job
+        let removed: Vec<&str> = member
             .selection
-            .intersection(&parent.selection)
+            .iter()
+            .filter(|key| !job.selection.contains(*key))
+            .map(String::as_str)
+            .collect();
+        if !removed.is_empty() {
+            return Ok((
+                transaction,
+                VersionFit::Skipped(
+                    "selection_removed",
+                    format!("It removes {} from {}.", removed.join(", "), member.job_key),
+                ),
+            ));
+        }
+        let (transaction, queued) = Self::definitions(transaction, member.snapshot_id).await?;
+        let queued_job: &BTreeSet<String> = queued
+            .jobs
+            .get(&member.job_key)
+            .map_or(&member.selection, |queued_job| &queued_job.selection);
+        let added: BTreeSet<String> = job
+            .selection
+            .difference(queued_job)
+            .filter(|key| parent.selection.contains(*key))
             .cloned()
             .collect();
         let mut fitted = AssetRun {
@@ -555,12 +576,13 @@ impl RunHost for AssetRunHost {
             pools: job.pools.clone(),
             ..member.clone()
         };
-        fitted.write_set = selection
+        fitted.write_set = added
             .iter()
             .filter(|key| key.starts_with("asset:"))
+            .chain(&member.write_set)
             .cloned()
             .collect();
-        fitted.selection = selection;
+        fitted.selection = member.selection.union(&added).cloned().collect();
         Ok((transaction, VersionFit::Serves(Box::new(fitted))))
     }
     async fn start_on_newest(

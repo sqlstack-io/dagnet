@@ -124,6 +124,27 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
             assert_eq!(uploaded, (200, json!(true)));
             let source = json!({"code_hash":digest,"env_hash":"b".repeat(64),"size":6,"uri":"file:///ignored","dirty":false});
             let group = json!({"description":"Nightly","jobs":["orders_only_job","counted_job"]});
+            let publish = async |declared: &Value| {
+                let (status, id) = send(
+                    Request::post(&submit)
+                        .header("content-type", "application/json")
+                        .extension(grant.clone())
+                        .body(Body::from(source.to_string()))
+                        .expect("request"),
+                )
+                .await;
+                assert_eq!(status, 200, "{}: {id}", test_case.description);
+                send(
+                    Request::post(format!("{submit}/{}", id.as_str().expect("id")))
+                        .header("authorization", format!("Bearer {}", token.bearer))
+                        .header("x-dagnet-version", "test")
+                        .header("content-type", "application/json")
+                        .body(Body::from(graph(declared).to_string()))
+                        .expect("request"),
+                )
+                .await
+                .1
+            };
             let mut published = Vec::new();
             for declared in [
                 json!({"description":"Nightly","jobs":["orders_only_job","missing_job"]}),
@@ -134,25 +155,7 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
                     "dependencies":{"on_failure":"partial"}}),
                 group.clone(),
             ] {
-                let (status, id) = send(
-                    Request::post(&submit)
-                        .header("content-type", "application/json")
-                        .extension(grant.clone())
-                        .body(Body::from(source.to_string()))
-                        .expect("request"),
-                )
-                .await;
-                assert_eq!(status, 200, "{}: {id}", test_case.description);
-                let reply = send(
-                    Request::post(format!("{submit}/{}", id.as_str().expect("id")))
-                        .header("authorization", format!("Bearer {}", token.bearer))
-                        .header("x-dagnet-version", "test")
-                        .header("content-type", "application/json")
-                        .body(Body::from(graph(&declared).to_string()))
-                        .expect("request"),
-                )
-                .await;
-                published.push(reply.1);
+                published.push(publish(&declared).await);
             }
             assert_eq!(
                 published, test_case.expected_published,
@@ -215,12 +218,20 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
                 claim().await.is_none(),
                 "counted_job waits for orders_only_job"
             );
-            end(session, &first, RunOutcome::Failed).await;
+            end(
+                session,
+                &first,
+                &[
+                    ("asset:orders", RunOutcome::Failed),
+                    ("asset:returns", RunOutcome::Success),
+                ],
+            )
+            .await;
             let retry = RetryMemberRequest {
                 run_id: Uuid::now_v7(),
                 job_group_run_id: group_run,
                 job_key: "orders_only_job".into(),
-                scope: RetryMemberScope::WholeJob,
+                scope: RetryMemberScope::UnfinishedNodes,
                 reason: "try again".into(),
             };
             for expected in [true, false] {
@@ -235,8 +246,31 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
                     test_case.description
                 );
             }
+            assert_eq!(
+                publish(
+                    &json!({"description":"Nightly again","jobs":["orders_only_job","counted_job"]})
+                )
+                .await,
+                json!(2),
+                "{}: a newer version before the retry starts",
+                test_case.description
+            );
             advance().await;
             let second = claim().await.expect("the retried member");
+            assert_eq!(
+                (
+                    second
+                        .request
+                        .selection
+                        .iter()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>(),
+                    second.request.snapshot_id == first.request.snapshot_id
+                ),
+                (vec!["asset:orders"], false),
+                "{}: the retry moves to the newer version and builds only what failed",
+                test_case.description
+            );
             assert_eq!(
                 (
                     second.request.job_key.as_str(),
@@ -247,11 +281,11 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
                 "{}",
                 test_case.description
             );
-            end(session, &second, RunOutcome::Success).await;
+            end(session, &second, &[("asset:orders", RunOutcome::Success)]).await;
             advance().await;
             let third = claim().await.expect("the member that waited");
             assert_eq!(third.request.job_key, "counted_job");
-            end(session, &third, RunOutcome::Success).await;
+            end(session, &third, &[("check:counted", RunOutcome::Success)]).await;
             advance().await;
             let ended: Vec<Value> = read_records(
                 store,

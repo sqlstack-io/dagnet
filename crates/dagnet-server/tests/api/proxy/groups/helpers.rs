@@ -11,10 +11,10 @@ use std::collections::BTreeMap;
 /// Two jobs, the second checking what the first builds, and a group of both on a schedule; `group` replaces the group's declaration.
 pub(crate) fn graph(group: &Value) -> Value {
     json!({"Ok":{
-        "nodes":[{"id":"asset:orders","kind":"asset"},{"id":"check:counted","kind":"check"}],
+        "nodes":[{"id":"asset:orders","kind":"asset"},{"id":"asset:returns","kind":"asset"},{"id":"check:counted","kind":"check"}],
         "edges":[{"from_id":"asset:orders","to_id":"check:counted"}],
         "jobs":{
-            "orders_only_job":{"description":"Build orders","selection":["asset:orders"]},
+            "orders_only_job":{"description":"Build orders and returns","selection":["asset:orders","asset:returns"]},
             "counted_job":{"description":"Check orders","selection":["check:counted"]}
         },
         "job_groups":{"nightly_job_group":group},
@@ -24,24 +24,24 @@ pub(crate) fn graph(group: &Value) -> Value {
     }})
 }
 
-/// End claimed `claim` with `outcome`, its one node with the same outcome, as the lease holder watching its worker reports it.
+/// End claimed `claim` with each of its nodes as `nodes` says, failed when one failed, as the lease holder watching its worker reports it.
 pub(crate) async fn end(
     session: (&ControlStore, &SchedulerLease),
     claim: &AssetClaim,
-    outcome: RunOutcome,
+    nodes: &[(&str, RunOutcome)],
 ) {
-    let node = claim.request.selection.first().expect("one node").clone();
+    let nodes: BTreeMap<String, RunOutcome> = nodes
+        .iter()
+        .map(|(key, outcome)| ((*key).to_owned(), *outcome))
+        .collect();
+    let failed = nodes.values().any(|outcome| *outcome == RunOutcome::Failed);
+    let outcome = [RunOutcome::Success, RunOutcome::Failed][usize::from(failed)];
     claim
         .progress(session, None, "", &BTreeMap::new())
         .await
         .expect("start the run");
     claim
-        .progress(
-            session,
-            Some(outcome),
-            "",
-            &BTreeMap::from([(node, outcome)]),
-        )
+        .progress(session, Some(outcome), "", &nodes)
         .await
         .expect("end the run");
 }
