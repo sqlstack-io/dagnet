@@ -178,6 +178,21 @@ reason = "Host extensions such as SQLBuild read a target's observations, with th
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
+path = "crates/dagnet-server/src/runs/main/recall_delivery/listed_ranges.rs"
+reason = "Host extensions such as SQLBuild test their Recall delivery listings against the windows it places; those hosts live outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/runs/main/recall_delivery/previous_slice.rs"
+reason = "Host extensions such as SQLBuild place the slice a location's delivery report read before pruning a run's log; those hosts live outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/runs/main/recall_delivery/slice_listed_from.rs"
+reason = "Host extensions such as SQLBuild find the delivery listings that read a run's daily slice before pruning its log; those hosts live outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
 path = "crates/dagnet-ui-assets/src/embedding/main/embed_ui.rs"
 reason = "Build scripts call it: dagnet-extension's build.rs here, and host servers that embed their own UI. This policy reads crate sources, not build scripts."
 
