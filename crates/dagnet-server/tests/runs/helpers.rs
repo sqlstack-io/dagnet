@@ -517,6 +517,9 @@ pub(crate) const FAKE_RELEASE: &str = "0";
 /// A job whose key ends so retries once, at once, after it fails.
 pub(crate) const RETRIED_JOB_SUFFIX: &str = "_retried";
 
+/// A job whose key ends so retries once, 15 minutes after it fails.
+pub(crate) const RETRIED_LATER_JOB_SUFFIX: &str = "_retried_later";
+
 type Transaction = dagnet_store::store::models::ControlTransaction;
 
 /// Append one event, as SQLBuild's Recall store does: a repeat of the same fact is no change, and a different fact under its ID conflicts.
@@ -682,12 +685,16 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
         job_key: &str,
         _: bool,
     ) -> Result<(Transaction, dagnet_server::runs::types::FailurePolicy), ControlError> {
-        let policy = job_key.ends_with(RETRIED_JOB_SUFFIX).then_some(
-            dagnet_server::declarations::models::OnFailure {
-                retries: 1,
-                retry_delay_seconds: 0,
-            },
-        );
+        let delay = [(RETRIED_JOB_SUFFIX, 0), (RETRIED_LATER_JOB_SUFFIX, 900)]
+            .into_iter()
+            .find(|(suffix, _)| job_key.ends_with(suffix));
+        let policy =
+            delay.map(
+                |(_, retry_delay_seconds)| dagnet_server::declarations::models::OnFailure {
+                    retries: 1,
+                    retry_delay_seconds,
+                },
+            );
         Ok((transaction, Ok(policy)))
     }
     async fn rerun_scope(

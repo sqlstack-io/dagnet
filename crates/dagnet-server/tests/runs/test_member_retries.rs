@@ -1,11 +1,11 @@
-//! A person retries one member of a group run: the scope decides which of its nodes the next attempt builds, and requests the group can't honour are refused without a new attempt.
+//! A person retries one member of a group run: the scope decides which of its nodes the next attempt builds, a running attempt is stopped, a waiting automatic retry is replaced, and requests the group can't honour are refused without a new attempt.
 
 use crate::runs::groups_helpers::{
-    refused_member_retries, retry_a_running_member, retry_with_scope,
+    refused_member_retries, replace_a_waiting_retry, retry_a_running_member, retry_with_scope,
 };
 use crate::runs::test_types::{
-    MemberRetryRefusalTestCase, MemberRetryScopeTestCase, RunningMemberRetryTestCase,
-    RunningRetryOutcome,
+    MemberRetryRefusalTestCase, MemberRetryScopeTestCase, ReplacedMemberRetryTestCase,
+    RunningMemberRetryTestCase, RunningRetryOutcome,
 };
 use crate::store_helpers::{close_test_store, open_test_store, run};
 use crate::store_test_types::Backend;
@@ -203,6 +203,56 @@ fn given_a_running_member_when_a_person_retries_it_then_it_is_stopped_and_the_gr
                     group: "success".into(),
                 },
                 "{}: the running attempt is asked to stop, attempt 2 builds what the scope selects, and the stopped attempt doesn't fail the group",
+                test_case.description
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_member_waiting_out_its_retry_delay_when_a_person_retries_it_then_their_attempt_replaces_the_retry()
+ {
+    let test_cases = [
+        ReplacedMemberRetryTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_applied: [true, false],
+            expected_automatic: "cancelled",
+            expected_group: "success",
+        },
+        ReplacedMemberRetryTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_applied: [true, false],
+            expected_automatic: "cancelled",
+            expected_group: "success",
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let outcome = replace_a_waiting_retry(&fixture.store).await;
+            assert_eq!(
+                (
+                    outcome.applied,
+                    &outcome.queued_attempts,
+                    outcome.automatic.as_str(),
+                    outcome.marts_waits_for_the_person,
+                    outcome.person_attempt_first,
+                    outcome.group.as_str()
+                ),
+                (
+                    test_case.expected_applied.to_vec(),
+                    &outcome.expected_attempts,
+                    test_case.expected_automatic,
+                    true,
+                    true,
+                    test_case.expected_group
+                ),
+                "{}: the same request queues one attempt, try 2 in place of the cancelled automatic retry; marts waits for it, it starts at once, and the group succeeds",
                 test_case.description
             );
             close_test_store(fixture).await;

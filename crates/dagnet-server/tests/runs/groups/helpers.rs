@@ -5,7 +5,7 @@ use crate::runs::helpers::TARGET;
 use crate::runs::takeover_helpers::setup;
 use crate::runs::test_types::{
     FakeChange, FakeClaim, FakeHost, FakeRecord, FakeRequest, GroupFinishSummary, GroupMember,
-    MemberCancelOutcome, RunningRetryOutcome, StartedGroup,
+    MemberCancelOutcome, ReplacedRetryOutcome, RunningRetryOutcome, StartedGroup,
 };
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::scheduler::models::SchedulerLease;
@@ -898,6 +898,109 @@ pub(crate) async fn retry_a_running_member(
             attempt.request.selection.into_iter().collect(),
         ),
         dependent: dependent.request.job_key.unwrap_or_default(),
+        group: ended[0]["status"].as_str().unwrap_or_default().to_owned(),
+    }
+}
+
+/// A group run whose `staging_job_retried_later` member retries once, 15 minutes after it fails, with `marts_job` after it: staging fails, then a person retries it while its automatic retry waits out the delay, twice with the same request. What the replacement did, once the person's attempt and then marts succeeded.
+pub(crate) async fn replace_a_waiting_retry(store: &ControlStore) -> ReplacedRetryOutcome {
+    use crate::runs::claims_helpers::listed_runs;
+    use dagnet_server::groups::models::QueueWait;
+    use dagnet_server::runs::main::requests::member_retry_in::member_retry_in;
+    use dagnet_server::runs::models::{RetryMemberRequest, RetryMemberScope};
+    use dagnet_server::runs::types::RunsListing;
+
+    const STAGING: &str = "staging_job_retried_later";
+    let (lease, (location_id, snapshot_id), (context, administrator)) = setup(store).await;
+    let members: [GroupMember<'_>; 2] = [
+        (STAGING, &["customers", "inventory", "products"]),
+        ("marts_job", &["orders"]),
+    ];
+    let declaration = json!({"jobs": {STAGING: [], "marts_job": [STAGING]}});
+    let group = queue_group(store, (location_id, snapshot_id), (declaration, &members)).await;
+    let staging = next_member(store, &lease, location_id).await;
+    finish(store, &staging, (NodeOutcome::Failed, RunOutcome::Failed)).await;
+    advance(store, &lease, location_id).await;
+    let automatic = Uuid::new_v5(&staging.request.run_id, b"retry");
+    let request = RetryMemberRequest {
+        run_id: Uuid::now_v7(),
+        job_group_run_id: group.run_id,
+        job_key: STAGING.into(),
+        scope: RetryMemberScope::UnfinishedNodes,
+        reason: "Retried from the web UI".into(),
+    };
+    let mut applied = Vec::new();
+    for _ in 0..2 {
+        let (transaction, new) =
+            member_retry_in::<FakeHost>(store, (&context, administrator), &request)
+                .await
+                .expect("retry");
+        commit(transaction).await.expect("commit");
+        applied.push(new);
+    }
+    let (queued, _) = listed_runs(store, location_id, RunsListing::Queue(20)).await;
+    let attempts: Vec<(Uuid, Option<Uuid>, Option<u8>)> = queued
+        .iter()
+        .filter(|record| record.request_json.job_key.as_deref() == Some(STAGING))
+        .map(|record| {
+            let request = &record.request_json;
+            (
+                request.run_id,
+                request.rerun_of_run_id,
+                request.member_attempt,
+            )
+        })
+        .collect();
+    let marts_waits = queued
+        .iter()
+        .find(|record| record.request_json.job_key.as_deref() == Some("marts_job"))
+        .and_then(|record| record.queue.as_ref())
+        .map(|queue| queue.waits.clone())
+        .unwrap_or_default();
+    let automatic_status = rows(
+        store,
+        "SELECT status FROM {prefix}runs WHERE run_id=$1",
+        vec![Parameter::Id(automatic)],
+    )
+    .await;
+    let attempt =
+        claim_next_run::<FakeHost>(store, &lease, &BTreeMap::new(), Some((location_id, TARGET)))
+            .await
+            .expect("claim the person's attempt")
+            .expect("due at once");
+    let person = (attempt.request.run_id, attempt.request.retry.is_none());
+    finish(store, &attempt, (NodeOutcome::Success, RunOutcome::Success)).await;
+    let dependent = next_member(store, &lease, location_id).await;
+    finish(
+        store,
+        &dependent,
+        (NodeOutcome::Success, RunOutcome::Success),
+    )
+    .await;
+    for _ in 0..2 {
+        advance(store, &lease, location_id).await;
+    }
+    let ended = rows(
+        store,
+        "SELECT status FROM {prefix}runs WHERE run_id=$1",
+        vec![Parameter::Id(group.run_id)],
+    )
+    .await;
+    let expected_wait = QueueWait::UpstreamJob {
+        run_id: request.run_id,
+        job_key: STAGING.into(),
+        attempt: Some(2),
+    };
+    ReplacedRetryOutcome {
+        applied,
+        queued_attempts: attempts,
+        expected_attempts: vec![(request.run_id, Some(automatic), Some(2))],
+        automatic: automatic_status[0]["status"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+        marts_waits_for_the_person: marts_waits == vec![expected_wait],
+        person_attempt_first: person == (request.run_id, true),
         group: ended[0]["status"].as_str().unwrap_or_default().to_owned(),
     }
 }

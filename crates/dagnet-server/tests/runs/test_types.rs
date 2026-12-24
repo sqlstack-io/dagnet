@@ -503,3 +503,27 @@ pub(crate) struct RunningMemberRetryTestCase {
     pub(crate) scope: dagnet_server::runs::models::RetryMemberScope,
     pub(crate) expected_selection: &'static [&'static str],
 }
+
+/// What a person's retry of a member waiting out its automatic retry's delay did.
+#[derive(Debug)]
+pub(crate) struct ReplacedRetryOutcome {
+    /// Whether the request, then its replay, was new.
+    pub(crate) applied: Vec<bool>,
+    /// The member's queued attempts: run ID, the attempt each reruns, and its try.
+    pub(crate) queued_attempts: Vec<(Uuid, Option<Uuid>, Option<u8>)>,
+    /// The one queued attempt expected: the person's, rerunning the automatic retry, as try 2.
+    pub(crate) expected_attempts: Vec<(Uuid, Option<Uuid>, Option<u8>)>,
+    pub(crate) automatic: String,
+    pub(crate) marts_waits_for_the_person: bool,
+    /// Whether the person's attempt was claimed next, without a retry delay.
+    pub(crate) person_attempt_first: bool,
+    pub(crate) group: String,
+}
+
+pub(crate) struct ReplacedMemberRetryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_applied: [bool; 2],
+    pub(crate) expected_automatic: &'static str,
+    pub(crate) expected_group: &'static str,
+}
