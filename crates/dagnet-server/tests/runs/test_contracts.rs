@@ -8,6 +8,8 @@ pub(crate) mod groups_helpers;
 pub(crate) mod helpers;
 #[path = "monitor/helpers.rs"]
 pub(crate) mod monitor_helpers;
+#[path = "recall_windows/helpers.rs"]
+pub(crate) mod recall_windows_helpers;
 #[path = "takeovers/helpers.rs"]
 pub(crate) mod takeover_helpers;
 #[path = "test_claim_faults.rs"]
@@ -46,6 +48,8 @@ mod test_node_claims;
 mod test_outlived_member_retries;
 #[path = "test_pools.rs"]
 mod test_pools;
+#[path = "test_recall_windows.rs"]
+mod test_recall_windows;
 #[path = "test_reports.rs"]
 mod test_reports;
 #[path = "test_retries.rs"]

@@ -56,6 +56,12 @@ pub trait WorkerClaim: serde::Serialize {
     fn request(&self) -> &Self::Request;
 }
 
+/// A range of run ends, from its start up to its end when it has one.
+pub type EndedRange = (
+    chrono::DateTime<chrono::Utc>,
+    Option<chrono::DateTime<chrono::Utc>>,
+);
+
 /// The `(message, phase)` failure and the warnings a node's finishing fact reports.
 pub type NodeReport = ((Option<String>, Option<String>), Vec<String>);
 

@@ -122,6 +122,21 @@ pub const RUN_FAILURE_NODE_LIMIT: i64 = 20;
 /// Worker namespaces, or runs' scheduler invocations, one delivery listing statement reads.
 pub(crate) const RECALL_DELIVERY_CLAIMS_PER_STATEMENT: usize = 50;
 
+/// Finished runs one page of the Recall delivery listing reads, so a page costs the same however many runs a window holds.
+pub const RECALL_DELIVERY_RUNS_PER_PAGE: usize = 200;
+/// A rolling Recall delivery listing reads the runs that ended this recently.
+pub const RECALL_DELIVERY_RECENT_HOURS: i64 = 2;
+/// It also reads one of this many slices of the run ends a day's listings cover, picked by the time of day, so each run is read once a day.
+pub(crate) const RECALL_DELIVERY_SLICES: i32 = 288;
+/// Seconds of the day each slice is read for.
+pub(crate) const RECALL_DELIVERY_SLICE_SECONDS: u32 = 86_400 / RECALL_DELIVERY_SLICES as u32;
+/// How long before the slice before its own a listing starts reading: twice the time its report may take to arrive, so the report places that slice whenever the listing began.
+pub(crate) const RECALL_DELIVERY_SLICE_LEAD_SECONDS: i64 = 2 * RECALL_DELIVERY_SLICE_SECONDS as i64;
+/// And the runs that ended up to this long after the server's run log cutoff, so a run is read before its log goes.
+pub const RECALL_DELIVERY_PRUNE_EDGE_HOURS: i64 = 24;
+/// And those that ended up to this long before the cutoff, whose logs retention may not have reached yet.
+pub const RECALL_DELIVERY_PRUNE_LAG_HOURS: i64 = 1;
+
 /// The event a group member's build records for the nodes it holds back because of how nodes of upstream members ended, each with its root and chain.
 pub const NODES_HELD_BACK_EVENT: &str = "run_nodes_held_back";
 

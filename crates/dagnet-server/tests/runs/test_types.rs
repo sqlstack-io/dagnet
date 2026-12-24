@@ -702,3 +702,19 @@ pub(crate) struct MemberTurnCostTestCase {
     pub(crate) cancelled: bool,
     pub(crate) expected_every_member_ended: bool,
 }
+
+pub(crate) struct RecallSliceCoverageTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) retention_days: i64,
+    pub(crate) pass_offset_seconds: i64,
+    pub(crate) pass_interval_seconds: i64,
+    pub(crate) run_step_seconds: usize,
+    pub(crate) expected_unread: &'static [&'static str],
+}
+
+pub(crate) struct RecallWindowBoundsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) listed_at: chrono::DateTime<chrono::Utc>,
+    pub(crate) since: chrono::DateTime<chrono::Utc>,
+    pub(crate) expected_ranges: Vec<dagnet_server::runs::types::EndedRange>,
+}
