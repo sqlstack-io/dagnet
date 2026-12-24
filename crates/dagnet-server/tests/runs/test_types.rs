@@ -417,8 +417,8 @@ pub(crate) struct FinishedGroupNodeTestCase {
     pub(crate) expected_statuses: Vec<(String, String)>,
 }
 
-/// One member a test group queues: its run number, its job and its nodes.
-pub(crate) type GroupMember<'a> = (u128, &'a str, &'a [&'a str]);
+/// One member a test group queues: its job and its nodes.
+pub(crate) type GroupMember<'a> = (&'a str, &'a [&'a str]);
 
 pub(crate) struct GroupDependencyTestCase {
     pub(crate) description: &'static str,
@@ -469,4 +469,18 @@ pub(crate) struct MemberCancelRequestTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: crate::store_test_types::Backend,
     pub(crate) expected_outcome: MemberCancelOutcome,
+}
+
+pub(crate) struct MemberRetryScopeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) scope: dagnet_server::runs::models::RetryMemberScope,
+    pub(crate) outcomes: (NodeOutcome, NodeOutcome),
+    pub(crate) expected_selection: &'static [&'static str],
+}
+
+pub(crate) struct MemberRetryRefusalTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_refusals: [&'static str; 4],
 }

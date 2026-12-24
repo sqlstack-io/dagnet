@@ -692,10 +692,10 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
     }
     async fn rerun_scope(
         transaction: Transaction,
-        source: &FakeRequest,
-        _: &BTreeSet<String>,
+        _: &FakeRequest,
+        nodes: &BTreeSet<String>,
     ) -> Result<(Transaction, NodeScope), ControlError> {
-        Ok((transaction, (source.selection.clone(), BTreeSet::new())))
+        Ok((transaction, (nodes.clone(), nodes.clone())))
     }
     async fn frozen_rerun(
         _: Transaction,
@@ -765,13 +765,17 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
     }
     fn next_attempt(
         latest: &FakeRequest,
-        (run_id, _): (Uuid, u8),
+        (run_id, attempt): (Uuid, u8),
         (selection, _): NodeScope,
-        _: Option<&str>,
+        requested_by: Option<&str>,
     ) -> FakeRequest {
         FakeRequest {
             run_id,
             selection,
+            retry: None,
+            member_attempt: Some(attempt),
+            rerun_of_run_id: Some(latest.run_id),
+            requested_by: requested_by.map_or_else(|| latest.requested_by.clone(), str::to_owned),
             ..latest.clone()
         }
     }

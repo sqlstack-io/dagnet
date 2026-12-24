@@ -29,7 +29,7 @@ use uuid::Uuid;
 /// The node columns a group run copies from its members.
 const NODE_COLUMNS: &str = "n.node_key, n.status, n.error_code, n.skipped_because_of";
 
-/// Queue group run number 1 declared by `declaration`, whose selection is every member's, and its `members`, each a run number, a job and its nodes: the group's request.
+/// Queue group run number 1 declared by `declaration`, whose selection is every member's, and its `members`, each a job and its nodes, whose first tries take the run IDs the run core derives from the group run and the job: the group's request.
 pub(crate) async fn queue_group(
     store: &ControlStore,
     scope: (Uuid, Uuid),
@@ -38,7 +38,7 @@ pub(crate) async fn queue_group(
     queue_group_numbered(store, scope, (1, declaration, members)).await
 }
 
-/// Queue group run number `number` declared by `declaration`, waiting while another run of its job runs, whose selection is every member's, and its `members`, each a run number, a job and its nodes: the group's request.
+/// Queue group run number `number` declared by `declaration`, waiting while another run of its job runs, whose selection is every member's, and its `members`, each a job and its nodes, whose first tries take the run IDs the run core derives from the group run and the job: the group's request.
 async fn queue_group_numbered(
     store: &ControlStore,
     scope: (Uuid, Uuid),
@@ -48,7 +48,7 @@ async fn queue_group_numbered(
         serde_json::from_value(declaration).expect("group declaration");
     let nodes: Vec<&str> = members
         .iter()
-        .flat_map(|(_, _, nodes)| nodes.iter().copied())
+        .flat_map(|(_, nodes)| nodes.iter().copied())
         .collect();
     let group = FakeRequest {
         job_key: Some("nightly_group".into()),
@@ -58,10 +58,11 @@ async fn queue_group_numbered(
     };
     let members: Vec<FakeRequest> = members
         .iter()
-        .map(|(id, job, nodes)| FakeRequest {
+        .map(|(job, nodes)| FakeRequest {
+            run_id: Uuid::new_v5(&group.run_id, job.as_bytes()),
             job_key: Some((*job).into()),
             parent_run_id: Some(group.run_id),
-            ..fake_request(scope, *id, 0, nodes)
+            ..fake_request(scope, 0, 0, nodes)
         })
         .collect();
     queue_fake(store, std::slice::from_ref(&group)).await;
@@ -92,10 +93,8 @@ pub(crate) async fn next_member(
 /// A group run whose `marts_job` member runs after its `staging_job` member, queued with both members, the group started and staging claimed.
 pub(crate) async fn start_group(store: &ControlStore) -> StartedGroup {
     let (lease, (location_id, snapshot_id), _) = setup(store).await;
-    let members: [GroupMember<'_>; 2] = [
-        (2, "staging_job", &["customers"]),
-        (3, "marts_job", &["orders"]),
-    ];
+    let members: [GroupMember<'_>; 2] =
+        [("staging_job", &["customers"]), ("marts_job", &["orders"])];
     let declaration = json!({"jobs": {"staging_job": [], "marts_job": ["staging_job"]}});
     let group = queue_group(store, (location_id, snapshot_id), (declaration, &members)).await;
     let staging = next_member(store, &lease, location_id).await;
@@ -119,7 +118,7 @@ async fn running_wide_member(
     let (lease, (location_id, snapshot_id), _) = setup(store).await;
     let wide: Vec<String> = (0..4).map(wide_node).collect();
     let wide: Vec<&str> = wide.iter().map(String::as_str).collect();
-    let members: [GroupMember<'_>; 2] = [(2, "seed_job", &["seed"]), (3, "wide_job", &wide)];
+    let members: [GroupMember<'_>; 2] = [("seed_job", &["seed"]), ("wide_job", &wide)];
     let declaration = json!({
         "jobs": {"seed_job": [], "wide_job": ["seed_job"]},
         "dependency_failure": {"wide_job": "skip"},
@@ -464,9 +463,9 @@ async fn dependency_group(
 ) -> (SchedulerLease, Uuid, FakeRequest) {
     let (lease, (location_id, snapshot_id), _) = setup(store).await;
     let members: [GroupMember<'_>; 3] = [
-        (2, "staging_job", &["customers"]),
-        (3, "marts_job", &["orders"]),
-        (4, "inventory_job", &["inventory"]),
+        ("staging_job", &["customers"]),
+        ("marts_job", &["orders"]),
+        ("inventory_job", &["inventory"]),
     ];
     let declaration = json!({
         "jobs": {"staging_job": [], "marts_job": ["staging_job"], "inventory_job": ["staging_job"]},
@@ -527,16 +526,16 @@ pub(crate) async fn overlapping_groups(
         "jobs": {"staging_job": [], "marts_job": ["staging_job"], "inventory_job": ["staging_job"]},
     });
     let mut groups = Vec::new();
-    for offset in [0, 10] {
+    for number in [1, 11] {
         let members: [GroupMember<'_>; 3] = [
-            (offset + 2, "staging_job", &["customers"]),
-            (offset + 3, "marts_job", &["orders"]),
-            (offset + 4, "inventory_job", &["inventory"]),
+            ("staging_job", &["customers"]),
+            ("marts_job", &["orders"]),
+            ("inventory_job", &["inventory"]),
         ];
         let group = queue_group_numbered(
             store,
             (location_id, snapshot_id),
-            (offset + 1, declaration.clone(), &members),
+            (number, declaration.clone(), &members),
         )
         .await;
         groups.push(group.run_id);
@@ -587,8 +586,8 @@ pub(crate) async fn member_retrying_once(
 ) -> (Vec<(String, Option<u8>)>, String) {
     let (lease, (location_id, snapshot_id), _) = setup(store).await;
     let members: [GroupMember<'_>; 2] = [
-        (2, "staging_job_retried", &["customers"]),
-        (3, "marts_job", &["orders"]),
+        ("staging_job_retried", &["customers"]),
+        ("marts_job", &["orders"]),
     ];
     let declaration =
         json!({"jobs": {"staging_job_retried": [], "marts_job": ["staging_job_retried"]}});
@@ -652,10 +651,8 @@ pub(crate) async fn cancel_a_queued_member(store: &ControlStore) -> MemberCancel
     use dagnet_server::runs::models::CancelMemberRequest;
 
     let (lease, (location_id, snapshot_id), (context, administrator)) = setup(store).await;
-    let members: [GroupMember<'_>; 2] = [
-        (2, "staging_job", &["customers"]),
-        (3, "marts_job", &["orders"]),
-    ];
+    let members: [GroupMember<'_>; 2] =
+        [("staging_job", &["customers"]), ("marts_job", &["orders"])];
     let declaration = json!({"jobs": {"staging_job": [], "marts_job": ["staging_job"]}});
     let group = queue_group(store, (location_id, snapshot_id), (declaration, &members)).await;
     let staging = next_member(store, &lease, location_id).await;
@@ -681,7 +678,7 @@ pub(crate) async fn cancel_a_queued_member(store: &ControlStore) -> MemberCancel
     let marts = rows(
         store,
         "SELECT status, status_reason FROM {prefix}runs WHERE run_id=$1",
-        vec![Parameter::Id(Uuid::from_u128(3))],
+        vec![Parameter::Id(Uuid::new_v5(&group.run_id, b"marts_job"))],
     )
     .await;
     let again = cancel_member(store, credentials, &request("marts_job", "Once more")).await;
@@ -712,4 +709,129 @@ pub(crate) async fn cancel_a_queued_member(store: &ControlStore) -> MemberCancel
             && staging_row[0]["cancel_requested_at"].is_null(),
         group: (text(&ended[0], "status"), text(&ended[0], "status_reason")),
     }
+}
+
+/// A person's retry of member `job` of `group`'s run with `scope`, by the administrator: whether it was new, or the refusal's text.
+async fn retry_member(
+    store: &ControlStore,
+    (context, administrator): (&AuditContext, Uuid),
+    (group, job, scope): (Uuid, &str, dagnet_server::runs::models::RetryMemberScope),
+) -> Result<(Uuid, bool), String> {
+    use dagnet_server::runs::main::requests::member_retry_in::member_retry_in;
+    use dagnet_server::runs::models::RetryMemberRequest;
+
+    let request = RetryMemberRequest {
+        run_id: Uuid::now_v7(),
+        job_group_run_id: group,
+        job_key: job.into(),
+        scope,
+        reason: "Retried from the web UI".into(),
+    };
+    let (transaction, applied) =
+        member_retry_in::<FakeHost>(store, (context, administrator), &request)
+            .await
+            .map_err(|error| error.to_string())?;
+    commit(transaction).await.expect("commit");
+    Ok((request.run_id, applied))
+}
+
+/// A group run whose `staging_job` member builds customers, inventory and products, with `marts_job` after it, queued with staging claimed: the scheduler's lease, the location, the group's run ID, staging's claim and the administrator's credentials.
+async fn staging_three_nodes(
+    store: &ControlStore,
+) -> (SchedulerLease, Uuid, Uuid, FakeClaim, (AuditContext, Uuid)) {
+    let (lease, (location_id, snapshot_id), credentials) = setup(store).await;
+    let members: [GroupMember<'_>; 2] = [
+        ("staging_job", &["customers", "inventory", "products"]),
+        ("marts_job", &["orders"]),
+    ];
+    let declaration = json!({"jobs": {"staging_job": [], "marts_job": ["staging_job"]}});
+    let group = queue_group(store, (location_id, snapshot_id), (declaration, &members)).await;
+    let staging = next_member(store, &lease, location_id).await;
+    (lease, location_id, group.run_id, staging, credentials)
+}
+
+/// Staging ends customers and products as `outcomes` say, inventory skipped because of customers, and fails; then a person retries it with `scope`: the retry's run ID, and the attempt a worker claims next, with its try and nodes.
+pub(crate) async fn retry_with_scope(
+    store: &ControlStore,
+    (outcomes, scope): (
+        (NodeOutcome, NodeOutcome),
+        dagnet_server::runs::models::RetryMemberScope,
+    ),
+) -> (Uuid, (Uuid, Option<u8>, Vec<String>)) {
+    let (lease, location_id, group, staging, (context, administrator)) =
+        staging_three_nodes(store).await;
+    let (customers, products) = outcomes;
+    let mut changes = vec![
+        FakeChange::Started,
+        node_finished("customers", customers),
+        FakeChange::NodeFinished {
+            node_key: "inventory".into(),
+            outcome: NodeOutcome::Skipped,
+            error_message: None,
+            phase: None,
+            skipped_because_of: Some("customers".into()),
+            error_code: None,
+        },
+    ];
+    changes.push(node_finished("products", products));
+    changes.push(member_finished(RunOutcome::Failed));
+    for change in changes {
+        report(store, &staging, change).await;
+    }
+    advance(store, &lease, location_id).await;
+    let (retry, applied) = retry_member(
+        store,
+        (&context, administrator),
+        (group, "staging_job", scope),
+    )
+    .await
+    .expect("retry");
+    assert!(applied, "the retry is queued");
+    let attempt =
+        claim_next_run::<FakeHost>(store, &lease, &BTreeMap::new(), Some((location_id, TARGET)))
+            .await
+            .expect("claim")
+            .expect("the person's attempt is ready while marts waits for it");
+    (
+        retry,
+        (
+            attempt.request.run_id,
+            attempt.request.member_attempt,
+            attempt.request.selection.into_iter().collect(),
+        ),
+    )
+}
+
+/// A person's member retries the group refuses: of a member that hasn't started, of a job outside the group, of unfinished nodes of a member that left none, and of a group run that ended; then how many staging attempts the group has.
+pub(crate) async fn refused_member_retries(store: &ControlStore) -> (Vec<String>, usize) {
+    use dagnet_server::runs::models::RetryMemberScope;
+
+    let (lease, location_id, group, staging, (context, administrator)) =
+        staging_three_nodes(store).await;
+    let credentials = (&context, administrator);
+    let unfinished = RetryMemberScope::UnfinishedNodes;
+    let mut refusals = Vec::new();
+    for job in ["marts_job", "inventory_job"] {
+        let refused = retry_member(store, credentials, (group, job, unfinished)).await;
+        refusals.push(refused.expect_err("refused"));
+    }
+    finish(store, &staging, (NodeOutcome::Success, RunOutcome::Success)).await;
+    advance(store, &lease, location_id).await;
+    let refused = retry_member(store, credentials, (group, "staging_job", unfinished)).await;
+    refusals.push(refused.expect_err("refused"));
+    let marts = next_member(store, &lease, location_id).await;
+    finish(store, &marts, (NodeOutcome::Success, RunOutcome::Success)).await;
+    for _ in 0..2 {
+        advance(store, &lease, location_id).await;
+    }
+    let whole = RetryMemberScope::WholeJob;
+    let refused = retry_member(store, credentials, (group, "staging_job", whole)).await;
+    refusals.push(refused.expect_err("refused"));
+    let attempts = rows(
+        store,
+        "SELECT run_id FROM {prefix}runs WHERE parent_run_id=$1 AND job_key='staging_job'",
+        vec![Parameter::Id(group)],
+    )
+    .await;
+    (refusals, attempts.len())
 }
