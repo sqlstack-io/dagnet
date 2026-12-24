@@ -88,6 +88,8 @@ pub(crate) fn fake_request(
         group: None,
         parent_run_id: None,
         exclusive: false,
+        member_attempt: None,
+        rerun_of_run_id: None,
     }
 }
 

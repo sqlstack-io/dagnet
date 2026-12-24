@@ -579,3 +579,54 @@ pub(crate) async fn overlapping_groups(
     let second = status(rows(store, sql, vec![Parameter::Id(groups[1])]).await);
     (waits, order, (first, second))
 }
+
+/// A person's group run whose `staging_job_retried` member retries once after it fails, with `marts_job` after it: staging fails, its retry ends as `retry_outcome` and marts, when it runs, as the retry did. Each claimed member's job and try in claim order, and the group's status once the scheduler ended it.
+pub(crate) async fn member_retrying_once(
+    store: &ControlStore,
+    retry_outcome: (NodeOutcome, RunOutcome),
+) -> (Vec<(String, Option<u8>)>, String) {
+    let (lease, (location_id, snapshot_id), _) = setup(store).await;
+    let members: [GroupMember<'_>; 2] = [
+        (2, "staging_job_retried", &["customers"]),
+        (3, "marts_job", &["orders"]),
+    ];
+    let declaration =
+        json!({"jobs": {"staging_job_retried": [], "marts_job": ["staging_job_retried"]}});
+    let group = queue_group(store, (location_id, snapshot_id), (declaration, &members)).await;
+    let scope = Some((location_id, TARGET));
+    let staging = next_member(store, &lease, location_id).await;
+    let mut claimed = vec![(
+        staging.request.job_key.clone().expect("member job"),
+        staging.request.member_attempt,
+    )];
+    finish(store, &staging, (NodeOutcome::Failed, RunOutcome::Failed)).await;
+    for _ in 0..3 {
+        for _ in 0..3 {
+            advance(store, &lease, location_id).await;
+        }
+        let Some(claim) = claim_next_run::<FakeHost>(store, &lease, &BTreeMap::new(), scope)
+            .await
+            .expect("claim member")
+        else {
+            break;
+        };
+        claimed.push((
+            claim.request.job_key.clone().expect("member job"),
+            claim.request.member_attempt,
+        ));
+        finish(store, &claim, retry_outcome).await;
+    }
+    for _ in 0..3 {
+        advance(store, &lease, location_id).await;
+    }
+    let status = rows(
+        store,
+        "SELECT status FROM {prefix}runs WHERE run_id=$1",
+        vec![Parameter::Id(group.run_id)],
+    )
+    .await;
+    (
+        claimed,
+        status[0]["status"].as_str().expect("status").to_owned(),
+    )
+}

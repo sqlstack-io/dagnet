@@ -18,6 +18,8 @@ mod test_group_dependencies;
 mod test_group_finish;
 #[path = "test_group_overlap.rs"]
 mod test_group_overlap;
+#[path = "test_group_retries.rs"]
+mod test_group_retries;
 #[path = "test_group_warnings.rs"]
 mod test_group_warnings;
 #[path = "test_lifecycle.rs"]

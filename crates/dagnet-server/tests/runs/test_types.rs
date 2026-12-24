@@ -47,6 +47,12 @@ pub(crate) struct FakeRequest {
     /// Whether the run waits while another run of its job runs.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) exclusive: bool,
+    /// Which try of its group member this run is, when it retries one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) member_attempt: Option<u8>,
+    /// The run this one reruns, such as the member try a retry supersedes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) rerun_of_run_id: Option<Uuid>,
 }
 
 /// The changes the core itself makes, and the ones a worker reports in these tests.
@@ -435,4 +441,12 @@ pub(crate) struct GroupOverlapTestCase {
     pub(crate) expected_waiting: bool,
     pub(crate) expected_order: Vec<u128>,
     pub(crate) expected_statuses: (&'static str, &'static str),
+}
+
+pub(crate) struct MemberRetryTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) retry_outcome: (NodeOutcome, RunOutcome),
+    pub(crate) expected_claims: Vec<(String, Option<u8>)>,
+    pub(crate) expected_group: &'static str,
 }

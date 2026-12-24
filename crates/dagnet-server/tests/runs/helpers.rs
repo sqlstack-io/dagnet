@@ -76,7 +76,7 @@ impl RunRequestFields for FakeRequest {
         self.parent_run_id
     }
     fn member_attempt(&self) -> Option<u8> {
-        None
+        self.member_attempt
     }
     fn retry(&self) -> Option<RunRetry> {
         self.retry
@@ -113,7 +113,7 @@ impl RunRequestFields for FakeRequest {
         None
     }
     fn rerun_of_run_id(&self) -> Option<Uuid> {
-        None
+        self.rerun_of_run_id
     }
     fn origin(&self) -> RunOrigin {
         RunOrigin::Manual
@@ -134,7 +134,7 @@ impl RunRequestFields for FakeRequest {
             root_run_id: self.parent_run_id.unwrap_or(self.run_id),
             trigger_id: None,
             tick_id: None,
-            rerun_of_run_id: None,
+            rerun_of_run_id: self.rerun_of_run_id,
             requested_by: &self.requested_by,
             selection: &self.selection,
             pending,
@@ -514,6 +514,9 @@ pub(crate) const TARGET: &str = "local";
 /// The release the fake host runs and publishes its snapshots from.
 pub(crate) const FAKE_RELEASE: &str = "0";
 
+/// A job whose key ends so retries once, at once, after it fails.
+pub(crate) const RETRIED_JOB_SUFFIX: &str = "_retried";
+
 type Transaction = dagnet_store::store::models::ControlTransaction;
 
 /// Append one event, as SQLBuild's Recall store does: a repeat of the same fact is no change, and a different fact under its ID conflicts.
@@ -676,10 +679,16 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
     async fn failure_policy(
         transaction: Transaction,
         _: Uuid,
-        _: &str,
+        job_key: &str,
         _: bool,
     ) -> Result<(Transaction, dagnet_server::runs::types::FailurePolicy), ControlError> {
-        Ok((transaction, Ok(None)))
+        let policy = job_key.ends_with(RETRIED_JOB_SUFFIX).then_some(
+            dagnet_server::declarations::models::OnFailure {
+                retries: 1,
+                retry_delay_seconds: 0,
+            },
+        );
+        Ok((transaction, Ok(policy)))
     }
     async fn rerun_scope(
         transaction: Transaction,
@@ -704,12 +713,13 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
     }
     async fn queue_run(
         transaction: Transaction,
-        _: &FakeRequest,
+        request: &FakeRequest,
     ) -> Result<Transaction, ControlError> {
-        Err(ControlError::Invalid(
-            "the fake host queues its runs itself".into(),
-        ))
-        .map(|()| transaction)
+        dagnet_server::runs::main::lifecycle::queue_members::queue_members::<FakeHost>(
+            transaction,
+            vec![request],
+        )
+        .await
     }
     async fn retry_reads(
         _: &dagnet_store::store::models::ControlStore,
@@ -782,7 +792,7 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
     }
     fn member_retry(
         source: &FakeRequest,
-        (run_id, _): (Uuid, u8),
+        (run_id, attempt): (Uuid, u8),
         (selection, _): (BTreeSet<String>, BTreeSet<String>),
         retry: RunRetry,
     ) -> FakeRequest {
@@ -790,6 +800,9 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
             run_id,
             selection,
             retry: Some(retry),
+            member_attempt: Some(attempt),
+            rerun_of_run_id: Some(source.run_id),
+            requested_by: dagnet_server::runs::constants::RETRY_ACTOR.into(),
             ..source.clone()
         }
     }
@@ -888,6 +901,8 @@ pub(crate) async fn queued_run(store: &ControlStore) -> (Uuid, Uuid) {
         group: None,
         parent_run_id: None,
         exclusive: false,
+        member_attempt: None,
+        rerun_of_run_id: None,
     };
     let run_id = request.run_id;
     let stored = serde_json::to_value(&request).expect("request");
