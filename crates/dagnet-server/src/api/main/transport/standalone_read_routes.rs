@@ -1,5 +1,7 @@
 //! `dgn server`'s reads of its published jobs, triggers and snapshots; mount behind the person sign-in middleware.
-use crate::api::_helpers::transport::asset_reads::{jobs, providers, roles, snapshots};
+use crate::api::_helpers::transport::asset_reads::{
+    jobs, providers, roles, sensor_state, snapshots, triggers,
+};
 use axum::{Router, routing::get};
 use dagnet_store::store::models::ControlStore;
 
@@ -16,6 +18,14 @@ pub fn standalone_read_routes() -> Router<ControlStore> {
         .route(
             "/api/control/locations/{location_id}/targets/{target}/snapshots",
             get(snapshots),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/triggers",
+            get(triggers),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/triggers/{trigger_id}/sensor",
+            get(sensor_state),
         )
         .route(
             "/api/admin/locations/{location_id}/targets/{target}/roles",

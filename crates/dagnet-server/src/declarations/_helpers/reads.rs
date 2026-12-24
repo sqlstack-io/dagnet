@@ -5,8 +5,12 @@ use uuid::Uuid;
 use crate::declarations::_helpers::job_detail::{
     Caps, DeclaredPools, ignores_audit_failures, pool_uses, run_concurrency,
 };
-use crate::declarations::models::{JobRecord, PoolUse, ProviderRecord, StoredJob};
+use crate::declarations::constants::UPCOMING_TIMES;
+use crate::declarations::models::{JobRecord, PoolUse, ProviderRecord, StoredJob, TriggerRecord};
 use crate::declarations::types::PublishedReadHost;
+use chrono::{DateTime, Utc};
+use dagnet_control::scheduler::main::next_schedule_time::next_schedule_time;
+use dagnet_control::scheduler::models::{Schedule, TickRecord};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -77,4 +81,48 @@ pub(crate) fn with_provider_jobs<S>(
         }
     }
     provider
+}
+
+/// The target's current triggers with their state, by name.
+pub(crate) async fn triggers_in<T: serde::de::DeserializeOwned>(
+    transaction: ControlTransaction,
+    (location_id, target): (Uuid, &str),
+) -> Result<(ControlTransaction, Vec<TriggerRecord<T>>), ControlError> {
+    query_records(transaction,
+        "SELECT t.trigger_id, t.name, t.job_key, t.definition_json, s.status, s.last_tick_for, s.next_due_at \
+         FROM {prefix}triggers t JOIN {prefix}trigger_state s ON s.trigger_id=t.trigger_id \
+         WHERE t.location_id=$1 AND t.target=$2 AND t.removed_in_snapshot_id IS NULL ORDER BY t.name",
+        vec![Parameter::Id(location_id), Parameter::Text(target.into())]).await
+}
+
+/// The newest tick of every published trigger in the target, each found through the trigger-time index.
+pub(crate) async fn latest_ticks_in(
+    transaction: ControlTransaction,
+    (location_id, target): (Uuid, &str),
+) -> Result<(ControlTransaction, Vec<TickRecord>), ControlError> {
+    query_records(transaction,
+        "SELECT k.tick_id, k.trigger_id, k.scheduled_for, k.evaluated_at, k.epoch, k.outcome, k.run_id, k.covered_by_run_id, k.active_run_id, \
+         k.missed_count, k.first_missed_at, k.last_missed_at \
+         FROM {prefix}triggers t JOIN {prefix}ticks k ON k.tick_id=(SELECT x.tick_id FROM {prefix}ticks x WHERE x.trigger_id=t.trigger_id \
+         ORDER BY x.scheduled_for DESC LIMIT 1) \
+         WHERE t.location_id=$1 AND t.target=$2 AND t.removed_in_snapshot_id IS NULL",
+        vec![Parameter::Id(location_id), Parameter::Text(target.into())]).await
+}
+
+/// The next due times of a running schedule from `next_due_at` on, as the scheduler works them out.
+pub(crate) fn upcoming_times(
+    schedule: Option<Schedule>,
+    next_due_at: Option<DateTime<Utc>>,
+) -> Result<Vec<DateTime<Utc>>, ControlError> {
+    let (Some(schedule), Some(first)) = (schedule, next_due_at) else {
+        return Ok(Vec::new());
+    };
+    let mut times: Vec<DateTime<Utc>> = vec![first];
+    while times.len() < UPCOMING_TIMES {
+        let Some(next) = next_schedule_time(&schedule, times[times.len() - 1])? else {
+            break;
+        };
+        times.push(next);
+    }
+    Ok(times)
 }

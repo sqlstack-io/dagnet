@@ -38,6 +38,12 @@ pub trait Sensor: Clone + Eq + Serialize + DeserializeOwned + Send + Sync + 'sta
     fn interval(&self) -> chrono::TimeDelta;
     fn fingerprint(&self) -> Result<String, ControlError>;
     fn subject(event: &Self::Event) -> &str;
+    /// One line naming the event, as a person's sensor history shows it.
+    fn summary(event: &Self::Event) -> String {
+        Self::subject(event).to_owned()
+    }
+    /// How long one call of the function may take before its tick fails.
+    fn timeout_seconds(&self) -> u32;
     fn trigger_change(id: Uuid) -> ChangeKey;
     fn next(
         &self,
@@ -62,3 +68,18 @@ pub trait Sensor: Clone + Eq + Serialize + DeserializeOwned + Send + Sync + 'sta
     ) -> impl Future<Output = Result<ControlTransaction, ControlError>> + Send;
 }
 pub type AssetEvaluation = Evaluation<crate::sensors::models::AssetSensor>;
+
+/// The actions a person's sensor reads check beyond view.
+pub trait SensorReadAccess: dagnet_auth::access::types::AccessAction {
+    /// Shows what a sensor's function wrote and computed.
+    const VIEW_EVIDENCE: Self;
+    /// With `SENSOR_RESET_CURSOR`, lets a person turn a paused sensor on skipping what it missed.
+    const TRIGGER_TOGGLE: Self;
+    const SENSOR_RESET_CURSOR: Self;
+}
+
+/// An end of a failing streak: when its tick started, then why it failed, its event and that event's summary.
+pub(crate) type StreakEnd = (
+    chrono::DateTime<chrono::Utc>,
+    (Option<String>, Option<String>, Option<String>),
+);

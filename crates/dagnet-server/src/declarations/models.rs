@@ -311,3 +311,36 @@ pub struct ProviderConsumer {
     pub kind: String,
     pub name: String,
 }
+
+/// A published trigger and its state.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct TriggerRecord<T> {
+    pub trigger_id: Uuid,
+    pub name: String,
+    /// The job or group a schedule starts; `None` for a sensor, whose function chooses.
+    pub job_key: Option<String>,
+    pub definition_json: T,
+    pub status: TriggerStatus,
+    pub last_tick_for: Option<DateTime<Utc>>,
+    pub next_due_at: Option<DateTime<Utc>>,
+}
+
+/// A trigger as people list it, with its newest tick so a list needs no read per trigger.
+#[derive(Clone, Debug, PartialEq, Serialize, utoipa::ToSchema)]
+pub struct PersonTriggerRecord<T> {
+    #[serde(flatten)]
+    pub trigger: TriggerRecord<T>,
+    /// A schedule's newest tick.
+    pub latest_tick: Option<dagnet_control::scheduler::models::TickRecord>,
+    /// A sensor's newest tick, as its own history lists it first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_sensor_tick: Option<crate::sensors::models::PersonSensorEvaluation>,
+    /// A running schedule's next due times from `next_due_at` on, at most five; empty otherwise.
+    pub upcoming: Vec<DateTime<Utc>>,
+    /// A sensor whose latest ticks failed: since when and the event it is stuck on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sensor_failing: Option<crate::sensors::models::SensorFailing>,
+    /// The trigger's source in the current snapshot; absent for snapshots published without it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub declaration: Option<DeclarationSource>,
+}

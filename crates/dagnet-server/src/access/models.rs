@@ -173,6 +173,12 @@ impl crate::access::types::RoleDescriptions for Action {
     }
 }
 
+impl crate::sensors::types::SensorReadAccess for Action {
+    const VIEW_EVIDENCE: Self = Action::ViewEvidence;
+    const TRIGGER_TOGGLE: Self = Action::TriggerToggle;
+    const SENSOR_RESET_CURSOR: Self = Action::SensorResetCursor;
+}
+
 impl crate::access::types::AuditAccess for Action {
     fn audit_view() -> Self {
         Self::AuditView

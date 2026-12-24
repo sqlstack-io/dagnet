@@ -430,6 +430,32 @@ trusted_peers = ["127.0.0.1"]
             assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
         assert "/api/admin/locations/{location_id}/targets/{target}/roles" in contract["paths"]
         print("PASS published reads")
+        listed = {trigger["name"]: trigger for trigger in read("/triggers")}
+        schedule = listed["orders_job"]
+        assert schedule["job_key"] == "orders_job" and len(schedule["upcoming"]) == 5, schedule
+        assert schedule["latest_tick"]["trigger_id"] == schedule["trigger_id"], schedule
+        watch = listed["watch_orders"]
+        assert watch["job_key"] is None and watch["upcoming"] == [], watch
+        def skipped():
+            state = read(f"/triggers/{watch['trigger_id']}/sensor?limit=5")
+            done = [tick for tick in state["evaluations"] if tick["outcome"] == "skipped"]
+            return done and state["cursor"] and (state, done[0])
+
+        sensor, tick = wait_for(skipped, server, seconds=60)
+        assert sensor["cursor"]["custom"] == "seen", sensor
+        assert tick["skip_reason"] == "No new orders" and tick["phase"] == "completed", tick
+        assert sensor["failing"] is None and sensor["paused"] is None, sensor
+        assert sensor["definition_fingerprint"] == tick["definition_fingerprint"], sensor
+        newest = {trigger["name"]: trigger for trigger in read("/triggers")}["watch_orders"]
+        assert newest["latest_sensor_tick"]["evaluation_id"], newest
+        try:
+            with urlopen(Request(base + f"/triggers/{UUID(int=1)}/sensor", headers=headers), timeout=5):
+                raise AssertionError("an unknown sensor must not be found")
+        except HTTPError as error:
+            assert error.code == 404
+        for path in ("triggers", "triggers/{trigger_id}/sensor"):
+            assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
+        print("PASS triggers and sensor state")
         assert "verified 17 orders" in invoke("logs", run_id, *scope)
         check = ["logs", run_id, *scope, "--node", "check:counted", "--stream"]
         assert "verified 17 orders" in invoke(*check, "stdout")
