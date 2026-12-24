@@ -20,7 +20,7 @@ use crate::store::main::commit::commit;
 use crate::store::main::query::query;
 use crate::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
 
-/// Create `schema` or apply its pending migrations in one transaction, then add any missing additive indexes, and on PostgreSQL build the concurrent ones once it commits, returning the first of those builds that failed. On PostgreSQL an index an open statement or a component lists that the catalog already has is not created again inside the transaction, and one it lacks is built concurrently after the commit: either would otherwise wait for its table's lock while another server's concurrent build on that table waits for this transaction.
+/// Create `schema` or apply its pending migrations in one transaction, then add any missing additive indexes, and on PostgreSQL build the concurrent ones once it commits, returning the first of those builds that failed. On PostgreSQL an index an open statement or a component lists that the catalog already has is not created again inside the transaction, and one it lacks is built concurrently after the commit: either would otherwise wait for its table's lock while another server's concurrent build on that table waits for this transaction. The statements are rendered before any of them runs, so the future holds no borrowing iterator across an await and stays `Send` for callers that spawn it.
 pub(crate) async fn migrate_with(
     store: &ControlStore,
     schema: &Schema<'_>,
@@ -69,16 +69,20 @@ pub(crate) async fn migrate_with(
     } else {
         &[]
     };
-    let indexes = schema.components.iter().flat_map(|component| {
-        let concurrent: &str = if postgres {
-            ""
-        } else {
-            component.concurrent_indexes
-        };
-        statements(component.indexes).chain(statements(concurrent))
-    });
-    for statement in open.iter().copied().chain(indexes) {
-        let statement: String = render(schema, store, statement);
+    let rendered: Vec<String> = open
+        .iter()
+        .copied()
+        .chain(schema.components.iter().flat_map(|component| {
+            let concurrent: &str = if postgres {
+                ""
+            } else {
+                component.concurrent_indexes
+            };
+            statements(component.indexes).chain(statements(concurrent))
+        }))
+        .map(|statement| render(schema, store, statement))
+        .collect();
+    for statement in rendered {
         match written_index(&statement)
             .and_then(|(name, built)| Some((name, built, *present.get(name)?)))
         {
