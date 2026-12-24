@@ -585,6 +585,22 @@ pub struct CachedJson {
     pub etag: Option<String>,
     pub body: axum::body::Bytes,
 }
+/// One result of one check of a target.
+#[derive(Debug, Deserialize)]
+pub(crate) struct CheckResultPath {
+    pub(crate) location_id: Uuid,
+    pub(crate) target: String,
+    pub(crate) binding_key: String,
+    pub(crate) event_id: Uuid,
+}
+/// One check result of one run.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RunCheckResultPath {
+    pub(crate) location_id: Uuid,
+    pub(crate) target: String,
+    pub(crate) run_id: Uuid,
+    pub(crate) result_id: String,
+}
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReadQuery {
@@ -885,7 +901,11 @@ pub(crate) struct PublicationApproval {
         crate::api::_helpers::transport::asset_reads::sensor_events,
         crate::api::_helpers::transport::asset_reads::discovered,
         crate::api::_helpers::transport::asset_reads::nodes,
-        crate::api::_helpers::transport::asset_reads::node_states
+        crate::api::_helpers::transport::asset_reads::node_states,
+        crate::api::_helpers::transport::asset_checks::checks,
+        crate::api::_helpers::transport::asset_checks::check_history,
+        crate::api::_helpers::transport::asset_checks::check_evidence,
+        crate::api::_helpers::transport::asset_checks::run_check_evidence
     ),
     components(schemas(
         crate::access::models::PersonAccess,

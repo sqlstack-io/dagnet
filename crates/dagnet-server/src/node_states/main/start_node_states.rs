@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::changes::models::ChangeTopic;
 use crate::changes::types::ChangeMessage;
+use crate::node_states::_helpers::checks::drop_checks;
 use crate::node_states::_helpers::views::schedule_refresh;
 use crate::node_states::constants::NODE_STATE_UPDATES;
 use crate::node_states::models::NodeStateCache;
@@ -74,7 +75,7 @@ pub fn start_node_states<H: NodeStateHost>(
     (cache, task)
 }
 
-/// The watched targets a signal names, or every watched target; the unwatched ones it names are dropped once no refresh is pending or due, since one still pushes the old entry's versions.
+/// The watched targets a signal names, or every watched target, after dropping the check list of every target it names; the unwatched ones it names are dropped once no refresh is pending or due, since one still pushes the old entry's versions.
 fn watched_targets<H: NodeStateHost>(
     cache: &NodeStateCache<H>,
     scope: Option<(Uuid, &str)>,
@@ -85,6 +86,11 @@ fn watched_targets<H: NodeStateHost>(
             *location_id == location && entry.target_hash == target_hash
         })
     };
+    for (key, entry) in targets.iter() {
+        if named(key, entry) {
+            drop_checks(entry);
+        }
+    }
     targets.retain(|key, entry| {
         !named(key, entry)
             || entry.watchers.load(Ordering::SeqCst) > 0

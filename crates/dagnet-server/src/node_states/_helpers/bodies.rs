@@ -1,10 +1,13 @@
-//! Response bodies are serialized once, off the async workers: the node list once per snapshot, which also tags it, and the states once per view.
+//! Response bodies are serialized once, off the async workers: the node list once per snapshot, which also tags it, the states once per view, and the check list once per change, tagged by its content.
 
 use std::sync::Arc;
 
 use axum::body::Bytes;
+use dagnet_core::digest::main::sha256_hex::sha256_hex;
+use uuid::Uuid;
 
 use crate::api::models::CachedJson;
+use crate::node_states::constants::CHECKS_TAG_DIGEST_CHARS;
 use crate::node_states::models::{NodeStatesRecord, TargetView};
 use crate::node_states::types::NodeStateHost;
 use dagnet_store::store::errors::ControlError;
@@ -49,6 +52,28 @@ pub(crate) async fn states_json<H: NodeStateHost>(
         .await?
         .clone();
     Ok(CachedJson { etag: None, body })
+}
+
+/// The check list, tagged by its snapshot and a digest of the body, so the same results give the same tag on any server.
+pub(crate) async fn checks_json<T: serde::Serialize + Send + 'static>(
+    snapshot_id: Option<Uuid>,
+    checks: Vec<T>,
+) -> Result<CachedJson, ControlError> {
+    let (body, digest) = tokio::task::spawn_blocking(move || {
+        let body = serde_json::to_vec(&checks)
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        let digest = sha256_hex(&body);
+        Ok::<_, ControlError>((Bytes::from(body), digest))
+    })
+    .await??;
+    let digest = &digest[..CHECKS_TAG_DIGEST_CHARS];
+    Ok(CachedJson {
+        etag: Some(match snapshot_id {
+            Some(snapshot_id) => format!("\"{snapshot_id}:{digest}\""),
+            None => format!("\"{digest}\""),
+        }),
+        body,
+    })
 }
 
 async fn serialized(

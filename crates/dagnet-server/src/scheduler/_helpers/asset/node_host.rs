@@ -6,7 +6,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::node_states::models::{NoExtra, SnapshotCatalog, TargetView};
-use crate::node_states::types::{NodeStateHost, TargetRead};
+use crate::node_states::types::{CheckHost, NodeStateHost, TargetRead};
 use crate::scheduler::_helpers::asset::manual::asset_nodes;
 use crate::scheduler::models::{AssetNode, AssetNodeState, AssetRunHost, DecidedNode};
 use crate::snapshots::main::read_current_record::read_current_record;
@@ -15,7 +15,19 @@ use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::decode_row::decode_row;
 use dagnet_store::store::main::query::query;
-use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, TransactionMode};
+
+/// The target's checks' successes and failures, in the order they were recorded.
+const DECIDED_CHECKS: &str = "SELECT n.node_key, n.status, n.run_id, n.ended_at, n.finished_storage_id AS storage_id \
+    FROM {prefix}run_nodes n JOIN {prefix}runs r ON r.run_id=n.run_id \
+    WHERE r.location_id=$1 AND r.target=$2 AND n.kind='check' AND n.finished_storage_id IS NOT NULL \
+    AND n.status IN ('success', 'failed') ORDER BY n.finished_storage_id";
+
+/// One check's successes and failures on the target, newest first.
+const CHECK_HISTORY: &str = "SELECT n.node_key, n.status, n.run_id, n.ended_at, n.finished_storage_id AS storage_id \
+    FROM {prefix}run_nodes n JOIN {prefix}runs r ON r.run_id=n.run_id \
+    WHERE r.location_id=$1 AND r.target=$2 AND n.node_key=$3 AND n.finished_storage_id IS NOT NULL \
+    AND n.status IN ('success', 'failed') ORDER BY n.finished_storage_id DESC LIMIT $4";
 
 /// The target's successes and failures recorded after `$3`, in the order they were recorded.
 const DECIDED_NODES: &str = "SELECT n.node_key, n.status, n.run_id, n.ended_at, n.finished_storage_id AS storage_id \
@@ -84,5 +96,73 @@ impl NodeStateHost for AssetRunHost {
             }
         }
         Ok((catalog, states, NoExtra {}))
+    }
+}
+
+/// An asset check's results are its run nodes; asset checks keep no rows as evidence.
+impl CheckHost for AssetRunHost {
+    type CheckResult = DecidedNode;
+    type Evidence = serde_json::Value;
+
+    async fn latest_checks(
+        transaction: ControlTransaction,
+        (location_id, target): (Uuid, &str),
+    ) -> Result<(ControlTransaction, Vec<DecidedNode>), ControlError> {
+        let (transaction, rows) = query(
+            transaction,
+            DECIDED_CHECKS,
+            vec![
+                Parameter::Id(location_id),
+                Parameter::Text(target.to_owned()),
+            ],
+        )
+        .await?;
+        let mut latest: BTreeMap<String, DecidedNode> = BTreeMap::new();
+        for row in rows {
+            let decided: DecidedNode = decode_row(row)?;
+            latest.insert(decided.node_key.clone(), decided);
+        }
+        Ok((transaction, latest.into_values().collect()))
+    }
+
+    async fn check_history(
+        transaction: ControlTransaction,
+        (location_id, target, check_key): (Uuid, &str, &str),
+        limit: u32,
+    ) -> Result<(ControlTransaction, Vec<DecidedNode>), ControlError> {
+        let (transaction, rows) = query(
+            transaction,
+            CHECK_HISTORY,
+            vec![
+                Parameter::Id(location_id),
+                Parameter::Text(target.to_owned()),
+                Parameter::Text(check_key.to_owned()),
+                Parameter::Integer(i64::from(limit)),
+            ],
+        )
+        .await?;
+        let results = rows
+            .into_iter()
+            .map(decode_row)
+            .collect::<Result<Vec<DecidedNode>, ControlError>>()?;
+        Ok((transaction, results))
+    }
+
+    async fn check_evidence(
+        _: &ControlStore,
+        _: (&dagnet_auth::credentials::models::AuditContext, Uuid),
+        _: (Uuid, &str, &str),
+        _: Uuid,
+    ) -> Result<Option<serde_json::Value>, ControlError> {
+        Ok(None)
+    }
+
+    async fn run_check_evidence(
+        _: &ControlStore,
+        _: (&dagnet_auth::credentials::models::AuditContext, Uuid),
+        _: ((Uuid, &str, Uuid), &str),
+        _: crate::api::models::DefaultRole,
+    ) -> Result<Option<serde_json::Value>, ControlError> {
+        Ok(None)
     }
 }

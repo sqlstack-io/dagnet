@@ -444,12 +444,12 @@ pub struct AssetNodeState {
     pub(crate) storage_id: i64,
 }
 
-/// A node's success or failure as the run nodes table records it.
-#[derive(Debug, Deserialize)]
-pub(crate) struct DecidedNode {
-    pub(crate) node_key: String,
+/// An asset's or check's success or failure in one run, as the node states and check results show it.
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DecidedNode {
+    pub node_key: String,
     #[serde(flatten)]
-    pub(crate) state: AssetNodeState,
+    pub state: AssetNodeState,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

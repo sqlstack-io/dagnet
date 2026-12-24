@@ -8,3 +8,5 @@ pub const NODE_STATES_DEBOUNCE: Duration = Duration::from_millis(500);
 pub const MAX_PUSHED_NODE_STATES: usize = 2_000;
 /// Pending state updates a slow change stream may fall behind before it is told to refetch.
 pub(crate) const NODE_STATE_UPDATES: usize = 256;
+/// Hex characters of the body digest a check list's entity tag carries.
+pub(crate) const CHECKS_TAG_DIGEST_CHARS: usize = 32;

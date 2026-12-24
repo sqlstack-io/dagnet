@@ -40,3 +40,52 @@ pub trait NodeStateHost: Sized + Send + Sync + 'static {
         previous: Option<Arc<TargetView<Self>>>,
     ) -> impl Future<Output = Result<TargetRead<Self>, ControlError>> + Send;
 }
+
+/// The host reads its checks' results and the rows a result kept; the cache holds the list of newest results.
+pub trait CheckHost: NodeStateHost {
+    /// One result of one check.
+    type CheckResult: Serialize + Send + 'static;
+    /// The rows a result kept.
+    type Evidence: Serialize + Send + 'static;
+    /// The newest result of every check of the target.
+    fn latest_checks(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        scope: (Uuid, &str),
+    ) -> impl Future<
+        Output = Result<
+            (
+                dagnet_store::store::models::ControlTransaction,
+                Vec<Self::CheckResult>,
+            ),
+            ControlError,
+        >,
+    > + Send;
+    /// Check `binding_key`'s newest `limit` results, newest first; none for an unknown check.
+    fn check_history(
+        transaction: dagnet_store::store::models::ControlTransaction,
+        check: (Uuid, &str, &str),
+        limit: u32,
+    ) -> impl Future<
+        Output = Result<
+            (
+                dagnet_store::store::models::ControlTransaction,
+                Vec<Self::CheckResult>,
+            ),
+            ControlError,
+        >,
+    > + Send;
+    /// One result's kept rows, read and audited with the host's evidence permission; `None` when it kept none.
+    fn check_evidence(
+        store: &ControlStore,
+        credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),
+        check: (Uuid, &str, &str),
+        event_id: Uuid,
+    ) -> impl Future<Output = Result<Option<Self::Evidence>, ControlError>> + Send;
+    /// The rows run `run` kept of its result `result_id`; `None` when the run is not here or the result is not its own.
+    fn run_check_evidence(
+        store: &ControlStore,
+        credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),
+        result: ((Uuid, &str, Uuid), &str),
+        default_role: crate::api::models::DefaultRole,
+    ) -> impl Future<Output = Result<Option<Self::Evidence>, ControlError>> + Send;
+}

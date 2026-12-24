@@ -385,6 +385,32 @@ scheduler_event_days = 30
         } == {"asset:orders": ("success", run_id), "check:counted": ("success", run_id)}, node_states
         for path in ("nodes", "node-states"):
             assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
+        with urlopen(Request(base + "/checks", headers=headers), timeout=5) as reply:
+            checks_tag = reply.headers["ETag"]
+            latest_checks = json.loads(reply.read())
+        assert [(check["node_key"], check["status"]) for check in latest_checks] == [
+            ("check:counted", "success")
+        ], latest_checks
+        try:
+            with urlopen(
+                Request(base + "/checks", headers={**headers, "If-None-Match": checks_tag}),
+                timeout=5,
+            ):
+                raise AssertionError("an unchanged check list must answer 304")
+        except HTTPError as error:
+            assert error.code == 304
+        history = read("/checks/check:counted?limit=5")
+        assert history and history[0]["run_id"] == latest_checks[0]["run_id"], history
+        assert read("/checks/check:nothing") == []
+        assert read(f"/checks/check:counted/results/{UUID(int=2)}/evidence") is None
+        try:
+            with urlopen(
+                Request(base + f"/runs/{run_id}/checks/check:counted/evidence", headers=headers),
+                timeout=5,
+            ):
+                raise AssertionError("asset checks keep no evidence")
+        except HTTPError as error:
+            assert error.code == 404
         assert read("/lost-run-blocks") == []
         assert "/api/control/locations/{location_id}/targets/{target}/lost-run-blocks" in contract["paths"]
         try:
