@@ -209,3 +209,19 @@ pub(crate) struct UnreadableQueuedRunTestCase {
     pub(crate) expected_status: (&'static str, &'static str),
     pub(crate) expected_reason_code: Option<RunReasonCode>,
 }
+
+pub(crate) struct OtherReleaseTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_queue: Vec<u128>,
+    pub(crate) expected_claims: Vec<Option<u128>>,
+    pub(crate) expected_status: (&'static str, &'static str),
+    pub(crate) expected_reason_code: Option<RunReasonCode>,
+}
+
+pub(crate) struct UnaddressableQueuedRunTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_claims: Vec<Option<u128>>,
+    pub(crate) expected_queued: Vec<&'static str>,
+}

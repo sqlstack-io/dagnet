@@ -1,6 +1,6 @@
 //! Queued fake runs at published snapshots, the scheduler ending a claimed run, and who holds and waits for each node.
 
-use crate::runs::helpers::TARGET;
+use crate::runs::helpers::{FAKE_RELEASE, TARGET};
 use crate::runs::test_types::{
     FakeChange, FakeChangeRequest, FakeClaim, FakeHost, FakeRecord, FakeRequest,
 };
@@ -20,9 +20,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 /// Publish a snapshot of `target` at `location_id` and make it current: its ID.
-pub(crate) async fn published_snapshot(
+pub(crate) async fn published_snapshot(store: &ControlStore, scope: (Uuid, &str)) -> Uuid {
+    published_by(store, scope, FAKE_RELEASE).await
+}
+
+/// Publish a snapshot of `target` at `location_id` from release `release` and make it current: its ID.
+pub(crate) async fn published_by(
     store: &ControlStore,
     (location_id, target): (Uuid, &str),
+    release: &'static str,
 ) -> Uuid {
     let snapshot_id = Uuid::now_v7();
     let target = target.to_owned();
@@ -32,13 +38,14 @@ pub(crate) async fn published_snapshot(
             transaction,
             "INSERT INTO {prefix}snapshots (snapshot_id, location_id, target, generation, git_dirty, \
              environment_hash, {prefix}version, manifest_digest, published_at) \
-             VALUES ($1, $2, $3, 1, $4, 'e', '0', 'm', $5)",
+             VALUES ($1, $2, $3, 1, $4, 'e', $6, 'm', $5)",
             vec![
                 Parameter::Id(snapshot_id),
                 Parameter::Id(location_id),
                 Parameter::Text(target.clone()),
                 Parameter::Boolean(false),
                 Parameter::Time(now),
+                Parameter::Text(release.into()),
             ],
         )
         .await?;
@@ -354,4 +361,57 @@ pub(crate) async fn terminal_reason_code(store: &ControlStore, id: u128) -> Opti
     );
     serde_json::from_value(payload["change"]["change"]["reason_code"].clone())
         .expect("a reason code or none")
+}
+
+/// Queue a copy of run number `id` under a run ID no release reads, first in claim order; only SQLite can store one.
+pub(crate) async fn unaddressable_copy(store: &ControlStore, id: u128) {
+    let mut transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    for (statement, parameters) in [
+        (
+            "CREATE TEMP TABLE copied AS SELECT * FROM {prefix}runs WHERE run_id=$1",
+            vec![Parameter::Id(Uuid::from_u128(id))],
+        ),
+        (
+            "UPDATE copied SET run_id='not-a-run-id', request_json='{}', priority=9",
+            vec![],
+        ),
+        ("INSERT INTO {prefix}runs SELECT * FROM copied", vec![]),
+    ] {
+        (transaction, _) = query(transaction, statement, parameters)
+            .await
+            .expect("queue a row under a run ID no release reads");
+    }
+    commit(transaction).await.expect("commit");
+}
+
+/// The run IDs still queued and unclaimed, as stored.
+pub(crate) async fn unclaimed_queued(store: &ControlStore) -> Vec<String> {
+    write(store, move |transaction| async move {
+        query(
+            transaction,
+            "SELECT run_id FROM {prefix}runs WHERE status='queued' AND worker_instance IS NULL",
+            Vec::new(),
+        )
+        .await
+    })
+    .await
+    .expect("read the queue")
+    .iter()
+    .map(|row| row["run_id"].as_str().unwrap_or_default().to_owned())
+    .collect()
+}
+
+/// Whether run number `id` was ever launched.
+pub(crate) async fn launched(store: &ControlStore, id: u128) -> bool {
+    !write(store, move |transaction| async move {
+        query(
+            transaction,
+            "SELECT launched_at FROM {prefix}runs WHERE run_id=$1",
+            vec![Parameter::Id(Uuid::from_u128(id))],
+        )
+        .await
+    })
+    .await
+    .expect("read the run")[0]["launched_at"]
+        .is_null()
 }

@@ -477,6 +477,8 @@ impl dagnet_server::runs::types::ListedRunNodesFields for FakeNodes {
 }
 
 pub(crate) const TARGET: &str = "local";
+/// The release the fake host runs and publishes its snapshots from.
+pub(crate) const FAKE_RELEASE: &str = "0";
 
 type Transaction = dagnet_store::store::models::ControlTransaction;
 
@@ -534,9 +536,22 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
 
     async fn release_mismatch(
         transaction: Transaction,
-        _: Uuid,
+        snapshot_id: Uuid,
     ) -> Result<(Transaction, Option<String>), ControlError> {
-        Ok((transaction, None))
+        let (transaction, rows) = query(
+            transaction,
+            "SELECT {prefix}version AS release FROM {prefix}snapshots WHERE snapshot_id=$1",
+            vec![Parameter::Id(snapshot_id)],
+        )
+        .await?;
+        let mismatch = rows
+            .first()
+            .and_then(|row| row["release"].as_str())
+            .filter(|release| *release != FAKE_RELEASE)
+            .map(|release| {
+                format!("this run's snapshot was published by release {release} and the server runs release {FAKE_RELEASE}")
+            });
+        Ok((transaction, mismatch))
     }
     type Record = FakeRecord;
     const RUN_FIELDS: &'static str = "r.status AS fake_status, r.request_json";
