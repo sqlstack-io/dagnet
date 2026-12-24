@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/sqlstack-io/dagnet/compare/v0.12.0...v0.13.0) (2026-12-24)
+
+
+### Features
+
+* page the Recall delivery listing over rolling windows of finished runs ([#53](https://github.com/sqlstack-io/dagnet/issues/53)) ([9a1f4d5](https://github.com/sqlstack-io/dagnet/commit/9a1f4d59b8e802561cb12cc82f70ffdd61e4fc97))
+
 ## [0.12.0](https://github.com/sqlstack-io/dagnet/compare/v0.11.0...v0.12.0) (2026-12-24)
 
 
