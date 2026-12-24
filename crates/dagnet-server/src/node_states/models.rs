@@ -125,6 +125,8 @@ impl<H: NodeStateHost> SnapshotCatalog<H> {
     /// The catalog of `snapshot_id`, or of no publication yet when it is `None`.
     #[must_use]
     pub fn new(snapshot_id: Option<Uuid>, records: Vec<H::Record>, inputs: H::Inputs) -> Self {
+        #[cfg(any(test, feature = "test-support"))]
+        crate::node_states::testing::count_body(crate::node_states::testing::CATALOG);
         Self {
             snapshot_id,
             records,

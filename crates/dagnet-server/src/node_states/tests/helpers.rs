@@ -5,7 +5,11 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use uuid::Uuid;
 
+use crate::node_states::_helpers::bodies::{nodes_json, states_json};
+use crate::node_states::_helpers::views::{current_view, refresh_view, target_cache};
+use crate::node_states::main::start_node_states::start_node_states;
 use crate::node_states::models::{NoExtra, SnapshotCatalog, TargetView};
+use crate::node_states::testing::take_bodies;
 use crate::node_states::tests::test_types::SetStates;
 use crate::node_states::types::{NodeStateHost, TargetRead};
 use dagnet_store::store::errors::ControlError;
@@ -15,6 +19,9 @@ use dagnet_store::store::models::{ControlStore, ResolvedChanges, StoreHost};
 /// Each test location's node states, as the next read returns them.
 static STATES: LazyLock<Mutex<HashMap<Uuid, BTreeMap<String, u32>>>> =
     LazyLock::new(Mutex::default);
+
+/// Each test location's published snapshot, when a test publishes one; the nil snapshot otherwise.
+static SNAPSHOTS: LazyLock<Mutex<HashMap<Uuid, Uuid>>> = LazyLock::new(Mutex::default);
 
 impl NodeStateHost for SetStates {
     type Record = String;
@@ -32,14 +39,22 @@ impl NodeStateHost for SetStates {
             .get(&location_id)
             .cloned()
             .unwrap_or_default();
-        let catalog = match previous {
-            Some(view) => view.catalog.clone(),
-            None => Arc::new(SnapshotCatalog::new(
-                Some(Uuid::nil()),
-                states.keys().cloned().collect(),
-                (),
-            )),
-        };
+        let snapshot_id = SNAPSHOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&location_id)
+            .copied()
+            .unwrap_or_default();
+        let catalog = previous
+            .map(|view| view.catalog.clone())
+            .filter(|catalog| catalog.snapshot_id == Some(snapshot_id))
+            .unwrap_or_else(|| {
+                Arc::new(SnapshotCatalog::new(
+                    Some(snapshot_id),
+                    states.keys().cloned().collect(),
+                    (),
+                ))
+            });
         Ok((catalog, states, NoExtra {}))
     }
 }
@@ -50,6 +65,14 @@ pub(crate) fn set_states(location_id: Uuid, states: BTreeMap<String, u32>) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert(location_id, states);
+}
+
+/// Publish `snapshot_id` for the location, so its next read builds a new catalog.
+pub(crate) fn set_snapshot(location_id: Uuid, snapshot_id: Uuid) {
+    SNAPSHOTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(location_id, snapshot_id);
 }
 
 /// A store the host never reads; the cache only keeps it.
@@ -85,4 +108,80 @@ pub(crate) fn runtime() -> tokio::runtime::Runtime {
         .enable_all()
         .build()
         .expect("runtime")
+}
+
+/// Set in the child process that runs the readers, so no other test's cache adds to the process-wide counts.
+const CHILD_READERS_VARIABLE: &str = "DAGNET_TEST_BODY_READERS";
+/// Marks the counts the child prints.
+const BUILT: &str = "built bodies: ";
+
+/// Run the current test again in its own process, where `readers` read the first view's node list and states at once and then the next version's, and return the bodies each round built; `None` in that process, after it prints them.
+pub(crate) fn built_bodies_in_own_process(readers: usize) -> Option<([usize; 3], [usize; 3])> {
+    let Ok(child_readers) = std::env::var(CHILD_READERS_VARIABLE) else {
+        return Some(bodies_built_by_child(readers));
+    };
+    let built = runtime().block_on(read_concurrently(
+        child_readers.parse().expect("reader count"),
+    ));
+    println!("{BUILT}{}", serde_json::to_string(&built).expect("JSON"));
+    None
+}
+
+fn bodies_built_by_child(readers: usize) -> ([usize; 3], [usize; 3]) {
+    let thread = std::thread::current();
+    let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
+        .args([
+            thread.name().expect("test thread name"),
+            "--exact",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(CHILD_READERS_VARIABLE, readers.to_string())
+        .output()
+        .expect("run readers");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    stdout
+        .lines()
+        .find_map(|line| line.split_once(BUILT))
+        .map(|(_, counts)| serde_json::from_str(counts).expect("counts"))
+        .unwrap_or_else(|| panic!("no counts in {stdout}"))
+}
+
+async fn read_concurrently(readers: usize) -> ([usize; 3], [usize; 3]) {
+    let directory = tempfile::tempdir().expect("directory");
+    let store = unread_store(&directory).await;
+    let location = Uuid::now_v7();
+    set_states(location, states(20, 1));
+    let (cache, _) = start_node_states::<SetStates>(&store, &tokio::sync::broadcast::channel(1).0);
+    let _ = take_bodies();
+    let first = current_view(&cache, (location, "development"), None)
+        .await
+        .expect("first view");
+    read_all(&first, readers).await;
+    let first_built = take_bodies();
+    set_states(location, states(20, 2));
+    let entry = target_cache(&cache, (location, "development"));
+    let next = refresh_view(&cache, (location, "development"), (&entry, true))
+        .await
+        .expect("refresh");
+    assert_eq!(
+        next.version,
+        first.version + 1,
+        "the refresh made a version"
+    );
+    read_all(&next, readers).await;
+    (first_built, take_bodies())
+}
+
+async fn read_all(view: &Arc<TargetView<SetStates>>, readers: usize) {
+    let reads = (0..readers).map(|_| {
+        let view = view.clone();
+        tokio::spawn(async move {
+            nodes_json(&view).await.expect("node list");
+            states_json(&view).await.expect("states");
+        })
+    });
+    for read in futures_util::future::join_all(reads).await {
+        read.expect("reader");
+    }
 }

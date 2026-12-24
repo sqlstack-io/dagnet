@@ -1223,6 +1223,7 @@ dependencies = [
  "dagnet-engine",
  "dagnet-planner",
  "dagnet-process",
+ "dagnet-server",
  "dagnet-store",
  "dagnet-worker",
  "futures-util",

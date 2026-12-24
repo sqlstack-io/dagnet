@@ -73,6 +73,7 @@ fn given_a_queued_run_of_a_minimal_host_when_its_worker_reports_then_the_run_cor
                         outcome: test_case.outcome,
                         reason: test_case.description.into(),
                         reason_code: None,
+                        exit_code: None,
                     },
                 ]
                 .map(|change| FakeChangeRequest {

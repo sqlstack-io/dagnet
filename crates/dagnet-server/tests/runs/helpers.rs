@@ -30,14 +30,14 @@ impl AdmissionRequest for FakeRequest {
     }
     fn admission(&self) -> Admission<'_> {
         Admission {
-            priority: 0,
+            priority: self.priority,
             snapshot_id: self.snapshot_id,
-            group: false,
+            group: self.group.is_some(),
             run_id: self.run_id,
             location_id: self.location_id,
             target: &self.target,
-            parent_run_id: None,
-            exclusive_job: None,
+            parent_run_id: self.parent_run_id,
+            exclusive_job: self.job_key.as_deref().filter(|_| self.exclusive),
             pools: &self.pools,
             write_set: &self.selection,
         }
@@ -70,13 +70,13 @@ impl RunRequestFields for FakeRequest {
         self.location_id
     }
     fn job_key(&self) -> Option<&str> {
-        None
+        self.job_key.as_deref()
     }
     fn parent_run_id(&self) -> Option<Uuid> {
-        None
+        self.parent_run_id
     }
     fn member_attempt(&self) -> Option<u8> {
-        None
+        self.member_attempt
     }
     fn retry(&self) -> Option<RunRetry> {
         self.retry
@@ -100,19 +100,23 @@ impl RunRequestFields for FakeRequest {
         self.requested_by = requested_by;
     }
     fn kind(&self) -> RunKind {
-        RunKind::Adhoc
+        match (&self.group, &self.job_key) {
+            (Some(_), _) => RunKind::JobGroup,
+            (None, Some(_)) => RunKind::Job,
+            (None, None) => RunKind::Adhoc,
+        }
     }
     fn priority(&self) -> i64 {
-        0
+        self.priority
     }
     fn chain_run_id(&self) -> Option<Uuid> {
-        None
+        self.chain_run_id
     }
     fn rerun_of_run_id(&self) -> Option<Uuid> {
-        None
+        self.rerun_of_run_id
     }
     fn origin(&self) -> RunOrigin {
-        RunOrigin::Manual
+        self.origin.unwrap_or(RunOrigin::Manual)
     }
     fn stale_reads(&self) -> &[StaleRead] {
         &self.stale_reads
@@ -124,13 +128,13 @@ impl RunRequestFields for FakeRequest {
         QueuedRun {
             admission: self.admission(),
             image_id: None,
-            kind: "adhoc",
+            kind: self.kind().as_str(),
             origin: "manual",
-            job_key: None,
-            root_run_id: self.run_id,
+            job_key: self.job_key.as_deref(),
+            root_run_id: self.parent_run_id.unwrap_or(self.run_id),
             trigger_id: None,
             tick_id: None,
-            rerun_of_run_id: None,
+            rerun_of_run_id: self.rerun_of_run_id,
             requested_by: &self.requested_by,
             selection: &self.selection,
             pending,
@@ -142,17 +146,33 @@ impl RunRequestFields for FakeRequest {
 impl RunChangeKind for FakeChange {
     fn view(&self) -> ChangeView<'_> {
         match self {
+            Self::Launched { container_id } => ChangeView::Launched {
+                container_id: container_id.as_deref(),
+            },
+            Self::LaunchFailed { code } => ChangeView::LaunchFailed { code },
             Self::Started => ChangeView::Started,
+            Self::NodeStarted { node_key } => ChangeView::NodeStarted { node_key },
+            Self::NodeStopping {
+                node_key,
+                grace_seconds,
+            } => ChangeView::NodeStopping {
+                node_key,
+                grace_seconds: *grace_seconds,
+            },
             Self::NodeFinished {
-                node_key, outcome, ..
+                node_key,
+                outcome,
+                skipped_because_of,
+                error_code,
+                ..
             } => ChangeView::NodeFinished(FinishedNodeView {
                 node_key,
                 outcome: *outcome,
                 rows_affected: None,
                 table_rows: None,
                 no_change_reason: None,
-                error_code: None,
-                skipped_because_of: None,
+                error_code: error_code.as_deref(),
+                skipped_because_of: skipped_because_of.as_deref(),
                 action: None,
                 warning_count: 0,
                 soft_skip: false,
@@ -168,25 +188,46 @@ impl RunChangeKind for FakeChange {
             Self::AuditFailuresIgnored { count } => {
                 ChangeView::AuditFailuresIgnored { count: *count }
             }
-            Self::StatementsConfirmedStopped { node_keys } => {
+            Self::StatementsConfirmedStopped { node_keys, .. } => {
                 ChangeView::StatementsConfirmedStopped { node_keys }
             }
+            Self::WorkerLost { worker_id, .. } => ChangeView::WorkerLost {
+                worker_id: *worker_id,
+            },
+            Self::WarehouseUser { user } => ChangeView::WarehouseUser { user },
+            Self::UntaggedStatements { count } => ChangeView::UntaggedStatements { count: *count },
+            Self::WarehouseDeadline { at } => ChangeView::WarehouseDeadline { at: *at },
+            Self::ClaimsReleased { node_keys } => ChangeView::ClaimsReleased { node_keys },
+            Self::WorkerSignalled {
+                signal,
+                at,
+                grace_seconds,
+            } => ChangeView::WorkerSignalled {
+                signal: *signal,
+                at: *at,
+                grace_seconds: *grace_seconds,
+            },
             Self::Finished {
                 outcome,
                 reason,
                 reason_code,
+                exit_code,
             } => ChangeView::Finished {
                 outcome: *outcome,
                 reason,
                 reason_code: *reason_code,
-                exit_code: None,
+                exit_code: *exit_code,
                 help: None,
             },
         }
     }
     fn event_type(&self) -> &'static str {
         match self {
+            Self::Launched { .. } => "run_launched",
+            Self::LaunchFailed { .. } => "run_launch_failed",
             Self::Started => "run_started",
+            Self::NodeStarted { .. } => "run_node_started",
+            Self::NodeStopping { .. } => dagnet_server::runs::constants::NODE_STOPPING_EVENT,
             Self::NodeFinished { .. } => "run_node_finished",
             Self::Unresponsive => "run_unresponsive",
             Self::Recovered => "run_recovered",
@@ -194,11 +235,28 @@ impl RunChangeKind for FakeChange {
             Self::ForceCancelRequested { .. } => "run_force_cancel_requested",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
             Self::StatementsConfirmedStopped { .. } => "run_statements_confirmed_stopped",
+            Self::WorkerLost { .. } => "run_worker_lost",
+            Self::WarehouseUser { .. } => "run_warehouse_user",
+            Self::UntaggedStatements { .. } => {
+                dagnet_server::runs::constants::UNTAGGED_STATEMENTS_EVENT
+            }
+            Self::WarehouseDeadline { .. } => "run_warehouse_deadline",
+            Self::ClaimsReleased { .. } => "run_claims_released",
+            Self::WorkerSignalled { .. } => dagnet_server::runs::constants::WORKER_SIGNALLED_EVENT,
             Self::Finished { .. } => "run_terminated",
         }
     }
     fn is_progress(&self) -> bool {
-        matches!(self, Self::NodeFinished { .. })
+        matches!(
+            self,
+            Self::NodeStarted { .. }
+                | Self::NodeStopping { .. }
+                | Self::NodeFinished { .. }
+                | Self::ClaimsReleased { .. }
+                | Self::WarehouseUser { .. }
+                | Self::UntaggedStatements { .. }
+                | Self::WarehouseDeadline { .. }
+        )
     }
     fn stored(payload: &serde_json::Value) -> Result<Option<Self>, ControlError> {
         if payload.is_null() {
@@ -223,7 +281,9 @@ impl RunChangeKind for FakeChange {
     }
     fn node_key(&self) -> Option<&str> {
         match self {
-            Self::NodeFinished { node_key, .. } => Some(node_key),
+            Self::NodeStarted { node_key }
+            | Self::NodeStopping { node_key, .. }
+            | Self::NodeFinished { node_key, .. } => Some(node_key),
             _ => None,
         }
     }
@@ -241,6 +301,8 @@ impl RunChangeKind for FakeChange {
             outcome: end.outcome,
             error_message: end.error_message,
             phase: end.phase,
+            skipped_because_of: end.skipped_because_of,
+            error_code: end.error_code,
         }
     }
     fn cancel_requested(actor: String, reason: String) -> Self {
@@ -262,18 +324,23 @@ impl RunChangeKind for FakeChange {
         Self::ForceCancelRequested { actor, reason }
     }
     fn statements_confirmed_stopped(
-        _: String,
-        _: ConfirmedFrom,
+        actor: String,
+        from: ConfirmedFrom,
         _: String,
         node_keys: BTreeSet<String>,
     ) -> Self {
-        Self::StatementsConfirmedStopped { node_keys }
+        Self::StatementsConfirmedStopped {
+            actor,
+            from,
+            node_keys,
+        }
     }
     fn run_ended(outcome: RunOutcome, reason: String, reason_code: Option<RunReasonCode>) -> Self {
         Self::Finished {
             outcome,
             reason,
             reason_code,
+            exit_code: None,
         }
     }
 }
@@ -282,16 +349,22 @@ impl StopEvent for FakeChangeRequest {
     fn cancellation(self) -> Option<(Uuid, (String, String, bool))> {
         match self.change {
             FakeChange::CancelRequested { actor, reason } => {
-                Some((self.event_id, (actor, reason, false)))
+                Some((self.run_id, (actor, reason, false)))
             }
             FakeChange::ForceCancelRequested { actor, reason } => {
-                Some((self.event_id, (actor, reason, true)))
+                Some((self.run_id, (actor, reason, true)))
             }
             _ => None,
         }
     }
     fn stopping(self) -> Option<(String, u32)> {
-        None
+        match self.change {
+            FakeChange::NodeStopping {
+                node_key,
+                grace_seconds,
+            } => Some((node_key, grace_seconds)),
+            _ => None,
+        }
     }
 }
 
@@ -347,7 +420,7 @@ impl FamilyMember for FakeRecord {
         self.status
     }
     fn is_group(&self) -> bool {
-        false
+        self.request_json.group.is_some()
     }
 }
 
@@ -374,10 +447,21 @@ impl RunRecordFields for FakeRecord {
         self.parent_run_id
     }
     fn set_node_counts(&mut self, _: BTreeMap<String, i64>) {}
-    fn set_queue(&mut self, _: dagnet_server::runs::models::RunQueueState) {}
-    fn set_waiting_for(&mut self, _: Vec<dagnet_server::runs::models::NodeWait>) {}
-    fn set_worker_stop(&mut self, _: Option<dagnet_server::runs::models::WorkerStop>) {}
-    fn set_not_waited_for(&mut self, _: Vec<dagnet_server::group_outcomes::models::NotWaitedFor>) {}
+    fn set_queue(&mut self, queue: dagnet_server::runs::models::RunQueueState) {
+        self.queue = Some(queue);
+    }
+    fn set_waiting_for(&mut self, waits: Vec<dagnet_server::runs::models::NodeWait>) {
+        self.waiting_for = waits;
+    }
+    fn set_worker_stop(&mut self, stop: Option<dagnet_server::runs::models::WorkerStop>) {
+        self.worker_stop = stop;
+    }
+    fn set_not_waited_for(
+        &mut self,
+        facts: Vec<dagnet_server::group_outcomes::models::NotWaitedFor>,
+    ) {
+        self.not_waited_for = facts;
+    }
     fn set_reason(&mut self, _: Option<RunReasonCode>, _: Option<String>) {}
 }
 
@@ -398,7 +482,7 @@ impl dagnet_server::runs::types::ListedNodeFields for FakeNode {
         None
     }
     fn skipped_because_of(&self) -> Option<&str> {
-        None
+        self.skipped_because_of.as_deref()
     }
     fn warning_count(&self) -> i64 {
         0
@@ -407,7 +491,7 @@ impl dagnet_server::runs::types::ListedNodeFields for FakeNode {
         None
     }
     fn error_code(&self) -> Option<&str> {
-        None
+        self.error_code.as_deref()
     }
     fn set_missing_secret(&mut self, _: Option<String>) {}
 }
@@ -432,6 +516,40 @@ impl dagnet_server::runs::types::ListedRunNodesFields for FakeNodes {
 }
 
 pub(crate) const TARGET: &str = "local";
+/// The release the fake host runs and publishes its snapshots from.
+pub(crate) const FAKE_RELEASE: &str = "0";
+
+/// The `[retry]` policy of a job whose key ends with each suffix, longest suffix first; other jobs have none.
+pub(crate) const RETRY_POLICIES: &[(&str, dagnet_server::declarations::models::OnFailure)] = &[
+    (
+        "_retried_later",
+        dagnet_server::declarations::models::OnFailure {
+            retries: 1,
+            retry_delay_seconds: 900,
+        },
+    ),
+    (
+        "_retried_hourly",
+        dagnet_server::declarations::models::OnFailure {
+            retries: 3,
+            retry_delay_seconds: 3600,
+        },
+    ),
+    (
+        "_retried_twice",
+        dagnet_server::declarations::models::OnFailure {
+            retries: 2,
+            retry_delay_seconds: 0,
+        },
+    ),
+    (
+        "_retried",
+        dagnet_server::declarations::models::OnFailure {
+            retries: 1,
+            retry_delay_seconds: 0,
+        },
+    ),
+];
 
 type Transaction = dagnet_store::store::models::ControlTransaction;
 
@@ -489,12 +607,25 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
 
     async fn release_mismatch(
         transaction: Transaction,
-        _: Uuid,
+        snapshot_id: Uuid,
     ) -> Result<(Transaction, Option<String>), ControlError> {
-        Ok((transaction, None))
+        let (transaction, rows) = query(
+            transaction,
+            "SELECT {prefix}version AS release FROM {prefix}snapshots WHERE snapshot_id=$1",
+            vec![Parameter::Id(snapshot_id)],
+        )
+        .await?;
+        let mismatch = rows
+            .first()
+            .and_then(|row| row["release"].as_str())
+            .filter(|release| *release != FAKE_RELEASE)
+            .map(|release| {
+                format!("this run's snapshot was published by release {release} and the server runs release {FAKE_RELEASE}")
+            });
+        Ok((transaction, mismatch))
     }
     type Record = FakeRecord;
-    const RUN_FIELDS: &'static str = "r.status AS fake_status";
+    const RUN_FIELDS: &'static str = "r.status AS fake_status, r.request_json";
     const LISTED_NODE_KINDS: &'static str = "'node'";
     type RunNodes = FakeNodes;
 
@@ -517,10 +648,10 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
     type Definitions = ();
     type Job = ();
     fn group_declaration<'a>(
-        _: &'a FakeRequest,
+        request: &'a FakeRequest,
         _: &'a (),
     ) -> Option<&'a dagnet_server::groups::models::JobGroupDefinition<()>> {
-        None
+        request.group.as_ref()
     }
     type FitCache = ();
     const VERSION_SKIPPED_EVENT: &'static str = "run_version_skipped";
@@ -582,17 +713,21 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
     async fn failure_policy(
         transaction: Transaction,
         _: Uuid,
-        _: &str,
+        job_key: &str,
         _: bool,
     ) -> Result<(Transaction, dagnet_server::runs::types::FailurePolicy), ControlError> {
-        Ok((transaction, Ok(None)))
+        let policy = RETRY_POLICIES
+            .iter()
+            .find(|(suffix, _)| job_key.ends_with(suffix))
+            .map(|(_, policy)| *policy);
+        Ok((transaction, Ok(policy)))
     }
     async fn rerun_scope(
         transaction: Transaction,
-        source: &FakeRequest,
-        _: &BTreeSet<String>,
+        _: &FakeRequest,
+        nodes: &BTreeSet<String>,
     ) -> Result<(Transaction, NodeScope), ControlError> {
-        Ok((transaction, (source.selection.clone(), BTreeSet::new())))
+        Ok((transaction, (nodes.clone(), nodes.clone())))
     }
     async fn frozen_rerun(
         _: Transaction,
@@ -602,20 +737,41 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
         Err(ControlError::Invalid("the fake host has no reruns".into()))
     }
     async fn frozen_retry(
-        _: Transaction,
-        _: (Uuid, Uuid),
-        _: (&BTreeSet<String>, String),
+        transaction: Transaction,
+        (source_run_id, retry_id): (Uuid, Uuid),
+        (nodes, _): (&BTreeSet<String>, String),
     ) -> Result<(Transaction, FakeRequest), ControlError> {
-        Err(ControlError::Invalid("the fake host has no retries".into()))
+        let (transaction, rows) = dagnet_store::store::main::query::query(
+            transaction,
+            "SELECT request_json FROM {prefix}runs WHERE run_id=$1",
+            vec![dagnet_store::store::models::Parameter::Id(source_run_id)],
+        )
+        .await?;
+        let row = rows
+            .into_iter()
+            .next()
+            .ok_or_else(|| ControlError::Invalid("the retried run is missing".into()))?;
+        let source: FakeRequest = serde_json::from_value(row["request_json"].clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        let request = FakeRequest {
+            run_id: retry_id,
+            selection: nodes.clone(),
+            rerun_of_run_id: Some(source.run_id),
+            chain_run_id: Some(source.chain_run_id.unwrap_or(source.run_id)),
+            requested_by: dagnet_server::runs::constants::RETRY_ACTOR.into(),
+            ..source
+        };
+        Ok((transaction, request))
     }
     async fn queue_run(
         transaction: Transaction,
-        _: &FakeRequest,
+        request: &FakeRequest,
     ) -> Result<Transaction, ControlError> {
-        Err(ControlError::Invalid(
-            "the fake host queues its runs itself".into(),
-        ))
-        .map(|()| transaction)
+        dagnet_server::runs::main::lifecycle::queue_members::queue_members::<FakeHost>(
+            transaction,
+            vec![request],
+        )
+        .await
     }
     async fn retry_reads(
         _: &dagnet_store::store::models::ControlStore,
@@ -661,13 +817,17 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
     }
     fn next_attempt(
         latest: &FakeRequest,
-        (run_id, _): (Uuid, u8),
+        (run_id, attempt): (Uuid, u8),
         (selection, _): NodeScope,
-        _: Option<&str>,
+        requested_by: Option<&str>,
     ) -> FakeRequest {
         FakeRequest {
             run_id,
             selection,
+            retry: None,
+            member_attempt: Some(attempt),
+            rerun_of_run_id: Some(latest.run_id),
+            requested_by: requested_by.map_or_else(|| latest.requested_by.clone(), str::to_owned),
             ..latest.clone()
         }
     }
@@ -688,7 +848,7 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
     }
     fn member_retry(
         source: &FakeRequest,
-        (run_id, _): (Uuid, u8),
+        (run_id, attempt): (Uuid, u8),
         (selection, _): (BTreeSet<String>, BTreeSet<String>),
         retry: RunRetry,
     ) -> FakeRequest {
@@ -696,6 +856,9 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
             run_id,
             selection,
             retry: Some(retry),
+            member_attempt: Some(attempt),
+            rerun_of_run_id: Some(source.run_id),
+            requested_by: dagnet_server::runs::constants::RETRY_ACTOR.into(),
             ..source.clone()
         }
     }
@@ -786,9 +949,18 @@ pub(crate) async fn queued_run(store: &ControlStore) -> (Uuid, Uuid) {
         target: TARGET.into(),
         selection: BTreeSet::from(["orders".to_owned()]),
         requested_by: "tester".into(),
+        priority: 0,
+        job_key: None,
         pools: BTreeMap::new(),
         retry: None,
         stale_reads: Vec::new(),
+        group: None,
+        parent_run_id: None,
+        exclusive: false,
+        member_attempt: None,
+        rerun_of_run_id: None,
+        chain_run_id: None,
+        origin: None,
     };
     let run_id = request.run_id;
     let stored = serde_json::to_value(&request).expect("request");

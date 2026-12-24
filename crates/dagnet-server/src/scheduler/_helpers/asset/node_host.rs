@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::node_states::models::{NoExtra, SnapshotCatalog, TargetView};
 use crate::node_states::types::{CheckHost, NodeStateHost, TargetRead};
-use crate::scheduler::_helpers::asset::manual::asset_nodes;
+use crate::scheduler::_helpers::asset::manual::{asset_node_rows, decode_asset_nodes};
 use crate::scheduler::models::{AssetNode, AssetNodeState, AssetRunHost, DecidedNode};
 use crate::snapshots::main::read_current_record::read_current_record;
 use dagnet_store::store::errors::ControlError;
@@ -41,7 +41,7 @@ impl NodeStateHost for AssetRunHost {
     type Extra = NoExtra;
     type Inputs = ();
 
-    /// While the snapshot is unchanged, only outcomes recorded after the newest one held are read.
+    /// While the snapshot is unchanged, only outcomes recorded after the newest one held are read. A new snapshot's bodies are decoded after the commit, so decoding a large project never holds a transaction open.
     async fn read_target(
         store: &ControlStore,
         (location_id, target): (Uuid, &str),
@@ -52,22 +52,14 @@ impl NodeStateHost for AssetRunHost {
             read_current_record(transaction, (location_id, target)).await?;
         let snapshot_id = snapshot.map(|snapshot| snapshot.snapshot_id);
         let held = previous.filter(|view| view.catalog.snapshot_id == snapshot_id);
-        let (transaction, catalog) = match (&held, snapshot_id) {
-            (Some(view), _) => (transaction, view.catalog.clone()),
-            (None, Some(snapshot_id)) => {
-                let (transaction, nodes) = asset_nodes(transaction, snapshot_id).await?;
-                (
-                    transaction,
-                    Arc::new(SnapshotCatalog::new(Some(snapshot_id), nodes, ())),
-                )
-            }
-            (None, None) => (
-                transaction,
-                Arc::new(SnapshotCatalog::new(None, Vec::new(), ())),
-            ),
+        let (transaction, unread) = match (&held, snapshot_id) {
+            (None, Some(snapshot_id)) => asset_node_rows(transaction, snapshot_id).await?,
+            _ => (transaction, Vec::new()),
         };
-        let mut states: BTreeMap<String, AssetNodeState> =
-            held.map(|view| (*view.states).clone()).unwrap_or_default();
+        let mut states: BTreeMap<String, AssetNodeState> = held
+            .as_ref()
+            .map(|view| (*view.states).clone())
+            .unwrap_or_default();
         let after = states
             .values()
             .map(|state| state.storage_id)
@@ -84,6 +76,14 @@ impl NodeStateHost for AssetRunHost {
         )
         .await?;
         commit(transaction).await?;
+        let catalog = match held {
+            Some(view) => view.catalog.clone(),
+            None => Arc::new(SnapshotCatalog::new(
+                snapshot_id,
+                decode_asset_nodes(unread)?,
+                (),
+            )),
+        };
         let listed: std::collections::HashSet<&str> = catalog
             .records
             .iter()

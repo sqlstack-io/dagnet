@@ -27,6 +27,7 @@ use dagnet_store::snapshots::{constants::DEFAULT, models::Target};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::{decompress::decompress, query::query};
 use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::types::Row;
 use serde_json::json;
 
 /// The job `request` names, from its snapshot's newest generation, with that generation's snapshot ID and the nodes the run builds; none when no such job is published.
@@ -192,8 +193,17 @@ pub(crate) async fn asset_nodes(
     transaction: ControlTransaction,
     snapshot_id: Uuid,
 ) -> Result<(ControlTransaction, Vec<AssetNode>), ControlError> {
+    let (transaction, rows) = asset_node_rows(transaction, snapshot_id).await?;
+    Ok((transaction, decode_asset_nodes(rows)?))
+}
+
+/// Every asset and check row of one snapshot, its body still compressed, so a caller can decode it after the transaction ends.
+pub(crate) async fn asset_node_rows(
+    transaction: ControlTransaction,
+    snapshot_id: Uuid,
+) -> Result<(ControlTransaction, Vec<Row>), ControlError> {
     let body = transaction.hex_column("d.body");
-    let (transaction, rows) = query(
+    query(
         transaction,
         &format!(
             "SELECT n.node_key, n.node_kind, {body} AS body FROM {{prefix}}snapshot_nodes n \
@@ -202,7 +212,11 @@ pub(crate) async fn asset_nodes(
         ),
         vec![Parameter::Id(snapshot_id)],
     )
-    .await?;
+    .await
+}
+
+/// The assets and checks in rows [`asset_node_rows`] read, with their upstream keys and tags.
+pub(crate) fn decode_asset_nodes(rows: Vec<Row>) -> Result<Vec<AssetNode>, ControlError> {
     let mut nodes: Vec<AssetNode> = Vec::new();
     for row in rows {
         let key = row["node_key"].as_str().unwrap_or_default().to_owned();
@@ -224,7 +238,7 @@ pub(crate) async fn asset_nodes(
             key,
         });
     }
-    Ok((transaction, nodes))
+    Ok(nodes)
 }
 
 /// The bare names of the nodes `node` reads.

@@ -173,3 +173,23 @@ pub(crate) struct AnonymousTestCase {
     pub(crate) expected_default: reqwest::StatusCode,
     pub(crate) expected_output: reqwest::StatusCode,
 }
+/// A large republish under request load, and the bounds it must stay in.
+pub(crate) struct RepublishLoadTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) nodes: usize,
+    /// Catalogs, node-list bodies and states bodies the republish built, however many people read.
+    pub(crate) expected_bodies: [usize; 3],
+    pub(crate) expected_slowest_livez_ms_at_most: u64,
+    pub(crate) expected_idle_samples_at_most: usize,
+}
+/// What one republish under load measured.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct RepublishLoad {
+    pub(crate) caught_up: bool,
+    pub(crate) livez_answers: usize,
+    pub(crate) slowest_livez_ms: u64,
+    pub(crate) bodies: [usize; 3],
+    /// The most samples, `SAMPLE_EVERY` apart, that saw one session idle in a transaction between the same two statements.
+    pub(crate) idle_samples: usize,
+    pub(crate) longest_idle_in_transaction_ms: u64,
+}

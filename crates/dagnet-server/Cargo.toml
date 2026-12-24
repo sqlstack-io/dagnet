@@ -7,6 +7,9 @@ license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 
+[features]
+test-support = []
+
 [dependencies]
 axum.workspace = true
 object_store.workspace = true
@@ -49,6 +52,7 @@ axum-server.workspace = true
 rcgen.workspace = true
 rusqlite.workspace = true
 dagnet-store = { workspace = true, features = ["test-support"] }
+dagnet-server = { workspace = true, features = ["test-support"] }
 stacker.workspace = true
 
 [lints]

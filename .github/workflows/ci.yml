@@ -166,10 +166,49 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: make test-sqlbuild SQLBUILD_DIR=consumer
 
+  consumer-rust:
+    name: SQLBuild run-core compatibility
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432/tcp
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # SQLBuild's tests still guard DagNet code it hosts; the ref names the SQLBuild commit whose tests match this DagNet.
+      - name: Read the SQLBuild commit to test
+        id: consumer
+        run: echo "ref=$(tr -d '[:space:]' < .github/sqlbuild-rust-ref)" >> "${GITHUB_OUTPUT}"
+      - uses: actions/checkout@v4
+        with:
+          repository: sqlstack-io/sqlbuild
+          ref: ${{ steps.consumer.outputs.ref }}
+          path: consumer-rust
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: consumer-rust
+          workspaces: consumer-rust
+          save-if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
+      - run: bash scripts/test_sqlbuild_rust.sh consumer-rust
+        env:
+          SQLBUILD_TEST_CONTROL_POSTGRES_URL: postgres://postgres:test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
+          SQLBUILD_TEST_POSTGRES_CHECKS_PASSWORDS: "1"
+
   verify:
     name: Verify
     if: always()
-    needs: [changes, checks, distributions, consumer]
+    needs: [changes, checks, distributions, consumer, consumer-rust]
     runs-on: ubuntu-24.04
     steps:
       - name: Confirm every job the change needs passed
@@ -179,6 +218,7 @@ jobs:
           CHECKS_NEEDED: ${{ needs.changes.outputs.code }}
           DISTRIBUTIONS: ${{ needs.distributions.result }}
           CONSUMER: ${{ needs.consumer.result }}
+          CONSUMER_RUST: ${{ needs.consumer-rust.result }}
           PACKAGE_NEEDED: ${{ github.event_name != 'push' && needs.changes.outputs.package == 'true' }}
         run: |
           failed=0
@@ -194,10 +234,13 @@ jobs:
             echo "changes: ${CHANGES}" >&2
             failed=1
           fi
-          if [[ "${CHECKS}" == "success" || ( "${CHECKS_NEEDED}" != "true" && "${CHECKS}" == "skipped" ) ]]; then
-            echo "checks: ${CHECKS}"
-          else
-            echo "checks: ${CHECKS}, but the change needs it" >&2
-            failed=1
-          fi
+          for job in "checks:${CHECKS}" "consumer-rust:${CONSUMER_RUST}"; do
+            result=${job#*:}
+            if [[ "${result}" == "success" || ( "${CHECKS_NEEDED}" != "true" && "${result}" == "skipped" ) ]]; then
+              echo "${job}"
+            else
+              echo "${job}, but the change needs it" >&2
+              failed=1
+            fi
+          done
           exit "${failed}"

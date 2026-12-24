@@ -8,6 +8,8 @@ mod helpers;
 mod machine;
 #[path = "password_people/helpers.rs"]
 pub(crate) mod password_people_helpers;
+#[path = "republish_load/helpers.rs"]
+mod republish_load;
 #[path = "runs/helpers.rs"]
 mod runs;
 #[path = "test_asset_groups.rs"]
@@ -32,6 +34,8 @@ mod test_proxy_provisioning;
 mod test_publication;
 #[path = "test_release_handshake.rs"]
 mod test_release_handshake;
+#[path = "test_republish_load.rs"]
+mod test_republish_load;
 #[path = "test_types.rs"]
 mod test_types;
 

@@ -220,7 +220,7 @@ pub(crate) async fn page_context<H: RunHost>(
     Ok((transaction, group, paged))
 }
 
-/// Lock only the parent. Its pinned definitions and member flags cost one round trip regardless of group size.
+/// Lock only the parent. Its pinned definitions and member flags cost one round trip regardless of group size. A host without definition documents joins none, as `IN (NULL)`, since PostgreSQL refuses an empty `IN ()`.
 pub(crate) async fn advance_rows<H: RunHost>(
     transaction: ControlTransaction,
     parent_id: Uuid,
@@ -237,7 +237,11 @@ pub(crate) async fn advance_rows<H: RunHost>(
             .iter()
             .map(|kind| Parameter::Text((*kind).into())),
     );
-    let kinds = Parameter::placeholders(2..=parameters.len());
+    let kinds = if H::DEFINITION_DOCUMENTS.is_empty() {
+        "NULL".to_owned()
+    } else {
+        Parameter::placeholders(2..=parameters.len())
+    };
     let member =
         format!("FROM {{prefix}}runs r WHERE r.parent_run_id=$1 AND NOT {SUPERSEDED_CHILD}");
     query(transaction,
