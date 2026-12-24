@@ -217,7 +217,10 @@ pub(crate) struct AssetDeclarations {
     #[serde(default)]
     pub(crate) job_groups: BTreeMap<String, AuthoredJobGroup>,
     #[serde(skip)]
-    pub(crate) groups: BTreeMap<String, crate::groups::models::JobGroupDefinition<JobDefinition<serde_json::Value>>>,
+    pub(crate) groups: BTreeMap<
+        String,
+        crate::groups::models::JobGroupDefinition<JobDefinition<serde_json::Value>>,
+    >,
     #[serde(default)]
     pub(crate) schedules: BTreeMap<String, TriggerDefinition>,
     #[serde(default)]
@@ -448,11 +451,22 @@ pub(crate) struct AuthoredExclusions {
     pub(crate) exclude: BTreeSet<String>,
 }
 
+/// How each member of a job group fails and starts, for the members that don't take the defaults.
+#[derive(Debug, Default)]
+pub(crate) struct MemberPolicies {
+    pub(crate) dependency_failure: BTreeMap<String, crate::groups::models::DependencyFailure>,
+    pub(crate) start_by: BTreeMap<String, crate::groups::models::StartBy>,
+    pub(crate) not_before: BTreeMap<String, crate::groups::models::StartBy>,
+}
+
 /// The jobs and groups an asset snapshot declares, as its `definitions` document stores them.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct AssetDefinitions {
     #[serde(default)]
     pub jobs: BTreeMap<String, JobDefinition<serde_json::Value>>,
     #[serde(default)]
-    pub job_groups: BTreeMap<String, crate::groups::models::JobGroupDefinition<JobDefinition<serde_json::Value>>>,
+    pub job_groups: BTreeMap<
+        String,
+        crate::groups::models::JobGroupDefinition<JobDefinition<serde_json::Value>>,
+    >,
 }

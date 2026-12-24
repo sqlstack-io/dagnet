@@ -435,10 +435,12 @@ fn prepare(
     let mut deps: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for edge in graph["edges"].as_array().into_iter().flatten() {
         if let (Some(from), Some(to)) = (edge["from_id"].as_str(), edge["to_id"].as_str()) {
-            deps.entry(to.to_owned()).or_default().insert(from.to_owned());
+            deps.entry(to.to_owned())
+                .or_default()
+                .insert(from.to_owned());
         }
     }
-    compile_asset_groups(&mut declarations, &deps)?;
+    declarations.groups = compile_asset_groups(&declarations, &deps)?;
     validate_triggers(&declarations.schedules, |key| {
         declarations.jobs.contains_key(key) || declarations.groups.contains_key(key)
     })?;

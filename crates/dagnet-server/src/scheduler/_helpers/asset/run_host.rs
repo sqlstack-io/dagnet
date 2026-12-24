@@ -1,4 +1,6 @@
 //! Asset runs go through the run core: a person reads, cancels and reruns them there, and the asset scheduler queues, claims and ends them itself.
+use crate::api::models::DefaultRole;
+use crate::declarations::models::{AssetDefinitions, JobDefinition};
 use crate::groups::models::{JobGroupDefinition, RunStatus, VersionPolicy};
 use crate::runs::models::{
     AppendedEvent, ChangeView, FinishedNodeView, NodeEnd, NodeOutcome, PlannedNodes, QueuedRun,
@@ -10,20 +12,18 @@ use crate::runs::types::{
     ListedRunNodesFields, NodeFailure, NodeMaterializations, NodeReport, NodeScope, RunChangeKind,
     RunHost, RunRecordFields, RunRequestFields, SchedulerEvent,
 };
-use crate::api::models::DefaultRole;
-use crate::declarations::models::{AssetDefinitions, JobDefinition};
-use crate::snapshots::main::read_snapshot_documents::read_snapshot_documents;
 use crate::scheduler::_helpers::asset::changes::{
     authorize_asset_cancel, authorize_asset_run, freeze_rerun, rerun_writes, run_action,
 };
 use crate::scheduler::_helpers::asset::events::append;
-use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
-use dagnet_auth::access::models::PermissionScope;
 use crate::scheduler::_helpers::asset::generations::with_generations;
 use crate::scheduler::models::{
     AssetChange, AssetChangeRequest, AssetClaim, AssetNodeRecord, AssetRun, AssetRunEvent,
     AssetRunHost, AssetRunNodes, AssetRunOutput, AssetRunRecord,
 };
+use crate::snapshots::main::read_snapshot_documents::read_snapshot_documents;
+use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
+use dagnet_auth::access::models::PermissionScope;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::{ControlStore, ControlTransaction};
@@ -142,7 +142,7 @@ impl crate::runs::types::RerunExecution for AssetRun {
 /// Run events as the asset event log stores them; each must name its run.
 fn run_events(
     events: Vec<crate::events::models::ControlEvent<'_>>,
-) -> Result<Vec<((Uuid, Uuid), &str, serde_json::Value)>, ControlError> {
+) -> Result<Vec<crate::scheduler::_helpers::asset::events::AssetEvent<'_>>, ControlError> {
     events
         .into_iter()
         .map(|event| {
@@ -544,8 +544,11 @@ impl RunHost for AssetRunHost {
                 ),
             ));
         };
-        let selection: BTreeSet<String> =
-            job.selection.intersection(&parent.selection).cloned().collect();
+        let selection: BTreeSet<String> = job
+            .selection
+            .intersection(&parent.selection)
+            .cloned()
+            .collect();
         let mut fitted = AssetRun {
             snapshot_id,
             settings: job.settings.clone(),
@@ -711,7 +714,9 @@ impl RunHost for AssetRunHost {
             member_attempt: Some(attempt),
             rerun_of_run_id: Some(latest.run_id),
             chain_run_id: Some(latest.chain_run_id.unwrap_or(latest.run_id)),
-            requested_by: requested_by.map(str::to_owned).or_else(|| latest.requested_by.clone()),
+            requested_by: requested_by
+                .map(str::to_owned)
+                .or_else(|| latest.requested_by.clone()),
             ..latest.clone()
         };
         next.set_scope(scope);
@@ -757,8 +762,10 @@ impl RunHost for AssetRunHost {
         else {
             return Ok(AssetDefinitions::default());
         };
-        serde_json::from_slice(&dagnet_store::store::main::decompress::decompress(&row["body"])?)
-            .map_err(|error| ControlError::Invalid(error.to_string()))
+        serde_json::from_slice(&dagnet_store::store::main::decompress::decompress(
+            &row["body"],
+        )?)
+        .map_err(|error| ControlError::Invalid(error.to_string()))
     }
     fn log(line: &str) {
         <crate::scheduler::models::AssetScheduler as crate::scheduler::types::SchedulerHost>::log(
@@ -769,12 +776,9 @@ impl RunHost for AssetRunHost {
         transaction: ControlTransaction,
         snapshot_id: Uuid,
     ) -> Result<(ControlTransaction, AssetDefinitions), ControlError> {
-        let (transaction, mut documents) = read_snapshot_documents(
-            transaction,
-            snapshot_id,
-            Some(Self::DEFINITION_DOCUMENTS),
-        )
-        .await?;
+        let (transaction, mut documents) =
+            read_snapshot_documents(transaction, snapshot_id, Some(Self::DEFINITION_DOCUMENTS))
+                .await?;
         let definitions = documents
             .remove(crate::scheduler::constants::DEFINITIONS_DOCUMENT)
             .map(serde_json::from_value)
@@ -836,7 +840,7 @@ impl RunHost for AssetRunHost {
         events: Vec<crate::events::models::ControlEvent<'_>>,
     ) -> Result<(ControlTransaction, Vec<AppendedEvent>), ControlError> {
         let (transaction, cursors) = append(transaction, run_events(events)?).await?;
-        let appended = cursors
+        let appended: Vec<AppendedEvent> = cursors
             .into_iter()
             .map(|cursor| AppendedEvent {
                 inserted: false,

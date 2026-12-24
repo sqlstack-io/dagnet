@@ -43,7 +43,10 @@ impl AdmissionRequest for AssetRun {
             location_id: self.location_id,
             target: &self.target,
             parent_run_id: self.parent_run_id,
-            exclusive_job: self.rerun_of_run_id.is_none().then_some(self.job_key.as_str()),
+            exclusive_job: self
+                .rerun_of_run_id
+                .is_none()
+                .then_some(self.job_key.as_str()),
             pools: &self.pools,
             write_set: &self.write_set,
         }
@@ -58,14 +61,14 @@ impl AssetRun {
         let (tx, members) = self.members(tx).await?;
         let runs: Vec<&AssetRun> = std::iter::once(self).chain(&members).collect();
         let tx = queue_members(tx, &runs, AssetRun::project, append).await?;
-        let nodes: Vec<Value> = runs
-            .iter()
-            .flat_map(|run| {
-                run.selection.iter().map(move |key| {
-                    json!({"run_id":run.run_id,"node_key":key,"writes":run.write_set.contains(key)})
-                })
-            })
-            .collect();
+        let mut nodes: Vec<Value> = Vec::new();
+        for run in &runs {
+            for key in &run.selection {
+                nodes.push(
+                    json!({"run_id":run.run_id,"node_key":key,"writes":run.write_set.contains(key)}),
+                );
+            }
+        }
         insert_pending_nodes(tx, nodes).await
     }
 
@@ -82,13 +85,18 @@ impl AssetRun {
         let group = definitions.job_groups.get(&self.job_key).ok_or_else(|| {
             ControlError::Invalid("group is absent from the pinned snapshot".into())
         })?;
-        let mut members = Vec::new();
+        let mut members: Vec<AssetRun> = Vec::new();
         for name in group.jobs.keys() {
             let job = definitions.jobs.get(name).ok_or_else(|| {
-                ControlError::Invalid(format!("group member {name} is absent from the pinned snapshot"))
+                ControlError::Invalid(format!(
+                    "group member {name} is absent from the pinned snapshot"
+                ))
             })?;
-            let selection: std::collections::BTreeSet<String> =
-                job.selection.intersection(&self.selection).cloned().collect();
+            let selection: std::collections::BTreeSet<String> = job
+                .selection
+                .intersection(&self.selection)
+                .cloned()
+                .collect();
             if selection.is_empty() {
                 continue;
             }
@@ -274,4 +282,9 @@ impl SchedulerHost for AssetScheduler {
         ));
         Ok(())
     }
+}
+
+/// Runs stored before groups ran are job runs.
+pub(crate) const fn job_kind() -> RunKind {
+    RunKind::Job
 }

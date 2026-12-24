@@ -10,6 +10,11 @@ from types import SimpleNamespace
 from dagnet.cli._helpers.dag_document import dag_document
 from dagnet.cli._helpers.discover_plan import discover_plan
 from dagnet.cli._helpers.discovery import project_imports
+from dagnet.cli._helpers.orchestration import (
+    merged_schedules,
+    target_groups,
+    target_jobs,
+)
 from dagnet.cli._helpers.sensors import sensor_definitions
 from dagnet.cli.constants import DAG
 from dagnet.cli.main._project import configure_project
@@ -84,63 +89,24 @@ def _declarations(*, args: SimpleNamespace, plan: AssetPlan) -> dict:
     result["sensors"] = sensor_definitions(
         root=args.project.parent, target=args.target, targets=targets
     )
-    jobs: dict = result["jobs"]
-    authored: set[str] = set(jobs)
-    for name, job in list(jobs.items()):
-        job.pop("name")
-        if not _for_target(f"Job {name}", job, args=args, targets=targets):
-            del jobs[name]
-            continue
-        if not job.get("select"):
-            raise SnapshotError(f"Missing select in {name}")
-        job["selection"] = _selection(
+    jobs, job_schedules = target_jobs(
+        jobs=result["jobs"],
+        target=args.target,
+        targets=targets,
+        select=lambda job: _selection(
             plan=plan, args=args, select=job["select"], exclude=job.get("exclude", "")
-        )
-        _move_schedule(name, job, result["schedules"])
-    groups: dict = result["job_groups"]
-    for name, group in list(groups.items()):
-        group.pop("name")
-        if name in authored:
-            raise SnapshotError(f"Job group {name}: a job has the same name")
-        members: list = group.get("jobs", [])
-        if not members or len(set(members)) != len(members):
-            raise SnapshotError(f"Job group {name}: list each member job once")
-        if unknown := sorted(set(members) - authored):
-            raise SnapshotError(f"Job group {name}: no job declares {unknown}")
-        if not _for_target(f"Job group {name}", group, args=args, targets=targets):
-            del groups[name]
-            continue
-        group["jobs"] = [member for member in members if member in jobs]
-        if not group["jobs"]:
-            del groups[name]
-            continue
-        _move_schedule(name, group, result["schedules"])
+        ),
+    )
+    groups, group_schedules = target_groups(
+        groups=result["job_groups"],
+        jobs=jobs,
+        authored=set(result["jobs"]),
+        target=args.target,
+        targets=targets,
+    )
+    result["schedules"] = merged_schedules(
+        declared=result["schedules"], added=[job_schedules, group_schedules]
+    )
+    result["jobs"] = jobs
+    result["job_groups"] = groups
     return result
-
-
-def _for_target(
-    label: str, declaration: dict, *, args: SimpleNamespace, targets: set[str]
-) -> bool:
-    allowed: set[str] = set(declaration.get("targets", []))
-    if allowed - targets:
-        raise SnapshotError(f"{label}: unknown targets {sorted(allowed - targets)}")
-    return not allowed or args.target in allowed
-
-
-def _move_schedule(name: str, declaration: dict, schedules: dict) -> None:
-    schedule: dict | None = declaration.pop("schedule", None)
-    if schedule is None:
-        return
-    if name in schedules:
-        raise SnapshotError(f"Duplicate schedule: {name}")
-    schedules[name] = {
-        "description": declaration["description"],
-        "job_key": name,
-        "targets": sorted(declaration.get("targets", [])),
-        "schedule": {
-            "kind": "cron",
-            "expression": schedule.pop("cron"),
-            "timezone": schedule.pop("timezone", "UTC"),
-        },
-        **schedule,
-    }

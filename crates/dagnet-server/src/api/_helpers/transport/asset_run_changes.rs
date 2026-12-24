@@ -3,7 +3,9 @@ use crate::runs::main::requests::{
     cancel_member_in::cancel_member_in, cancel_person_run::cancel_person_run,
     member_retry_in::member_retry_in,
 };
-use crate::runs::models::{CancelMemberRequest, CancelRunRequest, RerunRequest, RetryMemberRequest};
+use crate::runs::models::{
+    CancelMemberRequest, CancelRunRequest, RerunRequest, RetryMemberRequest,
+};
 use crate::scheduler::main::rerun_person_run::rerun_person_run;
 use crate::scheduler::models::AssetRunHost;
 use axum::{Extension, Json, extract::State};
@@ -27,8 +29,7 @@ pub(crate) async fn cancel_run(
     Json(request): Json<CancelRunRequest>,
 ) -> Result<Json<MutationResponse>, ApiError> {
     Ok(Json(MutationResponse {
-        applied: cancel_person_run::<AssetRunHost>(&store, (&context, principal), &request)
-            .await?,
+        applied: cancel_person_run::<AssetRunHost>(&store, (&context, principal), &request).await?,
     }))
 }
 

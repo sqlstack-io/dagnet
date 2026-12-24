@@ -1194,6 +1194,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/runs/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelPersonRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/runs/cancel-member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelGroupMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/runs/plan": {
         parameters: {
             query?: never;
@@ -1205,6 +1237,38 @@ export interface paths {
         put?: never;
         /** What a run request would build now, without queuing it. */
         post: operations["planJobRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/runs/rerun": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rerunPersonRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/runs/retry-member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retryGroupMember"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1630,6 +1694,27 @@ export interface components {
         };
         /** @enum {string} */
         BuiltinRole: "viewer" | "operator" | "developer" | "admin";
+        /** @description A person's cancel of a member job inside its group run, while the member is still queued or running. */
+        CancelMemberRequest: {
+            /** Format: uuid */
+            event_id: string;
+            /** @description Kill the member's worker now instead of waiting for it to stop; only while the member is already being cancelled. */
+            force?: boolean;
+            /** Format: uuid */
+            job_group_run_id: string;
+            job_key: string;
+            reason: string;
+        };
+        /** @description Browser cancellation cannot supply an actor, claim or lifecycle transition. */
+        CancelRunRequest: {
+            /** Format: uuid */
+            event_id: string;
+            /** @description Kill the run's worker now instead of waiting for it to stop; only while the run is already being cancelled. */
+            force?: boolean;
+            reason: string;
+            /** Format: uuid */
+            run_id: string;
+        };
         /** @description SSE invalidation topics; `all` means refetch the authorized REST resources. */
         ChangeNotice: {
             /** @description `node_status` only: too many nodes changed, or the snapshot or changed build is new; refetch node states. */
@@ -3217,11 +3302,45 @@ export interface components {
             state: components["schemas"]["RepublishState"];
             target: string;
         };
+        /** @description A retry derives its execution scope from a terminal run, never from caller selectors. */
+        RerunRequest: {
+            from_failure: boolean;
+            /** @description Rerun only these nodes of the source run; each must be in its selection. */
+            nodes?: string[];
+            /** Format: int64 */
+            priority: number;
+            reason: string;
+            /**
+             * Format: uuid
+             * @description A new random (UUID v4) or time-ordered (UUID v7) ID; name-based (v5) IDs are refused as the server derives those.
+             */
+            run_id: string;
+            /** Format: uuid */
+            source_run_id: string;
+        };
         /** @description The most of a job's nodes a run of it builds at once on its target. */
         ResolvedConcurrency: {
             /** Format: int64 */
             limit: number;
         };
+        /** @description A person's retry of a member job inside its group run, which is still going: the member's next attempt there. */
+        RetryMemberRequest: {
+            /** Format: uuid */
+            job_group_run_id: string;
+            job_key: string;
+            reason: string;
+            /**
+             * Format: uuid
+             * @description A new random (UUID v4) or time-ordered (UUID v7) ID; name-based (v5) IDs are refused as the server derives those.
+             */
+            run_id: string;
+            scope: components["schemas"]["RetryMemberScope"];
+        };
+        /**
+         * @description What a person's member retry builds again.
+         * @enum {string}
+         */
+        RetryMemberScope: "unfinished_nodes" | "whole_job";
         RoleAssignmentRequest: {
             /** Format: uuid */
             location_id?: string | null;
@@ -7492,6 +7611,106 @@ export interface operations {
             };
         };
     };
+    cancelPersonRun: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the cancel was new; replaying the same request returns false */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            /** @description The run doesn't exist or already ended, the reason is empty, or a forced cancel of a run not being cancelled */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    cancelGroupMember: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the cancel was new; replaying the same request returns false */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            /** @description The group run wasn't found, the job isn't a member, the member already ended, or the reason is empty */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     planJobRun: {
         parameters: {
             query?: never;
@@ -7517,6 +7736,106 @@ export interface operations {
                 };
             };
             /** @description No such job, or selectors that leave nothing */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    rerunPersonRun: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RerunRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the rerun was new; replaying the same request returns false */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            /** @description The source run wasn't found or hasn't ended, the nodes aren't in its selection, or it has no unfinished nodes to rerun from failure */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    retryGroupMember: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Whether the member's next attempt was new; replaying the same request returns false */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            /** @description The group run has ended, the job hasn't started, is being cancelled or isn't a member, or it has no unfinished nodes */
             400: {
                 headers: {
                     [name: string]: unknown;

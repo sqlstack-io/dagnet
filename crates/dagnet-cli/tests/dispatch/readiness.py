@@ -530,6 +530,10 @@ scheduler_event_days = 30
         assert detail["selection"] == jobs["orders_job"]["selection"], detail
         assert detail["members"] == [] and detail["member_of"] == [], detail
         assert detail["variables"] == [] and detail["select"] == "tag:daily", detail
+        assert jobs["nightly_job_group"]["kind"] == "job_group", jobs
+        assert set(jobs["nightly_job_group"]["selection"]) == {"asset:orders", "check:counted"}, jobs
+        grouped = read("/jobs/nightly_job_group")
+        assert {member["job_key"] for member in grouped["members"]} == {"orders_only_job", "counted_job"}, grouped
         try:
             with urlopen(Request(base + "/jobs/no_such_job", headers=headers), timeout=5):
                 raise AssertionError("an unknown job must not be found")
@@ -775,6 +779,43 @@ scheduler_event_days = 30
         assert change("rerun", again) == (200, {"applied": True})
         assert ended(again["run_id"], "success") == ("rerun", stopped["run_id"])
         print("PASS run changes")
+
+        def members(group_run):
+            return db.execute(
+                "SELECT job_key, status, started_at, ended_at, run_id FROM dgn_runs WHERE parent_run_id=? ORDER BY queued_at, job_key",
+                (group_run,),
+            ).fetchall()
+
+        nightly = {**manual, "run_id": str(uuid4()), "job_key": "nightly_job_group", "exclude": []}
+        assert launch(nightly) == (200, {"applied": True, "run_id": nightly["run_id"]})
+        ended(nightly["run_id"], "success")
+        ran = {row[0]: row for row in members(nightly["run_id"])}
+        assert {key: row[1] for key, row in ran.items()} == {
+            "orders_only_job": "success",
+            "counted_job": "success",
+        }, ran
+        assert ran["counted_job"][2] >= ran["orders_only_job"][3], ran
+        print("PASS job group run")
+        stopped_group = {**nightly, "run_id": str(uuid4())}
+        assert launch(stopped_group)[1]["applied"]
+        member_cancel = {
+            "event_id": str(uuid4()),
+            "job_group_run_id": stopped_group["run_id"],
+            "job_key": "counted_job",
+            "reason": "readiness",
+        }
+        cancelled = change("cancel-member", member_cancel)
+        assert cancelled == (200, {"applied": True}), cancelled
+        assert change("cancel-member", member_cancel) == (200, {"applied": False})
+        ended(stopped_group["run_id"], "cancelled")
+        ran = {row[0]: row[1] for row in members(stopped_group["run_id"])}
+        assert ran == {"orders_only_job": "success", "counted_job": "cancelled"}, ran
+        resumed = {**rerun, "run_id": str(uuid4()), "source_run_id": stopped_group["run_id"], "nodes": [], "from_failure": True}
+        assert change("rerun", resumed) == (200, {"applied": True})
+        ended(resumed["run_id"], "success")
+        ran = {row[0]: row[1] for row in members(resumed["run_id"])}
+        assert ran == {"counted_job": "success"}, ran
+        print("PASS job group changes")
         env[LOCATION_TOKEN_ENV] = json.loads(
             invoke(
                 "admin",
@@ -891,7 +932,7 @@ scheduler_event_days = 30
             seconds=150,
         )
         built = {node["node_key"] for node in read(f"/runs/{separate['run_id']}/nodes")}
-        assert built == {"asset:orders"}, built
+        assert built == {"asset:orders", "check:counted"}, built
         print("PASS waiting run moves to the newest generation")
         print("PASS identical waiting runs join")
         config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])

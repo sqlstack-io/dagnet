@@ -149,7 +149,7 @@
 			actionError={view.actionError}
 		>
 			{#snippet actions()}
-				{#if view.run && !view.active && !isGroup}
+				{#if view.run && !view.active}
 					<RerunButton
 						label={unfinished ? 'Rerun failed' : 'Rerun'}
 						quiet={view.run.status === 'success'}

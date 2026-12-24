@@ -18,3 +18,7 @@ DAG: str = "dag"
 PACKAGE_INIT: str = "__init__.py"
 EXCLUDE_PATTERNS: str = "exclude_patterns"
 ENV_FILE: str = "env_file"
+
+UNSTORED_DECLARATION_KEYS: tuple[str, ...] = ("name", "schedule")
+
+CRON_SCHEDULE_KEYS: tuple[str, ...] = ("cron", "timezone")

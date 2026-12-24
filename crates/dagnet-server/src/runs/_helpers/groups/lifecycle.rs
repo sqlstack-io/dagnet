@@ -147,7 +147,8 @@ pub(crate) async fn finish_group<H: RunHost>(
     let nodes: BTreeMap<String, (H::NodeRecord, bool)> =
         groups.remove(&parent_id).unwrap_or_default();
     let failures;
-    (transaction, failures) = member_failures::<H::Change>(transaction, parent_id).await?;
+    (transaction, failures) =
+        member_failures::<H::Change>(transaction, (parent_id, H::LISTED_NODE_KINDS)).await?;
     let (changes, outcomes, facts) =
         group_node_results::<H>(parent.request_json.selection(), &nodes, failures)?;
     let cancelled = cancelled_members(group);
@@ -196,9 +197,9 @@ pub(crate) async fn latest_member_nodes<H: RunHost>(
     parent_id: Uuid,
 ) -> Result<(ControlTransaction, BTreeMap<(Uuid, String), H::NodeRecord>), ControlError> {
     let (transaction, rows) = query(transaction,
-        "SELECT n.run_id, n.node_key, n.status, n.skipped_because_of, r.rerun_of_run_id AS previous_attempt \
-         FROM {prefix}run_nodes n JOIN {prefix}runs r ON r.run_id=n.run_id \
-         WHERE r.parent_run_id=$1 AND n.kind='node' ORDER BY r.run_id, n.node_key",
+        &format!("SELECT n.run_id, n.node_key, n.status, n.skipped_because_of, r.rerun_of_run_id AS previous_attempt \
+         FROM {{prefix}}run_nodes n JOIN {{prefix}}runs r ON r.run_id=n.run_id \
+         WHERE r.parent_run_id=$1 AND n.kind IN ({kinds}) ORDER BY r.run_id, n.node_key", kinds = H::LISTED_NODE_KINDS),
         vec![Parameter::Id(parent_id)]).await?;
     Ok((transaction, latest_attempts::<H>(rows)?))
 }
@@ -222,7 +223,7 @@ async fn group_node_rows<H: RunHost>(
         "SELECT n.run_id, n.node_key, n.status, n.rows_affected, n.table_rows, n.no_change_reason, n.error_code, n.skipped_because_of, \
          n.warning_count, r.rerun_of_run_id AS previous_attempt, COALESCE(r.parent_run_id, r.run_id) AS group_run_id \
          FROM {{prefix}}run_nodes n JOIN {{prefix}}runs r ON r.run_id=n.run_id \
-         WHERE (r.parent_run_id IN ({placeholders}) OR r.run_id IN ({placeholders})) AND n.kind='node' ORDER BY r.run_id, n.node_key"),
+         WHERE (r.parent_run_id IN ({placeholders}) OR r.run_id IN ({placeholders})) AND n.kind IN ({kinds}) ORDER BY r.run_id, n.node_key", kinds = H::LISTED_NODE_KINDS),
         parent_ids.iter().copied().map(Parameter::Id).collect()).await?;
     let mut own: BTreeMap<Uuid, Vec<H::NodeRecord>> = BTreeMap::new();
     let mut members: BTreeMap<Uuid, Vec<Row>> = BTreeMap::new();

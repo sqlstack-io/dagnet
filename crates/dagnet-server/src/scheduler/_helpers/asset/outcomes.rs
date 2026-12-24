@@ -60,6 +60,14 @@ impl AssetClaim {
             let change = json!({"change":{"run_id":run,"event_id":id,"claim_id":self.claim_id,"change":{"kind":kind,"node_key":key,"status":status}}});
             let ids;
             (tx, ids) = append(tx, vec![((run, id), kind, change)]).await?;
+            if check && self.request.selection.contains(key) {
+                (tx, _) = query(
+                    tx,
+                    "INSERT INTO {prefix}run_nodes (run_id, node_key, status, writes) VALUES ($1, $2, 'pending', FALSE) ON CONFLICT DO NOTHING",
+                    vec![Parameter::Id(run), Parameter::Text(key.clone())],
+                )
+                .await?;
+            }
             (tx,_)=query(tx,"UPDATE {prefix}run_nodes SET status=$3,kind=$4,ended_at=$5,finished_storage_id=$6,changed_storage_id=$6 WHERE run_id=$1 AND node_key=$2 AND status='pending'",vec![Parameter::Id(run),Parameter::Text(key.clone()),Parameter::Text(status.as_str().into()),Parameter::Text(if check {"check"}else{"node"}.into()),Parameter::Time(now),Parameter::Integer(ids[0])]).await?;
         }
         Ok(tx)

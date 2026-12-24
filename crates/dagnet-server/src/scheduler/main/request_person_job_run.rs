@@ -48,13 +48,12 @@ async fn queue(
     if retry {
         return Ok((transaction, own(false)));
     }
-    let (transaction, (context, (snapshot_id, job, selection))) =
+    let (transaction, (context, job)) =
         authorized_job(transaction, (&context, principal), (request, default_role)).await?;
     let (transaction, twin) = waiting_twin(transaction, request).await?;
     if let Some(run_id) = twin {
         return join_waiting(transaction, &context, (request, run_id)).await;
     }
-    let job = (snapshot_id, job, selection);
     let transaction = queue_own(transaction, &context, (request, job), &authored).await?;
     Ok((transaction, own(true)))
 }

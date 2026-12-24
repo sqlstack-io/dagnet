@@ -493,7 +493,7 @@ pub struct AssetRun {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chain_run_id: Option<Uuid>,
     /// A job group's run, whose members run its jobs, or a job's.
-    #[serde(default = "job_kind")]
+    #[serde(default = "crate::scheduler::_helpers::asset::jobs::job_kind")]
     pub kind: crate::runs::models::RunKind,
     /// The group run a member runs a job of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -501,11 +501,6 @@ pub struct AssetRun {
     /// Which attempt of its job a member is, from 2 once retried.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub member_attempt: Option<u8>,
-}
-
-/// Runs stored before groups ran are job runs.
-const fn job_kind() -> crate::runs::models::RunKind {
-    crate::runs::models::RunKind::Job
 }
 
 /// A change to an asset run, as its events store it.

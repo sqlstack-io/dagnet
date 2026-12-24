@@ -9,11 +9,16 @@ use crate::access::models::Action;
 use crate::api::models::DefaultRole;
 use crate::declarations::models::JobDefinition;
 use crate::runs::main::history::record_authored::record_authored;
+use crate::runs::models::RunKind;
 use crate::scheduler::constants::{CHECK_KIND, MANUAL_JOB_AUDIT_TAG};
 use crate::scheduler::models::{AssetJobRunRequest, AssetNode, AssetRun};
 
-/// A requested job's snapshot ID, definition and the nodes its run builds.
-pub(crate) type RequestedJob = (Uuid, JobDefinition<serde_json::Value>, BTreeSet<String>);
+/// A requested job's or group's snapshot ID and which of the two it is, its definition and the nodes its run builds.
+pub(crate) type RequestedJob = (
+    (Uuid, RunKind),
+    JobDefinition<serde_json::Value>,
+    BTreeSet<String>,
+);
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::access::models::PermissionScope;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
@@ -36,11 +41,14 @@ pub(crate) async fn requested_job(
         .filter(|name| *name != dagnet_store::snapshots::constants::DEFAULT);
     let (transaction, published) = match named {
         Some(name) => {
-            crate::scheduler::_helpers::asset::named::named_job(transaction, request, name).await?
+            let (transaction, job) =
+                crate::scheduler::_helpers::asset::named::named_job(transaction, request, name)
+                    .await?;
+            (transaction, job.map(|(id, job)| (id, job, RunKind::Job)))
         }
         None => current_job(transaction, request).await?,
     };
-    let Some((snapshot_id, job)) = published else {
+    let Some((snapshot_id, job, kind)) = published else {
         return Ok((transaction, None));
     };
     let (transaction, selection) = if narrowed {
@@ -48,23 +56,23 @@ pub(crate) async fn requested_job(
     } else {
         (transaction, job.selection.clone())
     };
-    Ok((transaction, Some((snapshot_id, job, selection))))
+    Ok((transaction, Some(((snapshot_id, kind), job, selection))))
 }
 
-/// The job as the target's current snapshot publishes it, with that snapshot's ID.
+/// The job or group as the target's current snapshot publishes it, with that snapshot's ID.
 async fn current_job(
     transaction: ControlTransaction,
     request: &AssetJobRunRequest,
 ) -> Result<
     (
         ControlTransaction,
-        Option<(Uuid, JobDefinition<serde_json::Value>)>,
+        Option<(Uuid, JobDefinition<serde_json::Value>, RunKind)>,
     ),
     ControlError,
 > {
     let (transaction, rows) = query(transaction,
-        "SELECT j.snapshot_id, j.definition_json FROM {prefix}jobs j JOIN {prefix}current_snapshots c ON c.location_id=j.location_id \
-         AND c.target=j.target AND c.snapshot_id=j.snapshot_id WHERE j.location_id=$1 AND j.target=$2 AND j.job_key=$3 AND j.kind='job'",
+        "SELECT j.snapshot_id, j.definition_json, j.kind FROM {prefix}jobs j JOIN {prefix}current_snapshots c ON c.location_id=j.location_id \
+         AND c.target=j.target AND c.snapshot_id=j.snapshot_id WHERE j.location_id=$1 AND j.target=$2 AND j.job_key=$3 AND j.kind IN ('job','group')",
         vec![Parameter::Id(request.location_id), Parameter::Text(request.target.clone()), Parameter::Text(request.job_key.clone())]).await?;
     let invalid = |error: serde_json::Error| ControlError::Invalid(error.to_string());
     let job = rows
@@ -74,6 +82,7 @@ async fn current_job(
             Ok::<_, ControlError>((
                 serde_json::from_value(row["snapshot_id"].clone()).map_err(invalid)?,
                 serde_json::from_value(row["definition_json"].clone()).map_err(invalid)?,
+                serde_json::from_value(row["kind"].clone()).map_err(invalid)?,
             ))
         })
         .transpose()?;
@@ -232,7 +241,7 @@ pub(crate) fn bare_name(key: &str) -> String {
 pub(crate) async fn queue_own(
     transaction: ControlTransaction,
     context: &AuditContext,
-    (request, (snapshot_id, job, selection)): (&AssetJobRunRequest, RequestedJob),
+    (request, ((snapshot_id, kind), job, selection)): (&AssetJobRunRequest, RequestedJob),
     authored: &serde_json::Value,
 ) -> Result<ControlTransaction, ControlError> {
     let run = AssetRun {
@@ -250,7 +259,7 @@ pub(crate) async fn queue_own(
         exclude: request.exclude.clone(),
         write_set: selection
             .iter()
-            .filter(|key| key.starts_with("asset:"))
+            .filter(|key| kind == RunKind::Job && key.starts_with("asset:"))
             .cloned()
             .collect(),
         selection,
@@ -258,7 +267,7 @@ pub(crate) async fn queue_own(
         pools: job.pools,
         rerun_of_run_id: None,
         chain_run_id: None,
-        kind: crate::runs::models::RunKind::Job,
+        kind,
         parent_run_id: None,
         member_attempt: None,
     };
@@ -336,7 +345,7 @@ pub(crate) async fn authorized_job(
 ) -> Result<(ControlTransaction, (AuditContext, RequestedJob)), ControlError> {
     let narrowed = !request.select.is_empty() || !request.exclude.is_empty();
     let (transaction, published) = requested_job(transaction, request, narrowed).await?;
-    let Some((snapshot_id, job, selection)) = published else {
+    let Some(((snapshot_id, kind), job, selection)) = published else {
         return refuse_unknown_job(transaction, (context, principal), (request, default_role))
             .await;
     };
@@ -353,5 +362,8 @@ pub(crate) async fn authorized_job(
         default_role,
     )
     .await?;
-    Ok((transaction, (context, (snapshot_id, job, selection))))
+    Ok((
+        transaction,
+        (context, ((snapshot_id, kind), job, selection)),
+    ))
 }

@@ -16,8 +16,8 @@ use crate::api::models::DefaultRole;
 use crate::groups::models::RunStatus;
 use crate::runs::constants::UNFINISHED_NODE_STATUSES;
 use crate::runs::models::{RerunRequest, RunAction};
-use crate::scheduler::models::{AssetRun, AssetRunHost};
 use crate::runs::types::RunHost;
+use crate::scheduler::models::{AssetRun, AssetRunHost};
 
 /// The permission a person's `action` on a run needs.
 pub(crate) const fn run_action(action: RunAction) -> Action {
@@ -130,9 +130,12 @@ pub(crate) async fn freeze_rerun(
     frozen.priority = request.priority;
     let mut context = context.clone();
     if let Some(credentials) = credentials {
-        (transaction, context) =
-            authorize_asset_run(transaction, (&context, credentials), (&frozen, Action::RunRerun))
-                .await?;
+        (transaction, context) = authorize_asset_run(
+            transaction,
+            (&context, credentials),
+            (&frozen, Action::RunRerun),
+        )
+        .await?;
         frozen.requested_by = Some(context.actor.clone());
     }
     if !status.is_terminal() {
@@ -155,11 +158,7 @@ pub(crate) async fn freeze_rerun(
 
 /// The assets of `selection` that `source` writes: a rerun writes no asset its source run didn't.
 pub(crate) fn rerun_writes(source: &AssetRun, selection: &BTreeSet<String>) -> BTreeSet<String> {
-    source
-        .write_set
-        .intersection(selection)
-        .cloned()
-        .collect()
+    source.write_set.intersection(selection).cloned().collect()
 }
 
 /// Run `run_id`'s stored request and status; none when there is no such run.

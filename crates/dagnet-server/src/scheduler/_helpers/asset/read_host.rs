@@ -63,12 +63,14 @@ impl PublishedReadHost for AssetRunHost {
             .collect();
         (settings, Vec::new())
     }
-    /// Asset projects declare no job groups.
     async fn groups(
         transaction: ControlTransaction,
-        _: Uuid,
+        snapshot_id: Uuid,
     ) -> Result<(ControlTransaction, PublishedGroups<Value>), ControlError> {
-        Ok((transaction, BTreeMap::new()))
+        let (transaction, definitions) =
+            <AssetRunHost as crate::runs::types::RunHost>::definitions(transaction, snapshot_id)
+                .await?;
+        Ok((transaction, definitions.job_groups))
     }
     /// Assets have no cursors.
     async fn cursor_type(
