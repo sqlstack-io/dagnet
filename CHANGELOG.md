@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.0](https://github.com/sqlstack-io/dagnet/compare/v0.11.0...v0.12.0) (2026-12-24)
+
+
+### Features
+
+* serve maintenance, checks, selection, problems and health in dgn server ([#50](https://github.com/sqlstack-io/dagnet/issues/50)) ([f2b1ec9](https://github.com/sqlstack-io/dagnet/commit/f2b1ec95320d4ad9d1892bd8ff635ea976723f33))
+
+
+### Bug Fixes
+
+* show a person only the discovered nodes they may view ([#52](https://github.com/sqlstack-io/dagnet/issues/52)) ([7ca3257](https://github.com/sqlstack-io/dagnet/commit/7ca325723f6abedbe9eacf3ca4101e085b831e05))
+
 ## [0.11.0](https://github.com/sqlstack-io/dagnet/compare/v0.10.0...v0.11.0) (2026-12-24)
 
 
