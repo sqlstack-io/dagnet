@@ -16,3 +16,7 @@ pub(super) const SLOW_SCHEDULER_CYCLE: std::time::Duration = std::time::Duration
 );
 /// How long a local launcher's executable may take to name its version when the server opens.
 pub(super) const VERSION_CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+/// Hours a worker environment stays after a run last started from it, unless `[retention] unused_environment_hours` says otherwise.
+pub const DEFAULT_UNUSED_ENVIRONMENT_HOURS: u16 = 24;
+/// Where a local location's workers keep one environment per `uv.lock` hash.
+pub(super) const ENVIRONMENTS_DIRECTORY: &str = ".dagnet/envs";

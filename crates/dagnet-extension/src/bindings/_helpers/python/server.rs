@@ -138,6 +138,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
             variable,
             (config.retention.snapshot_files_days.unwrap_or(7), grace),
         )
+        .with_unused_environment_hours(environment_hours(&config.retention)?)
         .with_output(output.clone());
         let state = SchedulerState::new(health.server_id()).with_health(health.clone());
         let control = store.clone();
@@ -250,4 +251,19 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         joined??;
     }
     result
+}
+
+/// `[retention] unused_environment_hours`, a day unless set; at least an hour.
+fn environment_hours(
+    retention: &dagnet_cli::server_config::models::RetentionSection,
+) -> Result<u16, ControlError> {
+    match retention.unused_environment_hours {
+        Some(0) => Err(ControlError::Invalid(
+            "[retention] unused_environment_hours must be at least one hour".into(),
+        )),
+        hours => {
+            Ok(hours
+                .unwrap_or(dagnet_server::launchers::constants::DEFAULT_UNUSED_ENVIRONMENT_HOURS))
+        }
+    }
 }

@@ -504,6 +504,8 @@ trusted_peers = ["127.0.0.1"]
         )
         written = {path.name for path in root.rglob("snapshot=*") if path.is_dir()}
         assert written == {"snapshot=default", "snapshot=my_branch"}, written
+        environments = [path for path in (project / ".dagnet/envs").iterdir() if path.is_dir()]
+        assert environments and all((path / ".used").is_file() for path in environments), environments
         print("PASS named snapshot launch")
         launched = config.read_text()
         config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])

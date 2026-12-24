@@ -68,3 +68,7 @@ dgn logs "$RUN_ID" --location-id "$DAGNET_LOCATION_ID" --target local --node che
 The scheduler keeps finished output for 14 days by default. Set `run_output_days`
 under `[retention]` in the server configuration to change it. If you set only
 `run_log_days`, output uses that value. Expiring output leaves the run record intact.
+
+Workers keep one Python environment for each `uv.lock` they run. The server deletes
+an environment 24 hours after a run last started from it, while no worker is running.
+Set `unused_environment_hours` under `[retention]` to change it.
