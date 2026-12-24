@@ -2,6 +2,7 @@
 use crate::api::_helpers::transport::asset_checks::{
     check_evidence, check_history, checks, run_check_evidence,
 };
+use crate::api::_helpers::transport::asset_health::{health, problems};
 use crate::api::_helpers::transport::asset_reads::{
     discovered, job, jobs, node_states, nodes, providers, roles, sensor_events, sensor_state,
     snapshots, triggers,
@@ -73,6 +74,11 @@ pub fn standalone_read_routes() -> Router<ControlStore> {
         .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/checks/{result_id}/evidence",
             get(run_check_evidence),
+        )
+        .route("/api/control/platform/problems", get(problems))
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/health",
+            get(health),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/selection",

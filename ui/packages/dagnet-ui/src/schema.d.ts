@@ -489,6 +489,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonLocationHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/jobs": {
         parameters: {
             query?: never;
@@ -1129,6 +1145,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/platform/problems": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonPlatformProblems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/preferences/{key}": {
         parameters: {
             query?: never;
@@ -1332,6 +1364,17 @@ export interface components {
         ApiErrorCode: "invalid_request" | "malformed_body" | "wrong_shape" | "body_too_large" | "unsupported_media_type" | "conflict" | "not_checking_in" | "unregistered_instance" | "unreadable_snapshot" | "rate_limited" | "release_mismatch" | "other";
         /** @description A JSON document an asset project declared, shown as it was published. */
         AssetDocument: Record<string, never>;
+        /** @description What an asset location's report says. */
+        AssetHealth: {
+            /** @enum {string} */
+            kind: "heartbeat";
+        } | {
+            /** Format: int64 */
+            generation: number;
+            jobs: components["schemas"]["PoolCapWarning"][];
+            /** @enum {string} */
+            kind: "pool_capped";
+        };
         /** @description A person asks `dgn server` to run a published job now; the server resolves the selectors, never the caller. */
         AssetJobRunRequest: {
             /** @description Leave nodes out of the job with `dgn build` selectors. */
@@ -1353,6 +1396,11 @@ export interface components {
             snapshot?: string | null;
             target: string;
         };
+        /**
+         * @description An asset target's state: its location agent, if it ever had one, still checks in or has gone quiet.
+         * @enum {string}
+         */
+        AssetLocationState: "healthy" | "not_checking_in";
         /** @description One asset or check of a published snapshot, as a manual run's selectors resolve over it and the node list shows it. */
         AssetNode: {
             check: boolean;
@@ -1383,6 +1431,15 @@ export interface components {
             run_id: string;
             /** @description `success` or `failed`. */
             status: string;
+        };
+        /** @description A location agent's check-in as `dgn server` keeps it: the sensor-polling instance and its target. */
+        AssetReport: {
+            /** Format: uuid */
+            event_id: string;
+            health?: components["schemas"]["AssetHealth"];
+            /** Format: uuid */
+            session_id: string;
+            target: string;
         };
         /** @description One event of an asset run, without its payload beyond the node, outcome and reason it names. */
         AssetRunEvent: {
@@ -1559,6 +1616,17 @@ export interface components {
             error: string;
             /** Format: uuid */
             request_id: string;
+        };
+        /** @description Every instance of this location target has missed two check-ins. */
+        BrokenLocation: {
+            /** Format: date-time */
+            last_seen_at: string;
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            target: string;
+            /** @description The host's tier for a target that stopped checking in. */
+            tier: components["schemas"]["ProblemTier"];
         };
         /** @enum {string} */
         BuiltinRole: "viewer" | "operator" | "developer" | "admin";
@@ -1750,6 +1818,22 @@ export interface components {
          * @enum {string}
          */
         DiscoveredSetStatus: "ok" | "failed" | "never";
+        /** @description A calendar whose pending past-due times a republish dropped, because its previous definition can't be read; it clears at its next successful tick. */
+        DroppedCalendarTimes: {
+            /** Format: date-time */
+            dropped_at: string;
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            name: string;
+            target: string;
+            /** @description Always `needs_attention`. */
+            tier: components["schemas"]["ProblemTier"];
+            /** @description The times that were due by the republish but never ticked, oldest first. */
+            times: string[];
+            /** Format: uuid */
+            trigger_id: string;
+        };
         /** @description A control database failure as an error response names it: its case and since when it has been failing. */
         ErrorCause: {
             case: components["schemas"]["ControlCauseCase"];
@@ -1764,6 +1848,46 @@ export interface components {
             principal_id: string;
             /** Format: uuid */
             session_id: string;
+        };
+        /** @description The newest load a location reported failing after the current publication. */
+        FailedDeploy_NoExtra: Record<string, never> & {
+            /** Format: date-time */
+            attempted_at: string;
+            error?: string | null;
+            git_revision?: string | null;
+            image_id?: string | null;
+        };
+        /** @description An event webhook this server can't deliver to: since when, and why; its events stay queued. */
+        FailingForwarding: {
+            /** Format: date-time */
+            last_success_at?: string | null;
+            /** @description Such as `Platform event forwarding`. */
+            name: string;
+            reason: string;
+            /** Format: date-time */
+            since: string;
+        };
+        /** @description A checking-in location whose latest report says it is failing, and what it serves instead. */
+        FailingLocation_AssetLocationState: {
+            /** @description What failed, redacted; absent when an older location reported no text. */
+            error?: string | null;
+            /**
+             * Format: date-time
+             * @description When the failure was reported.
+             */
+            failed_at: string;
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            serving?: null | components["schemas"]["SnapshotRecord"];
+            /**
+             * @description An asset target's state: its location agent, if it ever had one, still checks in or has gone quiet.
+             * @enum {string}
+             */
+            state: "healthy" | "not_checking_in";
+            target: string;
+            /** @description Whether the failure stops runs, by the host's tier of `state`. */
+            tier: components["schemas"]["ProblemTier"];
         };
         /** @description A run and the runs its page shows beside it (its group run, member runs, the run it reruns and its reruns), changed since a version. */
         FamilyPage_AssetRunRecord: {
@@ -2070,6 +2194,15 @@ export interface components {
             name: string;
             target: string;
         };
+        /** @description A target's health verdict: its worst open fact and its tier, none when nothing is open. */
+        LocationVerdict_ProblemFact: {
+            /**
+             * @description The open facts the server detects about a target, worst first; a host's own facts take these in the same order.
+             * @enum {string}
+             */
+            fact: "not_checking_in" | "work_refused" | "schedule_overdue" | "trigger_skipped" | "calendar_low" | "calendar_times_dropped" | "sensor_rechecked" | "event_skipped" | "healthy";
+            tier?: null | components["schemas"]["ProblemTier"];
+        };
         /** @description A location's report that it is still working on a claimed plan or republish. */
         LocationWorkProgress: {
             /** Format: uuid */
@@ -2113,6 +2246,28 @@ export interface components {
             /** @description Each lost run still blocking nodes this run failed with `R015`. */
             blocked_by: components["schemas"]["LostRunBlock"][];
             blocking?: null | components["schemas"]["LostRunBlock"];
+        };
+        /** @description A running calendar schedule whose last date is at most a day away, or which has none left. */
+        LowCalendar: {
+            /**
+             * Format: date-time
+             * @description The calendar's last date; absent when none are left.
+             */
+            horizon_end?: string | null;
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            name: string;
+            /**
+             * Format: date-time
+             * @description When the location next works out the calendar's dates.
+             */
+            refresh_at: string;
+            target: string;
+            /** @description Always `needs_attention`. */
+            tier: components["schemas"]["ProblemTier"];
+            /** Format: uuid */
+            trigger_id: string;
         };
         MutationResponse: {
             applied: boolean;
@@ -2199,6 +2354,20 @@ export interface components {
             /** Format: uuid */
             run_id?: string | null;
             status?: null | components["schemas"]["RunStatus"];
+        };
+        /** @description One report as the server received it. */
+        Observation_AssetReport: {
+            /** Format: date-time */
+            received_at: string;
+            /** @description A location agent's check-in as `dgn server` keeps it: the sensor-polling instance and its target. */
+            report: {
+                /** Format: uuid */
+                event_id: string;
+                health?: components["schemas"]["AssetHealth"];
+                /** Format: uuid */
+                session_id: string;
+                target: string;
+            };
         };
         /** @description A failed run reruns from failure up to `retries` times, each `retry_delay_seconds` after the last ended. */
         OnFailure: {
@@ -2340,6 +2509,20 @@ export interface components {
          * @enum {string}
          */
         OutputStream: "stdout" | "stderr";
+        /** @description A running schedule whose next tick is more than 30 seconds late. */
+        OverdueTick: {
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            name: string;
+            /** Format: date-time */
+            scheduled_for: string;
+            target: string;
+            /** @description Always `needs_attention`. */
+            tier: components["schemas"]["ProblemTier"];
+            /** Format: uuid */
+            trigger_id: string;
+        };
         /**
          * @description What a schedule tick or sensor request does while a run of the same job is active; people's requests always queue.
          * @enum {string}
@@ -2404,6 +2587,20 @@ export interface components {
         PersonCreated: {
             /** Format: uuid */
             principal_id: string;
+        };
+        /** @description A target's health as people read it: its state, computed only here, and the newest observations it was computed from. */
+        PersonLocationHealth_AssetLocationState_ProblemFact_NoExtra_AssetReport_NoExtra: Record<string, never> & {
+            failed_deploy?: null | components["schemas"]["FailedDeploy_NoExtra"];
+            /** @description Newest first, with this server's pool-cap warning on the current snapshot. */
+            observations: components["schemas"]["Observation_AssetReport"][];
+            release_refusal?: null | components["schemas"]["ReleaseRefusal"];
+            /**
+             * @description An asset target's state: its location agent, if it ever had one, still checks in or has gone quiet.
+             * @enum {string}
+             */
+            state: "healthy" | "not_checking_in";
+            /** @description The target's health as every page shows it: its worst open fact, and whether it stops runs. */
+            verdict: components["schemas"]["LocationVerdict_ProblemFact"];
         };
         /** @description A stored platform event a person may see; the location target is absent for server-wide events. */
         PersonPlatformEvent: {
@@ -2740,6 +2937,55 @@ export interface components {
             started_generation: number;
             target: string;
         };
+        /** @description Problems derived from live state when read; nothing here is stored. */
+        PlatformProblems_AssetLocationState_NoExtra: Record<string, never> & {
+            broken_locations: components["schemas"]["BrokenLocation"][];
+            /** @description Calendars whose pending times a republish dropped, until their next successful tick. */
+            dropped_calendar_times?: components["schemas"]["DroppedCalendarTimes"][];
+            /** @description This server's event webhooks that can't deliver, until one delivers again. */
+            failing_forwarding?: components["schemas"]["FailingForwarding"][];
+            /** @description Checking-in locations whose latest report says they are failing. */
+            failing_locations?: components["schemas"]["FailingLocation_AssetLocationState"][];
+            /** @description Running calendar schedules whose dates run out within a day. */
+            low_calendars?: components["schemas"]["LowCalendar"][];
+            overdue_ticks: components["schemas"]["OverdueTick"][];
+            /** @description Sensors checked again from scratch because their last check can't be read, until a check completes. */
+            rechecked_sensors?: components["schemas"]["RecheckedSensor"][];
+            scheduler_leader: boolean;
+            /**
+             * Format: int64
+             * @description How many times a server has taken the lease; absent until a server first leads.
+             */
+            scheduler_lease_epoch?: number | null;
+            /**
+             * Format: date-time
+             * @description When the last scheduler lease ran out, or will run out; absent until a server first leads.
+             */
+            scheduler_lease_expires_at?: string | null;
+            /**
+             * Format: uuid
+             * @description The server that holds, or last held, the scheduler lease; absent until a server first leads.
+             */
+            scheduler_lease_holder?: string | null;
+            /** @description Servers that checked in within the last few minutes, newest first. */
+            servers?: components["schemas"]["ServerCheckIn"][];
+            /** @description Stored events webhook delivery or a platform sensor skipped because this server can't read them, while they are kept and still can't be read. */
+            skipped_events?: components["schemas"]["SkippedEvent"][];
+            /** @description Triggers skipped because their stored job or pinned snapshot can't be read, until their location publishes again. */
+            skipped_triggers?: components["schemas"]["SkippedTrigger"][];
+        };
+        /** @description A job or group asking for more of a pool than this server's cap, so it runs alone in that pool. */
+        PoolCapWarning: {
+            /** Format: int32 */
+            amount: number;
+            /** Format: int32 */
+            cap: number;
+            job_key: string;
+            kind: components["schemas"]["RunKind"];
+            /** @description Such as "job X takes 3 of pool warehouse_heavy; this server caps it at 1, so it runs alone in that pool". */
+            message: string;
+            pool: string;
+        };
         /** @description A pool a job takes: its slots, the pool's limit, and the other jobs and groups taking it. */
         PoolUse: {
             /**
@@ -2776,6 +3022,16 @@ export interface components {
          * @enum {string}
          */
         PrincipalKind: "person" | "service";
+        /**
+         * @description The open facts the server detects about a target, worst first; a host's own facts take these in the same order.
+         * @enum {string}
+         */
+        ProblemFact: "not_checking_in" | "work_refused" | "schedule_overdue" | "trigger_skipped" | "calendar_low" | "calendar_times_dropped" | "sensor_rechecked" | "event_skipped" | "healthy";
+        /**
+         * @description How serious a location's open problem is: whether its runs can happen at all.
+         * @enum {string}
+         */
+        ProblemTier: "stops_runs" | "needs_attention";
         /** @description Code that injects a provider: a node (keyed `kind:name`), an `event_exporter` or a `sink`. */
         ProviderConsumer: {
             kind: string;
@@ -2911,6 +3167,27 @@ export interface components {
             kind: "not_before";
             time: string;
             timezone: string;
+        };
+        /** @description A sensor whose last check, recorded by an earlier release, can't be read, so it is checked again from scratch; it clears once a check completes. */
+        RecheckedSensor: {
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            name: string;
+            /** Format: date-time */
+            rechecked_at: string;
+            target: string;
+            /** @description Always `needs_attention`. */
+            tier: components["schemas"]["ProblemTier"];
+            /** Format: uuid */
+            trigger_id: string;
+        };
+        /** @description The server's newest refusal of a location that runs another release than the server. */
+        ReleaseRefusal: {
+            /** @description The refusal the location received, naming both releases. */
+            reason: string;
+            /** Format: date-time */
+            refused_at: string;
         };
         /**
          * @description Where a republish request stands.
@@ -3325,6 +3602,20 @@ export interface components {
          * @enum {string}
          */
         SensorResume: "catch_up" | "skip";
+        /** @description A server as its newest heartbeat describes it. */
+        ServerCheckIn: {
+            /** Format: date-time */
+            last_seen_at: string;
+            /** @description Whether it runs a scheduler; absent for servers that predate reporting it. */
+            scheduler?: boolean | null;
+            /**
+             * Format: uuid
+             * @description The ID it checks in and holds the scheduler lease under.
+             */
+            server_id: string;
+            /** @description Its software version; absent for servers that predate reporting it. */
+            version?: string | null;
+        };
         /** @description How long the server keeps each kind of record; null where it keeps them until they are removed. */
         ServerRetention: {
             /** Format: int64 */
@@ -3456,6 +3747,31 @@ export interface components {
             /** Format: uuid */
             session_id: string;
         };
+        /** @description A stored event webhook delivery or a platform sensor skipped because this server can't read it; it clears once the event can be read or is pruned. */
+        SkippedEvent: {
+            /** Format: uuid */
+            event_id: string;
+            /** @description The stored type, such as `platform_run_failed`. */
+            event_type: string;
+            /**
+             * Format: uuid
+             * @description The location target the event concerns; absent when it names none that can be read.
+             */
+            location_id?: string | null;
+            location_name?: string | null;
+            /** @description Why the event couldn't be read. */
+            reason: string;
+            /**
+             * Format: date-time
+             * @description When it was first skipped.
+             */
+            skipped_at: string;
+            /** Format: int64 */
+            storage_id: number;
+            target?: string | null;
+            /** @description Always `needs_attention`, by `LocationFact::problem_tier`. */
+            tier: components["schemas"]["ProblemTier"];
+        };
         /** @description Dismisses the problem of one stored event webhooks and sensors skipped because it can't be read; an event ID applies once. */
         SkippedEventDismissalRequest: {
             /** Format: uuid */
@@ -3465,6 +3781,37 @@ export interface components {
              * @description The skipped stored event's storage ID, as the problem lists it.
              */
             storage_id: number;
+        };
+        /** @description A trigger the scheduler skips because its stored job or pinned snapshot can't be read, or a sensor whose check failed; it clears once its location publishes again or, for a sensor, a later check completes. */
+        SkippedTrigger: {
+            /** Format: uuid */
+            location_id: string;
+            location_name: string;
+            name: string;
+            reason: string;
+            /**
+             * Format: date-time
+             * @description When it was first skipped for this snapshot.
+             */
+            skipped_at: string;
+            target: string;
+            /** @description Always `needs_attention`. */
+            tier: components["schemas"]["ProblemTier"];
+            /** Format: uuid */
+            trigger_id: string;
+        };
+        /** @description Immutable publication metadata. Generations increase independently per location and target. */
+        SnapshotRecord: {
+            /** Format: int64 */
+            generation: number;
+            /** Format: uuid */
+            location_id: string;
+            manifest_digest: string;
+            /** Format: date-time */
+            published_at: string;
+            /** Format: uuid */
+            snapshot_id: string;
+            target: string;
         };
         /** @description A group member's time of day: for `start_by`, when it starts whether or not the members it runs after have ended; for `not_before`, the earliest it starts; both in a group run a schedule or sensor started. */
         StartBy: {
@@ -5037,6 +5384,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": null | components["schemas"]["DiscoveredReadback"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readPersonLocationHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description This target's state and the newest check-ins of its location agent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonLocationHealth_AssetLocationState_ProblemFact_NoExtra_AssetReport_NoExtra"];
                 };
             };
             /** @description Session rejected */
@@ -6976,6 +7361,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonPlatformEventPage"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readPersonPlatformProblems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Live scheduler state, and locations that went quiet, late ticks and trigger problems of targets the person lists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformProblems_AssetLocationState_NoExtra"];
                 };
             };
             /** @description Session rejected */

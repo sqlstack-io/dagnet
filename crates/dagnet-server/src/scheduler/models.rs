@@ -696,3 +696,35 @@ pub struct AssetVocabulary {
     /// Asset and check names, one node each.
     pub names: Vec<crate::runs::models::VocabularyEntry>,
 }
+
+/// A location agent's check-in as `dgn server` keeps it: the sensor-polling instance and its target.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct AssetReport {
+    pub event_id: Uuid,
+    pub session_id: Uuid,
+    pub target: String,
+    #[serde(default)]
+    pub health: AssetHealth,
+}
+
+/// What an asset location's report says.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AssetHealth {
+    #[default]
+    Heartbeat,
+    /// Jobs and groups this server's `pool_caps` clamp, derived by the server, never reported by a location.
+    PoolCapped {
+        generation: i64,
+        jobs: Vec<crate::location_health::models::PoolCapWarning>,
+    },
+}
+
+/// An asset target's state: its location agent, if it ever had one, still checks in or has gone quiet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AssetLocationState {
+    Healthy,
+    /// The agent that publishes and evaluates sensors stopped checking in; the server still runs scheduled jobs.
+    NotCheckingIn,
+}

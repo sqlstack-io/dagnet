@@ -256,6 +256,13 @@ scheduler_event_days = 30
         with urlopen(decision, timeout=5) as response:
             assert response.status == 204
         assert publish.wait(timeout=60) == 0
+        (checked_in,) = wait_for(
+            lambda: db.execute(
+                "SELECT health_json FROM dgn_location_instances WHERE location_id=? AND target='local'",
+                (location,),
+            ).fetchone(),
+            location_process,
+        )
         stop(location_process)
         (snapshot,) = db.execute(
             "SELECT snapshot_id FROM dgn_current_snapshots WHERE location_id=? AND target='local'",
@@ -595,6 +602,58 @@ scheduler_event_days = 30
         for path in ("triggers", "triggers/{trigger_id}/sensor", "sensors/{name}/events"):
             assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
         print("PASS triggers and sensor state")
+
+        def problems():
+            with urlopen(Request(origin + "/api/control/platform/problems", headers=headers), timeout=5) as reply:
+                return json.loads(reply.read())
+
+        quiet = wait_for(lambda: (listed := problems())["broken_locations"] and listed, server, seconds=120)
+        assert set(quiet) == {
+            "scheduler_leader",
+            "scheduler_lease_expires_at",
+            "scheduler_lease_holder",
+            "scheduler_lease_epoch",
+            "servers",
+            "broken_locations",
+            "failing_locations",
+            "failing_forwarding",
+            "overdue_ticks",
+            "low_calendars",
+            "skipped_triggers",
+            "dropped_calendar_times",
+            "rechecked_sensors",
+            "skipped_events",
+        }, quiet
+        assert quiet["scheduler_leader"] is True and quiet["scheduler_lease_epoch"] >= 1, quiet
+        UUID(quiet["scheduler_lease_holder"])
+        (broken,) = quiet["broken_locations"]
+        assert (broken["location_id"], broken["location_name"], broken["target"], broken["tier"]) == (
+            location,
+            "orders",
+            "local",
+            "needs_attention",
+        ), broken
+        for key in (
+            "failing_locations",
+            "failing_forwarding",
+            "low_calendars",
+            "skipped_triggers",
+            "dropped_calendar_times",
+            "rechecked_sensors",
+            "skipped_events",
+        ):
+            assert quiet[key] == [], (key, quiet[key])
+        target_health = read("/health")
+        assert set(target_health) == {"state", "verdict", "observations", "release_refusal", "failed_deploy"}
+        assert target_health["state"] == "not_checking_in", target_health
+        assert target_health["verdict"] == {"fact": "not_checking_in", "tier": "needs_attention"}, target_health
+        (seen,) = target_health["observations"]
+        heartbeat = json.loads(checked_in) if isinstance(checked_in, str) else checked_in
+        assert seen["report"] == {**heartbeat, "health": {"kind": "heartbeat"}}, seen
+        assert target_health["release_refusal"] is None and target_health["failed_deploy"] is None
+        for path in ("/api/control/platform/problems", "/api/control/locations/{location_id}/targets/{target}/health"):
+            assert path in contract["paths"], path
+        print("PASS problems and health")
         assert "verified 17 orders" in invoke("logs", run_id, *scope)
         check = ["logs", run_id, *scope, "--node", "check:counted", "--stream"]
         assert "verified 17 orders" in invoke(*check, "stdout")

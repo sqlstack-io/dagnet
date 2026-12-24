@@ -909,7 +909,9 @@ pub(crate) struct PublicationApproval {
         crate::api::_helpers::transport::asset_selection::evaluate,
         crate::api::_helpers::transport::asset_selection::vocabulary,
         crate::api::_helpers::transport::asset_selection::variables,
-        crate::api::_helpers::transport::asset_selection::past_runs
+        crate::api::_helpers::transport::asset_selection::past_runs,
+        crate::api::_helpers::transport::asset_health::problems,
+        crate::api::_helpers::transport::asset_health::health
     ),
     components(schemas(
         crate::access::models::PersonAccess,

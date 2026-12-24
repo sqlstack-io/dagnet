@@ -711,6 +711,7 @@ paths = [
     "crates/dagnet-server/src/health/main/store_bytes.rs",
     "crates/dagnet-server/src/launchers/main/check_executable_releases.rs",
     "crates/dagnet-server/src/launchers/main/terminate_child.rs",
+    "crates/dagnet-server/src/location_health/main/current_instance.rs",
     "crates/dagnet-server/src/platform/main/maintenance/drain.rs",
     "crates/dagnet-server/src/platform/main/maintenance/location_heartbeat.rs",
     "crates/dagnet-server/src/platform/main/maintenance/prune_location_history.rs",

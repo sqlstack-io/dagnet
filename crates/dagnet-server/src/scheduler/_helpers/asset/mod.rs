@@ -7,6 +7,7 @@ pub(crate) mod named;
 pub(crate) mod node_host;
 pub(crate) mod outcomes;
 pub(crate) mod output;
+pub(crate) mod problem_host;
 pub(crate) mod progress;
 pub(crate) mod read_host;
 pub(crate) mod run_host;

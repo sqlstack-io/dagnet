@@ -23,5 +23,7 @@ pub mod worker;
 pub mod changes;
 pub mod dev_events;
 pub mod group_outcomes;
+pub mod location_health;
 pub mod lost_runs;
 pub mod node_states;
+pub mod problems;
