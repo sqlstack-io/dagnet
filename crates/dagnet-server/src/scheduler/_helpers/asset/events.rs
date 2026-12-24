@@ -35,9 +35,12 @@ impl crate::runs::types::StopEvent for AssetChangeRequest {
     }
 }
 
+/// One event to store: its run and event ID, its type and its payload.
+pub(crate) type AssetEvent<'a> = ((Uuid, Uuid), &'a str, Value);
+
 pub(crate) async fn append(
     mut tx: ControlTransaction,
-    events: Vec<((Uuid, Uuid), &str, Value)>,
+    events: Vec<AssetEvent<'_>>,
 ) -> Result<(ControlTransaction, Vec<i64>), ControlError> {
     let mut cursors: Vec<i64> = Vec::with_capacity(events.len());
     for ((run, id), kind, payload) in events {

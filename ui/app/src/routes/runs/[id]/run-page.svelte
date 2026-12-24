@@ -24,7 +24,9 @@
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
 	import { jobRuns } from '$lib/jobs';
-	import { RUN_CHANGES_REFUSED, follower, runPageClient, type DagDetail, type DagEvent } from '$lib/run-page';
+	import { follower, post, runPageClient, type DagDetail, type DagEvent } from '$lib/run-page';
+	import RerunButton from '@sqlstack/dagnet-ui/run-menus/rerun-button.svelte';
+	import { nodeLabel } from '@sqlstack/dagnet-ui/run-labels';
 	import { DETAILS_DRAWER, LOG_TAB, NODE_DRAWER, NODE_MENU, TREE_VIEW, clock, jobDrawer, logParts, type DagLine } from '$lib/run-log.svelte';
 
 	let { runId }: { runId: string } = $props();
@@ -77,13 +79,38 @@
 		runId,
 		(id, ended) => follow(place.scope!, id, ended)
 	);
-	// The page's state with the one action the app adds, a rerun of the picked nodes, which dgn server refuses.
+	/** A new run of the picked nodes of this run, and with `downstream` what depends on them in it; opens it. */
+	async function rerunSelection(downstream: boolean, picked: { select: string; exclude: string }) {
+		const named = new Set(picked.select.split(' '));
+		const inRun = new Set(core.countedNodes.map((n) => n.nodeKey));
+		const nodes = new Set([...inRun].filter((key) => named.has(nodeLabel(key))));
+		for (let grew = downstream; grew; ) {
+			grew = false;
+			for (const edge of core.edges) {
+				if (nodes.has(edge.from) && inRun.has(edge.to) && !nodes.has(edge.to)) {
+					nodes.add(edge.to);
+					grew = true;
+				}
+			}
+		}
+		const id = crypto.randomUUID();
+		await post('/runs/rerun', { run_id: id, source_run_id: runId, from_failure: false, priority: 0, reason: 'Rerun from the web UI', nodes: [...nodes] });
+		await goto(to(`/runs/${id}`));
+	}
+	// The page's state with the one action the app adds, a rerun of the picked nodes.
 	// The core's members are copied as they are defined, getters included: a spread would read each once, here.
-	const view = Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(core), rerunSelection: { value: () => Promise.reject(new Error(RUN_CHANGES_REFUSED)) } }) as typeof core & { rerunSelection: () => Promise<never> };
+	const view = Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(core), rerunSelection: { value: rerunSelection } }) as typeof core & { rerunSelection: typeof rerunSelection };
 	const linkedNode = page.url.searchParams.get('node');
 	if (linkedNode) view.openDrawer(linkedNode);
 
 	const detail = $derived(view.detail);
+	const cancelRequested = $derived(!!view.run?.cancelRequestedAt);
+	/** What a rerun of this ended run can build again: what didn't succeed, or everything it selected. */
+	const unfinished = $derived(view.countedNodes.filter((n) => !['success', 'warn'].includes(n.status)).length);
+	function rerunRows() {
+		const all = { key: 'all', label: 'Rerun all', description: 'Runs every node this run selected again', count: String(view.countedNodes.length) };
+		return unfinished ? [{ key: 'failed', label: 'Rerun failed', description: "Runs the nodes that didn't succeed again", count: String(unfinished) }, all] : [all];
+	}
 	const isGroup = $derived(!!detail?.children.length);
 	const tree = $derived(!detail ? [] : isGroup ? runTree(detail.children, view.currentNodes, NO_CATALOG, TREE_HOST) : jobTree(runId, view.currentNodes, NO_CATALOG, TREE_HOST));
 	const terms = $derived(runTerms(view.currentNodes, view.countedNodes, tree, () => undefined, runId, view.active, () => ''));
@@ -109,10 +136,30 @@
 			active={view.active}
 			{clock}
 			{to}
-			cancel={{ title: RUN_CHANGES_REFUSED, disabled: true, requested: false, armed: false, busy: false, go: () => {}, disarm: () => {} }}
+			cancel={{
+				title: cancelRequested ? 'Cancel already requested; the worker stops the run' : 'Stops the run: its worker stops after the node it is building',
+				disabled: cancelRequested || view.busy !== null,
+				requested: cancelRequested,
+				armed: view.cancelArmed,
+				busy: view.busy === 'cancel',
+				go: () => view.cancel(),
+				disarm: () => view.disarmCancel()
+			}}
 			details={{ open: view.showDetails, title: 'Where and how this run ran', toggle: () => view.toggleDetails() }}
-			actionError={null}
+			actionError={view.actionError}
 		>
+			{#snippet actions()}
+				{#if view.run && !view.active}
+					<RerunButton
+						label={unfinished ? 'Rerun failed' : 'Rerun'}
+						quiet={view.run.status === 'success'}
+						disabled={view.busy !== null}
+						busy={view.busy === 'retry'}
+						rows={rerunRows}
+						pick={(row) => view.rerun(row.key === 'failed')}
+					/>
+				{/if}
+			{/snippet}
 			<span class="faint">{view.nodes.length} nodes</span>
 		</RunHeader>
 	{/snippet}

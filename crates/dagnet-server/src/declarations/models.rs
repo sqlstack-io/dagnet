@@ -213,6 +213,14 @@ pub(crate) struct AssetDeclarations {
     pub(crate) roles: BTreeMap<String, Vec<crate::access::types::RoleGrant>>,
     #[serde(default)]
     pub(crate) jobs: BTreeMap<String, JobDefinition<serde_json::Value>>,
+    /// The job groups as written, which publication compiles into `groups`.
+    #[serde(default)]
+    pub(crate) job_groups: BTreeMap<String, AuthoredJobGroup>,
+    #[serde(skip)]
+    pub(crate) groups: BTreeMap<
+        String,
+        crate::groups::models::JobGroupDefinition<JobDefinition<serde_json::Value>>,
+    >,
     #[serde(default)]
     pub(crate) schedules: BTreeMap<String, TriggerDefinition>,
     #[serde(default)]
@@ -386,4 +394,79 @@ pub struct JobDetailRecord<S, V> {
     pub on_failure: Option<OnFailure>,
     /// What a run of the job does, as on `JobRecord`.
     pub work: S,
+}
+
+/// A job group as its `orchestration/job_groups/*.toml` declares it, less its name and schedule.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AuthoredJobGroup {
+    pub(crate) description: String,
+    pub(crate) jobs: Vec<String>,
+    #[serde(default)]
+    pub(crate) pin_version: bool,
+    #[serde(default)]
+    pub(crate) dependencies: AuthoredDependencies,
+    #[serde(default)]
+    pub(crate) targets: BTreeSet<String>,
+    #[serde(default)]
+    pub(crate) owner: Option<String>,
+    #[serde(default)]
+    pub(crate) overlap: Overlap,
+    #[serde(default)]
+    pub(crate) pools: BTreeMap<String, PoolSlots>,
+    /// Read only to refuse it: `dgn server` doesn't retry runs automatically.
+    #[serde(default)]
+    pub(crate) retry: Option<serde_json::Value>,
+}
+
+/// A group's `[dependencies]`: its own `wait_for` and `on_failure`, and a table per member.
+#[derive(Debug, Default, Deserialize)]
+pub(crate) struct AuthoredDependencies {
+    #[serde(default)]
+    pub(crate) wait_for: Option<String>,
+    #[serde(default)]
+    pub(crate) on_failure: Option<crate::groups::models::DependencyFailure>,
+    #[serde(flatten)]
+    pub(crate) members: BTreeMap<String, AuthoredMember>,
+}
+
+/// One member's `[dependencies.<job>]`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AuthoredMember {
+    #[serde(default)]
+    pub(crate) on_failure: Option<crate::groups::models::DependencyFailure>,
+    #[serde(default)]
+    pub(crate) wait_for: Option<AuthoredExclusions>,
+    #[serde(default)]
+    pub(crate) start_by: Option<String>,
+    #[serde(default)]
+    pub(crate) not_before: Option<String>,
+}
+
+/// `wait_for = { exclude = [...] }`: members a member reads from without waiting for them.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AuthoredExclusions {
+    pub(crate) exclude: BTreeSet<String>,
+}
+
+/// How each member of a job group fails and starts, for the members that don't take the defaults.
+#[derive(Debug, Default)]
+pub(crate) struct MemberPolicies {
+    pub(crate) dependency_failure: BTreeMap<String, crate::groups::models::DependencyFailure>,
+    pub(crate) start_by: BTreeMap<String, crate::groups::models::StartBy>,
+    pub(crate) not_before: BTreeMap<String, crate::groups::models::StartBy>,
+}
+
+/// The jobs and groups an asset snapshot declares, as its `definitions` document stores them.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct AssetDefinitions {
+    #[serde(default)]
+    pub jobs: BTreeMap<String, JobDefinition<serde_json::Value>>,
+    #[serde(default)]
+    pub job_groups: BTreeMap<
+        String,
+        crate::groups::models::JobGroupDefinition<JobDefinition<serde_json::Value>>,
+    >,
 }

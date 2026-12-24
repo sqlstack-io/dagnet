@@ -6,7 +6,7 @@ from copy import deepcopy
 from dagnet._native import redact_diagnostic_text
 from dagnet.engine.classes.asset_build import AssetBuild
 from dagnet.engine.classes.check_context import CheckContext
-from dagnet.engine.constants import CHECK_FAILURE
+from dagnet.engine.constants import CHECK_FAILURE, FAILED_VERDICT
 from dagnet.engine.main._normalize_python_check_return import (
     normalize_python_check_return,
 )
@@ -28,7 +28,7 @@ def run_checks(build: AssetBuild) -> dict[str, dict[str, object]]:
             reason, mode, source = skip
             status: str = (
                 CHECK_FAILURE
-                if source in build.failures
+                if source in build.failures or build.upstream.get(source) == FAILED_VERDICT
                 else "warn"
                 if mode == SkipMode.HARD
                 else "skipped"
@@ -37,6 +37,9 @@ def run_checks(build: AssetBuild) -> dict[str, dict[str, object]]:
             continue
         if build.engine.failure_stopped:
             results[key] = {"status": "skipped", "message": "stopped after failure"}
+            continue
+        if unread := build.unread_upstream(key):
+            results[key] = {"status": CHECK_FAILURE, "message": unread}
             continue
         definition: CheckDefinition = build.plan.checks[key]
         try:

@@ -6,6 +6,7 @@ import type { NodeOutputMatches, NodeOutputSearch } from '@sqlstack/dagnet-ui/no
 import { RUN_WINDOW, runRowPageOver, runTabCountsOf, toRun, windowEnd, type RunListingWire, type RunRowPage, type RunWire } from '@sqlstack/dagnet-ui/run-wire';
 import type { Run } from '@sqlstack/dagnet-ui/runs';
 import { person } from '$lib/person.svelte';
+import { cancelRun } from '$lib/run-page';
 import type { RunNode, RunRowQuery, RunTabCounts } from '@sqlstack/dagnet-ui/runs';
 
 type Scope = { locationId: string; target: string };
@@ -59,11 +60,20 @@ export const runsClient = {
 	async runTabCounts(scope: Scope, query: RunRowQuery = {}): Promise<RunTabCounts> {
 		return runTabCountsOf((await window(scope, nodeOf(query))).runs, scope.locationId, query);
 	},
-	cancelRun(): Promise<unknown> {
-		return Promise.reject(new ApiError('dgn server cannot change runs yet', 400));
-	},
-	cancelMatchingRuns(): Promise<{ done: string[]; failed: { runId: string; error: string }[] }> {
-		return Promise.reject(new ApiError('dgn server cannot change runs yet', 400));
+	cancelRun: (_scope: Scope, runId: string) => cancelRun(runId),
+	/** Cancels each active run the query's newest window shows that no one asked to cancel yet. */
+	async cancelMatchingRuns(scope: Scope, query: RunRowQuery): Promise<{ done: string[]; failed: { runId: string; error: string }[] }> {
+		const { rows } = runRowPageOver<RunWire, ReturnType<typeof toRun>>([await window(scope, nodeOf(query))], scope.locationId, { ...query, cursor: null, limit: RUN_WINDOW }, toRun);
+		const result: { done: string[]; failed: { runId: string; error: string }[] } = { done: [], failed: [] };
+		for (const { run } of rows.filter((row) => ['queued', 'running'].includes(row.run.status) && !row.run.cancelRequestedAt)) {
+			try {
+				await cancelRun(run.id);
+				result.done.push(run.id);
+			} catch (error) {
+				result.failed.push({ runId: run.id, error: error instanceof Error ? error.message : String(error) });
+			}
+		}
+		return result;
 	}
 };
 

@@ -56,14 +56,19 @@ def counted(ctx: CheckContext):
             subprocess.check_output([*command, *flags], cwd=tmp_path)
         )
         assert not report["checks"] and "orders" in report["assets"]
-    rejected: subprocess.CompletedProcess[str] = subprocess.run(
+    alone: subprocess.CompletedProcess[str] = subprocess.run(
         [*command, "check:counted"], cwd=tmp_path, capture_output=True, text=True
     )
+    report: dict = json.loads(alone.stdout)
     assert (
-        rejected.returncode == 1
-        and "orders" in rejected.stderr
-        and "counted" in rejected.stderr
-    )
+        alone.returncode,
+        report["assets"],
+        report["checks"]["counted"]["status"],
+    ) == (
+        int(test_case.expected_status == "fail"),
+        {},
+        test_case.expected_status,
+    ), "the check alone reads the latest orders result, as SQLBuild's does"
 
 
 @pytest.mark.parametrize(

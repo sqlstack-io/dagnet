@@ -16,9 +16,9 @@ from dagnet.cli._helpers.capture import capture_command
 from dagnet.cli._helpers.check_report import report_checks
 from dagnet.cli._helpers.discover_plan import discover_plan
 from dagnet.cli._helpers.discovery import project_imports
-from dagnet.cli._helpers.run_outcomes import record_outcomes
 from dagnet.cli.classes.worker_output import WorkerOutput
 from dagnet.cli.constants import CHECK, DAG, PLAN
+from dagnet.cli._helpers.run_outcomes import record_outcomes
 from dagnet.cli.main._dag import render_dag
 from dagnet.engine.classes.asset_build import AssetBuild
 from dagnet.engine.classes.asset_plan import AssetPlan
@@ -114,6 +114,7 @@ def _execute(
         vars=args.vars,
         reuse=not args.no_cache,
         snapshot=args.artifact_snapshot,
+        upstream=args.upstream,
         config_fingerprint=hashlib.sha256(
             json.dumps(args.config, sort_keys=True, default=str).encode()
             + b"\0"

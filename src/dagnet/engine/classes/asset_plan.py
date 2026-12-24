@@ -74,13 +74,6 @@ class AssetPlan:
         )
         if only is not None:
             order = [key for key in order if key in only or key not in self.checks]
-        selected: set[str] = set(order)
-        for key in order:
-            if not checks_only and not selected.issuperset(self.parents[key]):
-                missing: str = next(
-                    parent for parent in self.parents[key] if parent not in selected
-                )
-                raise ArtifactError(f"Include upstream {missing} with +{key}")
         self.order: list[str] = [key for key in order if key not in self.checks]
         self.check_order: list[str] = (
             [] if no_audits else [key for key in order if key in self.checks]

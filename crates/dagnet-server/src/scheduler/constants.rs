@@ -36,6 +36,8 @@ pub(crate) const PRINCIPAL_ACTOR: &str = "principal:";
 
 /// The snapshot document holding an asset project's published manifest.
 pub(crate) const MANIFEST_DOCUMENT: &str = "manifest";
+/// The snapshot document holding its jobs and compiled job groups.
+pub(crate) const DEFINITIONS_DOCUMENT: &str = "definitions";
 
 /// Why `dgn server` refuses to publish a target again: no location agent claims the work.
 pub(crate) const REPUBLISH_UNAVAILABLE: &str =

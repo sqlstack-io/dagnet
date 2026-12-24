@@ -472,7 +472,7 @@ scheduler_event_days = 30
                 raise AssertionError("dgn server must refuse confirming an asset run stopped")
         except HTTPError as error:
             assert error.code == 400
-            assert "queues and ends its runs itself" in error.read().decode()
+            assert "wasn't lost" in error.read().decode()
         assert read("/nodes/asset:orders/runs")[0]["run_id"] == run_id
         assert read("/nodes/check:counted/runs")[0]["run_id"] == run_id
         assert read("/runs?node=check:counted&limit=5")["runs"][0]["run_id"] == run_id
@@ -484,16 +484,16 @@ scheduler_event_days = 30
         try:
             with urlopen(
                 Request(
-                    origin + "/api/control/runs/cancel",
+                    origin + "/api/control/runs/adhoc",
                     data=json.dumps({"run_id": run_id}).encode(),
                     headers=headers,
                 ),
                 timeout=5,
             ):
-                raise AssertionError("dgn server must refuse run changes")
+                raise AssertionError("dgn server must refuse ad-hoc runs")
         except HTTPError as error:
             assert error.code == 400
-            assert "cannot change runs yet" in error.read().decode()
+            assert "runs only published jobs" in error.read().decode()
         assert "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/edges" in contract["paths"]
         events = read(f"/runs/{run_id}/events")
         assert any(
@@ -530,6 +530,10 @@ scheduler_event_days = 30
         assert detail["selection"] == jobs["orders_job"]["selection"], detail
         assert detail["members"] == [] and detail["member_of"] == [], detail
         assert detail["variables"] == [] and detail["select"] == "tag:daily", detail
+        assert jobs["nightly_job_group"]["kind"] == "job_group", jobs
+        assert set(jobs["nightly_job_group"]["selection"]) == {"asset:orders", "check:counted"}, jobs
+        grouped = read("/jobs/nightly_job_group")
+        assert {member["job_key"] for member in grouped["members"]} == {"orders_only_job", "counted_job"}, grouped
         try:
             with urlopen(Request(base + "/jobs/no_such_job", headers=headers), timeout=5):
                 raise AssertionError("an unknown job must not be found")
@@ -693,8 +697,8 @@ scheduler_event_days = 30
         assert launch({**manual, "reason": "another"})[0] == 400
         unknown = launch({**manual, "run_id": str(uuid4()), "job_key": "missing_job"})
         assert unknown[0] == 400 and "no job missing_job" in json.dumps(unknown[1]), unknown
-        orphaned = launch({**manual, "run_id": str(uuid4()), "exclude": ["asset:orders"]})
-        assert orphaned[0] == 400 and "Include upstream orders" in json.dumps(orphaned[1]), orphaned
+        emptied = launch({**manual, "run_id": str(uuid4()), "exclude": ["asset:orders", "check:counted"]})
+        assert emptied[0] == 400 and "Empty asset selection" in json.dumps(emptied[1]), emptied
         wait_for(
             lambda: db.execute(
                 "SELECT 1 FROM dgn_runs WHERE run_id=? AND origin='manual' AND status='success' AND requested_by LIKE 'principal:%' AND trigger_id IS NULL",
@@ -713,7 +717,105 @@ scheduler_event_days = 30
         )
         assert read("/node-states")["version"] > watched_states["version"]
         watched.close()
+        alone = {**manual, "run_id": str(uuid4()), "exclude": ["asset:orders"]}
+        assert launch(alone) == (200, {"applied": True, "run_id": alone["run_id"]})
+        wait_for(
+            lambda: db.execute(
+                "SELECT 1 FROM dgn_runs WHERE run_id=? AND status='success'",
+                (alone["run_id"],),
+            ).fetchone(),
+            server,
+            seconds=150,
+        )
+        nodes = read(f"/runs/{alone['run_id']}/nodes")
+        assert [node["node_key"] for node in nodes] == ["check:counted"], nodes
         print("PASS manual launch")
+
+        def change(path, body):
+            try:
+                with urlopen(
+                    Request(origin + "/api/control/runs/" + path, data=json.dumps(body).encode(), headers=headers),
+                    timeout=5,
+                ) as reply:
+                    return 200, json.loads(reply.read())
+            except HTTPError as error:
+                return error.code, error.read().decode()
+
+        def ended(run, status):
+            return wait_for(
+                lambda: db.execute(
+                    "SELECT origin, rerun_of_run_id FROM dgn_runs WHERE run_id=? AND status=?",
+                    (run, status),
+                ).fetchone(),
+                server,
+                seconds=150,
+            )
+
+        rerun = {
+            "run_id": str(uuid4()),
+            "source_run_id": manual["run_id"],
+            "from_failure": False,
+            "reason": "readiness",
+            "priority": 0,
+            "nodes": ["asset:orders"],
+        }
+        outside = change("rerun", {**rerun, "nodes": ["check:counted"]})
+        assert outside[0] == 400 and "in the source run's selection" in outside[1], outside
+        succeeded = change("rerun", {**rerun, "nodes": [], "from_failure": True})
+        assert succeeded[0] == 400 and "no failed, cancelled" in succeeded[1], succeeded
+        assert change("rerun", rerun) == (200, {"applied": True})
+        assert change("rerun", rerun) == (200, {"applied": False})
+        assert ended(rerun["run_id"], "success") == ("rerun", manual["run_id"])
+        assert [node["node_key"] for node in read(f"/runs/{rerun['run_id']}/nodes")] == ["asset:orders"]
+        assert rerun["run_id"] in read(f"/runs/{manual['run_id']}/family")["run_ids"]
+        stopped = {**manual, "run_id": str(uuid4()), "exclude": []}
+        assert launch(stopped)[1]["applied"]
+        cancel = {"run_id": stopped["run_id"], "event_id": str(uuid4()), "reason": "readiness"}
+        cancelled = change("cancel", cancel)
+        assert cancelled == (200, {"applied": True}), cancelled
+        assert change("cancel", cancel) == (200, {"applied": False})
+        ended(stopped["run_id"], "cancelled")
+        again = {**rerun, "run_id": str(uuid4()), "source_run_id": stopped["run_id"], "nodes": [], "from_failure": True}
+        assert change("rerun", again) == (200, {"applied": True})
+        assert ended(again["run_id"], "success") == ("rerun", stopped["run_id"])
+        print("PASS run changes")
+
+        def members(group_run):
+            return db.execute(
+                "SELECT job_key, status, started_at, ended_at, run_id FROM dgn_runs WHERE parent_run_id=? ORDER BY queued_at, job_key",
+                (group_run,),
+            ).fetchall()
+
+        nightly = {**manual, "run_id": str(uuid4()), "job_key": "nightly_job_group", "exclude": []}
+        assert launch(nightly) == (200, {"applied": True, "run_id": nightly["run_id"]})
+        ended(nightly["run_id"], "success")
+        ran = {row[0]: row for row in members(nightly["run_id"])}
+        assert {key: row[1] for key, row in ran.items()} == {
+            "orders_only_job": "success",
+            "counted_job": "success",
+        }, ran
+        assert ran["counted_job"][2] >= ran["orders_only_job"][3], ran
+        print("PASS job group run")
+        stopped_group = {**nightly, "run_id": str(uuid4())}
+        assert launch(stopped_group)[1]["applied"]
+        member_cancel = {
+            "event_id": str(uuid4()),
+            "job_group_run_id": stopped_group["run_id"],
+            "job_key": "counted_job",
+            "reason": "readiness",
+        }
+        cancelled = change("cancel-member", member_cancel)
+        assert cancelled == (200, {"applied": True}), cancelled
+        assert change("cancel-member", member_cancel) == (200, {"applied": False})
+        ended(stopped_group["run_id"], "cancelled")
+        ran = {row[0]: row[1] for row in members(stopped_group["run_id"])}
+        assert ran == {"orders_only_job": "success", "counted_job": "cancelled"}, ran
+        resumed = {**rerun, "run_id": str(uuid4()), "source_run_id": stopped_group["run_id"], "nodes": [], "from_failure": True}
+        assert change("rerun", resumed) == (200, {"applied": True})
+        ended(resumed["run_id"], "success")
+        ran = {row[0]: row[1] for row in members(resumed["run_id"])}
+        assert ran == {"counted_job": "success"}, ran
+        print("PASS job group changes")
         env[LOCATION_TOKEN_ENV] = json.loads(
             invoke(
                 "admin",
@@ -789,6 +891,11 @@ scheduler_event_days = 30
         assert not separate["joined"] and separate["run_id"] != waiting["run_id"], separate
         urgent = launch({**manual, "run_id": str(uuid4()), "snapshot": "my_branch", "priority": 5})
         assert urgent[0] == 200 and urgent[1]["run_id"] != waiting["run_id"], urgent
+        narrowed = {
+            "run_id": str(uuid4()), "source_run_id": queued["run_id"], "from_failure": False,
+            "reason": "orders only", "priority": 0, "nodes": ["asset:orders"],
+        }
+        assert change("rerun", narrowed) == (200, {"applied": True})
         (project / "python/nodes/returns.py").write_text(
             "from dagnet.assets import asset\n\n\n"
             '@asset(tags=["daily"])\ndef returns(ctx):\n    """Count returns."""\n    return 3\n'
@@ -830,8 +937,20 @@ scheduler_event_days = 30
             seconds=150,
         )
         built = {node["node_key"] for node in read(f"/runs/{separate['run_id']}/nodes")}
-        assert built == {"asset:orders"}, built
+        assert built == {"asset:orders", "check:counted"}, built
         print("PASS waiting run moves to the newest generation")
+        wait_for(
+            lambda: db.execute(
+                "SELECT 1 FROM dgn_runs WHERE run_id=? AND status='success' "
+                "AND snapshot_id=(SELECT snapshot_id FROM dgn_runs WHERE run_id=?)",
+                (narrowed["run_id"], queued["run_id"]),
+            ).fetchone(),
+            server,
+            seconds=150,
+        )
+        built = [node["node_key"] for node in read(f"/runs/{narrowed['run_id']}/nodes")]
+        assert built == ["asset:orders"], built
+        print("PASS a waiting rerun keeps its source's generation and nodes")
         print("PASS identical waiting runs join")
         config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
         stop(server)

@@ -6,7 +6,11 @@ use crate::launchers::{
     },
     types::SupervisedWorker,
 };
+use crate::runs::main::execution::advance_groups::advance_groups;
+use crate::runs::main::groups::upstream_outcomes::upstream_outcomes;
+use crate::runs::models::RunDispatch;
 use crate::runs::models::RunOutcome;
+use crate::scheduler::models::AssetRunHost;
 use crate::scheduler::models::{AssetChangeRequest, AssetClaim, AssetWorker};
 use crate::worker::models::{RunObservation, WorkerSignal};
 use dagnet_cli::workers::models::WorkerExit;
@@ -14,8 +18,8 @@ use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_process::ownership::models::WorkerNames;
 use dagnet_store::store::{
     errors::ControlError,
-    main::read_records::read_records,
-    models::{ControlStore, Parameter},
+    main::{begin::begin, commit::commit, read_records::read_records},
+    models::{ControlStore, Parameter, TransactionMode},
 };
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -33,12 +37,24 @@ impl SupervisedWorker for AssetWorker {
     fn claim(&self) -> &AssetClaim {
         &self.claim
     }
+    /// Start queued group runs, end their members that can no longer run, and end each group run whose members have.
     async fn advance(
-        _: (&ControlStore, &SchedulerLease),
-        _: LauncherScope<'_>,
-        _: &BTreeSet<(Uuid, String)>,
+        (store, lease): (&ControlStore, &SchedulerLease),
+        scope: LauncherScope<'_>,
+        eligible: &BTreeSet<(Uuid, String)>,
     ) -> Result<(), ControlError> {
-        Ok(())
+        advance_groups::<AssetRunHost>(
+            store,
+            lease,
+            (
+                scope.pool_caps,
+                RunDispatch {
+                    scope: Some((scope.location_id, scope.target)),
+                    eligible: Some(eligible),
+                },
+            ),
+        )
+        .await
     }
     async fn next(
         session: (&ControlStore, &SchedulerLease),
@@ -102,6 +118,24 @@ impl SupervisedWorker for AssetWorker {
                 .await?;
             return Ok(LaunchResult::Rejected);
         };
+        let read = begin(session.0, TransactionMode::Read).await?;
+        let upstream = match upstream_outcomes::<AssetRunHost>(read, run).await {
+            Ok((transaction, upstream)) => {
+                commit(transaction).await?;
+                upstream
+            }
+            Err(error) => {
+                self.claim
+                    .progress(
+                        session,
+                        Some(RunOutcome::Failed),
+                        &error.to_string(),
+                        &Default::default(),
+                    )
+                    .await?;
+                return Ok(LaunchResult::Rejected);
+            }
+        };
         let mut command = std::process::Command::new(&local.executable);
         command
             .current_dir(&local.project_dir)
@@ -116,7 +150,7 @@ impl SupervisedWorker for AssetWorker {
             .env_remove(format!("{control}_FILE"))
             .env(
                 "DAGNET_WORKER_REQUEST",
-                json!({"run":run,"source":source["source"]}).to_string(),
+                json!({"run":run,"source":source["source"],"upstream":upstream}).to_string(),
             );
         for name in [
             "DAGNET_CONTROL_DATABASE_URL",

@@ -396,7 +396,7 @@ fn event_types(list: &str) -> Vec<String> {
 #[utoipa::path(post, path = "/api/control/runs", operation_id = "requestJobRun",
     params(("x-csrf" = String, Header)), request_body = crate::scheduler::models::AssetJobRunRequest,
     responses((status = 200, body = crate::scheduler::models::JobRunResponse, description = "The run that builds what was asked, and whether it was queued now"),
-        (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "No such job, a run ID reused for another request, or selectors that leave nothing or drop an upstream asset"),
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "No such job, a run ID reused for another request, or selectors that leave nothing"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn request_job(
@@ -430,7 +430,7 @@ pub(crate) async fn request_job(
 #[utoipa::path(post, path = "/api/control/runs/plan", operation_id = "planJobRun",
     params(("x-csrf" = String, Header)), request_body = crate::scheduler::models::AssetJobRunRequest,
     responses((status = 200, body = crate::scheduler::models::JobPlanResponse, description = "The generation the run would start on, the nodes it would build, and the waiting run it would join"),
-        (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "No such job, or selectors that leave nothing or drop an upstream asset"),
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "No such job, or selectors that leave nothing"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn plan_job(
@@ -530,7 +530,7 @@ pub(crate) async fn confirm_stopped(
     ))
 }
 
-/// Refuses each other change to a run: the asset scheduler cancels and retries runs itself until `dgn server` can.
+/// Refuses an ad-hoc run: `dgn server` runs only published jobs.
 pub(crate) async fn run_change_refused() -> ApiError {
     ControlError::Invalid(crate::access::constants::RUN_CHANGES_UNAVAILABLE.into()).into()
 }

@@ -13,13 +13,13 @@ use dagnet_store::store::models::{ControlTransaction, Parameter};
 /// Each node a member of group run `parent_id` failed, by key, from the latest member attempt that failed it.
 pub(crate) async fn member_failures<C: RunChangeKind>(
     transaction: ControlTransaction,
-    parent_id: Uuid,
+    (parent_id, kinds): (Uuid, &str),
 ) -> Result<(ControlTransaction, BTreeMap<String, NodeFailure>), ControlError> {
     let (transaction, rows) = query(
         transaction,
-        "SELECT n.node_key, e.payload FROM {prefix}run_nodes n JOIN {prefix}runs r ON r.run_id=n.run_id \
-         LEFT JOIN {events} e ON e.storage_id=n.finished_storage_id \
-         WHERE r.parent_run_id=$1 AND n.kind='node' AND n.status='failed' ORDER BY r.queued_at, r.run_id",
+        &format!("SELECT n.node_key, e.payload FROM {{prefix}}run_nodes n JOIN {{prefix}}runs r ON r.run_id=n.run_id \
+         LEFT JOIN {{events}} e ON e.storage_id=n.finished_storage_id \
+         WHERE r.parent_run_id=$1 AND n.kind IN ({kinds}) AND n.status='failed' ORDER BY r.queued_at, r.run_id"),
         vec![Parameter::Id(parent_id)],
     )
     .await?;

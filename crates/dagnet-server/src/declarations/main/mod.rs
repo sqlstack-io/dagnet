@@ -1,3 +1,4 @@
+pub(crate) mod compile_asset_groups;
 pub mod current_jobs;
 pub mod limits_and_reasons;
 pub mod list_person_jobs;

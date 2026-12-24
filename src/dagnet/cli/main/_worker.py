@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import UUID
 
 from dagnet._native import dispatch_cli_arguments
+from dagnet.cli.constants import UPSTREAM_OUTCOMES
 from dagnet.snapshots.main.bundle_store import bundle_store
 from dagnet.snapshots.main.prepare_generation import prepare_generation
 
@@ -41,7 +42,7 @@ def dispatch_command() -> tuple[dict, int | None]:
             "from dagnet.cli.main.dgn import dgn; "
             "sys.exit(dgn(claim=json.loads(sys.argv.pop(1))))",
             str(Path(__file__).resolve().parents[3]),
-            json.dumps(run),
+            json.dumps({**run, UPSTREAM_OUTCOMES: payload.get("upstream", [])}),
             *sys.argv[1:],
         ],
     )

@@ -1,0 +1,3 @@
+name = "counted_job"
+description = "Check the order count."
+select = "check:counted"
