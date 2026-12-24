@@ -6,5 +6,7 @@ mod test_bodies;
 mod test_cache;
 #[path = "tests/test_held_checks.rs"]
 mod test_held_checks;
+#[path = "tests/test_revalidation.rs"]
+mod test_revalidation;
 #[path = "tests/test_types.rs"]
 mod test_types;

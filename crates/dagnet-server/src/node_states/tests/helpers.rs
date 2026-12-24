@@ -20,6 +20,9 @@ use dagnet_store::store::models::{ControlStore, ResolvedChanges, StoreHost};
 static STATES: LazyLock<Mutex<HashMap<Uuid, BTreeMap<String, u32>>>> =
     LazyLock::new(Mutex::default);
 
+/// Each test location's published snapshot, when a test publishes one; the nil snapshot otherwise.
+static SNAPSHOTS: LazyLock<Mutex<HashMap<Uuid, Uuid>>> = LazyLock::new(Mutex::default);
+
 impl NodeStateHost for SetStates {
     type Record = String;
     type State = u32;
@@ -36,14 +39,22 @@ impl NodeStateHost for SetStates {
             .get(&location_id)
             .cloned()
             .unwrap_or_default();
-        let catalog = match previous {
-            Some(view) => view.catalog.clone(),
-            None => Arc::new(SnapshotCatalog::new(
-                Some(Uuid::nil()),
-                states.keys().cloned().collect(),
-                (),
-            )),
-        };
+        let snapshot_id = SNAPSHOTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&location_id)
+            .copied()
+            .unwrap_or_default();
+        let catalog = previous
+            .map(|view| view.catalog.clone())
+            .filter(|catalog| catalog.snapshot_id == Some(snapshot_id))
+            .unwrap_or_else(|| {
+                Arc::new(SnapshotCatalog::new(
+                    Some(snapshot_id),
+                    states.keys().cloned().collect(),
+                    (),
+                ))
+            });
         Ok((catalog, states, NoExtra {}))
     }
 }
@@ -54,6 +65,14 @@ pub(crate) fn set_states(location_id: Uuid, states: BTreeMap<String, u32>) {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .insert(location_id, states);
+}
+
+/// Publish `snapshot_id` for the location, so its next read builds a new catalog.
+pub(crate) fn set_snapshot(location_id: Uuid, snapshot_id: Uuid) {
+    SNAPSHOTS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(location_id, snapshot_id);
 }
 
 /// A store the host never reads; the cache only keeps it.
