@@ -226,3 +226,25 @@ pub(crate) async fn sensor_events(
         Err(error) => Err(error.into()),
     }
 }
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/discovered",
+    operation_id = "readDiscovered",
+    params(("location_id" = Uuid, Path), ("target" = String, Path)),
+    responses((status = 200, body = Option<crate::discovered_sets::models::DiscoveredReadback>), (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn discovered(
+    (State(store), Extension(context)): Person,
+    Extension(default_role): Extension<DefaultRole>,
+    Path((location_id, target)): Path<(Uuid, String)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<Option<crate::discovered_sets::models::DiscoveredReadback>>, ApiError> {
+    Ok(Json(
+        crate::discovered_sets::main::read_person_discovered::read_person_discovered::<Action>(
+            &store,
+            (&context, Some(principal)),
+            (location_id, &target),
+            default_role,
+        )
+        .await?,
+    ))
+}

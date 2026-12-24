@@ -106,3 +106,31 @@ impl PublishedReadHost for AssetRunHost {
         Ok((transaction, BTreeMap::new()))
     }
 }
+
+/// Asset projects publish with `dgn publish`; no location agent claims republish work.
+impl crate::api::types::RepublishHost for AssetRunHost {
+    async fn request_republish(
+        _: &dagnet_store::store::models::ControlStore,
+        _: (
+            &dagnet_auth::credentials::models::AuditContext,
+            Option<Uuid>,
+        ),
+        _: (Uuid, &str),
+        _: &crate::platform::models::PersonWorkRequest,
+    ) -> Result<bool, ControlError> {
+        Err(ControlError::Invalid(
+            crate::scheduler::constants::REPUBLISH_UNAVAILABLE.into(),
+        ))
+    }
+    async fn read_republish(
+        _: &dagnet_store::store::models::ControlStore,
+        _: (
+            &dagnet_auth::credentials::models::AuditContext,
+            Option<Uuid>,
+        ),
+        _: (Uuid, &str, Uuid),
+        _: u64,
+    ) -> Result<Option<crate::platform::models::RepublishStatus>, ControlError> {
+        Ok(None)
+    }
+}

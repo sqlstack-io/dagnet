@@ -425,6 +425,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/discovered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readDiscovered"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/jobs": {
         parameters: {
             query?: never;
@@ -513,6 +529,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["readPersonProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/republish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["requestRepublish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/republish/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readRepublish"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1457,6 +1505,56 @@ export interface components {
             line: number;
             path: string;
         };
+        /** @description The node one item of a discovered set became under one `for_each` asset. */
+        DiscoveredNodeReadback: {
+            /** @description The item's arguments; one that is not a string reads as its JSON text. */
+            args: {
+                [key: string]: string;
+            };
+            asset: string;
+            /** @description The node key, `asset:<asset>[<item>]`. */
+            key: string;
+            /** @description The item's ID, or `*` for the placeholder of a set that never succeeded. */
+            step: string;
+        };
+        /** @description The discovered sets of a target's current snapshot; empty when it saved none. */
+        DiscoveredReadback: {
+            /** Format: int64 */
+            generation: number;
+            /** Format: date-time */
+            published_at: string;
+            sets: components["schemas"]["DiscoveredSetReadback"][];
+            /** Format: uuid */
+            snapshot_id: string;
+        };
+        /** @description One discovered set of the current snapshot, as a deploy reads it back. */
+        DiscoveredSetReadback: {
+            /** @description The `for_each` assets that read the set. */
+            assets: string[];
+            /** Format: int64 */
+            check_every_seconds?: number | null;
+            digest?: string | null;
+            error?: string | null;
+            /** Format: date-time */
+            fetched_at?: string | null;
+            /** Format: int64 */
+            items: number;
+            /** Format: date-time */
+            last_good_at?: string | null;
+            name: string;
+            /** @description The node each served item became under each of `assets`, or each asset's placeholder. */
+            nodes: components["schemas"]["DiscoveredNodeReadback"][];
+            status: components["schemas"]["DiscoveredSetStatus"];
+            /** @description The tags of the result the set serves (its newest, or its last good one), each as text. */
+            tags: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * @description How a set's newest attempt went.
+         * @enum {string}
+         */
+        DiscoveredSetStatus: "ok" | "failed" | "never";
         /** @description A control database failure as an error response names it: its case and since when it has been failing. */
         ErrorCause: {
             case: components["schemas"]["ControlCauseCase"];
@@ -4461,6 +4559,43 @@ export interface operations {
             };
         };
     };
+    readDiscovered: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["DiscoveredReadback"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     listPersonJobs: {
         parameters: {
             query?: never;
@@ -4688,6 +4823,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProvidersRead"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    requestRepublish: {
+        parameters: {
+            query?: {
+                /** @description Seconds to wait for the new snapshot or the publish error, at most 60; 0 or absent returns at once */
+                wait?: number;
+            };
+            header: {
+                "x-dgn-csrf": string;
+            };
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonWorkRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepublishStatus"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description The location isn't checking in */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readRepublish: {
+        parameters: {
+            query?: {
+                /** @description Seconds to wait while the republish is pending, at most 60 */
+                wait?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["RepublishStatus"];
                 };
             };
             /** @description Session rejected */

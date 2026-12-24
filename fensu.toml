@@ -689,6 +689,7 @@ paths = [
     "crates/dagnet-server/src/dev_events/main/dev_event_line.rs",
     "crates/dagnet-server/src/dev_events/main/parse_dev_control.rs",
     "crates/dagnet-server/src/dev_events/main/parse_dev_event.rs",
+    "crates/dagnet-server/src/discovered_sets/main/item_node_name.rs",
     "crates/dagnet-server/src/events/main/prepare_observations.rs",
     "crates/dagnet-server/src/events/main/read_platform_events.rs",
     "crates/dagnet-server/src/events/main/recent_servers.rs",

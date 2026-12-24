@@ -106,10 +106,8 @@ pub const STANDALONE_LOGIN_PAGE: crate::api::models::LoginPage = crate::api::mod
     username_header: "x-dgn-user",
     principal_prefix: b"dagnet:trusted-proxy-principal:",
 };
-/// Shared routes `dgn server` does not mount yet: republishing and the location machine routes.
-pub const STANDALONE_UNMOUNTED_PATHS: [&str; 7] = [
-    "/api/control/locations/{location_id}/targets/{target}/republish",
-    "/api/control/locations/{location_id}/targets/{target}/republish/{request_id}",
+/// Shared routes `dgn server` does not mount yet: the location machine routes.
+pub const STANDALONE_UNMOUNTED_PATHS: [&str; 5] = [
     "/api/locations/{location_id}/targets/{target}/changes",
     "/api/locations/{location_id}/targets/{target}/triggers/{trigger_id}/events",
     "/api/locations/{location_id}/targets/{target}/triggers/{trigger_id}/ticks",

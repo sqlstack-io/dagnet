@@ -35,3 +35,7 @@ pub(crate) const PRINCIPAL_ACTOR: &str = "principal:";
 
 /// The snapshot document holding an asset project's published manifest.
 pub(crate) const MANIFEST_DOCUMENT: &str = "manifest";
+
+/// Why `dgn server` refuses to publish a target again: no location agent claims the work.
+pub(crate) const REPUBLISH_UNAVAILABLE: &str =
+    "dgn server has no location agent to publish again; publish with dgn publish";

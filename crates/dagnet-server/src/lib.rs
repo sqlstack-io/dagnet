@@ -5,6 +5,7 @@ pub mod access;
 pub mod acknowledgements;
 pub mod api;
 pub mod declarations;
+pub mod discovered_sets;
 pub mod events;
 pub mod evidence;
 pub mod groups;

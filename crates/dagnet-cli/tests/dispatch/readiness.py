@@ -330,7 +330,6 @@ scheduler_event_days = 30
         with urlopen(origin + "/api/openapi.json", timeout=5) as response:
             contract = json.load(response)
         assert "/api/control/bootstrap" in contract["paths"]
-        assert not any("republish" in path for path in contract["paths"])
         assert "PersonAccess" in contract["components"]["schemas"]
         print("PASS signed-in shell")
         (run_id,) = wait_for(
@@ -467,6 +466,23 @@ scheduler_event_days = 30
         for path in ("jobs", "jobs/{job_key}", "providers", "snapshots"):
             assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
         assert "/api/admin/locations/{location_id}/targets/{target}/roles" in contract["paths"]
+        discovered = read("/discovered")
+        assert discovered["snapshot_id"] == snapshot and discovered["sets"] == [], discovered
+        try:
+            with urlopen(
+                Request(
+                    base + "/republish",
+                    data=json.dumps({"request_id": str(uuid4()), "reason": "readiness"}).encode(),
+                    headers=headers,
+                ),
+                timeout=5,
+            ):
+                raise AssertionError("dgn server must refuse republishing")
+        except HTTPError as error:
+            assert error.code == 400
+            assert "no location agent to publish again" in error.read().decode()
+        for path in ("discovered", "republish", "republish/{request_id}"):
+            assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
         print("PASS published reads")
         listed = {trigger["name"]: trigger for trigger in read("/triggers")}
         schedule = listed["orders_job"]
