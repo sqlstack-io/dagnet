@@ -166,6 +166,10 @@ pub(crate) struct FakeRecord {
 pub(crate) struct FakeNode {
     pub(crate) node_key: String,
     pub(crate) status: String,
+    #[serde(default)]
+    pub(crate) error_code: Option<String>,
+    #[serde(default)]
+    pub(crate) skipped_because_of: Option<String>,
 }
 
 pub(crate) struct FakeNodes {
@@ -361,3 +365,45 @@ pub(crate) struct StartedGroup {
     pub(crate) group: Uuid,
     pub(crate) staging: FakeClaim,
 }
+
+/// What an ended group run stores of its nodes.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct GroupFinishSummary {
+    pub(crate) status: String,
+    pub(crate) statuses: Vec<(String, String)>,
+    pub(crate) counts: BTreeMap<String, i64>,
+    /// Whether the group's own node rows are its members'.
+    pub(crate) copies_members: bool,
+    /// The group's nodes without a stored end or finish.
+    pub(crate) unfinished: usize,
+    /// The error text and phase of the stored finish of `wide_0001`.
+    pub(crate) failure: (Option<String>, Option<String>),
+    /// Whether each group node's stored finish is its own node's, and its last change.
+    pub(crate) own_events: bool,
+}
+
+pub(crate) struct GroupFinishRowsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) reports: Vec<FakeChange>,
+    pub(crate) expected_summary: GroupFinishSummary,
+}
+
+pub(crate) struct GroupCancelTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) reports: Vec<FakeChange>,
+    pub(crate) expected_summary: GroupFinishSummary,
+    pub(crate) expected_member_asked: bool,
+}
+
+pub(crate) struct FinishedGroupNodeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_refusal: &'static str,
+    pub(crate) expected_group: &'static str,
+    pub(crate) expected_statuses: Vec<(String, String)>,
+}
+
+/// One member a test group queues: its run number, its job and its nodes.
+pub(crate) type GroupMember<'a> = (u128, &'a str, &'a [&'a str]);

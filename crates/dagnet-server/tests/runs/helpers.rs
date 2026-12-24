@@ -475,7 +475,7 @@ impl dagnet_server::runs::types::ListedNodeFields for FakeNode {
         None
     }
     fn skipped_because_of(&self) -> Option<&str> {
-        None
+        self.skipped_because_of.as_deref()
     }
     fn warning_count(&self) -> i64 {
         0
@@ -484,7 +484,7 @@ impl dagnet_server::runs::types::ListedNodeFields for FakeNode {
         None
     }
     fn error_code(&self) -> Option<&str> {
-        None
+        self.error_code.as_deref()
     }
     fn set_missing_secret(&mut self, _: Option<String>) {}
 }

@@ -1,59 +1,336 @@
-//! A group run of a staging member and a marts member that runs after it, started with staging claimed, and the reads a run page makes of its family.
+//! Group runs queued with their members, members claimed and reported as a worker would, and what a group stores and a run page reads of it.
 
-use crate::runs::claims_helpers::{fake_request, queue_fake, report};
+use crate::runs::claims_helpers::{apply, fake_request, queue_fake, report};
 use crate::runs::helpers::TARGET;
 use crate::runs::takeover_helpers::setup;
 use crate::runs::test_types::{
-    FakeChange, FakeClaim, FakeHost, FakeRecord, FakeRequest, StartedGroup,
+    FakeChange, FakeClaim, FakeHost, FakeRecord, FakeRequest, GroupFinishSummary, GroupMember,
+    StartedGroup,
 };
+use dagnet_auth::credentials::models::AuditContext;
+use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::groups::models::{JobGroupDefinition, RunStatus};
 use dagnet_server::runs::main::execution::advance_groups::advance_groups;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+use dagnet_server::runs::main::lifecycle::finished_failure::finished_failure;
 use dagnet_server::runs::main::lifecycle::run_family_in::run_family_in;
-use dagnet_server::runs::models::{FamilyPage, NodeOutcome, RunOutcome};
+use dagnet_server::runs::models::{FamilyPage, NodeOutcome, RunAuthority, RunOutcome};
+use dagnet_server::runs::types::RunChangeKind;
+use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
-use dagnet_store::store::models::{ControlStore, TransactionMode};
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::main::write::write;
+use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use uuid::Uuid;
+
+/// The node columns a group run copies from its members.
+const NODE_COLUMNS: &str = "n.node_key, n.status, n.error_code, n.skipped_because_of";
+
+/// Queue group run number 1 declared by `declaration`, whose selection is every member's, and its `members`, each a run number, a job and its nodes: the group's request.
+pub(crate) async fn queue_group(
+    store: &ControlStore,
+    scope: (Uuid, Uuid),
+    (declaration, members): (Value, &[GroupMember<'_>]),
+) -> FakeRequest {
+    let declaration: JobGroupDefinition<()> =
+        serde_json::from_value(declaration).expect("group declaration");
+    let nodes: Vec<&str> = members
+        .iter()
+        .flat_map(|(_, _, nodes)| nodes.iter().copied())
+        .collect();
+    let group = FakeRequest {
+        job_key: Some("nightly_group".into()),
+        group: Some(declaration),
+        ..fake_request(scope, 1, 0, &nodes)
+    };
+    let members: Vec<FakeRequest> = members
+        .iter()
+        .map(|(id, job, nodes)| FakeRequest {
+            job_key: Some((*job).into()),
+            parent_run_id: Some(group.run_id),
+            ..fake_request(scope, *id, 0, nodes)
+        })
+        .collect();
+    queue_fake(store, std::slice::from_ref(&group)).await;
+    queue_fake(store, &members).await;
+    group
+}
+
+/// One scheduler pass over the location's groups.
+pub(crate) async fn advance(store: &ControlStore, lease: &SchedulerLease, location_id: Uuid) {
+    advance_groups::<FakeHost>(store, lease, (&BTreeMap::new(), (location_id, TARGET)))
+        .await
+        .expect("advance groups");
+}
+
+/// The next member a worker claims, after a scheduler pass.
+pub(crate) async fn next_member(
+    store: &ControlStore,
+    lease: &SchedulerLease,
+    location_id: Uuid,
+) -> FakeClaim {
+    advance(store, lease, location_id).await;
+    claim_next_run::<FakeHost>(store, lease, &BTreeMap::new(), Some((location_id, TARGET)))
+        .await
+        .expect("claim")
+        .expect("a member is claimable")
+}
 
 /// A group run whose `marts_job` member runs after its `staging_job` member, queued with both members, the group started and staging claimed.
 pub(crate) async fn start_group(store: &ControlStore) -> StartedGroup {
     let (lease, (location_id, snapshot_id), _) = setup(store).await;
-    let declaration: JobGroupDefinition<()> = serde_json::from_value(serde_json::json!({
-        "jobs": {"staging_job": [], "marts_job": ["staging_job"]},
-    }))
-    .expect("group declaration");
-    let scope = (location_id, snapshot_id);
-    let group = FakeRequest {
-        job_key: Some("nightly_group".into()),
-        group: Some(declaration),
-        ..fake_request(scope, 1, 0, &[])
-    };
-    let member = |id, job: &str, nodes: &[&str]| FakeRequest {
-        job_key: Some(job.into()),
-        parent_run_id: Some(group.run_id),
-        ..fake_request(scope, id, 0, nodes)
-    };
-    let members = [
-        member(2, "staging_job", &["customers"]),
-        member(3, "marts_job", &["orders"]),
+    let members: [GroupMember<'_>; 2] = [
+        (2, "staging_job", &["customers"]),
+        (3, "marts_job", &["orders"]),
     ];
-    queue_fake(store, std::slice::from_ref(&group)).await;
-    queue_fake(store, &members).await;
-    let dispatch = (location_id, TARGET);
-    advance_groups::<FakeHost>(store, &lease, (&BTreeMap::new(), dispatch))
-        .await
-        .expect("start group");
-    let staging = claim_next_run::<FakeHost>(store, &lease, &BTreeMap::new(), Some(dispatch))
-        .await
-        .expect("claim staging")
-        .expect("staging ready");
+    let declaration = json!({"jobs": {"staging_job": [], "marts_job": ["staging_job"]}});
+    let group = queue_group(store, (location_id, snapshot_id), (declaration, &members)).await;
+    let staging = next_member(store, &lease, location_id).await;
     StartedGroup {
         location_id,
         group: group.run_id,
         staging,
     }
+}
+
+/// The key of the wide member's node at `index`.
+pub(crate) fn wide_node(index: usize) -> String {
+    format!("wide_{index:04}")
+}
+
+/// A group whose `seed_job` builds `seed`, then whose `wide_job`, skipped when the seed fails, builds four wide nodes; its seed succeeded and its wide member has reported `reports`: its location, its run ID, the scheduler's lease and the wide member's claim.
+async fn running_wide_member(
+    store: &ControlStore,
+    reports: Vec<FakeChange>,
+) -> (Uuid, Uuid, SchedulerLease, FakeClaim) {
+    let (lease, (location_id, snapshot_id), _) = setup(store).await;
+    let wide: Vec<String> = (0..4).map(wide_node).collect();
+    let wide: Vec<&str> = wide.iter().map(String::as_str).collect();
+    let members: [GroupMember<'_>; 2] = [(2, "seed_job", &["seed"]), (3, "wide_job", &wide)];
+    let declaration = json!({
+        "jobs": {"seed_job": [], "wide_job": ["seed_job"]},
+        "dependency_failure": {"wide_job": "skip"},
+    });
+    let group = queue_group(store, (location_id, snapshot_id), (declaration, &members)).await;
+    let seed = next_member(store, &lease, location_id).await;
+    finish(store, &seed, (NodeOutcome::Success, RunOutcome::Success)).await;
+    let claim = next_member(store, &lease, location_id).await;
+    for change in reports {
+        report(store, &claim, change).await;
+    }
+    (location_id, group.run_id, lease, claim)
+}
+
+/// What the group stores once its wide member, having reported `reports`, ends and the scheduler ends the group.
+pub(crate) async fn end_reporting(
+    store: &ControlStore,
+    reports: Vec<FakeChange>,
+) -> GroupFinishSummary {
+    let (location_id, group, lease, _) = running_wide_member(store, reports).await;
+    for _ in 0..2 {
+        advance(store, &lease, location_id).await;
+    }
+    group_summary(store, group).await
+}
+
+/// What the group stores once an operator cancels it while its wide member runs, having reported `reports`, the member ends cancelled and the scheduler ends the group; and whether the scheduler's pass after the cancel asked the running member to cancel, before it ended.
+pub(crate) async fn end_cancelling(
+    store: &ControlStore,
+    reports: Vec<FakeChange>,
+) -> (GroupFinishSummary, bool) {
+    let (location_id, group, lease, wide) = running_wide_member(store, reports).await;
+    let operator = AuditContext {
+        actor: "orders-operator".into(),
+        granting_role: "admin".into(),
+        request_id: Uuid::now_v7(),
+        ip_address: None,
+    };
+    let cancel = crate::runs::test_types::FakeChangeRequest {
+        event_id: Uuid::now_v7(),
+        run_id: group,
+        claim_id: None,
+        change: FakeChange::CancelRequested {
+            actor: operator.actor.clone(),
+            reason: "Cancel the products".into(),
+        },
+    };
+    apply(store, RunAuthority::Operator(&operator), &cancel)
+        .await
+        .expect("cancel group");
+    advance(store, &lease, location_id).await;
+    let asked = rows(
+        store,
+        "SELECT run_id FROM {prefix}runs WHERE run_id=$1 AND cancel_requested_at IS NOT NULL",
+        vec![Parameter::Id(wide.request.run_id)],
+    )
+    .await;
+    report(store, &wide, member_finished(RunOutcome::Cancelled)).await;
+    for _ in 0..2 {
+        advance(store, &lease, location_id).await;
+    }
+    (group_summary(store, group).await, !asked.is_empty())
+}
+
+/// Once the seed and the wide member succeeded, mark the group's `wide_0002` node finished as a stray writer might, then let the scheduler try to end the group: its refusal, and the group's status and node statuses after it.
+pub(crate) async fn end_with_a_finished_group_node(
+    store: &ControlStore,
+) -> (String, String, Vec<(String, String)>) {
+    let mut reports = vec![FakeChange::Started];
+    reports.extend((0..4).map(|index| node_finished(&wide_node(index), NodeOutcome::Success)));
+    reports.push(member_finished(RunOutcome::Success));
+    let (location_id, group, lease, _) = running_wide_member(store, reports).await;
+    rows(
+        store,
+        "UPDATE {prefix}run_nodes SET status='success' WHERE run_id=$1 AND node_key=$2",
+        vec![Parameter::Id(group), Parameter::Text(wide_node(2))],
+    )
+    .await;
+    let refusal: ControlError =
+        advance_groups::<FakeHost>(store, &lease, (&BTreeMap::new(), (location_id, TARGET)))
+            .await
+            .expect_err("the scheduler refuses to finish a finished node");
+    let status = rows(
+        store,
+        "SELECT status FROM {prefix}runs WHERE run_id=$1",
+        vec![Parameter::Id(group)],
+    )
+    .await;
+    let own = rows(
+        store,
+        "SELECT n.node_key, n.status FROM {prefix}run_nodes n WHERE n.run_id=$1 AND n.kind='node' ORDER BY n.node_key",
+        vec![Parameter::Id(group)],
+    )
+    .await;
+    (
+        refusal.to_string(),
+        status[0]["status"].as_str().expect("status").to_owned(),
+        own.iter().map(node_status).collect(),
+    )
+}
+
+/// What ended group run `group` stores of its nodes.
+async fn group_summary(store: &ControlStore, group: Uuid) -> GroupFinishSummary {
+    let ended = rows(
+        store,
+        "SELECT status, node_counts_json FROM {prefix}runs WHERE run_id=$1",
+        vec![Parameter::Id(group)],
+    )
+    .await;
+    let members = rows(
+        store,
+        &format!(
+            "SELECT {NODE_COLUMNS} FROM {{prefix}}run_nodes n JOIN {{prefix}}runs r ON r.run_id=n.run_id \
+             WHERE r.parent_run_id=$1 AND n.kind='node' ORDER BY n.node_key"
+        ),
+        vec![Parameter::Id(group)],
+    )
+    .await;
+    let own = rows(
+        store,
+        &format!(
+            "SELECT {NODE_COLUMNS} FROM {{prefix}}run_nodes n WHERE n.run_id=$1 AND n.kind='node' ORDER BY n.node_key"
+        ),
+        vec![Parameter::Id(group)],
+    )
+    .await;
+    let unfinished = rows(
+        store,
+        "SELECT n.node_key FROM {prefix}run_nodes n WHERE n.run_id=$1 AND n.kind='node' \
+         AND (n.finished_storage_id IS NULL OR n.ended_at IS NULL)",
+        vec![Parameter::Id(group)],
+    )
+    .await;
+    let finished = rows(
+        store,
+        "SELECT e.payload FROM {prefix}run_nodes n JOIN {events} e ON e.storage_id=n.finished_storage_id \
+         WHERE n.run_id=$1 AND n.node_key=$2 AND n.kind='node'",
+        vec![Parameter::Id(group), Parameter::Text(wide_node(1))],
+    )
+    .await;
+    let links = rows(
+        store,
+        "SELECT n.node_key, n.changed_storage_id, n.finished_storage_id, e.payload FROM {prefix}run_nodes n \
+         JOIN {events} e ON e.storage_id=n.finished_storage_id WHERE n.run_id=$1 AND n.kind='node'",
+        vec![Parameter::Id(group)],
+    )
+    .await;
+    GroupFinishSummary {
+        status: ended[0]["status"].as_str().expect("status").to_owned(),
+        statuses: own.iter().map(node_status).collect(),
+        counts: serde_json::from_value(json_column(&ended[0]["node_counts_json"]))
+            .expect("node counts"),
+        copies_members: own == members,
+        unfinished: unfinished.len(),
+        failure: finished.first().map_or((None, None), |row| {
+            finished_failure::<FakeChange>(&json_column(&row["payload"])).expect("stored finish")
+        }),
+        own_events: links.len() == own.len() && links.iter().all(finishes_own_event),
+    }
+}
+
+/// What a group of four wide nodes stores once its seed succeeded and its wide member ended with `statuses` on them.
+pub(crate) fn summary(
+    status: RunStatus,
+    statuses: [&str; 4],
+    failure: (Option<&str>, Option<&str>),
+) -> GroupFinishSummary {
+    let mut nodes: Vec<(String, String)> = vec![("seed".into(), "success".into())];
+    nodes.extend((0..4).map(wide_node).zip(statuses.map(str::to_owned)));
+    let mut counts: BTreeMap<String, i64> = BTreeMap::new();
+    for (_, node_status) in &nodes {
+        *counts.entry(node_status.clone()).or_default() += 1;
+    }
+    GroupFinishSummary {
+        status: serde_json::to_value(status)
+            .expect("status")
+            .as_str()
+            .expect("status text")
+            .to_owned(),
+        statuses: nodes,
+        counts,
+        copies_members: true,
+        unfinished: 0,
+        failure: (failure.0.map(str::to_owned), failure.1.map(str::to_owned)),
+        own_events: true,
+    }
+}
+
+/// A node finish as a worker reports it.
+pub(crate) fn node_finished(node_key: &str, outcome: NodeOutcome) -> FakeChange {
+    FakeChange::NodeFinished {
+        node_key: node_key.into(),
+        outcome,
+        error_message: None,
+        phase: None,
+        skipped_because_of: None,
+        error_code: None,
+    }
+}
+
+/// The member ends as `outcome`.
+pub(crate) fn member_finished(outcome: RunOutcome) -> FakeChange {
+    FakeChange::Finished {
+        outcome,
+        reason: "synthetic member ended".into(),
+        reason_code: None,
+        exit_code: Some(1),
+    }
+}
+
+/// `claim`'s worker reports its run started, each of its nodes ended with `node`, then the run ended with `outcome`.
+pub(crate) async fn finish(
+    store: &ControlStore,
+    claim: &FakeClaim,
+    (node, outcome): (NodeOutcome, RunOutcome),
+) {
+    report(store, claim, FakeChange::Started).await;
+    for node_key in &claim.request.selection {
+        report(store, claim, node_finished(node_key, node)).await;
+    }
+    report(store, claim, member_finished(outcome)).await;
 }
 
 /// The family of `run_id` changed since `since`, as a run page reads it.
@@ -79,29 +356,38 @@ pub(crate) fn apply_run_family(
     held.extend(answer.runs.iter().map(|run| (run.run_id, run.status)));
 }
 
-/// `claim`'s worker reports its run started, each of its nodes ended with `node`, then the run ended with `outcome`.
-pub(crate) async fn finish(
-    store: &ControlStore,
-    claim: &FakeClaim,
-    (node, outcome): (NodeOutcome, RunOutcome),
-) {
-    report(store, claim, FakeChange::Started).await;
-    for node_key in &claim.request.selection {
-        let change = FakeChange::NodeFinished {
-            node_key: node_key.clone(),
-            outcome: node,
-            error_message: None,
-            phase: None,
-            skipped_because_of: None,
-            error_code: None,
-        };
-        report(store, claim, change).await;
-    }
-    let ended = FakeChange::Finished {
-        outcome,
-        reason: "completed".into(),
-        reason_code: None,
-        exit_code: None,
-    };
-    report(store, claim, ended).await;
+/// The rows `sql` returns, in one writer turn.
+async fn rows(store: &ControlStore, sql: &str, parameters: Vec<Parameter>) -> Vec<Value> {
+    let sql = sql.to_owned();
+    write(store, move |transaction| async move {
+        query(transaction, &sql, parameters).await
+    })
+    .await
+    .expect("rows")
+    .into_iter()
+    .map(|row| serde_json::to_value(row).expect("row"))
+    .collect()
+}
+
+/// A JSON column as a value, whether the backend stored it as text or as JSON.
+fn json_column(column: &Value) -> Value {
+    column.as_str().map_or_else(
+        || column.clone(),
+        |text| serde_json::from_str(text).expect("JSON column"),
+    )
+}
+
+/// Whether a node row's stored finish is its own node's finish, and its last change that finish.
+fn finishes_own_event(row: &Value) -> bool {
+    let change = FakeChange::stored(&json_column(&row["payload"])).expect("stored change");
+    change.as_ref().and_then(FakeChange::node_key) == row["node_key"].as_str()
+        && row["changed_storage_id"] == row["finished_storage_id"]
+}
+
+/// A node row's key and status.
+fn node_status(row: &Value) -> (String, String) {
+    (
+        row["node_key"].as_str().expect("key").into(),
+        row["status"].as_str().expect("status").into(),
+    )
 }
