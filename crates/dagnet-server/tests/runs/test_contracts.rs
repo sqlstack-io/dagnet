@@ -6,6 +6,8 @@ pub(crate) mod helpers;
 mod test_claims;
 #[path = "test_lifecycle.rs"]
 mod test_lifecycle;
+#[path = "test_reports.rs"]
+mod test_reports;
 #[path = "test_run_core.rs"]
 mod test_run_core;
 #[path = "test_shown_generations.rs"]

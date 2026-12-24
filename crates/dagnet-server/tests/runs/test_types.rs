@@ -37,7 +37,20 @@ pub(crate) struct FakeRequest {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum FakeChange {
+    Launched {
+        container_id: Option<String>,
+    },
+    LaunchFailed {
+        code: String,
+    },
     Started,
+    NodeStarted {
+        node_key: String,
+    },
+    NodeStopping {
+        node_key: String,
+        grace_seconds: u32,
+    },
     NodeFinished {
         node_key: String,
         outcome: NodeOutcome,
@@ -147,4 +160,10 @@ pub(crate) struct RunVerdictTestCase {
     pub(crate) expected_outcome: RunOutcome,
     pub(crate) expected_reason: Option<&'static str>,
     pub(crate) expected_refused: RunOutcome,
+}
+
+pub(crate) struct AtomicReportsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_status: &'static str,
 }

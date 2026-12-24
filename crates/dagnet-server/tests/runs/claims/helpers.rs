@@ -261,3 +261,31 @@ pub(crate) async fn stored_status(store: &ControlStore, id: u128) -> (String, St
         row["status_reason"].as_str().unwrap_or_default().to_owned(),
     )
 }
+
+/// Run number `id`'s node rows as stored, by node, so a test can see that a failed report changed none.
+pub(crate) async fn node_rows(store: &ControlStore, id: u128) -> Vec<serde_json::Value> {
+    write(store, move |transaction| async move {
+        query(
+            transaction,
+            "SELECT * FROM {prefix}run_nodes WHERE run_id=$1 ORDER BY node_key",
+            vec![Parameter::Id(Uuid::from_u128(id))],
+        )
+        .await
+    })
+    .await
+    .expect("read the run's nodes")
+    .into_iter()
+    .map(|row| serde_json::to_value(row).expect("node row"))
+    .collect()
+}
+
+/// Apply one change under `authority`: whether it changed anything.
+pub(crate) async fn apply(
+    store: &ControlStore,
+    authority: RunAuthority<'_>,
+    change: &FakeChangeRequest,
+) -> Result<bool, dagnet_store::store::errors::ControlError> {
+    change_run_batch::<FakeHost>(store, (authority, std::slice::from_ref(change)), None)
+        .await
+        .map(|applied| applied[0])
+}

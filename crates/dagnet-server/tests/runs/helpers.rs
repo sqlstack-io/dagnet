@@ -142,7 +142,19 @@ impl RunRequestFields for FakeRequest {
 impl RunChangeKind for FakeChange {
     fn view(&self) -> ChangeView<'_> {
         match self {
+            Self::Launched { container_id } => ChangeView::Launched {
+                container_id: container_id.as_deref(),
+            },
+            Self::LaunchFailed { code } => ChangeView::LaunchFailed { code },
             Self::Started => ChangeView::Started,
+            Self::NodeStarted { node_key } => ChangeView::NodeStarted { node_key },
+            Self::NodeStopping {
+                node_key,
+                grace_seconds,
+            } => ChangeView::NodeStopping {
+                node_key,
+                grace_seconds: *grace_seconds,
+            },
             Self::NodeFinished {
                 node_key,
                 outcome,
@@ -189,7 +201,11 @@ impl RunChangeKind for FakeChange {
     }
     fn event_type(&self) -> &'static str {
         match self {
+            Self::Launched { .. } => "run_launched",
+            Self::LaunchFailed { .. } => "run_launch_failed",
             Self::Started => "run_started",
+            Self::NodeStarted { .. } => "run_node_started",
+            Self::NodeStopping { .. } => dagnet_server::runs::constants::NODE_STOPPING_EVENT,
             Self::NodeFinished { .. } => "run_node_finished",
             Self::Unresponsive => "run_unresponsive",
             Self::Recovered => "run_recovered",
@@ -201,7 +217,10 @@ impl RunChangeKind for FakeChange {
         }
     }
     fn is_progress(&self) -> bool {
-        matches!(self, Self::NodeFinished { .. })
+        matches!(
+            self,
+            Self::NodeStarted { .. } | Self::NodeStopping { .. } | Self::NodeFinished { .. }
+        )
     }
     fn stored(payload: &serde_json::Value) -> Result<Option<Self>, ControlError> {
         if payload.is_null() {
@@ -226,7 +245,9 @@ impl RunChangeKind for FakeChange {
     }
     fn node_key(&self) -> Option<&str> {
         match self {
-            Self::NodeFinished { node_key, .. } => Some(node_key),
+            Self::NodeStarted { node_key }
+            | Self::NodeStopping { node_key, .. }
+            | Self::NodeFinished { node_key, .. } => Some(node_key),
             _ => None,
         }
     }
@@ -295,7 +316,13 @@ impl StopEvent for FakeChangeRequest {
         }
     }
     fn stopping(self) -> Option<(String, u32)> {
-        None
+        match self.change {
+            FakeChange::NodeStopping {
+                node_key,
+                grace_seconds,
+            } => Some((node_key, grace_seconds)),
+            _ => None,
+        }
     }
 }
 
