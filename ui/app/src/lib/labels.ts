@@ -1,3 +1,4 @@
+import type { PoolUse } from '@sqlstack/dagnet-ui/runs';
 import type { TriggerKind } from '@sqlstack/dagnet-ui/triggers';
 
 export const triggerKindLabel: Record<TriggerKind, string> = {
@@ -22,3 +23,14 @@ export const triggerKindHelp: Record<TriggerKind, string> = {
 
 /** Why the toggles are off: `dgn server` doesn't change triggers yet. */
 export const TRIGGER_CHANGES_REFUSED = 'dgn server cannot pause or turn on schedules and sensors yet';
+
+const SHARED_SHOWN = 3;
+
+/** A pool the job takes, in plain words, with the other jobs sharing it: the first few, then how many more. */
+export function poolText(use: PoolUse): { text: string; detail: string | null; clamped: boolean; shared: string[]; more: number } {
+	const shared = use.sharedWith.slice(0, SHARED_SHOWN);
+	const more = use.sharedWith.length - shared.length;
+	if (use.clamped) return { text: `Takes the whole ${use.pool} pool on this server`, detail: `capped at ${use.serverLimit}; the project asks for ${use.amount}`, clamped: true, shared, more };
+	const capped = use.serverLimit < use.limit;
+	return { text: `${use.pool}: takes ${use.amount} of ${use.serverLimit}`, detail: capped ? `capped on this server; the project allows ${use.limit}` : null, clamped: false, shared, more };
+}

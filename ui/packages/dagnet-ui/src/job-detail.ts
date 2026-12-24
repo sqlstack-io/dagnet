@@ -77,8 +77,8 @@ export type JobHost<J extends JobFacts> = {
 	poolText(use: PoolUse): { text: string; detail: string | null; clamped: boolean; shared: string[]; more: number };
 	/** What the "Nodes at once" limit means for a job or a group. */
 	concurrencyHelp(kind: JobKind): string;
-	/** The Concurrency panel's help: one sentence, and the docs page behind it. */
-	concurrency: { help: string; docs: string };
+	/** The Concurrency panel's help: one sentence, and the docs page behind it where there is one. */
+	concurrency: { help: string; docs?: string };
 	/** The row saying what a run never shares with another, such as the tables it writes. */
 	exclusive: { label: string; value: string; help: string };
 	/** Why a variable's value is hidden, such as the permission it needs. */

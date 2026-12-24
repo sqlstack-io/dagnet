@@ -1,13 +1,15 @@
 // What the jobs, triggers and providers pages read of `dgn server`: its published declarations, shaped for the shared views.
 import type { components } from '@sqlstack/dagnet-ui/schema';
+import type { JobFacts } from '@sqlstack/dagnet-ui/job-detail';
 import type { JobRow } from '@sqlstack/dagnet-ui/jobs';
 import type { ProviderDeclaration } from '@sqlstack/dagnet-ui/providers';
 import { toRun, type RunListingWire } from '@sqlstack/dagnet-ui/run-wire';
 import type { RunRef } from '@sqlstack/dagnet-ui/run-status';
-import type { Run } from '@sqlstack/dagnet-ui/runs';
+import type { Run, RunVariable } from '@sqlstack/dagnet-ui/runs';
 import type { SensorEvaluation } from '@sqlstack/dagnet-ui/sensors';
 import type { Tick } from '@sqlstack/dagnet-ui/ticks';
-import type { Trigger, TriggerKind } from '@sqlstack/dagnet-ui/triggers';
+import type { Trigger, TriggerDetail, TriggerKind } from '@sqlstack/dagnet-ui/triggers';
+import { ApiError } from '@sqlstack/dagnet-ui/api-errors';
 import { read } from '$lib/runs';
 
 type Wire = components['schemas'];
@@ -24,6 +26,8 @@ type Declared = {
 	when?: { kind: string; job_key?: string; kinds?: string[] } | null;
 	minimum_interval_seconds?: number;
 	declared_at?: { path: string; line: number } | null;
+	function?: string;
+	timeout_seconds?: number | null;
 };
 
 const base = (scope: Scope) => `/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}`;
@@ -149,4 +153,87 @@ export async function listProviders(scope: Scope): Promise<Provider[]> {
 		usedBy: p.used_by,
 		jobs: p.jobs ?? []
 	}));
+}
+
+/** One published job or job group as its page shows it; null when the snapshot has none by that name. */
+export async function readJob(scope: Scope, name: string): Promise<JobFacts | null> {
+	let job: Wire['JobDetailRecord_AssetDocument_Vec_AssetDocument'];
+	try {
+		job = await read(`${base(scope)}/jobs/${encodeURIComponent(name)}`);
+	} catch (error) {
+		if (error instanceof ApiError && error.status === 404) return null;
+		throw error;
+	}
+	const triggers = await listTriggers(scope);
+	return {
+		key: job.job_key,
+		kind: job.kind === 'job_group' ? 'job_group' : 'job',
+		description: job.description,
+		select: job.select ?? null,
+		nodeCount: job.selection.length,
+		overlap: job.overlap,
+		onFailure: job.on_failure ? { retries: job.on_failure.retries, retryDelaySeconds: job.on_failure.retry_delay_seconds } : null,
+		owner: job.owner ?? null,
+		sourceFile: job.declared_at ? `${job.declared_at.path}:${job.declared_at.line}` : null,
+		triggerIds: triggers.filter((t) => t.jobKey === job.job_key).map((t) => t.id),
+		lastRun: null,
+		pools: job.pools.map((p) => ({ pool: p.pool, amount: p.amount, limit: p.limit, cap: p.cap ?? null, serverLimit: p.server_limit, clamped: p.clamped, sharedWith: p.shared_with })),
+		resolvedConcurrency: job.resolved_concurrency ?? null,
+		members: job.kind === 'job_group' ? job.members.map((m) => m.job_key) : null,
+		declaration: job.declaration ? { sourceFile: job.declaration.source_file, line: job.declaration.line, code: job.declaration.code } : null,
+		exclude: job.exclude ? job.exclude.split(/\s+/).filter(Boolean) : [],
+		settings: Object.keys(job.settings).length ? (job.settings as Record<string, string | boolean>) : null,
+		// The asset host publishes each variable as a { name, value } document.
+		variables: job.variables as unknown as RunVariable[],
+		targets: job.targets.length ? job.targets : null,
+		groupMembers: null,
+		memberOf: job.member_of
+	};
+}
+
+/** The runs of one job or job group, newest first; a group's member runs are its own. */
+export async function jobRuns(scope: Scope, name: string): Promise<Run[]> {
+	return (await recentRuns(scope)).filter((r) => r.jobKey === name && !r.parentRunId);
+}
+
+/** One schedule or sensor with its ticks and, for a sensor, its state; null when none has that id. */
+export async function readTrigger(scope: Scope, id: string): Promise<TriggerDetail | null> {
+	const [wires, runs] = await Promise.all([read<Wire['PersonTriggerRecord_AssetDocument'][]>(`${base(scope)}/triggers`), recentRuns(scope)]);
+	const wire = wires.find((w) => w.trigger_id === id);
+	if (!wire) return null;
+	const trigger = toTrigger(wire, runs);
+	const d = wire.definition_json as Declared;
+	const path = `${base(scope)}/triggers/${encodeURIComponent(id)}`;
+	const [ticks, state] = await Promise.all([
+		read<Wire['TickRecord'][]>(`${path}/ticks`),
+		trigger.type === 'sensor' ? read<Wire['PersonSensorState']>(`${path}/sensor`) : Promise.resolve(null)
+	]);
+	const cursor = state?.cursor ? (state.cursor.custom ?? (state.cursor.event_storage_id > 0 ? `event ${state.cursor.event_storage_id}` : null)) : null;
+	const last = state?.evaluations[0];
+	return {
+		...trigger,
+		declaration: null,
+		targets: null,
+		catchUp: null,
+		upcoming: wire.upcoming ?? null,
+		calendar: null,
+		sensor: state && {
+			condition: trigger.cadence,
+			action: `${d.function ?? wire.name}()`,
+			nodeConditions: [],
+			minimumIntervalSeconds: d.minimum_interval_seconds ?? 30,
+			timeoutSeconds: d.timeout_seconds ?? null,
+			cursor,
+			cursorUpdatedAt: null,
+			cursorKnown: true,
+			currentFingerprint: state.definition_fingerprint,
+			lastEvaluatedFingerprint: last?.definition_fingerprint ?? null,
+			failing: state.failing ? { reason: state.failing.reason ?? null, since: state.failing.since, failedTicks: state.failing.failed_ticks, eventId: state.failing.event_id ?? null, eventSummary: state.failing.event_summary ?? null } : null,
+			paused: state.paused ? { backlog: state.paused.backlog, pausedAt: state.paused.paused_at ?? null, onResume: state.paused.on_resume ?? null, canSkip: state.paused.can_skip } : null
+		},
+		ticks: ticks.map(toTick),
+		evaluations: state ? state.evaluations.map(toEvaluation) : null,
+		runRequests: state ? state.run_requests.map((r) => ({ runKey: r.run_key, runId: r.run_id, evaluationId: r.evaluation_id, requestedAt: r.queued_at, runStatus: r.status })) : null,
+		stateHistory: null
+	};
 }
