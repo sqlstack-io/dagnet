@@ -35,6 +35,15 @@ pub(crate) async fn queue_group(
     scope: (Uuid, Uuid),
     (declaration, members): (Value, &[GroupMember<'_>]),
 ) -> FakeRequest {
+    queue_group_numbered(store, scope, (1, declaration, members)).await
+}
+
+/// Queue group run number `number` declared by `declaration`, waiting while another run of its job runs, whose selection is every member's, and its `members`, each a run number, a job and its nodes: the group's request.
+async fn queue_group_numbered(
+    store: &ControlStore,
+    scope: (Uuid, Uuid),
+    (number, declaration, members): (u128, Value, &[GroupMember<'_>]),
+) -> FakeRequest {
     let declaration: JobGroupDefinition<()> =
         serde_json::from_value(declaration).expect("group declaration");
     let nodes: Vec<&str> = members
@@ -44,7 +53,8 @@ pub(crate) async fn queue_group(
     let group = FakeRequest {
         job_key: Some("nightly_group".into()),
         group: Some(declaration),
-        ..fake_request(scope, 1, 0, &nodes)
+        exclusive: true,
+        ..fake_request(scope, number, 0, &nodes)
     };
     let members: Vec<FakeRequest> = members
         .iter()
@@ -502,4 +512,70 @@ pub(crate) async fn group_ending_as(
         ended,
         status[0]["status"].as_str().expect("status").to_owned(),
     )
+}
+
+/// Two runs of the dependency group, each waiting while the other runs, queued one after the other: whether the second waits on the first in the queue listing, the group each claimed member belongs to (0 or 1) in claim order, and the two groups' statuses once the scheduler ended them.
+pub(crate) async fn overlapping_groups(
+    store: &ControlStore,
+) -> (bool, Vec<u128>, (String, String)) {
+    use crate::runs::claims_helpers::listed_runs;
+    use dagnet_server::groups::models::QueueWait;
+    use dagnet_server::runs::types::RunsListing;
+
+    let (lease, (location_id, snapshot_id), _) = setup(store).await;
+    let declaration = json!({
+        "jobs": {"staging_job": [], "marts_job": ["staging_job"], "inventory_job": ["staging_job"]},
+    });
+    let mut groups = Vec::new();
+    for offset in [0, 10] {
+        let members: [GroupMember<'_>; 3] = [
+            (offset + 2, "staging_job", &["customers"]),
+            (offset + 3, "marts_job", &["orders"]),
+            (offset + 4, "inventory_job", &["inventory"]),
+        ];
+        let group = queue_group_numbered(
+            store,
+            (location_id, snapshot_id),
+            (offset + 1, declaration.clone(), &members),
+        )
+        .await;
+        groups.push(group.run_id);
+        advance(store, &lease, location_id).await;
+    }
+    let (queued, _) = listed_runs(store, location_id, RunsListing::Queue(20)).await;
+    let waits = queued
+        .iter()
+        .find(|record| record.run_id == groups[1])
+        .and_then(|record| record.queue.as_ref())
+        .is_some_and(|queue| {
+            queue
+                .waits
+                .contains(&QueueWait::JobRunning { run_id: groups[0] })
+        });
+    let scope = Some((location_id, TARGET));
+    let mut order = Vec::new();
+    for _ in 0..4 {
+        for _ in 0..2 {
+            advance(store, &lease, location_id).await;
+        }
+        for _ in 0..2 {
+            let Some(claim) = claim_next_run::<FakeHost>(store, &lease, &BTreeMap::new(), scope)
+                .await
+                .expect("claim member")
+            else {
+                break;
+            };
+            let parent = claim.request.parent_run_id.expect("group member");
+            order.push(u128::from(parent != groups[0]));
+            finish(store, &claim, (NodeOutcome::Success, RunOutcome::Success)).await;
+        }
+    }
+    for _ in 0..2 {
+        advance(store, &lease, location_id).await;
+    }
+    let status = |rows: Vec<Value>| rows[0]["status"].as_str().expect("status").to_owned();
+    let sql = "SELECT status FROM {prefix}runs WHERE run_id=$1";
+    let first = status(rows(store, sql, vec![Parameter::Id(groups[0])]).await);
+    let second = status(rows(store, sql, vec![Parameter::Id(groups[1])]).await);
+    (waits, order, (first, second))
 }

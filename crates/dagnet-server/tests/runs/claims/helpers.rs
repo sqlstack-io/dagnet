@@ -87,6 +87,7 @@ pub(crate) fn fake_request(
         stale_reads: Vec::new(),
         group: None,
         parent_run_id: None,
+        exclusive: false,
     }
 }
 

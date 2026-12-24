@@ -37,7 +37,7 @@ impl AdmissionRequest for FakeRequest {
             location_id: self.location_id,
             target: &self.target,
             parent_run_id: self.parent_run_id,
-            exclusive_job: None,
+            exclusive_job: self.job_key.as_deref().filter(|_| self.exclusive),
             pools: &self.pools,
             write_set: &self.selection,
         }
@@ -447,7 +447,9 @@ impl RunRecordFields for FakeRecord {
         self.parent_run_id
     }
     fn set_node_counts(&mut self, _: BTreeMap<String, i64>) {}
-    fn set_queue(&mut self, _: dagnet_server::runs::models::RunQueueState) {}
+    fn set_queue(&mut self, queue: dagnet_server::runs::models::RunQueueState) {
+        self.queue = Some(queue);
+    }
     fn set_waiting_for(&mut self, waits: Vec<dagnet_server::runs::models::NodeWait>) {
         self.waiting_for = waits;
     }
@@ -885,6 +887,7 @@ pub(crate) async fn queued_run(store: &ControlStore) -> (Uuid, Uuid) {
         stale_reads: Vec::new(),
         group: None,
         parent_run_id: None,
+        exclusive: false,
     };
     let run_id = request.run_id;
     let stored = serde_json::to_value(&request).expect("request");

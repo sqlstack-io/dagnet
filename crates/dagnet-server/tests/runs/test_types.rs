@@ -44,6 +44,9 @@ pub(crate) struct FakeRequest {
     /// The group run this run is a member of, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) parent_run_id: Option<Uuid>,
+    /// Whether the run waits while another run of its job runs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) exclusive: bool,
 }
 
 /// The changes the core itself makes, and the ones a worker reports in these tests.
@@ -160,6 +163,9 @@ pub(crate) struct FakeRecord {
     /// The held nodes the run waits for, as listings describe them.
     #[serde(skip)]
     pub(crate) waiting_for: Vec<NodeWait>,
+    /// Where a queued run stands and what holds it back, as the queue listing describes it.
+    #[serde(skip)]
+    pub(crate) queue: Option<dagnet_server::runs::models::RunQueueState>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -421,4 +427,12 @@ pub(crate) struct GroupWarnTestCase {
     pub(crate) backend: crate::store_test_types::Backend,
     pub(crate) members: [(&'static str, (NodeOutcome, RunOutcome)); 3],
     pub(crate) expected_group: &'static str,
+}
+
+pub(crate) struct GroupOverlapTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_waiting: bool,
+    pub(crate) expected_order: Vec<u128>,
+    pub(crate) expected_statuses: (&'static str, &'static str),
 }
