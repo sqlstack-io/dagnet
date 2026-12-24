@@ -6,6 +6,8 @@ pub(crate) mod helpers;
 pub(crate) mod monitor_helpers;
 #[path = "takeovers/helpers.rs"]
 pub(crate) mod takeover_helpers;
+#[path = "test_claim_faults.rs"]
+mod test_claim_faults;
 #[path = "test_claims.rs"]
 mod test_claims;
 #[path = "test_lifecycle.rs"]

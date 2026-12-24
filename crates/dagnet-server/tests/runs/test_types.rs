@@ -336,3 +336,9 @@ pub(crate) struct MonitorTurnTestCase {
     pub(crate) stale: (usize, usize),
     pub(crate) expected_marked: (usize, usize),
 }
+
+pub(crate) struct ClaimFailureTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_run: u128,
+}
