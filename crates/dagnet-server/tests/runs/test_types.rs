@@ -527,3 +527,10 @@ pub(crate) struct ReplacedMemberRetryTestCase {
     pub(crate) expected_automatic: &'static str,
     pub(crate) expected_group: &'static str,
 }
+
+pub(crate) struct OutlivedRetryGroupTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) retries: usize,
+    pub(crate) expected_statuses: (&'static str, &'static str),
+}

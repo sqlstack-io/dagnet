@@ -1004,3 +1004,67 @@ pub(crate) async fn replace_a_waiting_retry(store: &ControlStore) -> ReplacedRet
         group: ended[0]["status"].as_str().unwrap_or_default().to_owned(),
     }
 }
+
+/// Staging runs; a person retries the whole job `retries` times, each attempt before it letting go of its nodes as cancelled without ending, and the last attempt succeeds. Then marts succeeds, the scheduler advances, only the first stopped attempt ends cancelled and the scheduler advances again: the group's status before and after that attempt ended.
+pub(crate) async fn group_outlived_by_a_stopped_attempt(
+    store: &ControlStore,
+    retries: usize,
+) -> (String, String) {
+    use dagnet_server::runs::models::RetryMemberScope;
+
+    let (lease, location_id, group, staging, (context, administrator)) =
+        staging_three_nodes(store).await;
+    report(store, &staging, FakeChange::Started).await;
+    let mut latest: Option<FakeClaim> = None;
+    for _ in 0..retries {
+        let (retry, applied) = retry_member(
+            store,
+            (&context, administrator),
+            (group, "staging_job", RetryMemberScope::WholeJob),
+        )
+        .await
+        .expect("retry the running member");
+        assert!(
+            applied,
+            "the retry is queued while the attempt before it runs"
+        );
+        let running = latest.as_ref().unwrap_or(&staging);
+        for node in &running.request.selection {
+            report(store, running, node_finished(node, NodeOutcome::Cancelled)).await;
+        }
+        let next = next_member(store, &lease, location_id).await;
+        assert_eq!(next.request.run_id, retry, "the person's retry runs next");
+        report(store, &next, FakeChange::Started).await;
+        latest = Some(next);
+    }
+    let running = latest.as_ref().unwrap_or(&staging);
+    for node in &running.request.selection {
+        report(store, running, node_finished(node, NodeOutcome::Success)).await;
+    }
+    report(store, running, member_finished(RunOutcome::Success)).await;
+    let dependent = next_member(store, &lease, location_id).await;
+    finish(
+        store,
+        &dependent,
+        (NodeOutcome::Success, RunOutcome::Success),
+    )
+    .await;
+    let status = || async {
+        let row = rows(
+            store,
+            "SELECT status FROM {prefix}runs WHERE run_id=$1",
+            vec![Parameter::Id(group)],
+        )
+        .await;
+        row[0]["status"].as_str().unwrap_or_default().to_owned()
+    };
+    for _ in 0..2 {
+        advance(store, &lease, location_id).await;
+    }
+    let while_running = status().await;
+    report(store, &staging, member_finished(RunOutcome::Cancelled)).await;
+    for _ in 0..2 {
+        advance(store, &lease, location_id).await;
+    }
+    (while_running, status().await)
+}
