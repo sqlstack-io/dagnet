@@ -154,7 +154,7 @@ async fn republish_under_load(nodes: usize) -> Option<RepublishLoad> {
     let readers: Vec<_> = (0..READERS)
         .map(|_| {
             let (cache, person) = (cache.clone(), person.clone());
-            tokio::spawn(async move { catch_up(&cache, &person).await })
+            tokio::spawn(async move { catch_up(&cache, &person, first).await })
         })
         .collect();
     let second = publish(asset_graph(nodes, 2)).await;
@@ -309,12 +309,13 @@ async fn read(
     })
 }
 
-/// Keep reading every 20 ms, as a person watching, until the reads come from a snapshot other than the one they start on, or give up.
+/// Keep reading every 20 ms, as a person watching, until the reads come from a snapshot other than `first`, or give up.
 async fn catch_up(
     cache: &NodeStateCache<AssetRunHost>,
     person: &(AuditContext, Uuid, Uuid),
+    first: Uuid,
 ) -> Option<Uuid> {
-    let started = read(cache, person).await;
+    let started = Some(first);
     let deadline = Instant::now() + CATCH_UP_WITHIN;
     for _ in 0_u64.. {
         let true = Instant::now() < deadline else {
