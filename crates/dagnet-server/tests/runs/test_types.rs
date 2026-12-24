@@ -634,3 +634,24 @@ pub(crate) struct MixedAdmissionTestCase {
     pub(crate) parent_priority: i64,
     pub(crate) expected_built: [&'static str; 2],
 }
+
+pub(crate) struct ProjectLimitTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) project_limit: u32,
+    pub(crate) server_cap: &'static [(&'static str, u32)],
+    pub(crate) expected_running_per_location: [usize; 2],
+}
+
+pub(crate) struct PoolAmountTestCase {
+    pub(crate) description: &'static str,
+    /// Each run's number, priority, and the pools it takes.
+    pub(crate) runs: &'static [(
+        u128,
+        i64,
+        &'static [crate::runs::claims_helpers::PoolTake<'static>],
+    )],
+    pub(crate) caps: &'static [(&'static str, u32)],
+    pub(crate) expected_claimed: &'static [u128],
+    pub(crate) expected_slots: &'static [(&'static str, i64)],
+}

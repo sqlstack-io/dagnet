@@ -485,3 +485,77 @@ pub(crate) fn orders_wait_and_release(holder: Option<u128>) -> Vec<(String, serd
         .map(|kind| (kind.to_owned(), wait.clone()))
         .to_vec()
 }
+
+/// A pool a run takes: its name, the slots the run takes and the pool's limit.
+pub(crate) type PoolTake<'a> = (&'a str, u32, u32);
+
+/// A run a pool test queues: its number, its priority and the pools it takes.
+pub(crate) type PooledRun<'a> = (u128, i64, &'a [PoolTake<'a>]);
+
+/// `requests` queued at `scope`, each its number, priority and pools, building a node of its own: the runs the scheduler holding `lease` claims until none is claimable under the server's `caps`, by number in claim order, and the slots held then per pool, across locations.
+pub(crate) async fn claimed_under_pools(
+    store: &ControlStore,
+    (lease, scope): (&SchedulerLease, (Uuid, Uuid)),
+    (requests, caps): (&[PooledRun<'_>], &[(&str, u32)]),
+) -> (Vec<u128>, Vec<(String, i64)>) {
+    use dagnet_server::declarations::models::PoolSlots;
+    use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
+    use std::num::NonZeroU32;
+
+    let slots = |amount: u32| NonZeroU32::new(amount).expect("positive");
+    let queued: Vec<FakeRequest> = requests
+        .iter()
+        .map(|(id, priority, pools)| FakeRequest {
+            pools: pools
+                .iter()
+                .map(|(pool, amount, limit)| {
+                    (
+                        (*pool).to_owned(),
+                        PoolSlots {
+                            amount: slots(*amount),
+                            limit: slots(*limit),
+                        },
+                    )
+                })
+                .collect(),
+            ..fake_request(scope, *id, *priority, &[format!("node_{id}").as_str()])
+        })
+        .collect();
+    queue_fake(store, &queued).await;
+    let caps: BTreeMap<String, NonZeroU32> = caps
+        .iter()
+        .map(|(pool, cap)| ((*pool).to_owned(), slots(*cap)))
+        .collect();
+    let mut claimed = Vec::new();
+    for _ in 0..=requests.len() {
+        claimed.extend(
+            claim_next_run::<FakeHost>(store, lease, &caps, None)
+                .await
+                .expect("claim")
+                .map(|claim| claim.request.run_id.as_u128()),
+        );
+    }
+    let held = write(store, |transaction| async move {
+        query(
+            transaction,
+            "SELECT group_key, COUNT(*) AS held FROM {prefix}concurrency_slots GROUP BY group_key ORDER BY group_key",
+            Vec::new(),
+        )
+        .await
+    })
+    .await
+    .expect("read the slots")
+    .iter()
+    .map(|row| {
+        (
+            row["group_key"]
+                .as_str()
+                .and_then(|key| key.rsplit('/').next())
+                .expect("pool")
+                .to_owned(),
+            row["held"].as_i64().expect("count"),
+        )
+    })
+    .collect();
+    (claimed, held)
+}

@@ -40,6 +40,8 @@ mod test_monitor;
 mod test_node_claims;
 #[path = "test_outlived_member_retries.rs"]
 mod test_outlived_member_retries;
+#[path = "test_pools.rs"]
+mod test_pools;
 #[path = "test_reports.rs"]
 mod test_reports;
 #[path = "test_retries.rs"]
