@@ -139,49 +139,43 @@ export function follower() {
 	};
 }
 
+/** The most events and output rows one follow read returns, the server's caps. */
+const EVENTS_LIMIT = 5000;
+const OUTPUT_LIMIT = 2000;
+
+/** Reads run `id` on from where `h` stopped, page after page until the server has nothing more, then holds it once the run had ended. */
 async function readOn(scope: Scope, id: string, ended: boolean, h: Held): Promise<void> {
-	if (!h.ended) {
-		const query = new URLSearchParams({
-			events_after: String(h.eventsAfter),
-			output: 'true',
-			output_from: String(h.outputFrom)
-		});
+	if (h.ended) return;
+	let more = true;
+	while (more) {
+		const query = new URLSearchParams({ events_after: String(h.eventsAfter), events_limit: String(EVENTS_LIMIT), output: 'true', output_from: String(h.outputFrom), output_limit: String(OUTPUT_LIMIT) });
 		const page = await read<Wire['AssetRunFollow']>(`${runPath(scope, id)}/follow?${query}`);
+		const eventsBefore = h.eventsAfter;
 		for (const e of page.events) {
 			if (e.storage_id <= h.eventsAfter) continue;
-			h.events.push({
-				id: e.event_id,
-				runId: id,
-				type: e.event_type,
-				occurredAt: e.occurred_at,
-				nodeKey: e.node_key ?? null,
-				message: e.message ?? null,
-				outcome: e.outcome ?? null,
-				producer: e.producer ?? null
-			});
+			h.events.push({ id: e.event_id, runId: id, type: e.event_type, occurredAt: e.occurred_at, nodeKey: e.node_key ?? null, message: e.message ?? null, outcome: e.outcome ?? null, producer: e.producer ?? null });
 			h.eventsAfter = Math.max(h.eventsAfter, e.storage_id);
 		}
+		more = page.events.length >= EVENTS_LIMIT && h.eventsAfter > eventsBefore;
+		const outputBefore = h.outputFrom;
 		if (page.output.state === 'read') {
 			for (const row of page.output.page.rows) {
 				if (row.kind !== 'line') continue;
 				const line = row.line;
 				if (line.number < h.outputFrom) continue;
-				h.lines.push({
-					runId: id,
-					invocationId: id,
-					stream: line.stream,
-					at: line.at,
-					text: line.text,
-					error: false,
-					nodeKey: line.node_key === 'run' ? null : line.node_key
-				});
+				h.lines.push({ runId: id, invocationId: id, stream: line.stream, at: line.at, text: line.text, error: false, nodeKey: line.node_key === 'run' ? null : line.node_key });
 				h.outputFrom = Math.max(h.outputFrom, line.number + 1);
 			}
+			const next = page.output.page.next;
+			if (next != null && next > h.outputFrom) h.outputFrom = next;
+			// Only a page that moved the cursor on can have one after it.
+			more ||= next != null && h.outputFrom > outputBefore;
 		}
-		h.events = [...h.events];
-		h.lines = [...h.lines];
-		h.ended = ended;
 	}
+	h.events = [...h.events];
+	h.lines = [...h.lines];
+	// A run that had ended when this read began can't change: once read to its end, it isn't read again.
+	h.ended = ended;
 }
 
 /** The run page's calls on `dgn server`. */

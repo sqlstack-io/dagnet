@@ -10,7 +10,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
-/// `runs` with the name each one's snapshot was published under, the generation of it the run builds, and the one it was queued on when it moved to a newer one.
+/// `runs` with the name each one's snapshot was published under, the generation of it the run builds, and the one it was queued on when it moved to a newer one; a move event's payload comes back parsed from SQLite's JSON column and as text from PostgreSQL's TEXT one.
 pub(crate) async fn with_generations(
     transaction: ControlTransaction,
     mut runs: Vec<AssetRunRecord>,
@@ -37,8 +37,10 @@ pub(crate) async fn with_generations(
     let mut queued_on: BTreeMap<Uuid, Uuid> = BTreeMap::new();
     let invalid = |error: serde_json::Error| ControlError::Invalid(error.to_string());
     for row in rows {
-        let payload: serde_json::Value =
-            serde_json::from_value(row["payload_json"].clone()).map_err(invalid)?;
+        let payload: serde_json::Value = match &row["payload_json"] {
+            serde_json::Value::String(text) => serde_json::from_str(text).map_err(invalid)?,
+            other => other.clone(),
+        };
         queued_on.insert(
             serde_json::from_value(row["run_id"].clone()).map_err(invalid)?,
             serde_json::from_value(payload["version"]["queued_snapshot_id"].clone())

@@ -52,7 +52,7 @@ pub(crate) async fn named_job(
     Ok((transaction, Some((publication.snapshot_id, job))))
 }
 
-/// The run still waiting on the same named snapshot that `request` asks for again: the same job, narrowed by the same selectors. `dgn server` runs take no variables or resources, so nothing else can tell two such requests apart. None for a request on `default`.
+/// The run still waiting on the same named snapshot that `request` asks for again: the same job, narrowed by the same selectors, at the same priority. `dgn server` runs take no variables or resources, so nothing else can tell two such requests apart. None for a request on `default`.
 pub(crate) async fn waiting_twin(
     transaction: ControlTransaction,
     request: &AssetJobRunRequest,
@@ -89,6 +89,7 @@ pub(crate) async fn waiting_twin(
         let held = pinned_at.is_some_and(|pinned_at| pinned_at > queued_at);
         if run.snapshot.as_deref() == Some(name)
             && selectors(&run.select, &run.exclude) == asked
+            && run.priority == request.priority
             && !held
         {
             return Ok((transaction, Some(run.run_id)));

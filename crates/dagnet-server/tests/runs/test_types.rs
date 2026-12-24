@@ -99,3 +99,10 @@ pub(crate) struct FakeNodes {
     pub(crate) run_id: Uuid,
     pub(crate) nodes: Vec<FakeNode>,
 }
+
+pub(crate) struct ShownGenerationsTestCase {
+    pub(crate) description: &'static str,
+    /// The generation of the name the run was queued on, when a newer one was published before it started.
+    pub(crate) queued_on: Option<i64>,
+    pub(crate) expected_generations: (Option<&'static str>, Option<i64>, Option<i64>),
+}
