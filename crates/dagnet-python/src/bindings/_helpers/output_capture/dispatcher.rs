@@ -44,21 +44,34 @@ const DEFAULT_SHUTDOWN_TIMEOUT_SECONDS: f64 = 2.0;
 
 /// The delivery thread's target, which calls the exporter from a Python frame.
 const DELIVERY_LOOP: &std::ffi::CStr = cr"
-def deliver(worker, exporter):
-    '''Export each batch until the worker stops.
+def deliver(worker, exporter, on_failure):
+    '''Export each batch until the worker stops, telling `on_failure` of each failed export.
 
     The interpreter ends a daemon thread still exporting at finalization by unwinding its stack, which aborts the
-    process if native frames are on it, so the exporter is called from here rather than from the native worker.
+    process if native frames are on it, so the exporter and the failure callback are called from here.
     '''
     try:
         while (batch := worker.next_batch()) is not None:
+            size = len(batch)
             worker.begin_export()
             try:
-                exporter.export_output(batch)
-            except BaseException as error:
-                worker.export_failed(len(batch), error)
-            else:
-                worker.export_succeeded(len(batch))
+                try:
+                    exporter.export_output(batch)
+                except BaseException as error:
+                    failure = error
+                else:
+                    failure = None
+                batch = None
+                if failure is None:
+                    worker.export_succeeded(size)
+                else:
+                    worker.export_failed(size)
+                    if on_failure is not None:
+                        try:
+                            on_failure(failure)
+                        except BaseException:
+                            pass
+                    failure = None
             finally:
                 worker.end_export()
     finally:
@@ -326,25 +339,15 @@ impl Shared {
         ))
     }
 
-    fn report_failure(&self, py: Python<'_>, error: PyErr) {
-        if let Some(callback) = &self.failure_callback {
-            drop(callback.bind(py).call1((error.value(py),)));
-        }
-    }
-
-    /// Count one delivered or failed batch, reporting a failure to the callback.
-    fn exported(&self, py: Python<'_>, size: usize, error: Option<PyErr>) -> PyResult<()> {
+    /// Count one delivered or failed batch.
+    fn exported(&self, py: Python<'_>, size: usize, failed: bool) -> PyResult<()> {
         let size = u64::try_from(size).unwrap_or(u64::MAX);
-        {
-            let _held = self.hold(py)?;
-            let mut state = self.locked()?;
-            match error {
-                None => state.queue.delivered += size,
-                Some(_) => state.queue.failed += size,
-            }
-        }
-        if let Some(error) = error {
-            self.report_failure(py, error);
+        let _held = self.hold(py)?;
+        let mut state = self.locked()?;
+        if failed {
+            state.queue.failed += size;
+        } else {
+            state.queue.delivered += size;
         }
         Ok(())
     }
@@ -378,12 +381,11 @@ impl OutputDeliveryWorker {
     }
 
     fn export_succeeded(&self, py: Python<'_>, size: usize) -> PyResult<()> {
-        self.shared.exported(py, size, None)
+        self.shared.exported(py, size, false)
     }
 
-    fn export_failed(&self, py: Python<'_>, size: usize, error: Bound<'_, PyAny>) -> PyResult<()> {
-        self.shared
-            .exported(py, size, Some(PyErr::from_value(error)))
+    fn export_failed(&self, py: Python<'_>, size: usize) -> PyResult<()> {
+        self.shared.exported(py, size, true)
     }
 
     /// Mark the worker finished and wake whoever waits for it to drain.
@@ -490,8 +492,18 @@ impl OutputCaptureDispatcher {
                 ("target", deliver_function(py)?.clone()),
                 (
                     "args",
-                    PyTuple::new(py, [worker.clone(), shared.exporter.bind(py).clone()])?
-                        .into_any(),
+                    PyTuple::new(
+                        py,
+                        [
+                            worker.clone(),
+                            shared.exporter.bind(py).clone(),
+                            shared
+                                .failure_callback
+                                .as_ref()
+                                .map_or_else(|| py.None().into_bound(py), |f| f.bind(py).clone()),
+                        ],
+                    )?
+                    .into_any(),
                 ),
                 ("name", object(py, host().output_thread_name)?),
                 ("daemon", object(py, true)?),
