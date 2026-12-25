@@ -192,6 +192,9 @@
 					<td>
 						{#if n.kind === 'source'}
 							<RelativeTime value={n.sourceFreshness?.loadedAt ? `loaded ${formatAgo(n.sourceFreshness.loadedAt, host.now)}` : '—'} exact={formatStamp(n.sourceFreshness?.loadedAt)} />
+						{:else if host.built?.(n)}
+							{@const built = host.built(n)!}
+							<RelativeTime value={formatAgo(built.at, host.now)} exact={built.title} />
 						{:else if n.statusAt}
 							<RelativeTime value={formatAgo(n.statusAt, host.now)} exact={host.builtTitle?.(n) ?? formatStamp(n.statusAt)} />
 						{:else}<span class="muted">Never</span>{/if}
