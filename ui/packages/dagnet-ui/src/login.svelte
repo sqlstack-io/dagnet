@@ -1,12 +1,15 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { onMount } from 'svelte';
 
-	let { brand = { name: 'Dagnet' }, keysOnly, loginWithPassword, onSignedIn }: {
+	let { brand = { name: 'Dagnet' }, keysOnly, loginWithPassword, onSignedIn, after }: {
 		brand?: { name: string; logos?: { light: string; dark: string } };
 		keysOnly: () => Promise<boolean>;
 		loginWithPassword: (username: string, password: string) => Promise<'ok' | 'rejected' | 'throttled' | 'unavailable'>;
 		onSignedIn: () => void;
+		/** Below the form, such as a link to the pages anyone may read. */
+		after?: Snippet;
 	} = $props();
 
 	let username = $state('');
@@ -63,5 +66,6 @@
 			{#if problem}<p class="text-[12.5px]" style:color="var(--sb-error)" role="alert">{problem}</p>{/if}
 			<Button type="submit" variant="default" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
 		{/if}
+		{@render after?.()}
 	</form>
 </div>
