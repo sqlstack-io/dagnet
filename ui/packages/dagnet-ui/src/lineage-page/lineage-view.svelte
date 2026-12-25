@@ -59,7 +59,7 @@
 		/** The selected node's facts below its dependencies. */
 		after?: Snippet<[string]>;
 		/** Beside the details panel, such as SQLBuild's SQL viewer. */
-		drawer?: Snippet;
+		drawer?: Snippet<[(name: string) => void]>;
 		/** Whether the drawer shows, which narrows the graph. */
 		drawerOpen?: boolean;
 	} = $props();

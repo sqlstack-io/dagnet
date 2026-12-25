@@ -50,7 +50,8 @@
 		detail: Snippet<[string]>;
 		/** The selected node's facts below its dependencies, such as SQLBuild's Definition. */
 		after?: Snippet<[string]>;
-		drawer?: Snippet;
+		/** Beside the panel, given the panel's `onref` to select a node it names. */
+		drawer?: Snippet<[(name: string) => void]>;
 	} = $props();
 
 	const primary = $derived(selected[0]);
@@ -77,7 +78,7 @@
 	}
 </script>
 
-{@render drawer?.()}
+{@render drawer?.(onref)}
 <!-- inspector (resizable) -->
 {#if open}
 <div class="inspector-panel relative shrink-0" style:width="{width}px" class:select-none={inspectorDragging}>
