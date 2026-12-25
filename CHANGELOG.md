@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/sqlstack-io/dagnet/compare/v0.14.1...v0.15.0) (2026-12-25)
+
+
+### Features
+
+* overview, nodes, health, selection and settings pages in the app ([#65](https://github.com/sqlstack-io/dagnet/issues/65)) ([2a9cf79](https://github.com/sqlstack-io/dagnet/commit/2a9cf795d303b95ce8105b0448376a8fd6defbc6))
+
 ## [0.14.1](https://github.com/sqlstack-io/dagnet/compare/v0.14.0...v0.14.1) (2026-12-25)
 
 
