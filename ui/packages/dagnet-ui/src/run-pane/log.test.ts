@@ -4,7 +4,8 @@ import { skipCauses } from '../run-drawers/skips';
 import { inTimeOrder, runLog, type LogBudget, type LogEvent, type LogLine, type LogPart, type RunLog } from './log';
 
 // A neutral app's log: each event a line named by its type, a node's line its status, its skip and how many events
-// it took in; `step_*` events report a step of a node's work by their `step`.
+// it took in; `step_*` events report a step of a node's work by their `step`, and a check naming a failed step's
+// `step` stands for that step's line.
 type Event = LogEvent & { level: RunEventLevel; step?: string | null };
 const { logParts } = runLog<Event, RunNode, LogLine, null>({
 	work: null,
@@ -13,7 +14,7 @@ const { logParts } = runLog<Event, RunNode, LogLine, null>({
 	nodeLine: (n, events, skip, at) => ({ id: `node-${n.runId}-${n.nodeKey}`, runId: n.runId, at, nodeKey: n.nodeKey, level: n.status === 'failed' ? 'error' : 'info', category: 'nodes', text: [n.nodeKey, n.status, skip, `${events.length} events`].filter(Boolean).join(' · '), title: n.status, tone: '', stream: null, pinned: false, node: n }),
 	stepOf: (e) => (e.type.startsWith('step_') ? (e.step ?? null) : undefined),
 	stepFailed: (e) => e.type === 'step_failed',
-	covers: () => null
+	covers: (e) => (e.type === 'check_failed' ? (e.step ?? null) : null)
 });
 
 type Log = RunLog<Event, null>;
@@ -63,6 +64,17 @@ describe('the run log in parts', () => {
 		expect(keys(logParts(logs, { nodes: [b, a, c], skipCause: why }, new Map()))).toEqual(['asset:c', 'asset:b', 'asset:a']);
 	});
 
+	it("shows a failed step no node took as its own line until a check stands for it, then only the check", () => {
+		const failed = event('f', '2026-11-30T10:00:01Z', { type: 'step_failed', step: 'load' });
+		const check = event('c', '2026-11-30T10:00:02Z', { type: 'check_failed', step: 'load', level: 'error' });
+		const logs = (...events: Event[]): Log[] => [{ id: 'run', events, logs: [], output: [] }];
+		const texts = (parts: LogLine[][]) => inTimeOrder(parts).map((l) => l.text);
+		const held = new Map<string, Part>();
+		expect(texts(logParts(logs(failed), { nodes: [], skipCause: () => null }, held))).toEqual(['step_failed']);
+		expect(texts(logParts(logs(failed, check), { nodes: [], skipCause: () => null }, held))).toEqual(['check_failed']);
+		expect(texts(logParts(logs(failed, check), { nodes: [], skipCause: () => null }, new Map()))).toEqual(['check_failed']);
+	});
+
 	it('brings each part up to date as a live run moves, as building it afresh would', () => {
 		// A run as it streams: events and printed lines added, nodes moving, failing and skipped, and a job taking the
 		// group's own rows. After each update every part holds what a part built from nothing holds.
@@ -86,10 +98,13 @@ describe('the run log in parts', () => {
 			const runId = pick(runs);
 			const keys = nodes.filter((n) => n.runId === runId).map((n) => n.nodeKey);
 			if (r < 0.35) {
-				const type = pick(['node_started', 'node_finished', 'step_started', 'step_failed', 'node_log', 'invocation_started', 'queued'] as const);
-				const nodeKey = keys.length && rnd() < 0.7 ? pick(keys) : rnd() < 0.5 ? null : 'asset:elsewhere';
-				const e = event(`e${step}`, time(step + Math.floor(rnd() * 3)), { runId, nodeKey, type, level: rnd() < 0.2 ? 'error' : 'info', step: type.startsWith('step_') ? `s${Math.floor(rnd() * 4)}` : undefined });
+				const type = pick(['node_started', 'node_finished', 'step_started', 'step_failed', 'node_log', 'invocation_started', 'queued', 'check_failed'] as const);
 				const log = logs.get(runId)!;
+				// A check stands for a step that failed in its run, so it often takes back a line already shown.
+				const failed = log.events.filter((f) => f.type === 'step_failed').map((f) => f.step!);
+				const stepKey = type === 'check_failed' && failed.length ? pick(failed) : `s${Math.floor(rnd() * 12)}`;
+				const nodeKey = type !== 'check_failed' && keys.length && rnd() < 0.7 ? pick(keys) : rnd() < 0.5 ? null : 'asset:elsewhere';
+				const e = event(`e${step}`, time(step + Math.floor(rnd() * 3)), { runId, nodeKey, type, level: rnd() < 0.2 ? 'error' : 'info', step: type.startsWith('step_') || type === 'check_failed' ? stepKey : undefined });
 				if (type === 'node_log') log.logs = [...log.logs, e];
 				else log.events.push(e);
 			} else if (r < 0.65 && nodes.length) {

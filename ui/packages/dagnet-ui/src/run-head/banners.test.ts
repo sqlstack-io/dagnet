@@ -128,6 +128,6 @@ describe('the banner of a cancel the worker is still answering', () => {
 		} as unknown as RunDetail;
 		const text = bannersFor(detail, now).find((b) => b.key === 'cancel')?.body[0].text;
 		expect(text).toMatch(/^Stopping: its running steps were told to stop 1m ago\. Force stop in .+ if it's still running\.$/);
-		expect(shared.cancelWords(detail.cancel!, now, 'running queries were cancelled')).toMatch(/^Stopping: running queries were cancelled 1m ago\./);
+		expect(shared.cancelWords(detail.cancel!, now, 'running tasks were told to stop')).toMatch(/^Stopping: running tasks were told to stop 1m ago\./);
 	});
 });

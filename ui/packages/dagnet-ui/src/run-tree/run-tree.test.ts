@@ -158,13 +158,13 @@ describe('runTree', () => {
 		// 50 nodes in python/assets/shop: 30 in a declared group `orders`, 20 plain; and 10 files outside the asset root.
 		const grouped = Array.from({ length: 30 }, (_, i) => node('mix', `ord_${i}`, 'success', 1, 2));
 		const plain = Array.from({ length: 20 }, (_, i) => node('mix', `shop_${i}`, 'success', 1, 2));
-		const seeds = Array.from({ length: 10 }, (_, i) => ({ ...node('mix', `seed_${i}`, 'success', 1, 2), nodeKey: `file:seed_${i}` }) as RunNode);
+		const files = Array.from({ length: 10 }, (_, i) => ({ ...node('mix', `file_${i}`, 'success', 1, 2), nodeKey: `file:file_${i}` }) as RunNode);
 		const mixCatalog = new Map<string, File>([
 			...grouped.map((n) => [n.nodeKey, file(n.nodeKey, 'python/assets/shop/x.py', 'orders')] as const),
 			...plain.map((n) => [n.nodeKey, file(n.nodeKey, 'python/assets/shop/x.py')] as const),
-			...seeds.map((n) => [n.nodeKey, file(n.nodeKey, 'data/x.csv')] as const)
+			...files.map((n) => [n.nodeKey, file(n.nodeKey, 'data/x.csv')] as const)
 		]);
-		const [mix] = runTree([run('mix', 'mix_job', 'success')], [...grouped, ...plain, ...seeds], mixCatalog);
+		const [mix] = runTree([run('mix', 'mix_job', 'success')], [...grouped, ...plain, ...files], mixCatalog);
 		const rows = new Map(mix.children.map((r) => [r.label, r]));
 		expect([...rows.keys()].sort()).toEqual(['data', 'orders', 'shop']);
 		// `path:python/assets/shop` would take the group's 30 as well; `data` is outside the asset root.

@@ -8,9 +8,9 @@ describe('the command line', () => {
 	it('splits a command into the words a POSIX shell passes, so it pastes unchanged between a terminal and the page', () => {
 		// Each line's words as `sh -c "printf '%s\0' <line>"` passes them.
 		const lines: [string, string[]][] = [
-			[`build --vars '{"source_schema": "STAGING"}'`, ['build', '--vars', '{"source_schema": "STAGING"}']],
-			[`build --vars {"source_schema": "STAGING"}`, ['build', '--vars', '{source_schema:', 'STAGING}']],
-			[`build --vars {"source_schema":"STAGING"}`, ['build', '--vars', '{source_schema:STAGING}']],
+			[`build --vars '{"region": "EU"}'`, ['build', '--vars', '{"region": "EU"}']],
+			[`build --vars {"region": "EU"}`, ['build', '--vars', '{region:', 'EU}']],
+			[`build --vars {"region":"EU"}`, ['build', '--vars', '{region:EU}']],
 			[`build --vars "{\\"day\\": 7, \\"path\\": \\"a\\\\\\\\b\\"}" orders`, ['build', '--vars', '{"day": 7, "path": "a\\\\b"}', 'orders']],
 			[`build --vars 'region=eu west' --vars=day=7 --vars tags='["a", "b"]'`, ['build', '--vars', 'region=eu west', '--vars=day=7', '--vars', 'tags=["a", "b"]']],
 			[`build it\\'s a\\ b '' "" "x"'y'z "a\\$b\\q"`, ['build', "it's", 'a b', '', '', 'xyz', 'a$b\\q']],
@@ -199,16 +199,16 @@ describe('changed build counts', () => {
 		expect(changedBuildCounts(4, { generation: 3, neverBuilt: ['asset:regions'], changed: [], downstream: [], failing: null })).toEqual({ changed: 0, neverBuilt: 1, downstream: 0, failing: null });
 	});
 
-	it('keeps the planned count of a plan with models it couldn\'t plan, with them as the tooltip', () => {
+	it('keeps the planned count of a plan with assets it couldn\'t plan, with them as the tooltip', () => {
 		const counts = changedBuildCounts(4, { generation: 3, neverBuilt: [], changed: ['asset:totals'], downstream: [], failing: "Can't plan 1 asset: orders: full_refresh false" });
 		expect(counts).toEqual({ changed: 1, neverBuilt: 0, downstream: 0, failing: "Can't plan 1 asset: orders: full_refresh false" });
 		expect(changedBuildLabel(counts, 'bar').tooltip).toBe("Plan failing: Can't plan 1 asset: orders: full_refresh false");
 	});
 
 	it('shows no planned count while the location\'s plan is failing, and gives the reason as the tooltip', () => {
-		const counts = changedBuildCounts(4, { generation: 3, neverBuilt: [], changed: [], downstream: [], failing: 'Model orders cannot plan a full rebuild' });
-		expect(counts).toEqual({ changed: 4, neverBuilt: 0, downstream: null, failing: 'Model orders cannot plan a full rebuild' });
-		expect(changedBuildLabel(counts, 'bar')).toEqual({ label: 'Build 4 changed', extra: null, tooltip: 'Plan failing: Model orders cannot plan a full rebuild' });
+		const counts = changedBuildCounts(4, { generation: 3, neverBuilt: [], changed: [], downstream: [], failing: 'Asset orders cannot plan a full rebuild' });
+		expect(counts).toEqual({ changed: 4, neverBuilt: 0, downstream: null, failing: 'Asset orders cannot plan a full rebuild' });
+		expect(changedBuildLabel(counts, 'bar')).toEqual({ label: 'Build 4 changed', extra: null, tooltip: 'Plan failing: Asset orders cannot plan a full rebuild' });
 	});
 });
 

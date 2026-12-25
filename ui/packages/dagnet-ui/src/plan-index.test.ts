@@ -5,15 +5,15 @@ const head = ['--- previous', '+++ current', '@@ -1,3 +1,3 @@'];
 
 describe('whitespace-only changes', () => {
 	it('labels a diff that only moves whitespace', () => {
-		expect(whitespaceOnly([...head, '-select id,  name', '-from orders', '+select id,', '+    name from orders'])).toBe(true);
+		expect(whitespaceOnly([...head, '-rows = read("orders",  limit=10)', '-return rows', '+rows = read("orders",', '+    limit=10) return rows'])).toBe(true);
 	});
 
 	it("doesn't label a change of case: it's a change", () => {
-		expect(whitespaceOnly([...head, '-select id from orders', '+SELECT id FROM orders'])).toBe(false);
+		expect(whitespaceOnly([...head, '-return read("orders")', '+return Read("Orders")'])).toBe(false);
 	});
 
 	it("doesn't label a change of what it reads", () => {
-		expect(whitespaceOnly([...head, '-select id from orders', '+select id from orders_v2'])).toBe(false);
+		expect(whitespaceOnly([...head, '-return read("orders")', '+return read("orders_v2")'])).toBe(false);
 	});
 
 	it('counts the changed lines, not the diff headers', () => {

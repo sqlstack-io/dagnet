@@ -19,7 +19,7 @@ describe('a refused command', () => {
 	});
 
 	it('reads only its own binary as a coded refusal', () => {
-		expect(refusalOf('sqb build: error[C900]: unrecognized arguments: --zz', null)).toMatchObject({ code: null, text: 'sqb build: error[C900]: unrecognized arguments: --zz' });
+		expect(refusalOf('other build: error[C900]: unrecognized arguments: --zz', null)).toMatchObject({ code: null, text: 'other build: error[C900]: unrecognized arguments: --zz' });
 	});
 
 	it('says an unknown selector name as what nothing matches, once the word is known', () => {

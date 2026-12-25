@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { rankMatches, selectorSuggestions, type Vocabulary } from './selector-suggest';
 
-// A neutral host's selector types: two with values, one without.
+// A neutral host's selector types: three with values, one without.
 const { suggest, nothingMatches, SELECTOR_HINTS, VALUES_OF } = selectorSuggestions<'tags' | 'kinds' | 'checks'>([
 	{ type: 'tag', hint: 'nodes with a tag', values: { list: 'tags', group: 'Tags' } },
 	{ type: 'kind', hint: 'every node of one kind', values: { list: 'kinds', group: 'Kinds' } },
