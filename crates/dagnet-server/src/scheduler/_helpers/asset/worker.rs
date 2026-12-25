@@ -78,6 +78,7 @@ impl SupervisedWorker for AssetWorker {
             exit: None,
             forced: false,
             killed: false,
+            told: Default::default(),
         }
     }
     fn worker(&mut self) -> StoppingWorker<'_> {
@@ -249,6 +250,12 @@ impl SupervisedWorker for AssetWorker {
         self.claim
             .progress(session, Some(result), &reason, &outcomes)
             .await
+    }
+    async fn report_progress(
+        &mut self,
+        session: (&ControlStore, &SchedulerLease),
+    ) -> Result<(), ControlError> {
+        self.project_told(session).await
     }
     async fn record_signal(
         &self,

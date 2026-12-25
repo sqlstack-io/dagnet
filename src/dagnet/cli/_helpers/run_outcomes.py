@@ -2,6 +2,8 @@
 
 import json
 import os
+from collections.abc import Callable
+from threading import Lock
 from typing import TextIO
 
 from dagnet.cli.constants import UPSTREAM_OUTCOMES, UPSTREAM_VERDICTS
@@ -37,6 +39,21 @@ def record_outcomes(
     if report is not None:
         with report:
             json.dump(outcomes, report)
+
+
+def node_reporter(report: TextIO | None) -> Callable[[str, str | None], None]:
+    """Tell the supervisor each node's start (status None) and finish as they happen, one JSON line each, before the outcomes."""
+    if report is None:
+        return lambda key, status: None
+    lock: Lock = Lock()
+
+    def write(key: str, status: str | None) -> None:
+        line: dict[str, str] = {"started": key} if status is None else {"finished": key, "status": status}
+        with lock:
+            report.write(json.dumps(line) + "\n")
+            report.flush()
+
+    return write
 
 
 def worker_report() -> TextIO:

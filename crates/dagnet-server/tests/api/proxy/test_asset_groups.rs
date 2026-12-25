@@ -1,26 +1,11 @@
-use crate::proxy::groups::{end, graph};
-use crate::proxy::{helpers::owner, test_types::AssetGroupTestCase};
+use crate::proxy::groups::{Published, end};
+use crate::proxy::test_types::AssetGroupTestCase;
 use crate::{
-    location_helpers::create_location,
     store_helpers::{close_test_store, migrate_store, open_test_store, run},
     store_test_types::Backend,
 };
-use axum::{
-    body::{Body, to_bytes},
-    http::Request,
-};
-use chrono::{Duration, Utc};
-use dagnet_auth::access::main::people::bootstrap_user::bootstrap_user;
-use dagnet_auth::credentials::models::AuditContext;
-use dagnet_auth::credentials::{main::tokens::issue_token::issue_token, models::CredentialScope};
-use dagnet_core::digest::main::sha256_hex::sha256_hex;
-use dagnet_server::api::{
-    main::transport::publication_routes::publication_routes,
-    models::{MachineRelease, PublicationGrant, PublicationStore},
-};
 use dagnet_server::launchers::models::LauncherScope;
 use dagnet_server::launchers::types::SupervisedWorker;
-use dagnet_server::run_output::main::open_output_store::open_output_store;
 use dagnet_server::runs::main::requests::member_retry_in::member_retry_in;
 use dagnet_server::runs::models::{RerunRequest, RetryMemberRequest, RetryMemberScope, RunOutcome};
 use dagnet_server::scheduler::main::rerun_person_run::rerun_person_run;
@@ -31,7 +16,6 @@ use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::read_records::read_records;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
-use tower::ServiceExt;
 use uuid::Uuid;
 
 #[test]
@@ -58,93 +42,11 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
             };
             let store = &fixture.store;
             migrate_store(store).await.expect("migrate");
-            let context = AuditContext {
-                actor: "orders-admin".into(),
-                granting_role: "admin".into(),
-                request_id: Uuid::now_v7(),
-                ip_address: None,
-            };
-            let administrator = bootstrap_user(store, &context, "orders-admin")
-                .await
-                .expect("administrator");
-            let location_id = create_location(store, "orders", "orders-admin")
-                .await
-                .expect("location");
-            let token = issue_token(
-                store,
-                &owner(),
-                CredentialScope::Location { location_id },
-                Utc::now() + Duration::hours(1),
-            )
-            .await
-            .expect("token");
-            let root = tempfile::tempdir().expect("artifacts");
-            let objects = open_output_store(format!("file://{}", root.path().display()), None)
-                .expect("objects");
-            let release = MachineRelease {
-                product: "DagNet",
-                header: "x-dagnet-version",
-                version: || Some("test"),
-            };
-            let targets = [(
-                "dev".into(),
-                PublicationStore {
-                    objects,
-                    allow_named_snapshots: false,
-                },
-            )];
-            let routes = publication_routes(store, release, std::sync::Arc::new(targets.into()))
-                .with_state(store.clone());
-            let send = async |request: Request<Body>| {
-                let response = routes.clone().oneshot(request).await.expect("route");
-                let status = response.status().as_u16();
-                let bytes = to_bytes(response.into_body(), 65536).await.expect("body");
-                (
-                    status,
-                    serde_json::from_slice::<Value>(&bytes).expect("JSON reply"),
-                )
-            };
-            let submit =
-                format!("/api/v1/locations/{location_id}/targets/dev/snapshots/default/requests");
-            let grant = PublicationGrant {
-                location_id,
-                target: "dev".into(),
-                scheduled: true,
-            };
-            let digest = sha256_hex(b"orders");
-            let uploaded = send(
-                Request::put(format!(
-                    "/api/v1/locations/{location_id}/targets/dev/snapshots/default/bundles/{digest}/6"
-                ))
-                .extension(grant.clone())
-                .body(Body::from("orders"))
-                .expect("request"),
-            )
-            .await;
-            assert_eq!(uploaded, (200, json!(true)));
-            let source = json!({"code_hash":digest,"env_hash":"b".repeat(64),"size":6,"uri":"file:///ignored","dirty":false});
+            let setup = Published::new(store).await;
+            let (location_id, context, administrator) =
+                (setup.location_id, &setup.context, setup.administrator);
             let group = json!({"description":"Nightly","jobs":["orders_only_job","counted_job"]});
-            let publish = async |declared: &Value| {
-                let (status, id) = send(
-                    Request::post(&submit)
-                        .header("content-type", "application/json")
-                        .extension(grant.clone())
-                        .body(Body::from(source.to_string()))
-                        .expect("request"),
-                )
-                .await;
-                assert_eq!(status, 200, "{}: {id}", test_case.description);
-                send(
-                    Request::post(format!("{submit}/{}", id.as_str().expect("id")))
-                        .header("authorization", format!("Bearer {}", token.bearer))
-                        .header("x-dagnet-version", "test")
-                        .header("content-type", "application/json")
-                        .body(Body::from(graph(declared).to_string()))
-                        .expect("request"),
-                )
-                .await
-                .1
-            };
+            let publish = async |declared: &Value| setup.publish(declared).await;
             let mut published = Vec::new();
             for declared in [
                 json!({"description":"Nightly","jobs":["orders_only_job","missing_job"]}),
@@ -234,7 +136,7 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
             };
             for expected in [true, false] {
                 let (transaction, created) =
-                    member_retry_in::<AssetRunHost>(store, (&context, administrator), &retry)
+                    member_retry_in::<AssetRunHost>(store, (context, administrator), &retry)
                         .await
                         .expect("retry the member");
                 commit(transaction).await.expect("commit the retry");
@@ -305,7 +207,7 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
                 priority: 0,
                 nodes: Vec::new(),
             };
-            rerun_person_run(store, (&context, administrator), &rerun)
+            rerun_person_run(store, (context, administrator), &rerun)
                 .await
                 .expect("rerun a member of the ended group");
             let alone = claim().await.expect("the rerun starts on its own");

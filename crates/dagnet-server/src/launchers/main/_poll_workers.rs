@@ -79,11 +79,17 @@ async fn inspect_worker<C: SupervisedWorker>(
     }
     let worker = claim.worker();
     if !worker.exited && worker.child.is_some() {
+        if let Some(lease) = lease
+            && !state.status.is_terminal()
+        {
+            claim.report_progress((store, lease)).await?;
+        }
         return Ok(false);
     }
     if !state.status.is_terminal() {
         let Some(lease) = lease else { return Ok(false) };
         claim.report_launch(store, Some(lease)).await?;
+        claim.report_progress((store, lease)).await?;
         claim
             .report_end((store, lease), &state, UNREPORTED_END_KEYS[0])
             .await?;

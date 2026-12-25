@@ -44,5 +44,7 @@ mod oidc_helpers;
 #[path = "oidc/test_types.rs"]
 mod oidc_test_types;
 mod test_anonymous;
+#[path = "test_live_report.rs"]
+mod test_live_report;
 mod test_oidc;
 mod test_oidc_groups;

@@ -68,4 +68,11 @@ pub trait SupervisedWorker: Send + Sized {
         state: &RunObservation,
         event: &str,
     ) -> impl Future<Output = Result<(), ControlError>> + Send;
+    /// What the running worker has told since the last poll, such as each node's start and finish; nothing unless the worker tells as it goes.
+    fn report_progress(
+        &mut self,
+        _session: (&ControlStore, &SchedulerLease),
+    ) -> impl Future<Output = Result<(), ControlError>> + Send {
+        async { Ok(()) }
+    }
 }

@@ -368,6 +368,19 @@ pub struct AssetWorker {
     pub(crate) exit: Option<dagnet_cli::workers::models::WorkerExit>,
     pub(crate) forced: bool,
     pub(crate) killed: bool,
+    /// What the worker's report has told so far, read while the worker runs.
+    pub(crate) told: ReportProgress,
+}
+
+/// How far the server has read a worker's report, and the node starts and finishes it projected from it.
+#[derive(Debug, Default)]
+pub struct ReportProgress {
+    /// The bytes read, up to the end of the last whole line.
+    pub(crate) read: u64,
+    pub(crate) started: std::collections::BTreeSet<String>,
+    pub(crate) finished: std::collections::BTreeMap<String, crate::runs::models::RunOutcome>,
+    /// Why the report stopped being read: a line that breaks its rules. The run fails with it.
+    pub(crate) broken: Option<&'static str>,
 }
 
 /// A person asks `dgn server` to run a published job now; the server resolves the selectors, never the caller.
@@ -565,6 +578,13 @@ pub enum AssetChange {
         reason: String,
         #[serde(default)]
         reason_code: Option<crate::runs::models::RunReasonCode>,
+    },
+    /// The worker started building the node; its finish follows.
+    NodeStarted {
+        node_key: String,
+    },
+    CheckStarted {
+        node_key: String,
     },
     NodeFinished {
         node_key: String,

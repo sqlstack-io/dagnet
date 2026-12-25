@@ -53,7 +53,21 @@ impl AssetClaim {
             (
                 async |tx| Ok(tx),
                 async |tx, _, _| {
-                    let tx = self.project_outcomes(tx, nodes).await?;
+                    let mut tx = self.project_outcomes(tx, nodes).await?;
+                    if let Some(result) = outcome {
+                        // A check the worker started and never finished ends as a running node does when its run ends.
+                        let now = tx.now;
+                        (tx, _) = query(
+                            tx,
+                            "UPDATE {prefix}run_nodes SET status=$2, ended_at=$3 WHERE run_id=$1 AND kind='check' AND status='running'",
+                            vec![
+                                Parameter::Id(run),
+                                Parameter::Text(if result == RunOutcome::Cancelled { "cancelled" } else { "failed" }.into()),
+                                Parameter::Time(now),
+                            ],
+                        )
+                        .await?;
+                    }
                     let (mut tx, ids) =
                         append(tx, vec![((run, id), kind, json!({"change":change}))]).await?;
                     let cursor = ids[0];

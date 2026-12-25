@@ -1,4 +1,4 @@
-//! The child writes only terminal statuses to a private file. Treat its contents as untrusted.
+//! The child writes each node's start and finish, then the terminal statuses, to a private file. Treat its contents as untrusted.
 use crate::runs::models::RunOutcome;
 use crate::scheduler::_helpers::asset::events::append;
 use crate::scheduler::models::{AssetClaim, AssetWorker};
@@ -16,6 +16,9 @@ use uuid::Uuid;
 
 impl AssetWorker {
     pub(super) fn outcomes(&mut self) -> Result<BTreeMap<String, RunOutcome>, &'static str> {
+        if let Some(broken) = self.told.broken {
+            return Err(broken);
+        }
         let report = self.report.as_mut().ok_or("Missing worker report")?;
         report.rewind().map_err(|_| "Unreadable worker report")?;
         let selection = &self.claim.request.selection;
@@ -24,9 +27,43 @@ impl AssetWorker {
             .map(|key| 6 * key.len() + 20)
             .sum::<usize>()
             + 2;
+        // At most a start and a finish line per node, then the outcomes; a report from a worker that predates the lines is the outcomes alone.
+        let lines = 2 * selection.len() * (super::live_report::longest_line(selection) + 1);
+        let mut bytes = Vec::new();
+        report
+            .take((lines + limit + 1) as u64)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "Unreadable worker report")?;
+        let last = bytes
+            .iter()
+            .rposition(|b| *b == b'\n')
+            .map_or(0, |at| at + 1);
+        let (mut started, mut finished) = (Default::default(), BTreeMap::new());
+        for line in bytes[..last].split_inclusive(|b| *b == b'\n') {
+            match super::live_report::told_line(
+                &line[..line.len() - 1],
+                selection,
+                (&started, &finished),
+            )? {
+                super::live_report::Told::Started(key) => {
+                    started.insert(key);
+                }
+                super::live_report::Told::Finished(key, status) => {
+                    finished.insert(key, status);
+                }
+            }
+        }
+        if bytes.len() - last > limit {
+            return Err("Invalid worker report");
+        }
         let nodes: BTreeMap<String, RunOutcome> =
-            serde_json::from_reader(report.take(limit as u64))
-                .map_err(|_| "Invalid worker report")?;
+            serde_json::from_slice(&bytes[last..]).map_err(|_| "Invalid worker report")?;
+        if finished
+            .iter()
+            .any(|(key, status)| nodes.get(key) != Some(status))
+        {
+            return Err("Worker results do not match what it reported");
+        }
         (nodes.keys().eq(selection.iter())
             && nodes.values().all(|value| {
                 matches!(
@@ -68,7 +105,7 @@ impl AssetClaim {
                 )
                 .await?;
             }
-            (tx,_)=query(tx,"UPDATE {prefix}run_nodes SET status=$3,kind=$4,ended_at=$5,finished_storage_id=$6,changed_storage_id=$6 WHERE run_id=$1 AND node_key=$2 AND status='pending'",vec![Parameter::Id(run),Parameter::Text(key.clone()),Parameter::Text(status.as_str().into()),Parameter::Text(if check {"check"}else{"node"}.into()),Parameter::Time(now),Parameter::Integer(ids[0])]).await?;
+            (tx,_)=query(tx,"UPDATE {prefix}run_nodes SET status=$3,kind=$4,ended_at=$5,finished_storage_id=$6,changed_storage_id=$6 WHERE run_id=$1 AND node_key=$2 AND status IN ('pending','running')",vec![Parameter::Id(run),Parameter::Text(key.clone()),Parameter::Text(status.as_str().into()),Parameter::Text(if check {"check"}else{"node"}.into()),Parameter::Time(now),Parameter::Integer(ids[0])]).await?;
         }
         Ok(tx)
     }
