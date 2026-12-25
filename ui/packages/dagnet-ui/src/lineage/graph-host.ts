@@ -1,12 +1,15 @@
 // What the graph's cards read of the page they sit on, set once by the view that draws the graph.
 
 import { getContext, setContext } from 'svelte';
+import type { CatalogVocabulary } from '../catalog/vocabulary';
 
 export type GraphHost = {
 	/** The page clock, for "built 2h ago". */
 	readonly now: number;
 	/** A link inside the app. */
 	to(path: string): string;
+	/** The product's node icons, by `CatalogNode.icon`, as the cards draw them. */
+	icons: CatalogVocabulary['icons'];
 };
 
 const KEY = Symbol('graph-host');

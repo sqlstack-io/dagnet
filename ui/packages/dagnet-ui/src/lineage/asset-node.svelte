@@ -1,21 +1,7 @@
 <script lang="ts">
 	import GitCompareIcon from '@lucide/svelte/icons/git-compare';
+	import Columns3 from '@lucide/svelte/icons/columns-3';
 	import { Handle, Position, type NodeProps } from '@xyflow/svelte';
-	import {
-		Database,
-		Table2,
-		Eye,
-		ChartGantt,
-		FunctionSquare,
-		Sprout,
-		Download,
-		GitMerge,
-		Repeat,
-		Columns3,
-		Package,
-		TableProperties,
-		type Icon as IconType
-	} from '@lucide/svelte';
 	import { nodeFields } from './node-fields.svelte';
 	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { graphHost } from './graph-host';
@@ -88,23 +74,9 @@
 		upstream: 'Stale · changed (upstream): an upstream definition changed since the last build',
 		behind: 'Stale · behind: upstream has newer data than the last build'
 	};
-	const icons: Record<string, typeof IconType> = {
-		source: Database,
-		loader: Download,
-		seed: Sprout,
-		view: Eye,
-		table: Table2,
-		merge: GitMerge,
-		delete_insert: Repeat,
-		microbatch: ChartGantt,
-		asset: Package,
-		udf: FunctionSquare,
-		table_fn: TableProperties,
-		fn: FunctionSquare
-	};
 	// No kind word on the card: the icon tells the kinds and incremental strategies apart, and the full
 	// materialization is in the tooltip and the side panel.
-	const Glyph = $derived(icons[d.icon ?? ''] ?? Table2);
+	const Glyph = $derived(graph.icons[d.icon ?? ''] ?? graph.icons.default);
 	// Zoomed out to the name-only stage, the name is fitted to the card at its enlarged size: a
 	// discovered step's shared prefix gives way first, any other name loses its end.
 	const tails = getContext<CompactTails | undefined>(COMPACT_TAILS);

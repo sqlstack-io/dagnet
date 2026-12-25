@@ -150,7 +150,9 @@
 		"./selection/state.svelte": "./src/selection/state.svelte.ts",
 		"./selection/syntax": "./src/selection/syntax.ts",
 		"./selection/types": "./src/selection/types.ts",
+		"./selection/wire": "./src/selection/wire.ts",
 		"./selection/selector-corpus.json": "./src/selection/selector-corpus.json",
+		"./lineage-page/host": "./src/lineage-page/host.ts",
 		"./*.svelte": "./src/*.svelte"
 	},
 	"dependencies": {

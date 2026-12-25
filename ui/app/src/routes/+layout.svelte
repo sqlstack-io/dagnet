@@ -25,13 +25,31 @@
 	import SquareTerminalIcon from '@lucide/svelte/icons/square-terminal';
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import WrenchIcon from '@lucide/svelte/icons/wrench';
+	import { useLayoutWorker } from '@sqlstack/dagnet-ui/lineage/graph-flow.svelte';
+	import { setGraphHost } from '@sqlstack/dagnet-ui/lineage/graph-host';
+	import LayoutWorker from '@sqlstack/dagnet-ui/lineage/layout.worker?worker';
+	import { VOCABULARY } from '$lib/catalog';
 	import { countProblems } from '$lib/health';
+	import { useNow } from '$lib/now.svelte';
+	import { startSelection } from '$lib/selection';
 	import { createResource } from '$lib/resource.svelte';
 	import { appPath, health, healthReads, PRODUCT, to } from '$lib/app';
 	import { person } from '$lib/person.svelte';
 	import { place } from '$lib/place.svelte';
 
 	let { children } = $props();
+
+	// What every page's graphs and selection bar read of the app.
+	const now = useNow();
+	setGraphHost({
+		get now() {
+			return now.value;
+		},
+		to,
+		icons: VOCABULARY.icons
+	});
+	useLayoutWorker(() => new LayoutWorker());
+	startSelection();
 
 	const path = $derived(appPath(page.url.pathname));
 	/** SQLBuild's navigation without its warehouse pages (Cost, Connections); Settings shows only the pages the person's roles let them use. */
