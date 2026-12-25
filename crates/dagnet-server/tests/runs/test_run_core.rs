@@ -176,6 +176,7 @@ fn given_a_run_reported_in_two_batches_when_the_store_clock_stands_still_then_ea
                         outcome: RunOutcome::Success,
                         reason: "the run built its node".into(),
                         reason_code: None,
+                        exit_code: None,
                     })],
                 ] {
                     change_run_batch::<FakeHost>(store, (worker, &batch), None)
