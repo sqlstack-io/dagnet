@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.1](https://github.com/sqlstack-io/dagnet/compare/v0.17.0...v0.17.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **ui:** keep layout code out of the page's scripts ([#73](https://github.com/sqlstack-io/dagnet/issues/73)) ([39e3dce](https://github.com/sqlstack-io/dagnet/commit/39e3dce7a16bc981730e970c300e9c16c6661a09))
+
 ## [0.17.0](https://github.com/sqlstack-io/dagnet/compare/v0.16.0...v0.17.0) (2026-12-25)
 
 
