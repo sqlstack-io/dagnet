@@ -1,6 +1,6 @@
 // Server status in plain words for the Locations page. Pure.
 
-import type { SchedulerInstance, SchedulerStatus } from './scheduler-types';
+import type { PlatformHealth, SchedulerInstance, SchedulerStatus } from './scheduler-types';
 import { plural } from '@sqlstack/ui-kit/counts';
 import { formatAgo, formatIn } from '@sqlstack/ui-kit/time';
 export type * from './scheduler-types';
@@ -42,4 +42,24 @@ export function schedulerWords(scheduler: SchedulerStatus, now: number): StatusW
 /** A server is live while it checked in within 90 seconds: check-ins are stamped with the start of their 30-second window and come about every 30 seconds, so a live server's newest can be just over a minute old. */
 export function replicaLive(lastSeenAt: string, now: number): boolean {
 	return now - Date.parse(lastSeenAt) < 90_000;
+}
+
+/** What the problems read reports of the scheduler, in either product's wire. */
+export type SchedulerWire = {
+	scheduler_leader: boolean;
+	scheduler_lease_expires_at?: string | null;
+	scheduler_lease_holder?: string | null;
+	scheduler_lease_epoch?: number | null;
+	servers?: { server_id: string; last_seen_at: string; scheduler?: boolean | null; version?: string | null }[];
+};
+
+/** The scheduler from the problems read: the live lease and the servers that checked in recently. Heartbeat and forwarding aren't reported. */
+export function toPlatformHealth(problems: SchedulerWire): PlatformHealth {
+	const { scheduler_lease_expires_at: expiresAt, scheduler_lease_holder: holder, scheduler_lease_epoch: epoch } = problems;
+	return {
+		scheduler: {
+			lease: problems.scheduler_leader && expiresAt && holder && epoch != null ? { holder, epoch, expiresAt } : null,
+			instances: (problems.servers ?? []).map((s) => ({ instanceId: s.server_id, version: s.version ?? null, schedulerEnabled: s.scheduler ?? null, lastSeenAt: s.last_seen_at }))
+		}
+	};
 }

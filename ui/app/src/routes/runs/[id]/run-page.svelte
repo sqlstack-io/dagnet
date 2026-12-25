@@ -5,6 +5,8 @@
 	import { page } from '$app/state';
 	import RootCauses from '@sqlstack/dagnet-ui/run-head/root-causes.svelte';
 	import RunHeader from '@sqlstack/dagnet-ui/run-head/run-header.svelte';
+	import RunCounts from '@sqlstack/dagnet-ui/run-head/run-counts.svelte';
+	import { nodeCounts } from '@sqlstack/dagnet-ui/run-head/node-counts';
 	import { runFacts } from '@sqlstack/dagnet-ui/run-head/facts';
 	import NodeDrawer from '@sqlstack/dagnet-ui/run-drawers/node-drawer.svelte';
 	import { skipCauses } from '@sqlstack/dagnet-ui/run-drawers/skips';
@@ -184,7 +186,7 @@
 					/>
 				{/if}
 			{/snippet}
-			<span class="faint">{view.nodes.length} nodes</span>
+			<RunCounts {view} counts={nodeCounts(view.countedNodes, view.active)} />
 		</RunHeader>
 	{/snippet}
 	{#snippet failure()}

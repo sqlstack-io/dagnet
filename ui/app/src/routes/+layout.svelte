@@ -26,6 +26,9 @@
 	import UsersIcon from '@lucide/svelte/icons/users';
 	import WrenchIcon from '@lucide/svelte/icons/wrench';
 	import { useLayoutWorker } from '@sqlstack/dagnet-ui/lineage/graph-flow.svelte';
+	import AccountLine from '@sqlstack/dagnet-ui/shell/account-line.svelte';
+	import ProductMark from '@sqlstack/dagnet-ui/shell/product-mark.svelte';
+	import ScopeSwitcher, { type Scope } from '@sqlstack/dagnet-ui/shell/scope-switcher.svelte';
 	import { setGraphHost } from '@sqlstack/dagnet-ui/lineage/graph-host';
 	import LayoutWorker from '@sqlstack/dagnet-ui/lineage/layout.worker?worker';
 	import { VOCABULARY } from '$lib/catalog';
@@ -38,6 +41,11 @@
 	import { place } from '$lib/place.svelte';
 
 	let { children } = $props();
+
+	/** The running DagNet release, as SQLBuild's sidebar shows its own. */
+	const toolVersion = $derived(person.bootstrap ? { text: `v${person.bootstrap.version}`, title: `${PRODUCT} ${person.bootstrap.version} · server` } : null);
+	/** A location target as the switcher lists it; `dgn server` serves one target per location. */
+	const scopeOf = (choice: { location_id: string; name: string; target: string }): Scope => ({ id: choice.location_id, name: choice.name, detail: choice.target });
 
 	// What every page's graphs and selection bar read of the app.
 	const now = useNow();
@@ -123,31 +131,17 @@
 			{#snippet sidebar()}
 				<Sidebar groups={person.bootstrap ? NAV : []} {path} {to} {counts} blocked={false} problemsTone="var(--sb-warning)" showGeneral={false} showStatus>
 					{#snippet header()}
-						<div class="flex items-center gap-2 px-2 pb-4">
-							<img src={logoForLight} alt={PRODUCT} class="h-6 w-auto dark:hidden" />
-							<img src={logoForDark} alt={PRODUCT} class="hidden h-6 w-auto dark:block" />
-						</div>
-						{#if place.choices.length > 1}
-							<label class="block px-2 pb-3 text-[12px] text-[var(--sidebar-foreground)]">
-								<span class="sr-only">Location</span>
-								<select class="w-full rounded border border-[var(--sidebar-border)] bg-transparent px-2 py-1" value={place.current?.location_id} onchange={(e) => place.choose(e.currentTarget.value)} data-testid="location-picker">
-									{#each place.choices as choice (choice.location_id)}
-										<option value={choice.location_id}>{choice.name} · {choice.target}</option>
-									{/each}
-								</select>
-							</label>
+						<ProductMark product={PRODUCT} logo={{ light: logoForLight, dark: logoForDark }} version={toolVersion} />
+						{#if place.current}
+							<ScopeSwitcher current={scopeOf(place.current)} choices={place.choices.map(scopeOf)} onchoose={(id) => place.choose(id)} />
 						{/if}
 					{/snippet}
 					{#snippet account()}
 						{#if person.bootstrap}
-							<div class="flex items-center gap-2 px-2.5 py-1.5 text-[12.5px] text-[var(--sidebar-foreground)]" data-testid="account">
-								<span class="truncate">{person.bootstrap.display_name ?? person.bootstrap.access.name}</span>
-								{#if person.signOut?.kind === 'link'}
-									<Button variant="ghost" size="sm" class="ml-auto" href={person.signOut.href}>Sign out</Button>
-								{:else if person.signOut?.kind === 'session'}
-									<Button variant="ghost" size="sm" class="ml-auto" onclick={() => person.endSession()}>Sign out</Button>
-								{/if}
-							</div>
+							<AccountLine
+								name={person.bootstrap.display_name ?? person.bootstrap.access.name}
+								signOut={person.signOut?.kind === 'link' ? { href: person.signOut.href } : person.signOut?.kind === 'session' ? { end: () => person.endSession() } : null}
+							/>
 						{:else if person.signedOut}
 							<a class="link px-2.5 py-1.5 text-[12.5px]" href={to(`/login?next=${encodeURIComponent(path + page.url.search)}`)}>Sign in</a>
 						{/if}

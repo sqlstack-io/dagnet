@@ -1,6 +1,6 @@
 <script lang="ts">
 	import ChangeFeed from '@sqlstack/dagnet-ui/change-feed.svelte';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import { PRODUCT, to } from '$lib/app';
 	import { useNow } from '$lib/now.svelte';
 	import { place } from '$lib/place.svelte';
@@ -11,7 +11,7 @@
 	const now = useNow();
 </script>
 
-<Topbar product={PRODUCT} title="Changes" />
+<Topbar title="Changes" />
 <ChangeFeed
 	{changes}
 	now={now.value}

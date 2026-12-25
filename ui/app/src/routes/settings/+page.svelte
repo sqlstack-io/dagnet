@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Settings from '@sqlstack/dagnet-ui/settings.svelte';
 	import { toServerSettings, type RetentionKey, type ServerSettingsWire } from '@sqlstack/dagnet-ui/settings';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import { PRODUCT } from '$lib/app';
 	import { useNow } from '$lib/now.svelte';
 	import { person } from '$lib/person.svelte';
@@ -30,7 +30,7 @@
 	});
 </script>
 
-<Topbar product={PRODUCT} title="Settings" />
+<Topbar title="Settings" />
 
 <Settings settings={admin ? settings : null} {user} now={now.value}>
 	{#snippet permissions()}

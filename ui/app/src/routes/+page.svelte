@@ -8,7 +8,7 @@
 	import OverviewView from '@sqlstack/dagnet-ui/overview.svelte';
 	import type { FolderRows } from '@sqlstack/dagnet-ui/overview';
 	import { runStatusLabel } from '@sqlstack/dagnet-ui/run-status';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { noun } from '@sqlstack/ui-kit/counts';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
@@ -190,7 +190,7 @@
 	}
 </script>
 
-<Topbar product={PRODUCT} title="Overview" subject={place.current?.name}>
+<Topbar title="Overview" subject={place.current?.name}>
 	<Button variant="ghost" size="icon-bar" onclick={refresh} title="Read the overview again" aria-label="Refresh"><RefreshCwIcon /></Button>
 </Topbar>
 

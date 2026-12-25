@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import CatalogList from '@sqlstack/dagnet-ui/catalog/catalog-list.svelte';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import ChoiceFilter from '@sqlstack/ui-kit/list/choice-filter.svelte';
 	import PlayIcon from '@lucide/svelte/icons/play';
@@ -58,7 +58,7 @@
 
 <CatalogList {host}>
 	{#snippet topbar({ selection, shown, narrowed })}
-		<Topbar product={PRODUCT} title="Catalog">
+		<Topbar title="Catalog">
 			<Button variant="ghost" size="icon-bar" onclick={() => catalog.refresh()} title="Read the catalog again" aria-label="Refresh"><RefreshCwIcon /></Button>
 			<span title={refusal ?? 'Open the plan for the nodes listed'}>
 				<Button size="bar" variant="default" disabled={refusal !== null} onclick={() => goto(to(planHref(narrowed ? { select: shown.map((n) => n.key).join(' '), exclude: '' } : selection)))}

@@ -4,6 +4,7 @@ import type { components } from '@sqlstack/dagnet-ui/schema';
 import { instancesOf, poolCapWarningsOf, type LocationFacts } from '@sqlstack/dagnet-ui/location-detail';
 import type { LocationRow } from '@sqlstack/dagnet-ui/locations';
 import { problemsAt, toProblems, type Problem } from '@sqlstack/dagnet-ui/problems';
+import { toPlatformHealth, type PlatformHealth } from '@sqlstack/dagnet-ui/scheduler';
 import { read } from '$lib/runs';
 import { locationKey } from '$lib/settings';
 
@@ -23,14 +24,21 @@ const SNAPSHOTS = 100;
 
 const base = (scope: Scope) => `/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}`;
 
-export async function readTargetHealth(scope: Scope, name: string, now: number): Promise<TargetHealth> {
-	const [health, current, snapshots] = await Promise.all([
-		read<Wire['PersonLocationHealth_AssetLocationState_ProblemFact_NoExtra_AssetReport_NoExtra']>(`${base(scope)}/health`),
+/** The publication the location target serves now, among its newest; null when nothing is deployed. */
+export async function readServed(scope: Scope): Promise<Wire['PublishedSnapshot_AssetDocument'] | null> {
+	const [current, snapshots] = await Promise.all([
 		// The smallest read that names the served publication.
 		read<{ snapshot_id?: string | null }>(`${base(scope)}/selection/variables`),
 		read<Wire['PublishedSnapshot_AssetDocument'][]>(`${base(scope)}/snapshots?limit=${SNAPSHOTS}`)
 	]);
-	const served = snapshots.find((s) => s.snapshot_id === current.snapshot_id) ?? null;
+	return snapshots.find((s) => s.snapshot_id === current.snapshot_id) ?? null;
+}
+
+export async function readTargetHealth(scope: Scope, name: string, now: number): Promise<TargetHealth> {
+	const [health, served] = await Promise.all([
+		read<Wire['PersonLocationHealth_AssetLocationState_ProblemFact_NoExtra_AssetReport_NoExtra']>(`${base(scope)}/health`),
+		readServed(scope)
+	]);
 	const failed = health.failed_deploy;
 	return {
 		id: locationKey(scope),
@@ -75,6 +83,16 @@ export async function countProblems(now: number): Promise<number> {
 }
 
 /** The server's live problems that reach this location target, worst first. */
+/** The scheduler's lease and the servers that checked in, for the server strip on Locations. */
+export async function readPlatformHealth(): Promise<PlatformHealth> {
+	return toPlatformHealth(await read<Wire['PlatformProblems_AssetLocationState_NoExtra']>('/platform/problems'));
+}
+
+/** The server's own open problems, outside any one location, such as a stopped scheduler. */
+export async function listServerProblems(now: number): Promise<Problem[]> {
+	return toProblems(await read<Wire['PlatformProblems_AssetLocationState_NoExtra']>('/platform/problems'), now).filter((p) => p.locationKey === null);
+}
+
 export async function listProblems(scope: Scope, now: number): Promise<Problem[]> {
 	const problems = problemsAt(toProblems(await read<Wire['PlatformProblems_AssetLocationState_NoExtra']>('/platform/problems'), now), locationKey(scope));
 	return problems.sort((a, b) => Number(b.stopsRuns) - Number(a.stopsRuns) || (a.severity === b.severity ? 0 : a.severity === 'critical' ? -1 : 1));

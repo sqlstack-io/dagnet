@@ -3,7 +3,7 @@
 	import ProviderDetail from '@sqlstack/dagnet-ui/provider-detail.svelte';
 	import UsedByGraph from '@sqlstack/dagnet-ui/provider-used-by-graph.svelte';
 	import { usedCount } from '@sqlstack/dagnet-ui/provider-usage';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import { PRODUCT, to } from '$lib/app';
 	import { useCatalog, VOCABULARY } from '$lib/catalog';
 	import { listProviders } from '$lib/jobs';
@@ -19,7 +19,7 @@
 	const nodeHref = (key: string) => `/catalog/${encodeURIComponent(key)}`;
 </script>
 
-<Topbar product={PRODUCT} title="Providers" subject="{name} · Providers" />
+<Topbar title="Providers" subject="{name} · Providers" />
 
 <ProviderDetail {providers} {name} {to} {usedCount} location={place.current?.name ?? 'this location'}>
 	{#snippet usage(provider)}

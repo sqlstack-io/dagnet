@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import SensorPanel from '@sqlstack/dagnet-ui/sensor-panel.svelte';
 	import TriggerDetail from '@sqlstack/dagnet-ui/trigger-detail.svelte';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import { PRODUCT, to } from '$lib/app';
 	import { readTrigger } from '$lib/jobs';
@@ -17,7 +17,7 @@
 	const t = $derived(res.data ?? null);
 </script>
 
-<Topbar product={PRODUCT} title={t ? `${t.name} · Trigger` : 'Trigger'} />
+<Topbar title={t ? `${t.name} · Trigger` : 'Trigger'} />
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="head">
 		<a href={to('/triggers')} class="back">← Schedules and sensors</a>

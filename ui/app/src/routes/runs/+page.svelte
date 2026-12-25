@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import PlayIcon from '@lucide/svelte/icons/play';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import UnreadableRuns from '@sqlstack/dagnet-ui/unreadable-runs.svelte';
 	import { addToken } from '@sqlstack/dagnet-ui/runs-list';
@@ -85,7 +85,7 @@
 	}
 </script>
 
-<Topbar product={PRODUCT} title="Runs">
+<Topbar title="Runs">
 	<Button size="bar" variant="default" disabled={!place.can('job.run')} title={place.can('job.run') ? undefined : 'Requires job.run'} onclick={() => goto(to('/plan'))}><PlayIcon class="size-3.5 fill-current stroke-none" />New run</Button>
 </Topbar>
 <RunsToolbar {list} queued={queue.data ? queue.data.length : queue.error ? null : undefined} />

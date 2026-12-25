@@ -1,10 +1,8 @@
 <script lang="ts">
 	import LocationDetail from '@sqlstack/dagnet-ui/location-detail.svelte';
 	import type { Problem } from '@sqlstack/dagnet-ui/problems';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
-	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
-	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
-	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
+	import Topbar from '$lib/components/app-topbar.svelte';
+	import ProblemRows from '$lib/components/problem-rows.svelte';
 	import { page } from '$app/state';
 	import { PRODUCT, to } from '$lib/app';
 	import { listProblems, readTargetHealth, verdictWords, type TargetHealth } from '$lib/health';
@@ -22,10 +20,9 @@
 	const scope = () => (shown ? { locationId: shown.location_id, target: shown.target } : null);
 	const location = createResource((s) => readTargetHealth(s, shown?.name ?? s.locationId, Date.now()), TOPICS, { everyMs: STALE_CHECK_MS, scope });
 	const problems = createResource((s) => listProblems(s, Date.now()), TOPICS, { everyMs: STALE_CHECK_MS, scope });
-	const tone = (p: Problem) => (p.severity === 'critical' ? 'var(--sb-error)' : 'var(--sb-warning)');
 </script>
 
-<Topbar product={PRODUCT} title="Locations" subject={shown ? `${shown.name} · Locations` : null} />
+<Topbar title="Locations" subject={shown ? `${shown.name} · Locations` : null} />
 <LocationDetail
 	id={shown ? locationKey({ locationId: shown.location_id, target: shown.target }) : ''}
 	{location}
@@ -42,36 +39,5 @@
 	problemsHelp="What the server sees wrong now: a stopped scheduler, a location that went quiet, late schedules and triggers that need attention. Each clears once its cause does."
 >
 	{#snippet actions()}{/snippet}
-	{#snippet problemList(rows: Problem[], empty: string)}
-		<ul class="problems" data-testid="problems">
-			{#each rows as p (p.id)}
-				<li>
-					<StatusLabel tone={tone(p)} label={p.stopsRuns ? 'Stops runs' : p.severity === 'critical' ? 'Critical' : 'Needs attention'} />
-					<span class="message">{p.message}</span>
-					<span class="muted"><RelativeTime value={formatAgo(p.occurredAt, now.value)} exact={formatStamp(p.occurredAt)} /></span>
-				</li>
-			{:else}
-				<li class="muted">{empty}</li>
-			{/each}
-		</ul>
-	{/snippet}
+	{#snippet problemList(rows: Problem[], empty: string)}<ProblemRows {rows} {empty} now={now.value} />{/snippet}
 </LocationDetail>
-
-<style>
-	.problems {
-		display: grid;
-		gap: 10px;
-		font-size: 13px;
-	}
-	.problems li {
-		display: flex;
-		gap: 10px;
-		align-items: baseline;
-	}
-	.message {
-		flex: 1;
-	}
-	.muted {
-		color: var(--muted-foreground);
-	}
-</style>

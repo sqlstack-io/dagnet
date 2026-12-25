@@ -18,7 +18,7 @@
 	import NodeStatusPanel from '@sqlstack/dagnet-ui/node-page/node-status-panel.svelte';
 	import NodeView from '@sqlstack/dagnet-ui/node-page/node-view.svelte';
 	import type { NodeColumn } from '@sqlstack/dagnet-ui/node-page/types';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import CopyButton from '@sqlstack/dagnet-ui/copy-button.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { formatAgo, formatMs, formatStamp } from '@sqlstack/ui-kit/time';
@@ -129,7 +129,7 @@
 	}
 </script>
 
-<Topbar product={PRODUCT} title="Catalog" subject="{name} · Catalog">
+<Topbar title="Catalog" subject="{name} · Catalog">
 	<Button variant="ghost" size="icon-bar" onclick={refresh} title="Read the node again" aria-label="Refresh"><RefreshCwIcon /></Button>
 	{#if n && n.kind !== 'check'}
 		<span title={refusal ?? 'Open the plan for building this node'}>

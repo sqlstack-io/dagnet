@@ -19,7 +19,7 @@
 	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
 	import SelectionChips from '@sqlstack/dagnet-ui/selection/selection-chips.svelte';
 	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { PRODUCT, openRow, to } from '$lib/app';
 	import { useCatalog, VOCABULARY } from '$lib/catalog';
@@ -163,7 +163,7 @@
 	};
 </script>
 
-<Topbar product={PRODUCT} title="Jobs" subject="{name} · Job">
+<Topbar title="Jobs" subject="{name} · Job">
 	{#if selection.active && selection.countWithin && !selection.problem}
 		<Button size="bar" variant="default" disabled={!!runRefusal} title={runRefusal} onclick={() => goto(to(planOf(words(selection.select), words(selection.exclude))))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run {selection.countWithin} selected</Button>
 	{:else}

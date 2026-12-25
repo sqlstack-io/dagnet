@@ -17,7 +17,7 @@
 	import PlanView from '@sqlstack/dagnet-ui/plan-page/plan-view.svelte';
 	import { planState } from '@sqlstack/dagnet-ui/plan-page/state.svelte';
 	import { shortRunId } from '@sqlstack/dagnet-ui/run-id';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { plural } from '@sqlstack/ui-kit/counts';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
@@ -131,7 +131,7 @@
 	]);
 </script>
 
-<Topbar product={PRODUCT} title="Plan" />
+<Topbar title="Plan" />
 
 <PlanView
 	{core}

@@ -8,7 +8,7 @@
 	import { shortName } from '@sqlstack/dagnet-ui/discovered-labels';
 	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
 	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { countBy } from '@sqlstack/ui-kit/list/count-by';
 	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
@@ -57,7 +57,7 @@
 	const runSelect = $derived(filtered.length === all.length ? 'kind:check' : filtered.map((c) => c.id).join(' '));
 </script>
 
-<Topbar product={PRODUCT} title="Checks">
+<Topbar title="Checks">
 	<Button variant="ghost" size="icon-bar" onclick={() => checks.refresh()} title="Read the checks again" aria-label="Refresh"><RefreshCwIcon /></Button>
 	<span title={refusal ?? 'Open the plan for running the checks listed'}>
 		<Button size="bar" variant="default" disabled={refusal !== null || !filtered.length} onclick={() => goto(to(planHref({ select: runSelect, exclude: '' })))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run checks</Button>

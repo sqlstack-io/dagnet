@@ -5,7 +5,7 @@
 	import CheckView from '@sqlstack/dagnet-ui/check-page/check-view.svelte';
 	import { checkOutcomeLabel, checkOutcomeTone } from '@sqlstack/dagnet-ui/checks';
 	import { shortRunId } from '@sqlstack/dagnet-ui/run-id';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { PRODUCT, to } from '$lib/app';
@@ -24,7 +24,7 @@
 	const refusal = $derived(place.can('job.run') ? null : 'Requires job.run');
 </script>
 
-<Topbar product={PRODUCT} title="Checks" subject="{bareName(id)} · Check">
+<Topbar title="Checks" subject="{bareName(id)} · Check">
 	{#if shown}
 		<span title={refusal ?? 'Open the plan for running this check'}>
 			<Button size="bar" variant="default" disabled={refusal !== null} onclick={() => goto(to(planHref({ select: id, exclude: '' })))}><PlayIcon class="size-3.5 fill-current stroke-none" />Run check</Button>

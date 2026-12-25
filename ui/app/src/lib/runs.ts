@@ -1,6 +1,7 @@
 // What the runs list reads of `dgn server`: its asset runs, a window at a time, and the change signals that say
 // when to read again.
 import { ApiError } from '@sqlstack/dagnet-ui/api-errors';
+import { live } from '$lib/live.svelte';
 import { outputLive, pageQuery, SEARCH_PARTS, toNodeOutputIndex, toNodeOutputPage, type NodeOutputAt, type OutputWire as Wire } from '@sqlstack/dagnet-ui/output-wire';
 import type { NodeOutputMatches, NodeOutputSearch } from '@sqlstack/dagnet-ui/node-output';
 import { RUN_WINDOW, queueEntriesOf, runRowPageOver, runTabCountsOf, toRun, windowEnd, type RunListingWire, type RunRowPage, type RunWire } from '@sqlstack/dagnet-ui/run-wire';
@@ -102,6 +103,9 @@ export function watchChanges(scope: Scope, handler: (channel: string) => void): 
 			const topic = (JSON.parse((event as MessageEvent<string>).data) as { topic?: string }).topic;
 			if (topic) for (const h of [...handlers]) h(topic);
 		});
+		// The feed retries by itself while it can; closed, it gives up until the page loads again.
+		feed.onopen = () => live.set(key, 'live');
+		feed.onerror = () => live.set(key, feed.readyState === EventSource.CLOSED ? 'offline' : 'reconnecting');
 		held = { feed, handlers };
 		feeds.set(key, held);
 	}

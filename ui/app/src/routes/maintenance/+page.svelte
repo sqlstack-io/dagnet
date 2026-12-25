@@ -2,7 +2,7 @@
 	import ConfirmDialog from '@sqlstack/dagnet-ui/confirm-dialog.svelte';
 	import LostRunClaims from '@sqlstack/dagnet-ui/lost-run-claims.svelte';
 	import type { LostRunBlock } from '@sqlstack/dagnet-ui/queue';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
 	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
 	import { PRODUCT, to } from '$lib/app';
@@ -23,7 +23,7 @@
 	const shownClaims = $derived(blocks.filter((b) => !q || `${b.runId} ${b.nodeKeys.join(' ')}`.toLowerCase().includes(q)));
 </script>
 
-<Topbar product={PRODUCT} title="Maintenance" />
+<Topbar title="Maintenance" />
 <PageTabs bind:value={tab} tabs={[{ value: 'claims', label: 'Claims', count: blocks.length }]} />
 <div class="flex min-h-0 flex-1 flex-col">
 	<ListToolbar bind:query placeholder="Search runs and nodes" total={`${shownClaims.length} of ${blocks.length} lost runs`} counts={[]} />

@@ -19,9 +19,13 @@
 		subject?: string | null;
 		where?: string | null;
 		indicator?: { tone: string; label: string; title: string; href: string } | null;
+		/** What is deployed where the pages read, such as `v3 · 2h ago`, beside the indicator; `title` says more. */
+		deployed?: { text: string; title: string } | null;
+		/** After `where`, such as when the warehouse history last synced. */
+		whereExtra?: Snippet;
 		children?: Snippet;
 	};
-	let { product, title, subject, where = null, indicator = null, children }: Props = $props();
+	let { product, title, subject, where = null, indicator = null, deployed = null, whereExtra, children }: Props = $props();
 	const narrow = $derived(navDrawer.narrow);
 </script>
 
@@ -35,6 +39,7 @@
 	{:else}
 		<h1 class="text-[15px] font-semibold">{title}</h1>
 		{#if where}<span class="text-muted-foreground min-w-0 truncate text-[12.5px]" title={where}>{where}</span>{/if}
+		{#if whereExtra}<span class="text-[var(--sb-text-faint)]">·</span>{@render whereExtra()}{/if}
 	{/if}
 	<div class="ml-auto flex items-center {narrow ? 'gap-2' : 'gap-2.5'}">
 		{#if indicator}
@@ -44,6 +49,11 @@
 					<a class="connection narrow" href={indicator.href} aria-label={indicator.label}><span class="h-[7px] w-[7px] rounded-full" style:background={indicator.tone}></span></a>
 				{:else}
 					<a class="connection" href={indicator.href}><span class="h-[7px] w-[7px] rounded-full" style:background={indicator.tone}></span>{indicator.label}</a>
+				{/if}
+				<!-- Beside the sidebar below 1024px the version would push a page's actions off the bar; its title still says. -->
+				{#if deployed && !narrow}
+					<span class="text-[var(--sb-text-faint)] max-lg:hidden">·</span>
+					<span class="whitespace-nowrap max-lg:hidden" title={deployed.title} data-testid="deployed-version">{deployed.text}</span>
 				{/if}
 			</span>
 		{/if}
