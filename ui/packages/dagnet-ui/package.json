@@ -161,6 +161,9 @@
 		"./catalog/list-host": "./src/catalog/list-host.ts",
 		"./node-page/declared-lineage": "./src/node-page/declared-lineage.ts",
 		"./node-page/types": "./src/node-page/types.ts",
+		"./people-page/host": "./src/people-page/host.ts",
+		"./people-page/client": "./src/people-page/client.ts",
+		"./people-page/types": "./src/people-page/types.ts",
 		"./*.svelte": "./src/*.svelte"
 	},
 	"dependencies": {

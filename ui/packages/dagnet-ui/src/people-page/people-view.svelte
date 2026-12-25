@@ -1,0 +1,196 @@
+<script lang="ts">
+	// The People list and its Service accounts tab, below the app's top bar.
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+		import UserIcon from '@lucide/svelte/icons/user';
+	import RefreshButton from './refresh-button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import ChoiceFilter from '@sqlstack/ui-kit/list/choice-filter.svelte';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
+	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
+	import NoAccess from '../no-access.svelte';
+	import RoleCell from '@sqlstack/dagnet-ui/role-cell.svelte';
+	import SourceChip from '@sqlstack/dagnet-ui/source-chip.svelte';
+	import type { Account } from '../people';
+import type { AssignmentSource, RoleAssignment } from '../access';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
+	import { assignmentSourceLabel, personHref } from '@sqlstack/dagnet-ui/access';
+	import { accountSourceLabel } from './labels';
+	import { peopleHost } from './host';
+	import { createAccountTable } from './account-table.svelte';
+	import UserPlusIcon from '@lucide/svelte/icons/user-plus';
+	import AddPersonPanel from './add-person-panel.svelte';
+	import PersonPanel from './person-panel.svelte';
+	import RoleSelect from './role-select.svelte';
+			import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
+	import ServiceAccountsTab from './service-accounts-tab.svelte';
+	import { createServiceAccountsState } from './service-accounts.svelte';
+	import type { PeopleTab } from './types';
+	import { defaultRoleOf, isLastAdmin, parsePeopleTab } from './utils';
+
+	const app = peopleHost();
+
+	const people = createAccountTable('user');
+	// Service accounts sit in a tab beside People; servers without them show People alone.
+	const hasServiceAccounts = $derived(app.client.supports('listServiceAccounts'));
+	const tab = $derived(hasServiceAccounts ? parsePeopleTab(app.url.searchParams.get('tab')) : 'people');
+	const sa = createServiceAccountsState(() => app.url.searchParams.get('open'));
+	function selectTab(value: PeopleTab) {
+		const url = new URL(app.url);
+		url.searchParams.delete('open');
+		if (value === 'people') url.searchParams.delete('tab');
+		else url.searchParams.set('tab', value);
+		app.replaceUrl(url);
+	}
+	const d = people.directory;
+	const allowed = $derived(app.can('user.manage') || app.can('role.assign'));
+	const locations = $derived(app.locations);
+	const canAssign = $derived(app.can('role.assign'));
+	const defaultRole = $derived(defaultRoleOf(d.assignments.data ?? []));
+	// Behind SSO or a trusted proxy, people arrive by signing in; with password sign-in they are added here.
+	const arriveBySigningIn = $derived(!app.passwordSignIn);
+	const canAdd = $derived(!arriveBySigningIn && app.can('user.manage') && app.client.supports('createPasswordAccount'));
+	let adding = $state(false);
+	function added(a: Account) {
+		d.refresh();
+		pick(a.name);
+	}
+
+	/** The person whose panel is open beside the list. */
+	let selected = $state<string | null>(null);
+	const selectedAccount = $derived(selected ? (people.accounts.find((a) => a.name === selected) ?? null) : null);
+	/** A plain click opens the panel; a modifier click opens their full page in a new tab, as other lists do. */
+	function open(e: MouseEvent, a: Account) {
+		if ((e.target as Element).closest('a, button, input, select, label, [data-control]')) return;
+		if (e.metaKey || e.ctrlKey || e.button === 1) app.openRow(e, personHref(a));
+		else toggle(a.name);
+	}
+	/** A click on the open person's row closes their panel, as on Service accounts. */
+	function toggle(name: string) {
+		if (selected === name && !adding) selected = null;
+		else pick(name);
+	}
+	/** Open a person's panel in place of whatever panel is open. */
+	function pick(name: string) {
+		adding = false;
+		selected = name;
+	}
+
+	const sources: AssignmentSource[] = ['manual', 'sso', 'policy', 'built_in'];
+
+	/** One chip per distinct source, e.g. one per SSO group. */
+	function chips(name: string) {
+		const seen = new Map<string, RoleAssignment>();
+		for (const a of people.relevant(name)) seen.set(`${a.source}|${a.ssoGroup ?? ''}`, a);
+		return [...seen.values()];
+	}
+	const tableColumns = $derived<TableColumn[]>([
+		{ id: 'person', label: 'Person', minWidth: 220 },
+		{ id: 'role', label: people.locationId ? `Role in ${locations.find((l) => l.id === people.locationId)?.name}` : 'Role', width: '26%', truncate: false },
+		{ id: 'from', label: 'From', width: '22%', truncate: false },
+		{ id: 'active', label: 'Last active', width: '130px' },
+		{ id: 'status', label: 'Status', width: '110px' }
+	]);
+</script>
+
+<RefreshButton onclick={() => (tab === 'service-accounts' ? sa.list.refresh() : d.refresh())} />
+
+{#if !allowed}
+	<NoAccess what={tab === 'service-accounts' ? 'service accounts' : 'people'} requires={['user.manage', 'role.assign']} />
+{:else}
+	{#if hasServiceAccounts}
+		<PageTabs
+			bind:value={() => tab, selectTab}
+			tabs={[
+				{ value: 'people', label: 'People', count: d.accounts.data ? people.accounts.length : undefined },
+				{ value: 'service-accounts', label: 'Service accounts', count: sa.list.data?.length, title: `Scripts and automation that call ${app.product} with an API key` }
+			]}
+		/>
+	{/if}
+	{#if tab === 'service-accounts'}
+		<ServiceAccountsTab {sa} />
+	{:else}
+	<ListToolbar loading={d.accounts.data === undefined} bind:query={people.query} placeholder="Search people and roles" total="{people.shown.length} of {people.accounts.length} people">
+		{#snippet filters()}
+			<ChoiceFilter multiple label="Role" bind:values={people.role} options={people.roleNames.map((r) => ({ value: r, label: r }))} />
+			<ChoiceFilter label="Location" bind:value={people.locationId} options={locations.map((l) => ({ value: l.id, label: l.name }))} all="All locations" />
+			<ChoiceFilter multiple label="Source" bind:values={people.source} options={sources.map((s) => ({ value: s, label: assignmentSourceLabel[s] }))} />
+		{/snippet}
+		{#snippet actions()}
+			{#if canAdd}<Button variant="outline" size="bar" onclick={() => ((selected = null), (adding = true))} data-testid="add-person"><UserPlusIcon size={14} /> Add person</Button>{/if}
+		{/snippet}
+	</ListToolbar>
+	{#if arriveBySigningIn}<p class="arrive" data-testid="people-arrive">People appear here the first time they sign in. Pick a role to change it.</p>{/if}
+	<div class="body">
+	<DataTable columns={tableColumns} rows={people.shown} key={(a) => a.name} resource={d.accounts} empty={people.accounts.length ? 'No one matches these filters.' : 'No one has signed in yet.'}>
+		{#snippet row(a)}
+					<tr class:sb-row-off={a.disabled} class:picked={selected === a.name} onclick={(e) => open(e, a)}>
+						<td>
+							<div class="cell-name">
+								<UserIcon size={15} strokeWidth={1.75} />
+								<div class="min-w-0">
+									<Button variant="link" size="inline" class="name" onclick={() => toggle(a.name)}>{a.displayName}</Button>
+									<div class="cell-desc"><code>{a.name}</code> · {a.source === 'oidc' ? 'SSO' : a.source ? accountSourceLabel[a.source] : 'no password'}</div>
+								</div>
+							</div>
+						</td>
+						<td>
+							{#if people.locationId}
+								<RoleCell {locations} to={app.to} assignments={d.assignmentsOf(a.name)} roles={d.allRoles} locationId={people.locationId} />
+							{:else}
+								<RoleSelect account={a} assignments={d.assignmentsOf(a.name)} {defaultRole} lastAdmin={isLastAdmin(a.name, d.assignments.data ?? [], people.accounts)} {canAssign} onchange={() => d.refresh()} />
+							{/if}
+						</td>
+						<td>
+							<div class="chips">
+								{#each chips(a.name) as c (`${c.source}|${c.ssoGroup}`)}<SourceChip assignment={c} />{/each}
+							</div>
+						</td>
+						<td><RelativeTime value={a.lastSeenAt ? formatAgo(a.lastSeenAt, app.now) : 'Never'} exact={formatStamp(a.lastSeenAt)} /></td>
+						<td>
+							<StatusLabel tone={a.disabled ? 'var(--sb-text-faint)' : 'var(--sb-success)'} label={a.disabled ? 'Disabled' : 'Active'} muted={a.disabled} />
+							{#if a.name === app.user?.name}<div class="cell-desc">you</div>{/if}
+						</td>
+					</tr>
+		{/snippet}
+	</DataTable>
+	{#if adding}
+		<AddPersonPanel {defaultRole} onadded={added} onclose={() => (adding = false)} />
+	{:else if selectedAccount}
+		<PersonPanel account={selectedAccount} assignments={d.assignmentsOf(selectedAccount.name)} rolesByLocation={d.rolesByLocation} onchange={() => d.refresh()} onclose={() => (selected = null)} />
+	{/if}
+	</div>
+{/if}
+{/if}
+
+<style>
+	code {
+		font-family: var(--font-mono);
+		font-size: 12px;
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+	.body {
+		display: flex;
+		min-height: 0;
+		flex: 1;
+	}
+	.body > :global(:first-child) {
+		min-width: 0;
+		flex: 1;
+	}
+	tr.picked {
+		background: var(--sb-row-selected, color-mix(in srgb, var(--primary) 8%, transparent));
+	}
+	.arrive {
+		margin: 0;
+		padding: 8px 20px;
+		border-bottom: 1px solid var(--border);
+		color: var(--muted-foreground);
+		font-size: 12.5px;
+	}
+</style>

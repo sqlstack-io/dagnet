@@ -2,7 +2,7 @@
 	import RoleList from '@sqlstack/dagnet-ui/role-list.svelte';
 	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
 	import { PRODUCT, openRow, to } from '$lib/app';
-	import NoAccess from '$lib/no-access.svelte';
+	import NoAccess from '@sqlstack/dagnet-ui/no-access.svelte';
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
 	import { listRoles } from '$lib/settings';

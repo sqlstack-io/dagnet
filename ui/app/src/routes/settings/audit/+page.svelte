@@ -6,7 +6,7 @@
 	import { scopeWords } from '@sqlstack/dagnet-ui/access';
 	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
 	import { PRODUCT } from '$lib/app';
-	import NoAccess from '$lib/no-access.svelte';
+	import NoAccess from '@sqlstack/dagnet-ui/no-access.svelte';
 	import { useNow } from '$lib/now.svelte';
 	import { auditActionLabel } from '$lib/permissions';
 	import { place } from '$lib/place.svelte';
