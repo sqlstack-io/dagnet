@@ -12,6 +12,10 @@ fn given_selectors_on_a_manual_run_when_the_server_narrows_the_job_then_it_keeps
         check: key.starts_with("check:"),
         depends_on: depends_on.iter().map(|key| (*key).to_owned()).collect(),
         tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
+        path: None,
+        description: None,
+        columns: Vec::new(),
+        column_lineage: std::collections::BTreeMap::new(),
     };
     let nodes = [
         node("asset:raw", &[], &["daily"]),

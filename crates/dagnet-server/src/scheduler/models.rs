@@ -2,6 +2,7 @@ use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use dagnet_api::api::errors::ApiError;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use uuid::Uuid;
 /// What a sensor turned back on does with the events from while it was paused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -429,6 +430,36 @@ pub struct AssetNode {
     /// Its upstream node keys.
     pub depends_on: Vec<String>,
     pub tags: Vec<String>,
+    /// The project file that declares it, relative to the project root.
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    /// The columns its declaration names; empty when it names none.
+    #[serde(default)]
+    pub columns: Vec<DeclaredColumn>,
+    /// Each declared column's upstream columns, as the declaration states them; not derived from its code.
+    #[serde(default)]
+    pub column_lineage: BTreeMap<String, Vec<ColumnRef>>,
+}
+
+/// A column an asset's declaration names.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DeclaredColumn {
+    pub name: String,
+    #[serde(default, rename = "type")]
+    pub data_type: Option<String>,
+    #[serde(default)]
+    pub nullable: Option<bool>,
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+/// An upstream column a declared column reads: the node as the declaration names it (a bare asset name such as `orders`) and its column.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ColumnRef {
+    pub node: String,
+    pub column: String,
 }
 
 /// An asset's or check's latest success or failure on the target; a node with neither has no state.

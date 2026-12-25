@@ -385,6 +385,12 @@ scheduler_event_days = 30
         listed_nodes = {node["key"]: node for node in read("/nodes")}
         assert listed_nodes["check:counted"]["check"], listed_nodes
         assert listed_nodes["check:counted"]["depends_on"] == ["asset:orders"], listed_nodes
+        declared = listed_nodes["asset:orders"]
+        assert declared["path"] == "python/nodes/orders.py", declared
+        assert declared["description"] == "Read the count from the injected source.", declared
+        assert declared["columns"] == [{"name": "rows", "type": "integer", "nullable": None, "description": "Orders counted"}], declared
+        assert declared["column_lineage"] == {"rows": [{"node": "order_feed", "column": "order_count"}]}, declared
+        assert listed_nodes["check:counted"]["columns"] == [], listed_nodes
         node_states = read("/node-states")
         assert node_states["version"] >= 1, node_states
         assert {
