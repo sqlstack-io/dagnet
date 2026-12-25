@@ -15,6 +15,7 @@
 	let asked = $state(start);
 	$effect(() => {
 		const next = { select, exclude };
+		if (next.select === asked.select && next.exclude === asked.exclude) return;
 		const wait = setTimeout(() => {
 			asked = next;
 			const url = new URL(page.url);

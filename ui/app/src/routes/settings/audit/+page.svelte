@@ -23,10 +23,11 @@
 	// The server sends no audit changes, so the log reads again when its filters change or the person refreshes.
 	const entries = createResource(
 		() => (allowed ? listAuditEntries({ actor: actor || undefined, action: action || undefined, outcome: outcome === 'any' ? undefined : outcome, evidenceOnly, limit: 500 }) : Promise.resolve([])),
-		[]
+		[],
+		{ serverWide: true }
 	);
 	// Unfiltered once, for the actor list.
-	const everyone = createResource(() => (allowed ? listAuditEntries({ limit: 500 }) : Promise.resolve([])), []);
+	const everyone = createResource(() => (allowed ? listAuditEntries({ limit: 500 }) : Promise.resolve([])), [], { serverWide: true });
 	const locations = $derived(place.choices.map((l) => ({ id: locationKey({ locationId: l.location_id, target: l.target }), name: l.name })));
 </script>
 

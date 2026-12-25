@@ -5,19 +5,28 @@ import { watchChanges } from '$lib/runs';
 
 type Scope = { locationId: string; target: string };
 
+/** What a server-wide read is given while the person may view no location. */
+const NO_SCOPE: Scope = { locationId: '', target: '' };
+
 /**
  * A read of the chosen location, loaded again when the server reports a change on one of `topics`, read as each change
  * arrives, and afresh when the scope or anything `load` reads as it starts changes, such as a page's route parameter.
  * Create it while a component starts.
  */
-export function createResource<T>(load: (scope: Scope) => Promise<T>, topics: readonly string[] | (() => readonly string[])): Resource<T> {
+export function createResource<T>(
+	load: (scope: Scope) => Promise<T>,
+	topics: readonly string[] | (() => readonly string[]),
+	/** `serverWide` loads even when the person may view no location, as for a read that ignores its scope; `everyMs` also reads
+	 *  again on a timer, for facts that change without a change signal, such as a location going quiet. */
+	{ serverWide = false, everyMs }: { serverWide?: boolean; everyMs?: number } = {}
+): Resource<T> {
 	let data = $state<T | undefined>(undefined);
 	let error = $state<string | null>(null);
 	let loading = $state(false);
 	let asked = 0;
 	let current: Scope | null = null;
 	const refresh = () => {
-		const scope = current;
+		const scope = current ?? (serverWide ? NO_SCOPE : null);
 		if (!scope) return;
 		const ask = ++asked;
 		loading = true;
@@ -34,6 +43,11 @@ export function createResource<T>(load: (scope: Scope) => Promise<T>, topics: re
 		const scope = current;
 		return scope ? watchChanges(scope, (channel) => channelMatches(channel, typeof topics === 'function' ? topics() : topics) && refresh()) : undefined;
 	});
+	if (everyMs)
+		$effect(() => {
+			const timer = setInterval(refresh, everyMs);
+			return () => clearInterval(timer);
+		});
 	return {
 		get data() {
 			return data;

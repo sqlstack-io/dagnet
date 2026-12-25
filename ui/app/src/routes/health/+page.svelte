@@ -13,9 +13,11 @@
 	import { locationKey } from '$lib/settings';
 
 	const TOPICS = ['location_health', 'snapshot', 'ticks', 'runs'];
+	/** A location that goes quiet sends no change, so these read again well inside the 90 s it takes to count as quiet. */
+	const STALE_CHECK_MS = 30_000;
 	const now = useNow();
-	const location = createResource((scope) => readTargetHealth(scope, place.current?.name ?? scope.locationId, Date.now()), TOPICS);
-	const problems = createResource((scope) => listProblems(scope, Date.now()), TOPICS);
+	const location = createResource((scope) => readTargetHealth(scope, place.current?.name ?? scope.locationId, Date.now()), TOPICS, { everyMs: STALE_CHECK_MS });
+	const problems = createResource((scope) => listProblems(scope, Date.now()), TOPICS, { everyMs: STALE_CHECK_MS });
 	const tone = (p: Problem) => (p.severity === 'critical' ? 'var(--sb-error)' : 'var(--sb-warning)');
 </script>
 

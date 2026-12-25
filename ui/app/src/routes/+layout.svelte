@@ -77,7 +77,7 @@
 		if (path !== '/login') void person.start();
 	});
 	$effect(() => {
-		if (person.signedOut && path !== '/login' && !statusPage) void goto(to(`/login?next=${encodeURIComponent(path)}`));
+		if (person.signedOut && path !== '/login' && !statusPage) void goto(to(`/login?next=${encodeURIComponent(path + page.url.search)}`));
 	});
 	afterNavigate(() => (navDrawer.open = false));
 
@@ -123,7 +123,7 @@
 								{/if}
 							</div>
 						{:else if person.signedOut}
-							<a class="link px-2.5 py-1.5 text-[12.5px]" href={to(`/login?next=${encodeURIComponent(path)}`)}>Sign in</a>
+							<a class="link px-2.5 py-1.5 text-[12.5px]" href={to(`/login?next=${encodeURIComponent(path + page.url.search)}`)}>Sign in</a>
 						{/if}
 					{/snippet}
 				</Sidebar>

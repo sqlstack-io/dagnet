@@ -20,9 +20,11 @@
 	import { createResource } from '$lib/resource.svelte';
 
 	const now = useNow();
-	const health = createResource((scope) => readTargetHealth(scope, place.current?.name ?? scope.locationId, Date.now()), ['location_health', 'snapshot']);
+	/** A location that goes quiet sends no change, so its health reads again well inside the 90 s it takes to count as quiet. */
+	const STALE_CHECK_MS = 30_000;
+	const health = createResource((scope) => readTargetHealth(scope, place.current?.name ?? scope.locationId, Date.now()), ['location_health', 'snapshot'], { everyMs: STALE_CHECK_MS });
 	const runs = createResource((scope) => readRunsAttention(scope, Date.now()), ['runs']);
-	const problems = createResource((scope) => listProblems(scope, Date.now()), ['location_health', 'ticks', 'snapshot']);
+	const problems = createResource((scope) => listProblems(scope, Date.now()), ['location_health', 'ticks', 'snapshot'], { everyMs: STALE_CHECK_MS });
 	const lost = createResource(listLostRuns, ['runs']);
 	const triggers = createResource(listTriggers, ['ticks', 'snapshot']);
 	const verdict = $derived(health.data ? verdictWords(health.data.verdict) : null);
@@ -77,7 +79,7 @@
 		<Panel title="Needs attention">
 			{#if problems.error}
 				<p class="err">{problems.error}</p>
-			{:else if !problems.data || !lost.data}
+			{:else if !problems.data}
 				<Loading />
 			{:else}
 				<ul class="rows">
@@ -87,7 +89,8 @@
 					{#if lostRuns}
 						<li><StatusLabel tone="var(--sb-warning)" label="Lost runs" /><a class="grow link" href={to('/lost-runs')}>{plural(lostRuns, 'lost run')} {lostRuns === 1 ? 'holds' : 'hold'} nodes other runs wait for</a></li>
 					{/if}
-					{#if !problems.data.length && !lostRuns}<li class="muted">No open problems and no lost runs.</li>{/if}
+					{#if lost.error}<li class="muted">Couldn't read lost runs: {lost.error}</li>{/if}
+					{#if !problems.data.length && !lostRuns && !lost.error}<li class="muted">No open problems and no lost runs.</li>{/if}
 				</ul>
 				{#if problems.data.length}<a class="more link" href={to('/health')}>Health</a>{/if}
 			{/if}
