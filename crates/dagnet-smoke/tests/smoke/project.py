@@ -1,4 +1,4 @@
-"""A tiny host's declarations and an asset with a downstream check."""
+"""A foreign host's own declarations and an asset with a downstream check, to run the engine without DagNet's asset API."""
 
 
 def asset(function):
