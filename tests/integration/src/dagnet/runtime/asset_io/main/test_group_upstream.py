@@ -101,4 +101,6 @@ def counted(ctx):
         text=True,
         cwd=tmp_path,
     )
-    assert json.loads(member.stdout or "{}") == test_case.expected_outcomes, member.stderr
+    # The report's live lines come first; the outcomes are its last line.
+    outcomes: str = (member.stdout or "{}").splitlines()[-1]
+    assert json.loads(outcomes) == test_case.expected_outcomes, member.stderr
