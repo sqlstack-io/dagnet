@@ -5,6 +5,7 @@
 	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
+	import { page } from '$app/state';
 	import { PRODUCT, to } from '$lib/app';
 	import { listProblems, readTargetHealth, verdictWords, type TargetHealth } from '$lib/health';
 	import { useNow } from '$lib/now.svelte';
@@ -16,18 +17,20 @@
 	/** A location that goes quiet sends no change, so these read again well inside the 90 s it takes to count as quiet. */
 	const STALE_CHECK_MS = 30_000;
 	const now = useNow();
-	const location = createResource((scope) => readTargetHealth(scope, place.current?.name ?? scope.locationId, Date.now()), TOPICS, { everyMs: STALE_CHECK_MS });
-	const problems = createResource((scope) => listProblems(scope, Date.now()), TOPICS, { everyMs: STALE_CHECK_MS });
+	/** The location the address names, among those the person may view; `dgn server` serves one target per location. */
+	const shown = $derived(place.choices.find((c) => c.location_id === page.params.id) ?? null);
+	const scope = () => (shown ? { locationId: shown.location_id, target: shown.target } : null);
+	const location = createResource((s) => readTargetHealth(s, shown?.name ?? s.locationId, Date.now()), TOPICS, { everyMs: STALE_CHECK_MS, scope });
+	const problems = createResource((s) => listProblems(s, Date.now()), TOPICS, { everyMs: STALE_CHECK_MS, scope });
 	const tone = (p: Problem) => (p.severity === 'critical' ? 'var(--sb-error)' : 'var(--sb-warning)');
 </script>
 
-<Topbar product={PRODUCT} title="Health" subject={place.current?.name} />
+<Topbar product={PRODUCT} title="Locations" subject={shown ? `${shown.name} · Locations` : null} />
 <LocationDetail
-	id={place.scope ? locationKey(place.scope) : ''}
+	id={shown ? locationKey({ locationId: shown.location_id, target: shown.target }) : ''}
 	{location}
 	{problems}
 	history={false}
-	back={null}
 	notRunning="sensors aren't being checked"
 	now={now.value}
 	{to}

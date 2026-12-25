@@ -11,12 +11,12 @@
 	const now = useNow();
 </script>
 
-<Topbar product={PRODUCT} title="Snapshots" />
+<Topbar product={PRODUCT} title="Changes" />
 <ChangeFeed
 	{changes}
 	now={now.value}
 	{to}
-	nodeHref={(node) => (node.op === 'removed' ? null : to(`/nodes/${encodeURIComponent(node.key)}`))}
+	nodeHref={(node) => (node.op === 'removed' ? null : to(`/catalog/${encodeURIComponent(node.key)}`))}
 	linkRoles={place.can('role.assign')}
 	{nodeChangeGroups}
 />

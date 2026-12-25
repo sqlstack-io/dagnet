@@ -3,6 +3,8 @@
 	import LostRunClaims from '@sqlstack/dagnet-ui/lost-run-claims.svelte';
 	import type { LostRunBlock } from '@sqlstack/dagnet-ui/queue';
 	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
+	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
 	import { PRODUCT, to } from '$lib/app';
 	import { confirmStopped, listLostRuns } from '$lib/lost-runs';
 	import { useNow } from '$lib/now.svelte';
@@ -12,16 +14,19 @@
 
 	const claims = createResource(listLostRuns, ['runs']);
 	const now = useNow();
-	let search = $state('');
+	/** SQLBuild's Renames & moves, Old names and Clean-up tabs act on warehouse tables, so Claims is the only tab here. */
+	let tab = $state<'claims'>('claims');
+	let query = $state('');
 	let confirming = $state<LostRunBlock | null>(null);
-	const shownClaims = $derived((claims.data ?? []).filter((b) => !search || b.runId.startsWith(search) || b.nodeKeys.some((k) => k.includes(search))));
+	const blocks = $derived(claims.data ?? []);
+	const q = $derived(query.trim().toLowerCase());
+	const shownClaims = $derived(blocks.filter((b) => !q || `${b.runId} ${b.nodeKeys.join(' ')}`.toLowerCase().includes(q)));
 </script>
 
-<Topbar product={PRODUCT} title="Lost runs" />
+<Topbar product={PRODUCT} title="Maintenance" />
+<PageTabs bind:value={tab} tabs={[{ value: 'claims', label: 'Claims', count: blocks.length }]} />
 <div class="flex min-h-0 flex-1 flex-col">
-	<div class="bar">
-		<input class="search" type="search" placeholder="Search runs and nodes" bind:value={search} />
-	</div>
+	<ListToolbar bind:query placeholder="Search runs and nodes" total={`${shownClaims.length} of ${blocks.length} lost runs`} counts={[]} />
 	<LostRunClaims {claims} {shownClaims} now={now.value} {to} onconfirm={place.can('run.cancel') ? (block) => (confirming = block) : undefined} />
 </div>
 
@@ -40,18 +45,3 @@
 		onclose={() => (confirming = null)}
 	/>
 {/if}
-
-<style>
-	.bar {
-		padding: 12px 24px;
-		border-bottom: 1px solid var(--border);
-	}
-	.search {
-		width: 280px;
-		padding: 5px 10px;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		background: var(--background);
-		color: inherit;
-	}
-</style>

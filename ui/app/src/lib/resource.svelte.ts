@@ -17,8 +17,9 @@ export function createResource<T>(
 	load: (scope: Scope) => Promise<T>,
 	topics: readonly string[] | (() => readonly string[]),
 	/** `serverWide` loads even when the person may view no location, as for a read that ignores its scope; `everyMs` also reads
-	 *  again on a timer, for facts that change without a change signal, such as a location going quiet. */
-	{ serverWide = false, everyMs }: { serverWide?: boolean; everyMs?: number } = {}
+	 *  again on a timer, for facts that change without a change signal, such as a location going quiet; `scope` reads a
+	 *  location other than the chosen one, as a location's own page does. */
+	{ serverWide = false, everyMs, scope: scopeOf = () => place.scope }: { serverWide?: boolean; everyMs?: number; scope?: () => Scope | null } = {}
 ): Resource<T> {
 	let data = $state<T | undefined>(undefined);
 	let error = $state<string | null>(null);
@@ -37,7 +38,7 @@ export function createResource<T>(
 	};
 	$effect(() => {
 		const before = current;
-		current = place.scope;
+		current = scopeOf();
 		if (before?.locationId !== current?.locationId || before?.target !== current?.target) data = undefined;
 		refresh();
 		const scope = current;

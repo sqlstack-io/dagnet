@@ -45,6 +45,7 @@
 		"./group-waits": "./src/group-waits.ts",
 		"./job-detail": "./src/job-detail.ts",
 		"./location-detail": "./src/location-detail.ts",
+		"./locations": "./src/locations.ts",
 		"./node-output": "./src/node-output.ts",
 		"./overview": "./src/overview.ts",
 		"./plan-browser": "./src/plan-browser.ts",

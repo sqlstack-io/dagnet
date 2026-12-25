@@ -28,10 +28,10 @@
 		{ id: 'upstream', label: 'Reads', width: '80px' },
 		{ id: 'ended', label: 'Built', width: '130px' }
 	];
-	const href = (key: string) => `/nodes/${encodeURIComponent(key)}`;
+	const href = (key: string) => `/catalog/${encodeURIComponent(key)}`;
 </script>
 
-<Topbar product={PRODUCT} title="Nodes" />
+<Topbar product={PRODUCT} title="Catalog" />
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="bar">
 		<input class="search" type="search" placeholder="Search nodes and tags" bind:value={search} />

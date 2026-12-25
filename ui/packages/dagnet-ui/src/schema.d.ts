@@ -1468,9 +1468,18 @@ export interface components {
         /** @description One asset or check of a published snapshot, as a manual run's selectors resolve over it and the node list shows it. */
         AssetNode: {
             check: boolean;
+            /** @description Each declared column's upstream columns, as the declaration states them; not derived from its code. */
+            column_lineage?: {
+                [key: string]: components["schemas"]["ColumnRef"][];
+            };
+            /** @description The columns its declaration names; empty when it names none. */
+            columns?: components["schemas"]["DeclaredColumn"][];
             /** @description Its upstream node keys. */
             depends_on: string[];
+            description?: string | null;
             key: string;
+            /** @description The project file that declares it, relative to the project root. */
+            path?: string | null;
             tags: string[];
         };
         /** @description One node of an asset run. */
@@ -1757,6 +1766,11 @@ export interface components {
             detail: string;
             name: string;
         };
+        /** @description An upstream column a declared column reads: the node as the declaration names it (a bare asset name such as `orders`) and its column. */
+        ColumnRef: {
+            column: string;
+            node: string;
+        };
         /** @description One component's details for administrators: where it is, each cause's message, and the failed requests. */
         ComponentDetails: {
             component: components["schemas"]["HealthComponent"];
@@ -1852,6 +1866,13 @@ export interface components {
             /** Format: int32 */
             line: number;
             path: string;
+        };
+        /** @description A column an asset's declaration names. */
+        DeclaredColumn: {
+            description?: string | null;
+            name: string;
+            nullable?: boolean | null;
+            type?: string | null;
         };
         /** @description The node one item of a discovered set became under one `for_each` asset. */
         DiscoveredNodeReadback: {

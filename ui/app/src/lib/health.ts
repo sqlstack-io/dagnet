@@ -2,6 +2,7 @@
 // publication it serves, and the server's live problems.
 import type { components } from '@sqlstack/dagnet-ui/schema';
 import { instancesOf, poolCapWarningsOf, type LocationFacts } from '@sqlstack/dagnet-ui/location-detail';
+import type { LocationRow } from '@sqlstack/dagnet-ui/locations';
 import { problemsAt, toProblems, type Problem } from '@sqlstack/dagnet-ui/problems';
 import { read } from '$lib/runs';
 import { locationKey } from '$lib/settings';
@@ -48,6 +49,29 @@ export async function readTargetHealth(scope: Scope, name: string, now: number):
 			: null,
 		version: served?.version ?? null
 	};
+}
+
+/** A row of the Locations page. */
+export type LocationSummary = LocationRow & Pick<TargetHealth, 'target' | 'verdict' | 'version'>;
+
+/** Every location target the person may view, with its health and its open problems. */
+export async function listLocations(choices: readonly { location_id: string; name: string; target: string }[], now: number): Promise<LocationSummary[]> {
+	const [all, healths] = await Promise.all([
+		read<Wire['PlatformProblems_AssetLocationState_NoExtra']>('/platform/problems').then((p) => toProblems(p, now)),
+		Promise.all(choices.map((c) => readTargetHealth({ locationId: c.location_id, target: c.target }, c.name, now)))
+	]);
+	return healths.map((h, i) => ({
+		...h,
+		id: choices[i].location_id,
+		activeProblems: problemsAt(all, h.id).length,
+		liveInstances: h.instances.filter((p) => p.state === 'live').length,
+		lastSeenAt: h.instances[0]?.lastSeenAt ?? null
+	}));
+}
+
+/** The server's open problems, as the sidebar counts them. */
+export async function countProblems(now: number): Promise<number> {
+	return toProblems(await read<Wire['PlatformProblems_AssetLocationState_NoExtra']>('/platform/problems'), now).length;
 }
 
 /** The server's live problems that reach this location target, worst first. */

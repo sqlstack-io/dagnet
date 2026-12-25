@@ -23,7 +23,7 @@
 		{to}
 		{locations}
 		locationName={place.current?.name}
-		nodeHref={(key) => to(`/nodes/${encodeURIComponent(key)}`)}
+		nodeHref={(key) => to(`/catalog/${encodeURIComponent(key)}`)}
 		holderHref={null}
 		permissionOf={(action: Action) => permissionOf(action)}
 	>

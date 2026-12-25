@@ -15,7 +15,7 @@
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
 
-	const key = $derived(page.params.key ?? '');
+	const key = $derived(page.params.name ?? '');
 	const res = createResource((scope) => readNode(scope, key), ['runs', 'snapshot']);
 	const now = useNow();
 	const shown = $derived(res.data ?? null);
@@ -27,7 +27,7 @@
 		{ id: 'why', label: 'Why', width: '30%' },
 		{ id: 'ended', label: 'Ended', width: '130px' }
 	];
-	const href = (k: string) => `/nodes/${encodeURIComponent(k)}`;
+	const href = (k: string) => `/catalog/${encodeURIComponent(k)}`;
 	const toneOf = (s: string) => nodeStatusTone[s as RunNodeStatus] ?? 'var(--sb-text-faint)';
 	const labelOf = (s: string) => nodeStatusLabel[s as RunNodeStatus] ?? s;
 </script>
@@ -43,10 +43,10 @@
 	</div>
 {/snippet}
 
-<Topbar product={PRODUCT} title="Nodes" subject={shown?.node.name ?? key} />
+<Topbar product={PRODUCT} title="Catalog" subject={shown?.node.name ?? key} />
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="head">
-		<a href={to('/nodes')} class="back">← Nodes</a>
+		<a href={to('/catalog')} class="back">← Catalog</a>
 		<span class="name">{key}</span>
 		{#if shown}
 			<StatusLabel tone={outcomeTone[shown.node.outcome]} label={outcomeLabel[shown.node.outcome]} muted={shown.node.outcome === 'never'} />

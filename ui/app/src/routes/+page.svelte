@@ -56,7 +56,7 @@
 
 <Topbar product={PRODUCT} title="Overview" subject={place.current?.name} />
 <div class="flex min-h-0 flex-1 flex-col overflow-auto">
-	<a class="strip" href={to('/health')} data-testid="health-strip">
+	<a class="strip" href={to('/locations')} data-testid="health-strip">
 		{#if health.error}
 			<span class="err">Couldn't read this location's health: {health.error}</span>
 		{:else if verdict && health.data}
@@ -87,12 +87,12 @@
 						<li><StatusLabel tone={tone(p)} label={p.stopsRuns ? 'Stops runs' : 'Problem'} /><span class="grow">{p.message}</span></li>
 					{/each}
 					{#if lostRuns}
-						<li><StatusLabel tone="var(--sb-warning)" label="Lost runs" /><a class="grow link" href={to('/lost-runs')}>{plural(lostRuns, 'lost run')} {lostRuns === 1 ? 'holds' : 'hold'} nodes other runs wait for</a></li>
+						<li><StatusLabel tone="var(--sb-warning)" label="Lost runs" /><a class="grow link" href={to('/maintenance')}>{plural(lostRuns, 'lost run')} {lostRuns === 1 ? 'holds' : 'hold'} nodes other runs wait for</a></li>
 					{/if}
 					{#if lost.error}<li class="muted">Couldn't read lost runs: {lost.error}</li>{/if}
 					{#if !problems.data.length && !lostRuns && !lost.error}<li class="muted">No open problems and no lost runs.</li>{/if}
 				</ul>
-				{#if problems.data.length}<a class="more link" href={to('/health')}>Health</a>{/if}
+				{#if problems.data.length}<a class="more link" href={to('/locations')}>Locations</a>{/if}
 			{/if}
 		</Panel>
 		<Panel title="Next triggers">
