@@ -14,6 +14,8 @@ export type CatalogVocabulary = {
 	kindPlural(kind: string): string;
 	/** Whether a `path:` selector can name exactly a project directory; false where the product has none. */
 	pathSelects(dir: string): boolean;
+	/** The project directory a folder stands for, as `CatalogNode.folder` was worked out from it. */
+	dirOfFolder(folder: string): string;
 	/** A node key as a selector term. */
 	selectorOf(key: string): string;
 };

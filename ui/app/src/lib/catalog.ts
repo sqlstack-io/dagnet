@@ -30,7 +30,16 @@ export const VOCABULARY: CatalogVocabulary = {
 	kindPlural: (kind) => PLURAL[kind] ?? `${kind}s`,
 	// `dgn build -s` has no path selector, so a folder is selected by its nodes' names.
 	pathSelects: () => false,
+	dirOfFolder: (folder) => folder,
 	selectorOf: (key) => key
+};
+
+/** The catalog's kind tabs: every kind is a tab of its own. */
+export const KIND_TABS = {
+	ids: KINDS,
+	of: (kind: string) => kind,
+	label: (id: string) => PLURAL[id] ?? id,
+	parse: (value: string | null) => (value && KINDS.includes(value) ? value : null)
 };
 
 const base = (scope: Scope) => `/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}`;

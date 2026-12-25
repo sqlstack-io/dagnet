@@ -1,88 +1,70 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import CatalogList from '@sqlstack/dagnet-ui/catalog/catalog-list.svelte';
 	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
-	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
-	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
-	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
-	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
-	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
-	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
-	import { PRODUCT, openRow, to } from '$lib/app';
-	import { listNodes, outcomeLabel, outcomeTone } from '$lib/nodes';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import ChoiceFilter from '@sqlstack/ui-kit/list/choice-filter.svelte';
+	import PlayIcon from '@lucide/svelte/icons/play';
+	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
+	import { openRow, PRODUCT, to } from '$lib/app';
+	import { KIND_TABS, useCatalog, VOCABULARY, type AssetCatalogNode } from '$lib/catalog';
+	import { readDiscovered } from '$lib/discovered';
 	import { useNow } from '$lib/now.svelte';
+	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
+	import { planHref } from '$lib/selection';
 
-	const nodes = createResource(listNodes, ['runs', 'snapshot']);
+	const catalog = useCatalog();
+	const discovered = createResource(readDiscovered, ['snapshot']);
 	const now = useNow();
-	let search = $state('');
-	let view = $state<'all' | 'failed'>('all');
-	const all = $derived(nodes.data ?? []);
-	const failed = $derived(all.filter((n) => n.outcome === 'failed').length);
-	const filtered = $derived(
-		all.filter((n) => (view === 'all' || n.outcome === 'failed') && (!search || n.key.includes(search) || n.tags.some((t) => t.includes(search))))
-	);
-	const columns: TableColumn[] = [
-		{ id: 'name', label: 'Node', minWidth: 200 },
-		{ id: 'kind', label: 'Kind', width: '90px' },
-		{ id: 'outcome', label: 'Newest outcome', width: '150px' },
-		{ id: 'tags', label: 'Tags', width: '24%' },
-		{ id: 'upstream', label: 'Reads', width: '80px' },
-		{ id: 'ended', label: 'Built', width: '130px' }
-	];
-	const href = (key: string) => `/catalog/${encodeURIComponent(key)}`;
+	/** Discovered sets the person filters by: a node shows when it reads one of them or is one of its items. */
+	let sets = $state<string[]>([]);
+	const readers = $derived.by(() => {
+		const keys = new Set<string>();
+		for (const set of discovered.data?.sets ?? []) {
+			if (!sets.includes(set.name)) continue;
+			for (const asset of set.assets) keys.add(asset.includes(':') ? asset : `asset:${asset}`);
+			for (const node of set.nodes) keys.add(node.key);
+		}
+		return keys;
+	});
+	const host = {
+		url: page.url,
+		replaceUrl: (url: URL) => goto(url, { replaceState: true, noScroll: true, keepFocus: true }),
+		to,
+		openRow,
+		get now() {
+			return now.value;
+		},
+		catalog,
+		vocabulary: VOCABULARY,
+		readOnly: false,
+		kindTabs: KIND_TABS,
+		nodeHref: (key: string) => `/catalog/${encodeURIComponent(key)}`,
+		filter: {
+			keep: (n: AssetCatalogNode) => !sets.length || readers.has(n.key),
+			control: discoveredFilter
+		}
+	};
+	const refusal = $derived(place.can('job.run') ? null : 'Requires job.run');
 </script>
 
-<Topbar product={PRODUCT} title="Catalog" />
-<div class="flex min-h-0 flex-1 flex-col">
-	<div class="bar">
-		<input class="search" type="search" placeholder="Search nodes and tags" bind:value={search} />
-		<SegmentedFilter
-			bind:value={view}
-			options={[
-				{ value: 'all', label: 'All', count: all.length },
-				{ value: 'failed', label: 'Failed', count: failed }
-			]}
-		/>
-	</div>
-	<DataTable {columns} rows={filtered} key={(n) => n.key} rowHeight={40} resource={nodes} empty={all.length ? 'No nodes match the filter.' : 'The current snapshot has no nodes.'}>
-		{#snippet row(n)}
-			<tr onclick={(e) => openRow(e, href(n.key))}>
-				<td><a class="node" href={to(href(n.key))} title={n.key}>{n.name}</a></td>
-				<td class="muted">{n.kind}</td>
-				<td><StatusLabel tone={outcomeTone[n.outcome]} label={outcomeLabel[n.outcome]} muted={n.outcome === 'never'} /></td>
-				<td><span class="tags">{#each n.tags as t (t)}<code>{t}</code>{/each}</span></td>
-				<td class="num muted">{n.dependsOn.length}</td>
-				<td><RelativeTime value={formatAgo(n.endedAt ?? undefined, now.value)} exact={formatStamp(n.endedAt ?? undefined)} /></td>
-			</tr>
-		{/snippet}
-	</DataTable>
-</div>
+{#snippet discoveredFilter()}
+	{#if discovered.data?.sets.length}
+		<ChoiceFilter multiple label="Discovered" bind:values={sets} options={discovered.data.sets.map((s) => ({ value: s.name, label: s.name, count: s.items }))} />
+	{/if}
+{/snippet}
 
-<style>
-	.bar {
-		display: flex;
-		gap: 12px;
-		align-items: center;
-		padding: 12px 24px;
-		border-bottom: 1px solid var(--border);
-	}
-	.search {
-		width: 280px;
-		padding: 5px 10px;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		background: transparent;
-		font-size: 12.5px;
-	}
-	.node {
-		color: var(--foreground);
-		font: 12px var(--font-mono);
-	}
-	.tags {
-		display: inline-flex;
-		gap: 6px;
-		font-size: 12px;
-	}
-	.muted {
-		color: var(--muted-foreground);
-	}
-</style>
+<CatalogList {host}>
+	{#snippet topbar({ selection, shown, narrowed })}
+		<Topbar product={PRODUCT} title="Catalog">
+			<Button variant="ghost" size="icon-bar" onclick={() => catalog.refresh()} title="Read the catalog again" aria-label="Refresh"><RefreshCwIcon /></Button>
+			<span title={refusal ?? 'Open the plan for the nodes listed'}>
+				<Button size="bar" variant="default" disabled={refusal !== null} onclick={() => goto(to(planHref(narrowed ? { select: shown.map((n) => n.key).join(' '), exclude: '' } : selection)))}
+					><PlayIcon class="size-3.5 fill-current stroke-none" />Execute{narrowed ? ` ${shown.length}` : ''}</Button
+				>
+			</span>
+		</Topbar>
+	{/snippet}
+</CatalogList>

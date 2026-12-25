@@ -153,6 +153,9 @@
 		"./selection/wire": "./src/selection/wire.ts",
 		"./selection/selector-corpus.json": "./src/selection/selector-corpus.json",
 		"./lineage-page/host": "./src/lineage-page/host.ts",
+		"./catalog/folder-tree": "./src/catalog/folder-tree.ts",
+		"./catalog/folders": "./src/catalog/folders.ts",
+		"./catalog/list-host": "./src/catalog/list-host.ts",
 		"./*.svelte": "./src/*.svelte"
 	},
 	"dependencies": {
