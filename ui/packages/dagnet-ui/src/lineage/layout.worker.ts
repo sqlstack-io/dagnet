@@ -2,7 +2,8 @@
 // It gets a request id, the layout to run and the graph's geometry, and answers with the laid-out
 // geometry, or the layout's error, under the same id.
 
-import { runLayout, type LayoutRequest, type PlainEdge, type PlainNode } from './layout-request';
+import { runLayout } from './layout-request';
+import type { LayoutRequest, PlainEdge, PlainNode } from './layout-geometry';
 
 export type LayoutAsk = { id: number; request: LayoutRequest; nodes: PlainNode[]; edges: PlainEdge[] };
 export type LayoutAnswer = { id: number; nodes: PlainNode[] } | { id: number; error: string };

@@ -4,7 +4,8 @@ import { withServerStatus } from './fixtures/nodes';
 import type { CatalogNode } from '../catalog/types';
 import { tangledProjectNodes } from './fixtures/nodes';
 import { folderGraph, folderTree, foldersInScope } from './folder-graph';
-import { plainGraph, runLayout } from './layout-request';
+import { plainGraph } from './layout-geometry';
+import { runLayout } from './layout-request';
 
 // The layout worker's work on Lineage's Expand all for a project whose folders all wait on each other, which
 // takes the compound path: function calls counted, not timed, as the page's work budgets count the page's.
