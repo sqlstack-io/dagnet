@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 from dagnet.cli._helpers.dag_document import dag_document
 from dagnet.cli._helpers.discover_plan import discover_plan
-from dagnet.cli._helpers.discovery import project_imports
+from dagnet.cli._helpers.discovery import project_imports, providers_document
 from dagnet.cli._helpers.orchestration import (
     merged_schedules,
     target_groups,
@@ -19,6 +19,7 @@ from dagnet.cli._helpers.sensors import sensor_definitions
 from dagnet.cli.constants import DAG
 from dagnet.cli.main._project import configure_project
 from dagnet.engine.classes.asset_plan import AssetPlan
+from dagnet.provider.models import DiscoveredProvider
 from dagnet.snapshots.constants import DEFAULT, ROLES
 from dagnet.snapshots.exceptions import SnapshotError
 
@@ -28,7 +29,7 @@ def compile_snapshot(*, name: str, target: str) -> dict:
         args: SimpleNamespace = configure_project(
             SimpleNamespace(command=DAG, target=target, vars={})
         )
-        plan, _ = discover_plan(args)
+        plan, providers = discover_plan(args)
         result: dict = dag_document(args=args, plan=plan)
         hashes: dict[str, str] = {}
         for node in result["nodes"]:
@@ -39,7 +40,14 @@ def compile_snapshot(*, name: str, target: str) -> dict:
                 ).hexdigest()
             node["source_hash"] = hashes[path]
             node["depends_on"] = [f"asset:{key}" for key in plan.parents[node["name"]]]
-        result.update(_declarations(args=args, plan=plan))
+        result.update(
+            _declarations(
+                args=args,
+                plan=plan,
+                providers=providers,
+                nodes={node["id"] for node in result["nodes"]},
+            )
+        )
         roles: Path = Path("roles.toml")
         if name == DEFAULT and roles.is_file():
             document: dict = tomllib.loads(roles.read_text(encoding="utf-8"))
@@ -73,8 +81,18 @@ def _selection(
     ]
 
 
-def _declarations(*, args: SimpleNamespace, plan: AssetPlan) -> dict:
+def _declarations(
+    *,
+    args: SimpleNamespace,
+    plan: AssetPlan,
+    providers: tuple[DiscoveredProvider, ...],
+    nodes: set[str],
+) -> dict:
     result: dict = {}
+    if providers:
+        result["providers"] = providers_document(
+            root=args.project.parent, plan=plan, providers=providers, nodes=nodes
+        )
     root: Path = args.project.parent / "orchestration"
     for folder in ("jobs", "schedules", "calendars", "job_groups"):
         declarations: dict = {}

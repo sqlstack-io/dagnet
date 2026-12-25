@@ -6,11 +6,12 @@ use crate::api::models::{
 };
 use crate::api::types::PublicationTargets;
 use crate::declarations::{
+    constants::PROVIDERS_DOCUMENT,
     main::{
         compile_asset_groups::compile_asset_groups, publish_jobs::publish_jobs,
         publish_schedules::publish_schedules, validate_triggers::validate_triggers,
     },
-    models::{AssetDeclarations, AssetDefinitions},
+    models::{AssetDeclarations, AssetDefinitions, ProviderRecord},
 };
 use crate::platform::models::SnapshotRecord;
 use crate::run_output::main::receive_bundle::receive_bundle;
@@ -375,6 +376,13 @@ fn prepare(
     if nodes.is_empty() {
         return Err(invalid());
     }
+    let providers = providers_document(
+        graph
+            .as_object_mut()
+            .ok_or_else(invalid)?
+            .remove(PROVIDERS_DOCUMENT),
+        &nodes,
+    )?;
     let bytes = canonical_bytes(&graph).map_err(|_| invalid())?;
     let manifest_digest = sha256_hex(&bytes);
     let mut declarations =
@@ -449,22 +457,53 @@ fn prepare(
         job_groups: declarations.groups.clone(),
     }))
     .map_err(|_| invalid())?;
+    let mut documents: BTreeMap<String, (String, Vec<u8>)> = [
+        (
+            crate::scheduler::constants::MANIFEST_DOCUMENT.into(),
+            (manifest_digest.clone(), compress(&bytes)?),
+        ),
+        (
+            crate::scheduler::constants::DEFINITIONS_DOCUMENT.into(),
+            (sha256_hex(&definitions), compress(&definitions)?),
+        ),
+    ]
+    .into();
+    if let Some(providers) = providers {
+        documents.insert(
+            PROVIDERS_DOCUMENT.into(),
+            (sha256_hex(&providers), compress(&providers)?),
+        );
+    }
     Ok((
         PreparedSnapshot {
             nodes,
-            documents: [
-                (
-                    crate::scheduler::constants::MANIFEST_DOCUMENT.into(),
-                    (manifest_digest.clone(), compress(&bytes)?),
-                ),
-                (
-                    crate::scheduler::constants::DEFINITIONS_DOCUMENT.into(),
-                    (sha256_hex(&definitions), compress(&definitions)?),
-                ),
-            ]
-            .into(),
+            documents,
             manifest_digest,
         },
         declarations,
     ))
+}
+
+/// The `providers` document the compiled graph carries, outside its manifest so a setting's unset flag doesn't change the graph's digest; refused when a provider names a node the snapshot lacks.
+fn providers_document(
+    providers: Option<Value>,
+    nodes: &BTreeMap<String, PreparedNode>,
+) -> Result<Option<Vec<u8>>, ControlError> {
+    let Some(providers) = providers else {
+        return Ok(None);
+    };
+    let rows = Vec::<ProviderRecord>::deserialize(&providers)
+        .map_err(|error| ControlError::Invalid(format!("providers document: {error}")))?;
+    if let Some(key) = rows
+        .iter()
+        .flat_map(|row| &row.nodes)
+        .find(|key| !nodes.contains_key(*key))
+    {
+        return Err(ControlError::Invalid(format!(
+            "providers document names unknown node {key}"
+        )));
+    }
+    canonical_bytes(&serde_json::json!({ PROVIDERS_DOCUMENT: rows }))
+        .map(Some)
+        .map_err(|_| ControlError::Invalid("providers document".into()))
 }

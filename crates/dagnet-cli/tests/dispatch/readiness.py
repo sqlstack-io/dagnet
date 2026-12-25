@@ -432,6 +432,7 @@ scheduler_event_days = 30
         ), everything
         snapshot_id = everything["snapshot_id"]
         assert read("/selection?select=orders&exclude=counted")["keys"] == ["asset:orders"]
+        assert read("/selection?select=job:orders_job,kind:check")["keys"] == ["check:counted"]
         assert read("/selection?select=tag:daily&limit=1") == {
             "snapshot_id": snapshot_id,
             "count": 2,
@@ -546,7 +547,31 @@ scheduler_event_days = 30
         except HTTPError as error:
             assert error.code == 404
         providers = read("/providers")
-        assert providers["snapshot_id"] == snapshot and providers["providers"] == [], providers
+        assert providers["snapshot_id"] == snapshot, providers
+        feeding = [key for key, job in jobs.items() if "asset:orders" in job["selection"]]
+        assert providers["providers"] == [
+            {
+                "name": "order_source",
+                "class": "python.providers.order_source.provider.OrderSource",
+                "description": "Order count supplied by this installation.",
+                "path": "python/providers/order_source/provider.py",
+                "settings": [
+                    {
+                        "name": "order_count",
+                        "type": "int",
+                        "required": True,
+                        "secret": False,
+                        "env": "ORDER_COUNT",
+                        "description": None,
+                        "missing": False,
+                    }
+                ],
+                "used_by": [{"kind": "asset", "name": "orders"}],
+                "nodes": ["asset:orders"],
+                "jobs": feeding,
+                "job_nodes": {key: ["asset:orders"] for key in feeding},
+            }
+        ], providers
         (published, *_) = read("/snapshots?limit=5")
         assert published["snapshot_id"] == snapshot and published["version"], published
         assert published["connection"] is None, published
@@ -670,11 +695,11 @@ scheduler_event_days = 30
         assert "verified 17 orders" not in invoke(*check, "stderr")
         print("PASS compute log")
 
-        def launch(request):
+        def launch(request, route="/api/control/runs"):
             try:
                 with urlopen(
                     Request(
-                        origin + "/api/control/runs",
+                        origin + route,
                         data=json.dumps(request).encode(),
                         headers=headers,
                     ),
@@ -705,6 +730,11 @@ scheduler_event_days = 30
         assert unknown[0] == 400 and "no job missing_job" in json.dumps(unknown[1]), unknown
         emptied = launch({**manual, "run_id": str(uuid4()), "exclude": ["asset:orders", "check:counted"]})
         assert emptied[0] == 400 and "Empty asset selection" in json.dumps(emptied[1]), emptied
+        planned = launch(
+            {**manual, "run_id": str(uuid4()), "select": ["job:orders_job,kind:asset"], "exclude": []},
+            "/api/control/runs/plan",
+        )
+        assert planned[0] == 200 and planned[1]["selection"] == ["asset:orders", "check:counted"], planned
         wait_for(
             lambda: db.execute(
                 "SELECT 1 FROM dgn_runs WHERE run_id=? AND origin='manual' AND status='success' AND requested_by LIKE 'principal:%' AND trigger_id IS NULL",
