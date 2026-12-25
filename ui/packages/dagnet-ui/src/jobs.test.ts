@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ownerChip, selectionTokens } from './jobs';
+import { onFailureText, overlapPlain, ownerChip, selectionTokens } from './jobs';
 
 describe('selectionTokens', () => {
 	it('splits on whitespace and separates the method prefix', () => {
@@ -50,5 +50,17 @@ describe('ownerChip', () => {
 	it('is null when there is no owner', () => {
 		expect(ownerChip(null)).toBeNull();
 		expect(ownerChip('  ')).toBeNull();
+	});
+});
+
+describe('a job’s policies in words', () => {
+	it('words a retry policy beside its Retries key', () => {
+		expect(onFailureText({ retries: 2, retryDelaySeconds: 300 })).toBe('2 × 5 min');
+		expect(onFailureText({ retries: 1, retryDelaySeconds: 900 })).toBe('1 × 15 min');
+		expect(onFailureText({ retries: 3, retryDelaySeconds: 0 })).toBe('3 × immediate');
+	});
+
+	it('names what a job triggered while it runs does', () => {
+		expect(overlapPlain).toEqual({ queue: 'Queue', skip: 'Skip' });
 	});
 });

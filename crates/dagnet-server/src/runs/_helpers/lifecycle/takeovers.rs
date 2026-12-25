@@ -133,7 +133,7 @@ pub(crate) async fn still_blocking<C: RunChangeKind>(
                 node_keys,
                 lost_at,
                 clears_at,
-                warehouse_user: owner.user,
+                writer: owner.user,
             });
         }
     }

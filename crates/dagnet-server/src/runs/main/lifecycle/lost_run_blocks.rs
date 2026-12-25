@@ -40,7 +40,7 @@ pub async fn lost_run_blocks<C: RunChangeKind>(
             node_keys: writer.node_keys,
             lost_at,
             clears_at: writer.clears_at,
-            warehouse_user: writer.warehouse_user,
+            writer: writer.warehouse_user,
         })
         .collect();
     let (transaction, mut blocking) =

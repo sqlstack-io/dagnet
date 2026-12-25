@@ -8,19 +8,21 @@
 	import type { LostRunBlock } from './queue';
 	import { shortRunId } from './run-id';
 
-	let { claims, shownClaims, now, to, onconfirm }: {
+	// `writer` names the column of who each worker wrote as, in the host's own words, such as a warehouse user.
+	let { claims, shownClaims, now, to, onconfirm, writer = { label: 'Writer', title: 'Who its worker wrote as, as its host reported it' } }: {
 		claims: Resource<LostRunBlock[]>;
 		shownClaims: LostRunBlock[];
 		now: number;
 		to: (path: string) => string;
 		onconfirm?: (block: LostRunBlock) => void;
+		writer?: { label: string; title: string };
 	} = $props();
 	const claimColumns: TableColumn[] = $derived([
 		{ id: 'run', label: 'Lost run', width: '170px' },
 		{ id: 'nodes', label: 'Blocked nodes', minWidth: 220, truncate: false },
 		{ id: 'lost', label: 'Lost', width: '110px', title: 'When the scheduler ended the run because its worker was lost' },
 		{ id: 'clears', label: 'Clears', width: '130px', title: 'When the nodes clear by themselves' },
-		{ id: 'user', label: 'Warehouse user', width: '160px', title: 'Whose query history shows whether its statements stopped' },
+		{ id: 'user', label: writer.label, width: '160px', title: writer.title },
 		...(onconfirm ? [{ id: 'action', label: '', width: '170px', truncate: false }] : [])
 	]);
 </script>
@@ -30,14 +32,14 @@
 		<tr data-testid="lost-run-claim">
 			<td>
 				<a class="link" href={to(`/runs/${b.runId}`)}><code>{shortRunId(b.runId)}</code></a>
-				<div class="cell-desc" title="Its warehouse statements were not confirmed stopped">Not confirmed stopped</div>
+				<div class="cell-desc" title="Its statements were not confirmed stopped">Not confirmed stopped</div>
 			</td>
 			<td>
 				<div class="nodes">{#each b.nodeKeys.slice(0, 6) as node (node)}<code>{node}</code>{/each}{#if b.nodeKeys.length > 6}<span class="muted">and {b.nodeKeys.length - 6} more</span>{/if}</div>
 			</td>
 			<td><RelativeTime value={formatAgo(b.lostAt, now)} exact={formatStamp(b.lostAt)} /></td>
 			<td><RelativeTime value={formatIn(b.clearsAt, now)} exact={formatStamp(b.clearsAt)} /></td>
-			<td>{#if b.warehouseUser}<code>{b.warehouseUser}</code>{:else}<span class="muted">Not reported</span>{/if}</td>
+			<td>{#if b.writer}<code>{b.writer}</code>{:else}<span class="muted">Not reported</span>{/if}</td>
 			{#if onconfirm}<td><Button size="sm" variant="outline" onclick={() => onconfirm?.(b)} data-testid="lost-run-confirm">Confirm stopped</Button></td>{/if}
 		</tr>
 	{/snippet}
