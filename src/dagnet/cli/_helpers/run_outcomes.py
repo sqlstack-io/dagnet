@@ -2,8 +2,10 @@
 
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from threading import Lock
+from time import monotonic
 from typing import TextIO
 
 from dagnet.cli.constants import UPSTREAM_OUTCOMES, UPSTREAM_VERDICTS
@@ -54,6 +56,20 @@ def node_reporter(report: TextIO | None) -> Callable[[str, str | None], None]:
             report.flush()
 
     return write
+
+
+@contextmanager
+def reported_step(report: TextIO | None, step: str) -> Iterator[None]:
+    """Tell the supervisor a preparation step's start, and once it is done how long it took; a step that fails tells no end."""
+    if report is None:
+        yield
+        return
+    report.write(json.dumps({"step_started": step}) + "\n")
+    report.flush()
+    began: float = monotonic()
+    yield
+    report.write(json.dumps({"step": step, "ms": round((monotonic() - began) * 1000)}) + "\n")
+    report.flush()
 
 
 def worker_report() -> TextIO:

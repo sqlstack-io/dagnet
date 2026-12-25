@@ -1580,6 +1580,11 @@ export interface components {
         };
         /** @description One event of an asset run, without its payload beyond the node, outcome and reason it names. */
         AssetRunEvent: {
+            /**
+             * Format: int64
+             * @description How long a finished preparation step took.
+             */
+            duration_ms?: number | null;
             event_id: string;
             event_type: string;
             invocation_id: string;
@@ -1592,6 +1597,8 @@ export interface components {
             /** @description How the node, check or run ended, for an event that ends one. */
             outcome?: string | null;
             producer?: string | null;
+            /** @description The preparation step a step event is about, such as `fetched`. */
+            step?: string | null;
             /** Format: int64 */
             storage_id: number;
         };

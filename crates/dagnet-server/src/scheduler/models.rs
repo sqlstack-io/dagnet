@@ -377,10 +377,18 @@ pub struct AssetWorker {
 pub struct ReportProgress {
     /// The bytes read, up to the end of the last whole line.
     pub(crate) read: u64,
-    pub(crate) started: std::collections::BTreeSet<String>,
-    pub(crate) finished: std::collections::BTreeMap<String, crate::runs::models::RunOutcome>,
+    pub(crate) seen: ToldSoFar,
     /// Why the report stopped being read: a line that breaks its rules. The run fails with it.
     pub(crate) broken: Option<&'static str>,
+}
+
+/// The nodes a worker's report started and finished, and its preparation steps started and done.
+#[derive(Clone, Debug, Default)]
+pub struct ToldSoFar {
+    pub(crate) started: std::collections::BTreeSet<String>,
+    pub(crate) finished: std::collections::BTreeMap<String, crate::runs::models::RunOutcome>,
+    pub(crate) steps_started: std::collections::BTreeSet<String>,
+    pub(crate) steps_done: std::collections::BTreeSet<String>,
 }
 
 /// A person asks `dgn server` to run a published job now; the server resolves the selectors, never the caller.
@@ -579,6 +587,15 @@ pub enum AssetChange {
         #[serde(default)]
         reason_code: Option<crate::runs::models::RunReasonCode>,
     },
+    /// The worker started a preparation step before its first node, such as fetching the snapshot.
+    StepStarted {
+        step: String,
+    },
+    /// The worker finished a preparation step, which took `duration_ms`.
+    StepFinished {
+        step: String,
+        duration_ms: u64,
+    },
     /// The worker started building the node; its finish follows.
     NodeStarted {
         node_key: String,
@@ -739,6 +756,12 @@ pub struct AssetRunEvent {
     /// The reason a run ended or a cancel gave.
     #[serde(default)]
     pub message: Option<String>,
+    /// The preparation step a step event is about, such as `fetched`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
+    /// How long a finished preparation step took.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<i64>,
 }
 
 /// What an asset run recorded about how it ended; its nodes' printed output is in the run's output index.

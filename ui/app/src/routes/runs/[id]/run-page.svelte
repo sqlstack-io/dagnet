@@ -34,7 +34,7 @@
 	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
 	import { planHref } from '$lib/plan';
 	import { nodeLabel } from '@sqlstack/dagnet-ui/run-labels';
-	import { DETAILS_DRAWER, LOG_TAB, NODE_DRAWER, NODE_MENU, TREE_VIEW, clock, jobDrawer, logParts, type DagLine } from '$lib/run-log.svelte';
+	import { DETAILS_DRAWER, LOG_TAB, NODE_DRAWER, NODE_MENU, PREPARATION, TREE_VIEW, clock, jobDrawer, logParts, type DagLine } from '$lib/run-log.svelte';
 
 	let { runId }: { runId: string } = $props();
 
@@ -63,8 +63,8 @@
 		nodeMenu: NODE_MENU,
 		keys: { groupSplit: 'dagnet.run.groupSplit', jobSplit: 'dagnet.run.jobSplit', treeColumn: 'dagnet.run.treeColumn' },
 		doneWord: () => 'built',
-		preparation: () => null,
-		preparations: () => new Map()
+		preparation: PREPARATION.preparation,
+		preparations: PREPARATION.preparations
 	};
 
 	const follow = follower();

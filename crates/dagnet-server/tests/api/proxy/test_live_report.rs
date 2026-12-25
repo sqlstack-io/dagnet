@@ -133,7 +133,7 @@ fn given_a_worker_reporting_each_node_as_it_goes_when_the_server_polls_then_each
             };
 
             assert_eq!(
-                tell(&mut worker, "{\"started\":\"asset:orders\"}\n").await,
+                tell(&mut worker, "{\"step_started\":\"fetched\"}\n{\"step\":\"fetched\",\"ms\":120}\n{\"started\":\"asset:orders\"}\n").await,
                 [
                     node("asset:orders", "running", true, false),
                     node("asset:returns", "pending", false, false)
@@ -154,7 +154,7 @@ fn given_a_worker_reporting_each_node_as_it_goes_when_the_server_polls_then_each
             assert_eq!(ended(store, run).await.0, "failed", "on {backend:?}");
             let events: Vec<Value> = read_records(
                 store,
-                "SELECT event_type FROM dgn_lifecycle_event_log WHERE run_id=$1 AND event_type IN ('node_started','node_finished') ORDER BY storage_id",
+                "SELECT event_type FROM dgn_lifecycle_event_log WHERE run_id=$1 AND event_type IN ('step_started','step_finished','node_started','node_finished') ORDER BY storage_id",
                 vec![Parameter::Text(run.to_string())],
             )
             .await
@@ -165,6 +165,8 @@ fn given_a_worker_reporting_each_node_as_it_goes_when_the_server_polls_then_each
                     .map(|e| e["event_type"].as_str().unwrap_or_default())
                     .collect::<Vec<_>>(),
                 [
+                    "step_started",
+                    "step_finished",
                     "node_started",
                     "node_finished",
                     "node_started",

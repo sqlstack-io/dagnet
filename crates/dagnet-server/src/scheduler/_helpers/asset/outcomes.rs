@@ -28,7 +28,8 @@ impl AssetWorker {
             .sum::<usize>()
             + 2;
         // At most a start and a finish line per node, then the outcomes; a report from a worker that predates the lines is the outcomes alone.
-        let lines = 2 * selection.len() * (super::live_report::longest_line(selection) + 1);
+        let lines = (2 * selection.len() + 2 * super::live_report::STEPS.len())
+            * (super::live_report::longest_line(selection) + 1);
         let mut bytes = Vec::new();
         report
             .take((lines + limit + 1) as u64)
@@ -38,27 +39,21 @@ impl AssetWorker {
             .iter()
             .rposition(|b| *b == b'\n')
             .map_or(0, |at| at + 1);
-        let (mut started, mut finished) = (Default::default(), BTreeMap::new());
+        let mut seen = crate::scheduler::models::ToldSoFar::default();
         for line in bytes[..last].split_inclusive(|b| *b == b'\n') {
-            match super::live_report::told_line(
+            seen.record(&super::live_report::told_line(
                 &line[..line.len() - 1],
                 selection,
-                (&started, &finished),
-            )? {
-                super::live_report::Told::Started(key) => {
-                    started.insert(key);
-                }
-                super::live_report::Told::Finished(key, status) => {
-                    finished.insert(key, status);
-                }
-            }
+                &seen,
+            )?);
         }
         if bytes.len() - last > limit {
             return Err("Invalid worker report");
         }
         let nodes: BTreeMap<String, RunOutcome> =
             serde_json::from_slice(&bytes[last..]).map_err(|_| "Invalid worker report")?;
-        if finished
+        if seen
+            .finished
             .iter()
             .any(|(key, status)| nodes.get(key) != Some(status))
         {

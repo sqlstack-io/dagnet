@@ -1,7 +1,7 @@
-//! While a worker runs, its report says each node's start and finish, one JSON line each, before the final outcomes. Its contents are untrusted: a line that breaks the rules stops the reading and fails the run.
+//! While a worker runs, its report says each preparation step and each node's start and finish, one JSON line each, before the final outcomes. Its contents are untrusted: a line that breaks the rules stops the reading and fails the run.
 use crate::runs::models::RunOutcome;
 use crate::scheduler::_helpers::asset::events::append;
-use crate::scheduler::models::{AssetClaim, AssetWorker};
+use crate::scheduler::models::{AssetClaim, AssetWorker, ToldSoFar};
 use dagnet_control::scheduler::{main::check_lease::check_lease, models::SchedulerLease};
 use dagnet_store::store::{
     errors::ControlError,
@@ -15,12 +15,37 @@ use uuid::Uuid;
 
 /// The most bytes one poll reads of a report.
 const READ_PER_POLL: u64 = 256 * 1024;
+/// The preparation steps a worker reports before its first node, in the order it takes them.
+pub(super) const STEPS: [&str; 3] = ["fetched", "prepared_environment", "planned"];
+/// The longest a reported step may have taken: a day.
+const LONGEST_STEP_MS: u64 = 86_400_000;
 
-/// A node's start, or its finish with how it ended, as the report told it.
+/// A preparation step's start or end, or a node's start or finish with how it ended, as the report told it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Told {
+    StepStarted(String),
+    Step(String, u64),
     Started(String),
     Finished(String, RunOutcome),
+}
+
+impl ToldSoFar {
+    pub(super) fn record(&mut self, told: &Told) {
+        match told {
+            Told::StepStarted(step) => {
+                self.steps_started.insert(step.clone());
+            }
+            Told::Step(step, _) => {
+                self.steps_done.insert(step.clone());
+            }
+            Told::Started(key) => {
+                self.started.insert(key.clone());
+            }
+            Told::Finished(key, status) => {
+                self.finished.insert(key.clone(), *status);
+            }
+        }
+    }
 }
 
 /// The longest line the report may hold for `selection`: its longest key, escaped, and the rest of a finish line.
@@ -28,14 +53,11 @@ pub(super) fn longest_line(selection: &std::collections::BTreeSet<String>) -> us
     selection.iter().map(String::len).max().unwrap_or(0) * 6 + 64
 }
 
-/// What one whole line says, or why it breaks the rules: only a start or a finish of a selected node, each once, a start before its finish.
+/// What one whole line says, or why it breaks the rules: a known step's start or end, or a selected node's start or finish, each once.
 pub(super) fn told_line(
     line: &[u8],
     selection: &std::collections::BTreeSet<String>,
-    (started, finished): (
-        &std::collections::BTreeSet<String>,
-        &BTreeMap<String, RunOutcome>,
-    ),
+    seen: &ToldSoFar,
 ) -> Result<Told, &'static str> {
     if line.len() > longest_line(selection) {
         return Err("Worker report line too long");
@@ -50,33 +72,56 @@ pub(super) fn told_line(
             .map(str::to_owned)
             .ok_or("Worker report names a node outside the selection")
     };
-    let told = match (value.len(), value.contains_key("started")) {
-        (1, true) => Told::Started(key("started")?),
-        (2, false) => {
-            let status: RunOutcome = value
-                .get("status")
-                .cloned()
-                .and_then(|status| serde_json::from_value(status).ok())
-                .filter(|status| {
-                    matches!(
-                        status,
-                        RunOutcome::Success
-                            | RunOutcome::Warn
-                            | RunOutcome::Failed
-                            | RunOutcome::Skipped
-                    )
-                })
-                .ok_or("Invalid worker report status")?;
-            Told::Finished(key("finished")?, status)
-        }
-        _ => return Err("Invalid worker report line"),
+    let step = |field: &str| {
+        value
+            .get(field)
+            .and_then(serde_json::Value::as_str)
+            .filter(|step| STEPS.contains(step))
+            .map(str::to_owned)
+            .ok_or("Worker report names an unknown preparation step")
+    };
+    let told = if value.len() == 1 && value.contains_key("started") {
+        Told::Started(key("started")?)
+    } else if value.len() == 1 && value.contains_key("step_started") {
+        Told::StepStarted(step("step_started")?)
+    } else if value.len() == 2 && value.contains_key("step") {
+        let ms = value
+            .get("ms")
+            .and_then(serde_json::Value::as_u64)
+            .filter(|ms| *ms <= LONGEST_STEP_MS)
+            .ok_or("Invalid worker report step duration")?;
+        Told::Step(step("step")?, ms)
+    } else if value.len() == 2 && value.contains_key("finished") {
+        let status: RunOutcome = value
+            .get("status")
+            .cloned()
+            .and_then(|status| serde_json::from_value(status).ok())
+            .filter(|status| {
+                matches!(
+                    status,
+                    RunOutcome::Success
+                        | RunOutcome::Warn
+                        | RunOutcome::Failed
+                        | RunOutcome::Skipped
+                )
+            })
+            .ok_or("Invalid worker report status")?;
+        Told::Finished(key("finished")?, status)
+    } else {
+        return Err("Invalid worker report line");
     };
     match &told {
-        Told::Started(key) if started.contains(key) || finished.contains_key(key) => {
+        Told::Started(key) if seen.started.contains(key) || seen.finished.contains_key(key) => {
             Err("Worker report starts a node twice")
         }
-        Told::Finished(key, _) if finished.contains_key(key) => {
+        Told::Finished(key, _) if seen.finished.contains_key(key) => {
             Err("Worker report finishes a node twice")
+        }
+        Told::StepStarted(step) if seen.steps_started.contains(step) => {
+            Err("Worker report starts a step twice")
+        }
+        Told::Step(step, _) if seen.steps_done.contains(step) => {
+            Err("Worker report ends a step twice")
         }
         _ => Ok(told),
     }
@@ -95,7 +140,7 @@ impl AssetWorker {
             return (Vec::new(), self.told.read);
         }
         let selection = &self.claim.request.selection;
-        let (mut started, mut finished) = (self.told.started.clone(), self.told.finished.clone());
+        let mut seen = self.told.seen.clone();
         let (mut told, mut end) = (Vec::new(), self.told.read);
         // The outcomes come last, with no line end, so only whole lines are told.
         let whole = bytes
@@ -103,16 +148,9 @@ impl AssetWorker {
             .rposition(|b| *b == b'\n')
             .map_or(0, |at| at + 1);
         for line in bytes[..whole].split_inclusive(|b| *b == b'\n') {
-            match told_line(&line[..line.len() - 1], selection, (&started, &finished)) {
+            match told_line(&line[..line.len() - 1], selection, &seen) {
                 Ok(line_told) => {
-                    match &line_told {
-                        Told::Started(key) => {
-                            started.insert(key.clone());
-                        }
-                        Told::Finished(key, status) => {
-                            finished.insert(key.clone(), *status);
-                        }
-                    }
+                    seen.record(&line_told);
                     told.push(line_told);
                     end += line.len() as u64;
                 }
@@ -125,7 +163,7 @@ impl AssetWorker {
         (told, end)
     }
 
-    /// Projects the starts and finishes the report told since the last poll; what fails to commit is read again next time.
+    /// Projects what the report told since the last poll; what fails to commit is read again next time.
     pub(super) async fn project_told(
         &mut self,
         session: (&ControlStore, &SchedulerLease),
@@ -135,15 +173,8 @@ impl AssetWorker {
             return Ok(());
         }
         self.claim.project_told(session, &told).await?;
-        for line in told {
-            match line {
-                Told::Started(key) => {
-                    self.told.started.insert(key);
-                }
-                Told::Finished(key, status) => {
-                    self.told.finished.insert(key, status);
-                }
-            }
+        for line in &told {
+            self.told.seen.record(line);
         }
         self.told.read = end;
         Ok(())
@@ -168,6 +199,18 @@ impl AssetClaim {
         .await?;
         for line in told {
             match line {
+                Told::StepStarted(step) | Told::Step(step, _) => {
+                    let (kind, change) = match line {
+                        Told::Step(_, ms) => (
+                            "step_finished",
+                            json!({"kind":"step_finished","step":step,"duration_ms":ms}),
+                        ),
+                        _ => ("step_started", json!({"kind":"step_started","step":step})),
+                    };
+                    let id = Uuid::new_v5(&self.claim_id, format!("{kind}:{step}").as_bytes());
+                    let change = json!({"change":{"run_id":run,"event_id":id,"claim_id":self.claim_id,"change":change}});
+                    (tx, _) = append(tx, vec![((run, id), kind, change)]).await?;
+                }
                 Told::Started(key) => {
                     let check = key.starts_with("check:");
                     let kind = if check {
