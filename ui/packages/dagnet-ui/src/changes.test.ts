@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nodeChangeGroups, toSnapshotChanges, type FollowingRun, type NodeChange, type PublishedSnapshotWire } from './changes';
+import { nodeChangeGroups, quietDeployLine, recentDeployRows, recentDeploys, shortRevision, toSnapshotChanges, type FollowingRun, type NodeChange, type PublishedSnapshotWire, type SnapshotChange } from './changes';
 
 function snapshot(id: string, generation: number, environment: string, changes: [string, string][]): PublishedSnapshotWire {
 	return {
@@ -84,5 +84,71 @@ describe('node change groups', () => {
 			{ op: 'added', prefix: 'check', count: 1, noun: 'check' },
 			{ op: 'added', prefix: 'node', count: 1, noun: 'node' }
 		]);
+	});
+});
+
+describe('recent deploys', () => {
+	const HOUR = 60 * 60 * 1000;
+	const now = Date.parse('2026-11-16T12:00:00Z');
+	const deploy = (id: string, hoursAgo: number, changed: boolean): SnapshotChange => ({
+		snapshotId: id,
+		generation: 0,
+		previousGeneration: null,
+		gitRevision: null,
+		gitDirty: false,
+		gitAuthor: null,
+		publishedAt: new Date(now - hoursAgo * HOUR).toISOString(),
+		nodes: changed ? [{ key: `asset:orders_${id}`, kind: null, op: 'changed', formerKey: null, compiledOnly: false, detail: '', columns: [] }] : [],
+		roles: [],
+		environment: null,
+		followingRuns: []
+	});
+	// Newest first: two quiet, A, B, three quiet, C, D, then older ones the panel never needs.
+	const feed = [
+		deploy('q1', 1, false),
+		deploy('q2', 2, false),
+		deploy('a', 3, true),
+		deploy('b', 4, true),
+		deploy('q3', 7, false),
+		deploy('q4', 8, false),
+		deploy('q5', 10, false),
+		deploy('c', 11, true),
+		deploy('d', 12, true),
+		deploy('q6', 13, false),
+		deploy('e', 14, true)
+	];
+
+	it('takes deploys up to the fourth that changed something', () => {
+		expect(recentDeploys(feed).map((c) => c.snapshotId)).toEqual(['q1', 'q2', 'a', 'b', 'q3', 'q4', 'q5', 'c', 'd']);
+	});
+
+	it('merges each run of deploys without changes into one row', () => {
+		const rows = recentDeployRows(recentDeploys(feed));
+		expect(rows.map((r) => (r.kind === 'deploy' ? r.change.snapshotId : `${r.count} quiet`))).toEqual(['2 quiet', 'a', 'b', '3 quiet', 'c', 'd']);
+	});
+
+	it('words a merged row with the span of its deploys', () => {
+		const [, , , quiet] = recentDeployRows(recentDeploys(feed));
+		expect(quiet.kind === 'quiet' && quietDeployLine(quiet, now)).toBe('3 deploys without changes · 7h–10h ago');
+		const [single] = recentDeployRows([deploy('q', 2, false)]);
+		expect(single.kind === 'quiet' && quietDeployLine(single, now)).toBe('1 deploy without changes · 2h ago');
+	});
+
+	it('counts a role or environment change as a change', () => {
+		const roleOnly = { ...deploy('r', 1, false), roles: [{}] } as unknown as SnapshotChange;
+		const environmentOnly = { ...deploy('e', 1, false), environment: {} } as unknown as SnapshotChange;
+		expect(recentDeployRows([roleOnly, environmentOnly]).map((r) => r.kind)).toEqual(['deploy', 'deploy']);
+	});
+});
+
+describe('a revision', () => {
+	it('shortens a full commit hash to 7 characters', () => {
+		expect(shortRevision('7d2e41a9c0b3f18e2d4a6b7c9e0f1a2b3c4d5e6f')).toBe('7d2e41a');
+	});
+
+	it('keeps a short hash, a tag or a branch name as it is', () => {
+		expect(shortRevision('7d2e41a')).toBe('7d2e41a');
+		expect(shortRevision('v1.4.0')).toBe('v1.4.0');
+		expect(shortRevision('orders-release')).toBe('orders-release');
 	});
 });
