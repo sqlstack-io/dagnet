@@ -5,4 +5,5 @@ pub mod require_checking_in;
 pub mod retain_control;
 pub mod run_heartbeat;
 pub mod run_maintenance;
+pub mod server_heartbeat;
 pub mod silent_targets;

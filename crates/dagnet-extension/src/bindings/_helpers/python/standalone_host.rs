@@ -60,7 +60,7 @@ impl dagnet_server::api::types::ServerConfiguration for StandaloneFacts {
                 run_logs_kept: None,
                 state_history_versions: None,
                 platform_alert_days: None,
-                heartbeat_days: None,
+                heartbeat_days: Some(i64::from(self.control_retention.heartbeat_days)),
                 location_health_days: None,
                 sensor_evaluation_days: None,
                 run_summary_days: Some(i64::from(self.control_retention.run_summary_days)),

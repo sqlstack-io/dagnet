@@ -165,6 +165,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
     } else {
         dagnet_server::declarations::models::ServerPoolCaps::default()
     };
+    check_in(&mut roles, (&store, &health), (stopped.clone(), scheduler));
     let Some(standby) = standby else {
         return supervise_control_roles(roles, stop, || {}).await;
     };
@@ -259,7 +260,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
     result
 }
 
-/// `[retention] run_summary_days` and `scheduler_event_days`, at least a day each; a run summary outlives the run's log, so by default it is kept for 90 days or `run_log_days`, whichever is longer.
+/// `[retention] run_summary_days`, `scheduler_event_days` and `heartbeat_days`, at least a day each; a run summary outlives the run's log, so by default it is kept for 90 days or `run_log_days`, whichever is longer.
 fn control_retention(
     retention: &dagnet_cli::server_config::models::RetentionSection,
 ) -> Result<ControlRetention, ControlError> {
@@ -269,9 +270,12 @@ fn control_retention(
         .run_summary_days
         .unwrap_or(default.max(run_log_days));
     let scheduler_event_days = retention.scheduler_event_days.unwrap_or(default);
-    match (run_summary_days, scheduler_event_days) {
+    let heartbeat_days = retention
+        .heartbeat_days
+        .unwrap_or(dagnet_server::platform::constants::DEFAULT_HEARTBEAT_DAYS);
+    match (run_summary_days, scheduler_event_days.min(heartbeat_days)) {
         (0, _) | (_, 0) => Err(ControlError::Invalid(
-            "[retention] run_summary_days and scheduler_event_days must each be at least one day"
+            "[retention] run_summary_days, scheduler_event_days and heartbeat_days must each be at least one day"
                 .into(),
         )),
         (days, _) if days < run_log_days => Err(ControlError::Invalid(format!(
@@ -280,6 +284,7 @@ fn control_retention(
         _ => Ok(ControlRetention {
             run_summary_days,
             scheduler_event_days,
+            heartbeat_days,
         }),
     }
 }
@@ -297,6 +302,34 @@ fn environment_hours(
                 .unwrap_or(dagnet_server::launchers::constants::DEFAULT_UNUSED_ENVIRONMENT_HOURS))
         }
     }
+}
+
+/// Checks this server in every 30 seconds until it stops, for the Locations page's last check-in.
+fn check_in(
+    roles: &mut JoinSet<Result<(), ControlError>>,
+    (store, health): (&dagnet_store::store::models::ControlStore, &ServerHealth),
+    (signal, scheduler): (watch::Receiver<bool>, bool),
+) {
+    let (control, server) = (store.clone(), health.clone());
+    roles.spawn(async move {
+        dagnet_server::platform::main::maintenance::run_heartbeat::run_heartbeat(
+            &control,
+            |transaction, installation_id| {
+                let server = server.clone();
+                async move {
+                    dagnet_server::platform::main::maintenance::server_heartbeat::server_heartbeat(
+                        transaction,
+                        installation_id,
+                        (&server, scheduler),
+                    )
+                    .await
+                }
+            },
+            log,
+            signal,
+        )
+        .await
+    });
 }
 
 /// Runs maintenance, with control retention as its retention step, until the server stops.

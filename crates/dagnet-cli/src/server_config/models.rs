@@ -80,6 +80,8 @@ pub struct RetentionSection {
     pub run_summary_days: Option<u16>,
     /// Days the control database keeps the scheduler's events that name no kept run; 90 unless set.
     pub scheduler_event_days: Option<u16>,
+    /// Days the control database keeps the servers' 30-second check-ins; 2 unless set.
+    pub heartbeat_days: Option<u16>,
 }
 
 /// Where run output is kept and how much of one run is kept.

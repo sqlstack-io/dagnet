@@ -1,9 +1,9 @@
-//! The control database keeps a finished run, its node statuses and its scheduler events for `run_summary_days`, and the scheduler's events that name no kept run for `scheduler_event_days`.
+//! The control database keeps a finished run, its node statuses and its scheduler events for `run_summary_days`, the scheduler's events that name no kept run for `scheduler_event_days`, and the servers' check-ins for `heartbeat_days`.
 
 use chrono::TimeDelta;
 
 use crate::platform::_helpers::retention::delete_expired_runs;
-use crate::platform::constants::SCHEDULER_EVENTS;
+use crate::platform::constants::{SCHEDULER_EVENTS, SERVER_HEARTBEATS};
 use crate::platform::main::maintenance::drain::drain;
 use crate::platform::models::ControlRetention;
 use dagnet_store::store::errors::ControlError;
@@ -31,6 +31,12 @@ pub async fn retain_control(
     drain(store, SCHEDULER_EVENTS, |now| {
         vec![Parameter::Time(
             now - TimeDelta::days(i64::from(retention.scheduler_event_days)),
+        )]
+    })
+    .await?;
+    drain(store, SERVER_HEARTBEATS, |now| {
+        vec![Parameter::Time(
+            now - TimeDelta::days(i64::from(retention.heartbeat_days)),
         )]
     })
     .await?;

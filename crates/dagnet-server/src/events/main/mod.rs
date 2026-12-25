@@ -6,3 +6,4 @@ pub mod recent_servers;
 pub mod scope_skipped_event;
 
 pub mod newest_events;
+pub mod observe;

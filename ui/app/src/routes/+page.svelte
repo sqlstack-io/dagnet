@@ -9,7 +9,6 @@
 	import type { FolderRows } from '@sqlstack/dagnet-ui/overview';
 	import { runStatusLabel } from '@sqlstack/dagnet-ui/run-status';
 	import Topbar from '$lib/components/app-topbar.svelte';
-	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { noun } from '@sqlstack/ui-kit/counts';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { PRODUCT, to } from '$lib/app';
