@@ -601,6 +601,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonNodeCode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/runs": {
         parameters: {
             query?: never;
@@ -2386,6 +2402,16 @@ export interface components {
         };
         /** @description What a host that shows nothing beside its node states adds to them. */
         NoExtra: Record<string, never>;
+        /** @description A node's source as the current snapshot published it: its file, the lines it spans and their text. */
+        NodeCode: {
+            /** Format: int32 */
+            end_line: number;
+            /** Format: int32 */
+            line: number;
+            path: string;
+            /** @description The node's own lines, `line` through `end_line`. */
+            source: string;
+        };
         /** @description One line a node logged with `ctx.log`. */
         NodeLogLine: {
             level: string;
@@ -5833,6 +5859,52 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiErrorBody"];
                 };
+            };
+        };
+    };
+    readPersonNodeCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                node_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The node's file, its lines and their text, as the current snapshot published them */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeCode"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description No such node the person may view, or no source published for it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

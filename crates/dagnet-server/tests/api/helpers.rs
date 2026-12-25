@@ -25,3 +25,38 @@ pub(crate) fn raw_get(address: &str, path: &str) -> (u16, String) {
         .expect("numeric status");
     (status, body.to_owned())
 }
+
+/// How many assets the sources test's one file declares.
+pub(crate) const SOURCE_ASSETS: usize = 2_000;
+
+/// One file declaring `SOURCE_ASSETS` assets of three lines each: the snapshot's nodes, the sources the compile sends, and the file's size.
+pub(crate) fn many_in_one_file() -> (
+    std::collections::BTreeMap<String, dagnet_core::snapshot::models::PreparedNode>,
+    serde_json::Value,
+    usize,
+) {
+    let text: String = (0..SOURCE_ASSETS)
+        .map(|i| format!("@asset\ndef a{i}(ctx):\n    return {i}\n"))
+        .collect();
+    let node = || dagnet_core::snapshot::models::PreparedNode {
+        kind: "asset".into(),
+        hash: String::new(),
+        definition: Vec::new(),
+        sources: std::collections::BTreeMap::new(),
+    };
+    let nodes = (0..SOURCE_ASSETS)
+        .map(|i| (format!("asset:a{i}"), node()))
+        .collect();
+    let lines: serde_json::Map<String, serde_json::Value> = (0..SOURCE_ASSETS)
+        .map(|i| {
+            let first = 3 * i + 1;
+            (format!("asset:a{i}"), serde_json::json!({"path": "python/nodes/many.py", "line": first, "end_line": first + 2}))
+        })
+        .collect();
+    let size = text.len();
+    (
+        nodes,
+        serde_json::json!({"files": {"python/nodes/many.py": text}, "nodes": lines}),
+        size,
+    )
+}

@@ -6,6 +6,7 @@ PAUSED: str = "paused"
 MAX_SENSOR_RUN_REQUESTS: int = 100
 CONTEXT: str = "ctx"
 MISSING: str = "missing"
+SOURCES: str = "sources"
 SECRET_TYPE_MARKER: str = "Secret"
 INIT: str = "init"
 JANITOR: str = "janitor"

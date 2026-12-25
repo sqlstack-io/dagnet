@@ -1,0 +1,130 @@
+<script lang="ts">
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import Maximize2Icon from '@lucide/svelte/icons/maximize-2';
+	import type { Snippet } from 'svelte';
+
+	// A file's text with line numbers, as the node page's Code tab and Overview show it. `firstLine` numbers a node's own
+	// lines where they sit in their file; `highlight` is the product's, such as SQLBuild's SQL, each line as HTML, and
+	// plain text is escaped; `toggle` sits in the head beside the name, such as SQLBuild's Raw and Compiled.
+	let {
+		file,
+		code,
+		firstLine = 1,
+		maxLines = 12,
+		scroll = false,
+		highlight,
+		toggle,
+		onOpen
+	}: {
+		file: string;
+		code: string;
+		firstLine?: number;
+		maxLines?: number;
+		/** Grows with the code, then scrolls; long lines scroll sideways instead of wrapping. */
+		scroll?: boolean;
+		highlight?: (code: string) => string[];
+		toggle?: Snippet;
+		onOpen?: () => void;
+	} = $props();
+
+	const lines = $derived(highlight ? highlight(code) : code.split('\n').map((l) => l.replace(/&/g, '&amp;').replace(/</g, '&lt;')));
+	/** The gutter fits the widest number shown, so a node deep in its file keeps its lines aligned. */
+	const digits = $derived(String(firstLine + Math.min(lines.length, maxLines) - 1).length);
+</script>
+
+<div class="code-preview" data-testid="code-preview">
+	<div class="head">
+		<span class="file" title={file}>{file}</span>
+		{#if toggle}<div class="toggle">{@render toggle()}</div>{/if}
+		{#if onOpen}
+			<Button variant="ghost" size="icon-sm" onclick={onOpen} title="Open full view" aria-label="Open full view"><Maximize2Icon /></Button>
+		{/if}
+	</div>
+	<div class="body" class:scroll style:--ln-digits="{digits}ch">
+		{#each lines.slice(0, maxLines) as line, i (i)}
+			<div class="line"><span class="ln">{firstLine + i}</span><code>{@html line || ' '}</code></div>
+		{/each}
+	</div>
+	{#if lines.length > maxLines && onOpen}
+		<div class="more"><Button variant="link" size="inline" class="text-[12px]" onclick={onOpen}>Show all {lines.length} lines</Button></div>
+	{/if}
+</div>
+
+<style>
+	.code-preview {
+		overflow: hidden;
+		border: 1px solid var(--panel-border);
+		box-shadow: var(--panel-shadow);
+		border-radius: var(--radius);
+		background: var(--sb-inset);
+	}
+	.head {
+		display: flex;
+		height: 36px;
+		align-items: center;
+		gap: 8px;
+		padding: 0 6px 0 12px;
+		border-bottom: 1px solid var(--border);
+		background: var(--card);
+	}
+	/* The name gives way to the toggle and the open button, which stay whole at the right. */
+	.file {
+		min-width: 0;
+		flex: 1;
+		overflow: hidden;
+		font: 500 12px var(--font-mono);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	/* A preview is read at a glance, so long lines wrap; the full viewer scrolls. */
+	.body {
+		padding: 8px 0;
+		color: var(--sb-mono);
+		font: 12px/1.7 var(--font-mono);
+	}
+	.line {
+		display: flex;
+		padding-right: 12px;
+	}
+	.ln {
+		width: max(38px, calc(var(--ln-digits, 2ch) + 12px));
+		flex: 0 0 auto;
+		padding-right: 12px;
+		color: var(--sb-text-faint);
+		text-align: right;
+		user-select: none;
+	}
+	.toggle {
+		flex: none;
+	}
+	.line code {
+		min-width: 0;
+		font: inherit;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	.body.scroll {
+		max-height: 70vh;
+		overflow: auto;
+	}
+	.body.scroll .line {
+		width: max-content;
+		min-width: 100%;
+	}
+	.body.scroll code {
+		white-space: pre;
+	}
+	.body.scroll .ln {
+		position: sticky;
+		left: 0;
+		background: var(--sb-inset);
+	}
+	.more {
+		display: flex;
+		height: 32px;
+		align-items: center;
+		justify-content: center;
+		border-top: 1px solid var(--border);
+		background: var(--card);
+	}
+</style>

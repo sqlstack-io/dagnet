@@ -62,6 +62,19 @@ export async function readNodeError(scope: Scope, runId: string, key: string): P
 	}
 }
 
+/** A node's source as its snapshot published it: its file, the lines it spans and their text. */
+export type NodeCode = Wire['NodeCode'];
+
+/** The node's own lines in its file; null when the snapshot published none, as before sources were published. */
+export async function readNodeCode(scope: Scope, key: string): Promise<NodeCode | null> {
+	try {
+		return await read<NodeCode>(`${base(scope)}/nodes/${encodeURIComponent(key)}/code`);
+	} catch (e) {
+		if (e instanceof ApiError && e.status === 404) return null;
+		throw e;
+	}
+}
+
 /** The checks that read `key`, as the node page lists them. */
 export function nodeChecks(checks: readonly AssetCheck[], key: string): NodeCheck[] {
 	return checks

@@ -6,6 +6,7 @@ pub mod list_person_triggers;
 pub mod publish_jobs;
 pub mod publish_schedules;
 pub mod read_person_job;
+pub mod read_person_node_code;
 pub mod read_person_providers;
 pub mod trigger_timing;
 pub mod validate_triggers;

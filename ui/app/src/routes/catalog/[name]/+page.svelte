@@ -13,20 +13,20 @@
 	import { declaredColumnLineage } from '@sqlstack/dagnet-ui/node-page/declared-lineage';
 	import NodeChecks from '@sqlstack/dagnet-ui/node-page/node-checks.svelte';
 	import NodeColumns from '@sqlstack/dagnet-ui/node-page/node-columns.svelte';
+	import CodePreview from '@sqlstack/dagnet-ui/code-preview.svelte';
 	import NodeOverview from '@sqlstack/dagnet-ui/node-page/node-overview.svelte';
 	import NodeRuns from '@sqlstack/dagnet-ui/node-page/node-runs.svelte';
 	import NodeStatusPanel from '@sqlstack/dagnet-ui/node-page/node-status-panel.svelte';
 	import NodeView from '@sqlstack/dagnet-ui/node-page/node-view.svelte';
 	import type { NodeColumn } from '@sqlstack/dagnet-ui/node-page/types';
 	import Topbar from '$lib/components/app-topbar.svelte';
-	import CopyButton from '@sqlstack/dagnet-ui/copy-button.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { formatAgo, formatMs, formatStamp } from '@sqlstack/ui-kit/time';
 	import { PRODUCT, openRow, to } from '$lib/app';
 	import { KIND_TABS, useCatalog, VOCABULARY } from '$lib/catalog';
 	import { listChecks } from '$lib/checks';
 	import { readDiscovered } from '$lib/discovered';
-	import { nodeChecks, readNodeError, readNodeRuns } from '$lib/nodes';
+	import { nodeChecks, readNodeCode, readNodeError, readNodeRuns, type NodeCode } from '$lib/nodes';
 	import { useNow } from '$lib/now.svelte';
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
@@ -39,6 +39,9 @@
 	const checks = createResource(listChecks, ['snapshot', 'runs']);
 	const discovered = createResource(readDiscovered, ['snapshot']);
 	const runs = createResource((scope) => readNodeRuns(scope, name), ['runs', 'snapshot']);
+	const code = createResource((scope) => readNodeCode(scope, name), ['snapshot']);
+	/** The file and the lines the node spans in it, as the code previews name them. */
+	const codeFile = (c: NodeCode) => `${c.path}:${c.line}–${c.end_line}`;
 	const now = useNow();
 
 	const nodes = $derived(catalog.data ?? []);
@@ -176,6 +179,9 @@
 								{#if failure.data.message}<pre>{failure.data.message}</pre>{/if}
 							</section>
 						{/if}
+						{#if code.data}
+							<section class="section"><CodePreview file={codeFile(code.data)} code={code.data.source} firstLine={code.data.line} maxLines={16} onOpen={() => setTab('code')} /></section>
+						{/if}
 						{#each sets as set (set.name)}
 							<section class="facts" data-testid="discovered-set"><h3>Discovered set</h3><DiscoveredFacts {set} now={now.value} /></section>
 						{/each}
@@ -184,11 +190,12 @@
 			{:else if t === 'columns'}
 				<NodeColumns {columns} />
 			{:else if t === 'code'}
-				<div class="code">
-					<dl>
-						<div><dt>File</dt><dd><code>{n.path}</code> <CopyButton value={n.path} label="Copy file" showValue={false} /></dd></div>
-						<div><dt>Description</dt><dd>{#if n.description}{n.description}{:else}<span class="muted">No description.</span>{/if}</dd></div>
-					</dl>
+				<div class="p-5">
+					{#if code.data}
+						<CodePreview file={codeFile(code.data)} code={code.data.source} firstLine={code.data.line} maxLines={200} />
+					{:else if code.data === null}
+						<p class="muted">This snapshot published no source for <code>{n.path}</code>; publish again to show it.</p>
+					{/if}
 				</div>
 			{:else if t === 'lineage'}
 				{#if graph.nodes.length}
@@ -224,6 +231,9 @@
 		white-space: pre-wrap;
 		font-size: 12px;
 	}
+	.section {
+		margin-top: 24px;
+	}
 	.facts {
 		margin-top: 24px;
 		font-size: 12.5px;
@@ -232,25 +242,6 @@
 		margin: 0 0 8px;
 		font-size: 13px;
 		font-weight: 600;
-	}
-	.code {
-		padding: 20px 24px;
-		font-size: 13px;
-	}
-	.code dl > div {
-		display: flex;
-		gap: 16px;
-		padding: 6px 0;
-	}
-	.code dt {
-		width: 110px;
-		flex: 0 0 auto;
-		color: var(--muted-foreground);
-	}
-	.code dd {
-		margin: 0;
-		max-width: 88ch;
-		line-height: 1.55;
 	}
 	code {
 		font: 12px var(--font-mono);

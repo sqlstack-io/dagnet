@@ -574,6 +574,19 @@ scheduler_event_days = 30
                 "job_nodes": {key: ["asset:orders"] for key in feeding},
             }
         ], providers
+        code = read("/nodes/asset:orders/code")
+        orders_source = (Path(__file__).parent / "orders/python/nodes/orders.py").read_text().splitlines()
+        assert code == {
+            "path": "python/nodes/orders.py",
+            "line": 4,
+            "end_line": 11,
+            "source": "\n".join(orders_source[3:11]),
+        }, code
+        try:
+            with urlopen(Request(base + "/nodes/asset:no_such_node/code", headers=headers), timeout=5):
+                raise AssertionError("an unknown node has no source")
+        except HTTPError as error:
+            assert error.code == 404
         (published, *_) = read("/snapshots?limit=5")
         assert published["snapshot_id"] == snapshot and published["version"], published
         assert published["connection"] is None, published
@@ -583,7 +596,7 @@ scheduler_event_days = 30
         ) as reply:
             roles = {role["key"]: role for role in json.loads(reply.read())}
         assert roles["admin"]["builtin"] and roles["admin"]["holders"] >= 1, roles
-        for path in ("jobs", "jobs/{job_key}", "providers", "snapshots"):
+        for path in ("jobs", "jobs/{job_key}", "providers", "snapshots", "nodes/{node_key}/code"):
             assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
         assert "/api/admin/locations/{location_id}/targets/{target}/roles" in contract["paths"]
         discovered = read("/discovered")

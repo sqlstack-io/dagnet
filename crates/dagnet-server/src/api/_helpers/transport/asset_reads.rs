@@ -7,9 +7,10 @@ use crate::api::models::{BrowserOrigin, DefaultRole, ReadQuery};
 use crate::declarations::main::list_person_jobs::list_person_jobs;
 use crate::declarations::main::list_person_triggers::list_person_triggers;
 use crate::declarations::main::read_person_job::read_person_job;
+use crate::declarations::main::read_person_node_code::read_person_node_code;
 use crate::declarations::main::read_person_providers::read_person_providers;
 use crate::declarations::models::{
-    JobDetailRecord, JobRecord, PersonTriggerRecord, ProvidersRead, ServerPoolCaps,
+    JobDetailRecord, JobRecord, NodeCode, PersonTriggerRecord, ProvidersRead, ServerPoolCaps,
 };
 use crate::node_states::models::NodeStateCache;
 use crate::scheduler::models::{AssetDocument, AssetRunHost};
@@ -87,6 +88,29 @@ pub(crate) async fn providers(
         )
         .await?,
     ))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/code", operation_id = "readPersonNodeCode",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("node_key" = String, Path)),
+    responses((status = 200, body = NodeCode, description = "The node's file, its lines and their text, as the current snapshot published them"),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 404, description = "No such node the person may view, or no source published for it")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn node_code(
+    (State(store), Extension(context)): Person,
+    Extension(default_role): Extension<DefaultRole>,
+    Path((location_id, target, node_key)): Path<(Uuid, String, String)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<NodeCode>, ApiError> {
+    read_person_node_code::<Action>(
+        &store,
+        (&context, principal),
+        (location_id, &target, &node_key),
+        default_role,
+    )
+    .await?
+    .map(Json)
+    .ok_or_else(|| not_found("node source"))
 }
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/snapshots", operation_id = "listPersonSnapshots",

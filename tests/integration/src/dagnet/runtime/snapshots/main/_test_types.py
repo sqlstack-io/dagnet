@@ -71,3 +71,11 @@ class DeliveryCase:
     expected_status: str
     count: str
     failed_checks: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SourcesCase:
+    description: str
+    files: int
+    assets_per_file: int
+    expected_last_lines: dict

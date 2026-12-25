@@ -4,8 +4,8 @@ use crate::api::_helpers::transport::asset_checks::{
 };
 use crate::api::_helpers::transport::asset_health::{health, problems};
 use crate::api::_helpers::transport::asset_reads::{
-    discovered, job, jobs, node_states, nodes, providers, roles, sensor_events, sensor_state,
-    snapshots, triggers,
+    discovered, job, jobs, node_code, node_states, nodes, providers, roles, sensor_events,
+    sensor_state, snapshots, triggers,
 };
 use crate::api::_helpers::transport::asset_selection::{
     evaluate, past_runs, variables, vocabulary,
@@ -22,6 +22,10 @@ pub fn standalone_read_routes() -> Router<ControlStore> {
         .route(
             "/api/control/locations/{location_id}/targets/{target}/providers",
             get(providers),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/code",
+            get(node_code),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/snapshots",

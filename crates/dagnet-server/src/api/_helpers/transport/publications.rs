@@ -6,12 +6,14 @@ use crate::api::models::{
 };
 use crate::api::types::PublicationTargets;
 use crate::declarations::{
-    constants::PROVIDERS_DOCUMENT,
+    constants::{
+        COMPILED_SOURCES, PROVIDERS_DOCUMENT, SOURCE_DOCUMENT_PREFIX, SOURCE_LINES_DOCUMENT,
+    },
     main::{
         compile_asset_groups::compile_asset_groups, publish_jobs::publish_jobs,
         publish_schedules::publish_schedules, validate_triggers::validate_triggers,
     },
-    models::{AssetDeclarations, AssetDefinitions, ProviderRecord},
+    models::{AssetDeclarations, AssetDefinitions, CompiledSources, ProviderRecord},
 };
 use crate::platform::models::SnapshotRecord;
 use crate::run_output::main::receive_bundle::receive_bundle;
@@ -383,6 +385,13 @@ fn prepare(
             .remove(PROVIDERS_DOCUMENT),
         &nodes,
     )?;
+    let sources = source_documents(
+        graph
+            .as_object_mut()
+            .ok_or_else(invalid)?
+            .remove(COMPILED_SOURCES),
+        &nodes,
+    )?;
     let bytes = canonical_bytes(&graph).map_err(|_| invalid())?;
     let manifest_digest = sha256_hex(&bytes);
     let mut declarations =
@@ -474,6 +483,9 @@ fn prepare(
             (sha256_hex(&providers), compress(&providers)?),
         );
     }
+    for (kind, body) in sources {
+        documents.insert(kind, (sha256_hex(&body), compress(&body)?));
+    }
     Ok((
         PreparedSnapshot {
             nodes,
@@ -506,4 +518,47 @@ fn providers_document(
     canonical_bytes(&serde_json::json!({ PROVIDERS_DOCUMENT: rows }))
         .map(Some)
         .map_err(|_| ControlError::Invalid("providers document".into()))
+}
+
+/// The compiled sources as a `source_lines` document and one `source:<path>` document per file, kept outside the manifest.
+pub(crate) fn source_documents(
+    sources: Option<Value>,
+    nodes: &BTreeMap<String, PreparedNode>,
+) -> Result<Vec<(String, Vec<u8>)>, ControlError> {
+    let Some(sources) = sources else {
+        return Ok(Vec::new());
+    };
+    let refused = |what: String| ControlError::Invalid(format!("sources document: {what}"));
+    let sources =
+        CompiledSources::deserialize(sources).map_err(|error| refused(error.to_string()))?;
+    for (key, lines) in &sources.nodes {
+        if !nodes.contains_key(key) {
+            return Err(refused(format!("names unknown node {key}")));
+        }
+        let Some(text) = sources.files.get(&lines.path) else {
+            return Err(refused(format!(
+                "{key} names file {} it didn't send",
+                lines.path
+            )));
+        };
+        let count = text.lines().count();
+        if lines.line == 0 || lines.end_line < lines.line || lines.end_line as usize > count {
+            return Err(refused(format!(
+                "{key}'s lines {}-{} fall outside {}",
+                lines.line, lines.end_line, lines.path
+            )));
+        }
+    }
+    let mut documents = Vec::with_capacity(sources.files.len() + 1);
+    documents.push((
+        SOURCE_LINES_DOCUMENT.to_owned(),
+        canonical_bytes(&serde_json::json!({ SOURCE_LINES_DOCUMENT: sources.nodes }))
+            .map_err(|_| refused("lines".into()))?,
+    ));
+    for (path, text) in sources.files {
+        let body = canonical_bytes(&serde_json::json!({ "text": text }))
+            .map_err(|_| refused(path.clone()))?;
+        documents.push((format!("{SOURCE_DOCUMENT_PREFIX}{path}"), body));
+    }
+    Ok(documents)
 }
