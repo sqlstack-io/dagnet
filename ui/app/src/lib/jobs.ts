@@ -10,6 +10,7 @@ import type { SensorEvaluation } from '@sqlstack/dagnet-ui/sensors';
 import type { Tick } from '@sqlstack/dagnet-ui/ticks';
 import type { Trigger, TriggerDetail, TriggerKind } from '@sqlstack/dagnet-ui/triggers';
 import { ApiError } from '@sqlstack/dagnet-ui/api-errors';
+import { groupMembersOf, type JobGroupMember } from '@sqlstack/dagnet-ui/group-waits';
 import { read } from '$lib/runs';
 
 type Wire = components['schemas'];
@@ -122,7 +123,7 @@ export async function listTriggers(scope: Scope): Promise<Trigger[]> {
 	return wires.map((wire) => toTrigger(wire, runs));
 }
 
-export async function listJobs(scope: Scope): Promise<JobRow[]> {
+export async function listJobs(scope: Scope): Promise<(JobRow & { nodes: string[] })[]> {
 	const [jobs, triggers, runs] = await Promise.all([read<Wire['JobRecord_AssetDocument'][]>(`${base(scope)}/jobs`), listTriggers(scope), recentRuns(scope)]);
 	return jobs.map((job) => {
 		const last = runs.find((r) => r.jobKey === job.job_key && !r.parentRunId);
@@ -132,6 +133,7 @@ export async function listJobs(scope: Scope): Promise<JobRow[]> {
 			description: job.description,
 			select: job.select ?? null,
 			nodeCount: job.selection.length,
+			nodes: job.selection,
 			overlap: job.overlap,
 			onFailure: job.on_failure ? { retries: job.on_failure.retries, retryDelaySeconds: job.on_failure.retry_delay_seconds } : null,
 			owner: job.owner ?? null,
@@ -156,7 +158,10 @@ export async function listProviders(scope: Scope): Promise<Provider[]> {
 }
 
 /** One published job or job group as its page shows it; null when the snapshot has none by that name. */
-export async function readJob(scope: Scope, name: string): Promise<JobFacts | null> {
+/** A job as its page shows it: the shared facts, the nodes it selects, and a group's members as its graph draws them. */
+export type DagJob = Omit<JobFacts, 'groupMembers'> & { nodes: string[]; groupMembers: JobGroupMember[] | null };
+
+export async function readJob(scope: Scope, name: string): Promise<DagJob | null> {
 	let job: Wire['JobDetailRecord_AssetDocument_Vec_AssetDocument'];
 	try {
 		job = await read(`${base(scope)}/jobs/${encodeURIComponent(name)}`);
@@ -186,7 +191,8 @@ export async function readJob(scope: Scope, name: string): Promise<JobFacts | nu
 		// The asset host publishes each variable as a { name, value } document.
 		variables: job.variables as unknown as RunVariable[],
 		targets: job.targets.length ? job.targets : null,
-		groupMembers: null,
+		nodes: job.selection,
+		groupMembers: job.kind === 'job_group' ? groupMembersOf(job.members) : null,
 		memberOf: job.member_of
 	};
 }
@@ -194,6 +200,13 @@ export async function readJob(scope: Scope, name: string): Promise<JobFacts | nu
 /** The runs of one job or job group, newest first; a group's member runs are its own. */
 export async function jobRuns(scope: Scope, name: string): Promise<Run[]> {
 	return (await recentRuns(scope)).filter((r) => r.jobKey === name && !r.parentRunId);
+}
+
+/** A group's last `count` runs, oldest first, each with its member runs by job, from the newest window of runs. */
+export async function groupHistory(scope: Scope, group: string, count = 14): Promise<{ run: Run; members: Map<string, Run> }[]> {
+	const runs = await recentRuns(scope);
+	const own = runs.filter((r) => r.jobKey === group && !r.parentRunId).slice(0, count).reverse();
+	return own.map((run) => ({ run, members: new Map(runs.filter((r) => r.parentRunId === run.id).map((r) => [r.jobKey ?? r.id, r])) }));
 }
 
 /** One schedule or sensor with its ticks and, for a sensor, its state; null when none has that id. */
