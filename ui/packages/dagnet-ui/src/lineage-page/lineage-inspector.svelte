@@ -23,6 +23,7 @@
 		width = $bindable(),
 		onresized,
 		detail,
+		after,
 		drawer
 	}: {
 		/** Whether the panel shows; the host's drawer stays open without it. */
@@ -47,7 +48,10 @@
 		onresized: () => void;
 		/** The selected node's facts, between its header and its dependencies. */
 		detail: Snippet<[string]>;
-		drawer?: Snippet;
+		/** The selected node's facts below its dependencies, such as SQLBuild's Definition. */
+		after?: Snippet<[string]>;
+		/** Beside the panel, given the panel's `onref` to select a node it names. */
+		drawer?: Snippet<[(name: string) => void]>;
 	} = $props();
 
 	const primary = $derived(selected[0]);
@@ -74,7 +78,7 @@
 	}
 </script>
 
-{@render drawer?.()}
+{@render drawer?.(onref)}
 <!-- inspector (resizable) -->
 {#if open}
 <div class="inspector-panel relative shrink-0" style:width="{width}px" class:select-none={inspectorDragging}>
@@ -135,6 +139,7 @@
 				</div>
 			</div>
 		</InspectorSection>
+		{@render after?.(primarySlug)}
 		{/if}
 	</div>
 </aside>

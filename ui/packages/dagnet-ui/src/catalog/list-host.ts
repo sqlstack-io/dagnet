@@ -23,6 +23,8 @@ export type CatalogListHost<N extends CatalogNode> = {
 	nodeHref(key: string): string | null;
 	/** The Last built cell's tooltip, such as which run built it. */
 	builtTitle?(node: N): string;
+	/** The node's last build, when the product records it apart from the node's status, as SQLBuild does: the Last built cell shows its time, and `title` as its tooltip. */
+	built?(node: N): { at: string; title: string } | null;
 	/** A filter of the product's own beside Status, such as DagNet's Discovered: it draws its control and keeps the rows. */
 	filter?: { keep(node: N): boolean; control: Snippet };
 };

@@ -36,8 +36,6 @@ export type PeopleHost = {
   cli: string;
   /** Where the product documents service accounts; null when it has no page for them. */
   serviceAccountDocs: string | null;
-  /** Registers what the page reads again when the person asks for fresh data; null when the page closes. */
-  setPageRefresh(refresh: (() => void) | null): void;
 };
 
 let current: PeopleHost | null = null;

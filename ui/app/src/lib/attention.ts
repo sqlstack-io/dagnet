@@ -120,12 +120,6 @@ export const presentConditions = (items: readonly AttentionItem[]) => new Set(it
 export const visibleCondition = (key: string, locationKey: string) =>
 	key === 'lost_runs' || key === 'stale_models' || key.startsWith('trigger:') || key.startsWith('event:scheduler_no_leader::') || new RegExp(`^event:[a-z_]+:${locationKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:`).test(key);
 
-/** Whether an item is acknowledged now: a run by its own mark, a condition while its acknowledgement holds. */
-export function acknowledgementOf(item: AttentionItem): { by: string; at: string; until?: string | null } | null {
-	if ('acknowledged' in item) return item.acknowledged;
-	return item.condition.acknowledged;
-}
-
 const runName = (run: Run) => run.jobKey ?? 'Ad-hoc run';
 
 /** An item as an alert. */

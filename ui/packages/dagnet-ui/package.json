@@ -25,6 +25,8 @@
 		"./trigger-changes.svelte": "./src/trigger-changes.svelte.ts",
 		"./api-errors": "./src/api-errors.ts",
 		"./attention-conditions": "./src/attention-conditions.ts",
+		"./page-refresh": "./src/page-refresh.ts",
+		"./refresh-button.svelte": "./src/refresh-button.svelte",
 		"./principal": "./src/principal.ts",
 		"./sensors": "./src/sensors.ts",
 		"./run-id": "./src/run-id.ts",
@@ -146,6 +148,7 @@
 		"./lineage/trace": "./src/lineage/trace.ts",
 		"./lineage/view-summary": "./src/lineage/view-summary.ts",
 		"./lineage/visible-edges": "./src/lineage/visible-edges.ts",
+		"./lineage/fixtures/big-group": "./src/lineage/fixtures/big-group.ts",
 		"./selection/command": "./src/selection/command.ts",
 		"./selection/field": "./src/selection/field.ts",
 		"./selection/host": "./src/selection/host.ts",
@@ -167,6 +170,8 @@
 		"./people-page/host": "./src/people-page/host.ts",
 		"./people-page/client": "./src/people-page/client.ts",
 		"./people-page/types": "./src/people-page/types.ts",
+		"./people-page/http-service-accounts": "./src/people-page/http-service-accounts.ts",
+		"./people-page/role-choice": "./src/people-page/role-choice.ts",
 		"./*.svelte": "./src/*.svelte"
 	},
 	"dependencies": {

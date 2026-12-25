@@ -88,6 +88,5 @@ export function usePeople() {
     product: PRODUCT,
     cli: "dgn",
     serviceAccountDocs: null,
-    setPageRefresh: () => {},
   });
 }

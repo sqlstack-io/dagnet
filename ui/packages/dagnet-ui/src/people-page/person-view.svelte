@@ -1,5 +1,5 @@
 <script lang="ts">
-	import RefreshButton from './refresh-button.svelte';
+	import RefreshButton from '../refresh-button.svelte';
 	import NoAccess from '../no-access.svelte';
 	import AssignmentList from './assignment-list.svelte';
 	import AuditMini from './audit-mini.svelte';
@@ -24,7 +24,7 @@
 <RefreshButton onclick={changed} />
 
 {#if !canSee}
-	<NoAccess what="people" requires={['user.manage', 'role.assign']} />
+	<NoAccess what="people" requires={['user.manage', 'role.assign']} label={app.auditActionLabel} />
 {:else}
 	<PersonDetail {name} {account} loaded={!!d.accounts.data} you={account?.name === app.user?.name} canAssign={app.can('role.assign')} now={app.now} to={app.to} sourceLabel={accountSourceLabel}>
 		{#snippet menu(a)}<AccountMenu account={a} onchange={changed} />{/snippet}

@@ -47,6 +47,7 @@
 		host,
 		topbar,
 		detail,
+		after,
 		drawer,
 		drawerOpen = false
 	}: {
@@ -55,8 +56,10 @@
 		topbar: Snippet<[SelectionState]>;
 		/** The selected node's facts in the details panel. */
 		detail: Snippet<[string]>;
+		/** The selected node's facts below its dependencies. */
+		after?: Snippet<[string]>;
 		/** Beside the details panel, such as SQLBuild's SQL viewer. */
-		drawer?: Snippet;
+		drawer?: Snippet<[(name: string) => void]>;
 		/** Whether the drawer shows, which narrows the graph. */
 		drawerOpen?: boolean;
 	} = $props();
@@ -767,7 +770,7 @@
 	</div>
 
 
-	<LineageInspector open={inspectorOpen} selected={selectedNodes} folder={pickedFolder} summary={inView} filters={activeFilters} {upstream} {downstream} onref={selectByName} kindPlural={vocabulary.kindPlural} nodeHref={host.nodeHref} {detail} {drawer} bind:width={inspectorW} onresized={() => flow.fit?.({ duration: 200 })} />
+	<LineageInspector open={inspectorOpen} selected={selectedNodes} folder={pickedFolder} summary={inView} filters={activeFilters} {upstream} {downstream} onref={selectByName} kindPlural={vocabulary.kindPlural} nodeHref={host.nodeHref} {detail} {after} {drawer} bind:width={inspectorW} onresized={() => flow.fit?.({ duration: 200 })} />
 </div>
 	</section>
 </div>

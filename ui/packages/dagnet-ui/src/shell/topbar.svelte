@@ -23,9 +23,16 @@
 		deployed?: { text: string; title: string } | null;
 		/** After `where`, such as when the warehouse history last synced. */
 		whereExtra?: Snippet;
+		/**
+		 * Live updates stopped, so the page may be behind: `updated` says since when, such as `updated 3m ago`, and
+		 * `reconnect`, while the feed still retries, connects again now; without it the bar offers Reload.
+		 */
+		dropped?: { updated?: { text: string; title: string }; reconnect?: () => void } | null;
+		/** Before the title on a phone's bar, where the sidebar is folded away, such as a demo's logo. */
+		narrowMark?: Snippet;
 		children?: Snippet;
 	};
-	let { product, title, subject, where = null, indicator = null, deployed = null, whereExtra, children }: Props = $props();
+	let { product, title, subject, where = null, indicator = null, deployed = null, whereExtra, dropped = null, narrowMark, children }: Props = $props();
 	const narrow = $derived(navDrawer.narrow);
 </script>
 
@@ -35,6 +42,7 @@
 <div class="app-topbar flex h-[52px] shrink-0 items-center border-b border-border {narrow ? 'gap-2 px-3' : 'gap-3 px-5'}">
 	{#if narrow}
 		<Button size="icon-bar" class="text-muted-foreground hover:text-foreground -ml-2" aria-label="Open navigation" aria-haspopup="dialog" aria-expanded={navDrawer.open} aria-controls="nav-drawer" data-testid="nav-menu" onclick={() => (navDrawer.open = true)}><MenuIcon /></Button>
+		{@render narrowMark?.()}
 		<h1 class="shrink-0 whitespace-nowrap text-[15px] font-semibold">{title}</h1>
 	{:else}
 		<h1 class="text-[15px] font-semibold">{title}</h1>
@@ -56,6 +64,15 @@
 					<span class="whitespace-nowrap max-lg:hidden" title={deployed.title} data-testid="deployed-version">{deployed.text}</span>
 				{/if}
 			</span>
+		{/if}
+		{#if dropped}
+			<!-- A phone's bar keeps room for the page's actions: it offers Reconnect or Reload without the "updated" time. -->
+			{#if dropped.updated && !narrow}<span class="text-muted-foreground whitespace-nowrap text-[12px]" title={dropped.updated.title}>{dropped.updated.text}</span>{/if}
+			{#if dropped.reconnect}
+				<Button variant="link" size="inline" class="text-[12px]" data-testid="reconnect" title="Connect for live updates now and read this page again" onclick={dropped.reconnect}>Reconnect</Button>
+			{:else}
+				<Button variant="link" size="inline" class="text-[12px]" data-testid="reload" title="Load the page again, reading everything afresh" onclick={() => window.location.reload()}>Reload</Button>
+			{/if}
 		{/if}
 		{#if children}<span class="ml-1 flex items-center gap-2.5">{@render children()}</span>{/if}
 		<Button size="icon-bar" class="text-muted-foreground hover:text-foreground" aria-label="Toggle theme" title="Toggle theme" onclick={toggleTheme}>

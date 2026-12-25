@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { peopleHost } from './host';
+	import { pageRefreshHost } from './page-refresh';
 
 	// Pages update live, so the top bar shows no refresh while they do. This registers what the page reads
 	// again when the person asks for fresh data.
 	let { onclick }: { onclick: () => void } = $props();
-	const host = peopleHost();
+	const register = pageRefreshHost();
 
 	$effect(() => {
-		host.setPageRefresh(onclick);
-		return () => host.setPageRefresh(null);
+		register(onclick);
+		return () => register(null);
 	});
 </script>

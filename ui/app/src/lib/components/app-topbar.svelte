@@ -41,6 +41,8 @@
 		if (serverState === 'degraded') return { tone: 'var(--sb-warning)', label: 'Degraded', title: health.degraded.map((part) => `${part.name}: ${part.reason ?? 'degraded'}`).join('\n'), href: to('/status') };
 		return state ? { tone: TONE[state], label: LABEL[state], title: TITLE[state], href: to('/status') } : null;
 	});
+	/** Live updates dropped while the server is up: the page may be behind, so the bar offers to read it again. */
+	const dropped = $derived(!serverState && (state === 'reconnecting' || state === 'offline') ? {} : null);
 	const deployed = $derived.by(() => {
 		if (!place.scope || served.data === undefined) return null;
 		const s = served.data;
@@ -50,4 +52,4 @@
 	});
 </script>
 
-<Topbar product={PRODUCT} {title} {subject} {where} {indicator} {deployed} {children} />
+<Topbar product={PRODUCT} {title} {subject} {where} {indicator} {deployed} {dropped} {children} />
