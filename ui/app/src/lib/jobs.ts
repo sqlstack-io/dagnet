@@ -2,7 +2,7 @@
 import type { components } from '@sqlstack/dagnet-ui/schema';
 import type { JobFacts } from '@sqlstack/dagnet-ui/job-detail';
 import type { JobRow } from '@sqlstack/dagnet-ui/jobs';
-import type { ProviderDeclaration } from '@sqlstack/dagnet-ui/providers';
+import type { ProviderUsage } from '@sqlstack/dagnet-ui/provider-usage';
 import { toRun, type RunListingWire } from '@sqlstack/dagnet-ui/run-wire';
 import type { RunRef } from '@sqlstack/dagnet-ui/run-status';
 import type { Run, RunVariable } from '@sqlstack/dagnet-ui/runs';
@@ -17,7 +17,7 @@ type Wire = components['schemas'];
 type Scope = { locationId: string; target: string };
 
 /** A provider with the code and jobs that use it. */
-export type Provider = ProviderDeclaration & { usedBy: Wire['ProviderConsumer'][]; jobs: string[] };
+export type Provider = ProviderUsage;
 
 /** What an asset schedule or sensor declares, as the server shows it. */
 type Declared = {
@@ -153,7 +153,9 @@ export async function listProviders(scope: Scope): Promise<Provider[]> {
 		sourceFile: p.path,
 		settings: p.settings.map((s) => ({ name: s.name, type: s.type, required: s.required, secret: s.secret, env: s.env, description: s.description ?? null, missing: s.missing ?? false })),
 		usedBy: p.used_by,
-		jobs: p.jobs ?? []
+		nodes: p.nodes ?? [],
+		jobs: p.jobs ?? [],
+		jobNodes: p.job_nodes ?? {}
 	}));
 }
 
