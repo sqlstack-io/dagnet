@@ -62,6 +62,7 @@
 		<span class="chip-face">{@render face()}</span>
 	{:else}
 		<Popover.Root bind:open>
+			<!-- raw-button: a selection chip's face, a shared control styled here -->
 			<Popover.Trigger class="chip-face" aria-label="Edit {partText(part)}">{@render face()}</Popover.Trigger>
 			<Popover.Content class="choice-panel chip-panel" align="start" collisionPadding={8} style="width: {panelWidth(options, true)}" onOpenAutoFocus={(e: Event) => e.preventDefault()}>
 				<div class="chip-head">

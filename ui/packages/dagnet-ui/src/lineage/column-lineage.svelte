@@ -263,7 +263,8 @@
 				{#if colQuery}{matchedColumns.length} of {totalColumns} columns{:else}{totalColumns} columns{/if}
 			</div>
 		</div>
-		<div class="sb-scroll min-h-0 flex-1 overflow-auto py-1">
+		<!-- The panel's own column list scrolls inside it; the page around it scrolls in PageBody. -->
+		<div class="column-list sb-scroll py-1">
 			{#each focalColumns as c (c.name)}
 				{@const cid = `${focal}.${c.name}`}
 				{@const lens = incomingLens.get(cid)}
@@ -526,5 +527,10 @@
 		border-top: 1px solid var(--border);
 		color: var(--sb-text-faint);
 		font-size: 12px;
+	}
+	.column-list {
+		min-height: 0;
+		flex: 1 1 0%;
+		overflow: auto;
 	}
 </style>

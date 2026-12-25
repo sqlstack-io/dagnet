@@ -15,6 +15,7 @@
 
 <div class="switchers">
 	<DropdownMenu.Root>
+		<!-- raw-button: the sidebar's location switcher, a shared control styled here -->
 		<DropdownMenu.Trigger class="switch" aria-label="Switch location" data-testid="location-picker">
 			<span class="badge">{current?.name.slice(0, 1).toUpperCase() ?? '·'}</span>
 			<span class="copy">
