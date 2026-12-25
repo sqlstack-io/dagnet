@@ -7,7 +7,7 @@ type Wire = components['schemas'];
 type Scope = { locationId: string; target: string };
 
 /** An asset check as the list shows it: the assets it reads besides the shared row. */
-export type AssetCheck = CheckRow & { checks: string[] };
+export type AssetCheck = CheckRow & { checks: string[]; /** The keys of the nodes it reads. */ reads: string[] };
 
 /** One result in a check's history. */
 export type CheckResult = { runId: string; outcome: CheckOutcome; endedAt: string | null };
@@ -51,7 +51,8 @@ export async function listChecks(scope: Scope): Promise<AssetCheck[]> {
 				evaluationMode: 'violations' as const,
 				latest: result ? evaluation(result) : null,
 				recentOutcomes: null,
-				checks: n.depends_on.map(bareName)
+				checks: n.depends_on.map(bareName),
+				reads: n.depends_on
 			};
 		})
 		.sort((a, b) => a.name.localeCompare(b.name));

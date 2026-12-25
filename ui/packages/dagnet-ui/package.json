@@ -156,6 +156,8 @@
 		"./catalog/folder-tree": "./src/catalog/folder-tree.ts",
 		"./catalog/folders": "./src/catalog/folders.ts",
 		"./catalog/list-host": "./src/catalog/list-host.ts",
+		"./node-page/declared-lineage": "./src/node-page/declared-lineage.ts",
+		"./node-page/types": "./src/node-page/types.ts",
 		"./*.svelte": "./src/*.svelte"
 	},
 	"dependencies": {
