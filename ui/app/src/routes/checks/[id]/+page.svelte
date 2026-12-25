@@ -13,7 +13,7 @@
 	import { useNow } from '$lib/now.svelte';
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
-	import { planHref } from '$lib/selection';
+	import { planHref } from '$lib/plan';
 
 	const id = $derived(page.params.id ?? '');
 	const res = createResource((scope) => readCheck(scope, id), ['checks', 'runs', 'snapshot']);

@@ -33,6 +33,7 @@
 		"./jobs": "./src/jobs.ts",
 		"./providers": "./src/providers.ts",
 		"./problems": "./src/problems.ts",
+		"./launches.svelte": "./src/launches.svelte.ts",
 		"./queue": "./src/queue.ts",
 		"./discovered": "./src/discovered.ts",
 		"./cant-run": "./src/cant-run.ts",

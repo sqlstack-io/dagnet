@@ -11,7 +11,7 @@
 	import NodeFacts from '$lib/node-facts.svelte';
 	import { useNow } from '$lib/now.svelte';
 	import { place } from '$lib/place.svelte';
-	import { planHref } from '$lib/selection';
+	import { planHref } from '$lib/plan';
 
 	const catalog = useCatalog();
 	const now = useNow();

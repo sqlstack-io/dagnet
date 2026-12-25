@@ -19,7 +19,7 @@
 	import { useNow } from '$lib/now.svelte';
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
-	import { planHref } from '$lib/selection';
+	import { planHref } from '$lib/plan';
 
 	const checks = createResource(listChecks, ['checks', 'runs', 'snapshot']);
 	const now = useNow();

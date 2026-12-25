@@ -11,6 +11,7 @@ import type { SelectionVocabulary } from '@sqlstack/dagnet-ui/selection/types';
 import { toSelectionEvaluation } from '@sqlstack/dagnet-ui/selection/wire';
 import { selectorSuggestions } from '@sqlstack/dagnet-ui/selector-suggest';
 import { to } from '$lib/app';
+import { planHref } from '$lib/plan';
 import { place } from '$lib/place.svelte';
 import { read } from '$lib/runs';
 
@@ -27,14 +28,6 @@ export const SELECTORS = selectorSuggestions<string>([
 	{ type: 'check', hint: 'a check, by name' },
 	{ type: 'sink', hint: 'a sink, by name' }
 ]);
-
-/** The plan of building a selection. */
-export const planHref = (selection: { select: string; exclude: string }) => {
-	const query = new URLSearchParams();
-	if (selection.select.trim()) query.set('select', selection.select.trim());
-	if (selection.exclude.trim()) query.set('exclude', selection.exclude.trim());
-	return `/plan?${query}`;
-};
 
 /** Lets the shared selection bar read selections from `dgn server`; called once as the app starts. */
 export function startSelection() {

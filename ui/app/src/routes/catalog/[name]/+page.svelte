@@ -30,7 +30,7 @@
 	import { useNow } from '$lib/now.svelte';
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
-	import { planHref } from '$lib/selection';
+	import { planHref } from '$lib/plan';
 
 	type Tab = 'overview' | 'columns' | 'code' | 'lineage' | 'collineage' | 'runs' | 'checks';
 

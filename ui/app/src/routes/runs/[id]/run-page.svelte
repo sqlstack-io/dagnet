@@ -20,6 +20,8 @@
 	import { rootCauses } from '@sqlstack/dagnet-ui/run-tree/job-outcomes';
 	import { runTerms } from '@sqlstack/dagnet-ui/run-tree/run-terms';
 	import type { Run, RunNode } from '@sqlstack/dagnet-ui/runs';
+	import { launches } from '@sqlstack/dagnet-ui/launches.svelte';
+	import { untrack } from 'svelte';
 	import { to } from '$lib/app';
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
@@ -104,6 +106,28 @@
 	if (linkedNode) view.openDrawer(linkedNode);
 
 	const detail = $derived(view.detail);
+	/** The Plan page's start of this run, until the server lists it. */
+	const launch = $derived(launches.get(runId));
+	function back() {
+		// Forgetting the launch takes its card away, so its plan's address is read first.
+		const plan = launch?.back;
+		launches.delete(runId);
+		void goto(to(plan ?? '/runs'), { replaceState: !!plan });
+	}
+	$effect(() => {
+		if (detail && launches.has(runId)) launches.delete(runId);
+	});
+	// The server's answer reads the run again, so a run that started shows even while the change feed is down. The
+	// launch goes once that read settles, so a later reload of a run it couldn't read doesn't bring the card back.
+	let readAfterStart = false;
+	$effect(() => {
+		const loading = view.detailRes.loading;
+		if (!launch?.started) return;
+		if (!readAfterStart) {
+			readAfterStart = true;
+			untrack(() => view.detailRes.refresh());
+		} else if (!loading) launches.delete(runId);
+	});
 	const cancelRequested = $derived(!!view.run?.cancelRequestedAt);
 	/** What a rerun of this ended run can build again: what didn't succeed, or everything it selected. */
 	const unfinished = $derived(view.countedNodes.filter((n) => !['success', 'warn'].includes(n.status)).length);
@@ -124,7 +148,7 @@
 	let printed = $state(false);
 </script>
 
-<RunView host={HOST} {view} {runId} {tree} grouped {terms} tagsOf={() => []} hasBottom launch={undefined} onback={() => goto(to('/runs'))}>
+<RunView host={HOST} {view} {runId} {tree} grouped {terms} tagsOf={() => []} hasBottom {launch} onback={back}>
 	{#snippet header()}
 		<RunHeader
 			run={view.run}
