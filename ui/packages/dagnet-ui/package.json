@@ -119,10 +119,12 @@
 		"./*.svelte": "./src/*.svelte"
 	},
 	"dependencies": {
+		"@dagrejs/dagre": "3.0.0",
 		"@lucide/svelte": "^1.17.0",
 		"@sqlstack/ui-kit": "0.0.1"
 	},
 	"peerDependencies": {
+		"@xyflow/svelte": "^1.6.0",
 		"svelte": "^5.55.2"
 	}
 }
