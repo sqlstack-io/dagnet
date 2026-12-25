@@ -15,6 +15,15 @@
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import PuzzleIcon from '@lucide/svelte/icons/puzzle';
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
+	import BoxesIcon from '@lucide/svelte/icons/boxes';
+	import CameraIcon from '@lucide/svelte/icons/camera';
+	import HeartPulseIcon from '@lucide/svelte/icons/heart-pulse';
+	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
+	import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
+	import ListFilterIcon from '@lucide/svelte/icons/list-filter';
+	import RadarIcon from '@lucide/svelte/icons/radar';
+	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
+	import UnplugIcon from '@lucide/svelte/icons/unplug';
 	import { appPath, health, healthReads, PRODUCT, to } from '$lib/app';
 	import { person } from '$lib/person.svelte';
 	import { place } from '$lib/place.svelte';
@@ -22,19 +31,44 @@
 	let { children } = $props();
 
 	const path = $derived(appPath(page.url.pathname));
-	/** The pages a signed-in person reaches from the sidebar. */
-	const NAV = [
+	/** The pages a signed-in person reaches from the sidebar; Settings shows only the pages their roles let them use. */
+	const NAV = $derived([
+		{ section: null, items: [{ label: 'Overview', href: '/', icon: LayoutDashboardIcon }] },
 		{
 			section: 'Operate',
 			items: [
 				{ label: 'Runs', href: '/runs', icon: ListIcon },
 				{ label: 'Jobs', href: '/jobs', icon: PlayIcon },
 				{ label: 'Triggers', href: '/triggers', icon: ClockIcon },
-				{ label: 'Checks', href: '/checks', icon: ShieldCheckIcon }
+				{ label: 'Checks', href: '/checks', icon: ShieldCheckIcon },
+				{ label: 'Lost runs', href: '/lost-runs', icon: UnplugIcon }
 			]
 		},
-		{ section: 'Platform', items: [{ label: 'Providers', href: '/providers', icon: PuzzleIcon }] }
-	];
+		{
+			section: 'Catalog',
+			items: [
+				{ label: 'Nodes', href: '/nodes', icon: BoxesIcon },
+				{ label: 'Selection', href: '/selection', icon: ListFilterIcon },
+				{ label: 'Discovered', href: '/discovered', icon: RadarIcon },
+				{ label: 'Snapshots', href: '/snapshots', icon: CameraIcon }
+			]
+		},
+		{
+			section: 'Platform',
+			items: [
+				{ label: 'Providers', href: '/providers', icon: PuzzleIcon },
+				{ label: 'Health', href: '/health', icon: HeartPulseIcon }
+			]
+		},
+		{
+			section: 'Settings',
+			settings: true,
+			items: [
+				...(place.can('role.assign') ? [{ label: 'Roles', href: '/settings/roles', icon: KeyRoundIcon }] : []),
+				...(place.can('audit.view') ? [{ label: 'Audit log', href: '/settings/audit', icon: ScrollTextIcon }] : [])
+			]
+		}
+	]);
 	/** Status is public: it shows without a session. */
 	const statusPage = $derived(path === '/status');
 
@@ -43,7 +77,7 @@
 		if (path !== '/login') void person.start();
 	});
 	$effect(() => {
-		if (person.signedOut && path !== '/login' && !statusPage) void goto(to(`/login?next=${encodeURIComponent(path)}`));
+		if (person.signedOut && path !== '/login' && !statusPage) void goto(to(`/login?next=${encodeURIComponent(path + page.url.search)}`));
 	});
 	afterNavigate(() => (navDrawer.open = false));
 
@@ -89,7 +123,7 @@
 								{/if}
 							</div>
 						{:else if person.signedOut}
-							<a class="link px-2.5 py-1.5 text-[12.5px]" href={to(`/login?next=${encodeURIComponent(path)}`)}>Sign in</a>
+							<a class="link px-2.5 py-1.5 text-[12.5px]" href={to(`/login?next=${encodeURIComponent(path + page.url.search)}`)}>Sign in</a>
 						{/if}
 					{/snippet}
 				</Sidebar>

@@ -128,3 +128,70 @@ export function quietDeployLine(row: Extract<RecentDeployRow, { kind: 'quiet' }>
 export function shortRevision(revision: string): string {
 	return /^[0-9a-f]{8,}$/i.test(revision) ? revision.slice(0, 7) : revision;
 }
+
+/** The fields of a published snapshot the change feed reads, as every host's server sends them. */
+export type PublishedSnapshotWire = {
+	snapshot_id: string;
+	generation: number;
+	git_revision?: string | null;
+	git_dirty: boolean;
+	git_author?: string | null;
+	environment_hash: string;
+	published_at: string;
+	changes: { change_kind: string; subject_key: string; compiled_only?: boolean; detail?: string | null; columns?: { name: string; change_kind: string; detail: string }[] }[];
+};
+
+/** A run as the feed lists it under the deploy it ran on. */
+export type FollowingRun<RunKind extends string = string> = SnapshotChange<string, RunKind>['followingRuns'][number] & { snapshotId: string | null; parentRunId: string | null };
+
+/** How many runs of each deploy the feed lists. */
+const FOLLOWING_RUNS = 8;
+
+function opOf(kind: string): ChangeOp {
+	return kind === 'added' || kind === 'removed' ? kind : 'changed';
+}
+
+/**
+ * Publications newest first, as the change feed shows them: the nodes and roles each changed, what changed in each
+ * changed node, and its environment. `kindOf` names a node key's kind from its prefix, and `environmentDetail` says
+ * what an environment change covers in the host's words. Each deploy's runs are the listed runs pinned to its
+ * snapshot, oldest first; `runs` comes newest first, as servers list them.
+ */
+export function toSnapshotChanges<Kind extends string, RunKind extends string>(
+	wire: PublishedSnapshotWire[],
+	runs: FollowingRun<RunKind>[],
+	{ kindOf, environmentDetail }: { kindOf: (prefix: string) => Kind | null; environmentDetail: string }
+): SnapshotChange<Kind, RunKind>[] {
+	return wire.map((snapshot, index) => {
+		const previous = wire[index + 1] ?? null;
+		const environmentChanged = previous !== null && previous.environment_hash !== snapshot.environment_hash;
+		const isRole = (key: string) => key.startsWith('role:');
+		return {
+			snapshotId: snapshot.snapshot_id,
+			generation: snapshot.generation,
+			previousGeneration: previous?.generation ?? null,
+			gitRevision: snapshot.git_revision ?? null,
+			gitDirty: snapshot.git_dirty,
+			gitAuthor: snapshot.git_author ?? null,
+			publishedAt: snapshot.published_at,
+			nodes: snapshot.changes
+				.filter((c) => !isRole(c.subject_key))
+				.map((c) => ({
+					key: c.subject_key,
+					kind: kindOf(c.subject_key.split(':', 1)[0]),
+					op: opOf(c.change_kind),
+					formerKey: null,
+					compiledOnly: c.compiled_only ?? false,
+					detail: c.detail ?? '',
+					columns: (c.columns ?? []).map((col) => ({ name: col.name, op: opOf(col.change_kind), detail: col.detail }))
+				})),
+			roles: snapshot.changes.filter((c) => isRole(c.subject_key)).map((c) => ({ role: c.subject_key.slice('role:'.length), op: opOf(c.change_kind) })),
+			environment: environmentChanged ? { before: previous.environment_hash.slice(0, 12), after: snapshot.environment_hash.slice(0, 12), detail: environmentDetail } : null,
+			followingRuns: runs
+				.filter((r) => r.snapshotId === snapshot.snapshot_id && !r.parentRunId)
+				.reverse()
+				.slice(0, FOLLOWING_RUNS)
+				.map(({ id, jobKey, kind, status, startedAt, queuedAt }) => ({ id, jobKey, kind, status, startedAt, queuedAt }))
+		};
+	});
+}

@@ -17,13 +17,17 @@
 
 	type FactRow = { label: string; value?: string; title?: string; help?: string; tone?: string; mono?: boolean; content?: Snippet };
 
-	let { id, location, problems, history, now, to, verdictOf, targetLabel, targetDetail, deployedWith, reloadHelp, problemsHelp, extraFacts, actions, alerts, detailsNote, problemList }: {
+	let { id, location, problems, history, back = { href: '/locations', label: 'Locations' }, notRunning = 'no runs can start', now, to, verdictOf, targetLabel, targetDetail, deployedWith, reloadHelp, problemsHelp, extraFacts, actions, alerts, detailsNote, problemList }: {
 		id: string;
 		/** `null` once the server says there is no such location. */
 		location: Resource<L | null>;
 		problems: Resource<P[]>;
 		/** The server records past problems, so the panel offers them beside the open ones. */
 		history: boolean;
+		/** The list this page is one of; `null` for a product that has no list of locations. */
+		back?: { href: string; label: string } | null;
+		/** What stops while no process is running, after "Not running". */
+		notRunning?: string;
 		now: number;
 		to: (path: string) => string;
 		/** The location's health in words, its colour, and what that health means. */
@@ -68,13 +72,13 @@
 	{#if location.error}
 		<div class="text-[var(--sb-error)] px-6 py-4 text-[13px]">Couldn't load this location: {location.error}</div>
 	{:else if location.data === null}
-		<div class="text-muted-foreground px-6 py-4 text-[13px]"><a href={to(`/locations`)} class="back">← Locations</a> No location with ID <code>{id}</code>.</div>
+		<div class="text-muted-foreground px-6 py-4 text-[13px]">{#if back}<a href={to(back.href)} class="back">← {back.label}</a>{/if} No location with ID <code>{id}</code>.</div>
 	{:else if !detail}
 		<div class="px-6 py-4"><Loading /></div>
 	{:else}
 		<header class="head">
 			<div class="line title-line">
-				<a href={to(`/locations`)} class="back">← Locations</a>
+				{#if back}<a href={to(back.href)} class="back">← {back.label}</a>{/if}
 				<span class="font-display text-[17px] font-semibold">{detail.name}</span>
 				<span class="muted">· {targetLabel(detail)}</span>
 				<span class="right">
@@ -111,7 +115,7 @@
 						<span data-testid="release-refusal" title={formatStamp(detail.releaseRefusal.refusedAt)}>{detail.releaseRefusal.reason} ({formatAgo(detail.releaseRefusal.refusedAt, now)})</span>
 					{:else}
 						<!-- copy-allow: consequence warning -->
-						<b class="err">Not running</b> · no runs can start
+						<b class="err">Not running</b> · {notRunning}
 					{/if}
 				</span>
 			</div>
