@@ -7,6 +7,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Each target's artifact store; only administrators read where the server keeps its files, as with the server's settings. */
         get: operations["readArtifactStores"];
         put?: never;
         post?: never;

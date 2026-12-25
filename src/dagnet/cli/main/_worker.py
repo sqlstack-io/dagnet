@@ -24,11 +24,10 @@ def dispatch_command() -> tuple[dict, int | None]:
     run: dict = payload["run"]
     cache: Path = Path.cwd() / ".dagnet"
     cache.mkdir(exist_ok=True)
-    # The supervisor reads this process's stdout as the run's report, and the project's interpreter writes on after it.
     with os.fdopen(os.dup(1), "w", encoding="utf-8") as report:
-        with reported_step(report, "fetched"):
+        with reported_step(report=report, step="fetched"):
             store, bundle = bundle_store(source=payload["source"], cache=cache)
-        with reported_step(report, "prepared_environment"):
+        with reported_step(report=report, step="prepared_environment"):
             project, interpreter, _ = prepare_generation(
                 store=store,
                 location=UUID(run["location_id"]),

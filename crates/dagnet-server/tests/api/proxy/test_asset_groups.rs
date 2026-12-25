@@ -1,5 +1,6 @@
-use crate::proxy::groups::{Published, end};
+use crate::proxy::groups::end;
 use crate::proxy::test_types::AssetGroupTestCase;
+use crate::proxy::test_types::Published;
 use crate::{
     store_helpers::{close_test_store, migrate_store, open_test_store, run},
     store_test_types::Backend,

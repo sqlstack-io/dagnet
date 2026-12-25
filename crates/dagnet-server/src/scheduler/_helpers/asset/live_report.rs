@@ -53,6 +53,19 @@ pub(super) fn longest_line(selection: &std::collections::BTreeSet<String>) -> us
     selection.iter().map(String::len).max().unwrap_or(0) * 6 + 64
 }
 
+/// A finished node's status as a line words it: success, warn, failed or skipped.
+fn reported_status(status: &serde_json::Value) -> Result<RunOutcome, &'static str> {
+    match serde_json::from_value::<RunOutcome>(status.clone()) {
+        Ok(
+            status @ (RunOutcome::Success
+            | RunOutcome::Warn
+            | RunOutcome::Failed
+            | RunOutcome::Skipped),
+        ) => Ok(status),
+        Ok(_) | Err(_) => Err("Invalid worker report status"),
+    }
+}
+
 /// What one whole line says, or why it breaks the rules: a known step's start or end, or a selected node's start or finish, each once.
 pub(super) fn told_line(
     line: &[u8],
@@ -80,33 +93,22 @@ pub(super) fn told_line(
             .map(str::to_owned)
             .ok_or("Worker report names an unknown preparation step")
     };
-    let told = if value.len() == 1 && value.contains_key("started") {
+    let only = |fields: &[&str]| {
+        value.len() == fields.len() && fields.iter().all(|field| value.contains_key(*field))
+    };
+    let told = if only(&["started"]) {
         Told::Started(key("started")?)
-    } else if value.len() == 1 && value.contains_key("step_started") {
+    } else if only(&["step_started"]) {
         Told::StepStarted(step("step_started")?)
-    } else if value.len() == 2 && value.contains_key("step") {
+    } else if only(&["step", "ms"]) {
         let ms = value
             .get("ms")
             .and_then(serde_json::Value::as_u64)
             .filter(|ms| *ms <= LONGEST_STEP_MS)
             .ok_or("Invalid worker report step duration")?;
         Told::Step(step("step")?, ms)
-    } else if value.len() == 2 && value.contains_key("finished") {
-        let status: RunOutcome = value
-            .get("status")
-            .cloned()
-            .and_then(|status| serde_json::from_value(status).ok())
-            .filter(|status| {
-                matches!(
-                    status,
-                    RunOutcome::Success
-                        | RunOutcome::Warn
-                        | RunOutcome::Failed
-                        | RunOutcome::Skipped
-                )
-            })
-            .ok_or("Invalid worker report status")?;
-        Told::Finished(key("finished")?, status)
+    } else if only(&["finished", "status"]) {
+        Told::Finished(key("finished")?, reported_status(&value["status"])?)
     } else {
         return Err("Invalid worker report line");
     };
@@ -128,12 +130,12 @@ pub(super) fn told_line(
 }
 
 impl AssetWorker {
-    /// The report's whole lines past what was read, and where they end; a broken line ends the reading for good.
+    /// The report's whole lines past what was read, and where they end; the outcomes come last with no line end, so they are never told here, and a broken line ends the reading for good.
     fn unread(&mut self) -> (Vec<Told>, u64) {
         let (Some(report), None) = (self.report.as_mut(), self.told.broken) else {
             return (Vec::new(), self.told.read);
         };
-        let mut bytes = Vec::new();
+        let mut bytes: Vec<u8> = Vec::new();
         if report.seek(SeekFrom::Start(self.told.read)).is_err()
             || report.take(READ_PER_POLL).read_to_end(&mut bytes).is_err()
         {
@@ -142,7 +144,6 @@ impl AssetWorker {
         let selection = &self.claim.request.selection;
         let mut seen = self.told.seen.clone();
         let (mut told, mut end) = (Vec::new(), self.told.read);
-        // The outcomes come last, with no line end, so only whole lines are told.
         let whole = bytes
             .iter()
             .rposition(|b| *b == b'\n')

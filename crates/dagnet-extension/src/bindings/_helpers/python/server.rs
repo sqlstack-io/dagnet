@@ -170,22 +170,13 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         return supervise_control_roles(roles, stop, || {}).await;
     };
     let address = standby.listener.local_addr()?;
-    let mut targets: BTreeMap<String, PublicationStore> = BTreeMap::new();
-    for (name, settings) in config.targets.unwrap_or_default() {
-        targets.insert(
-            name,
-            PublicationStore {
-                objects: open_output_store(settings.artifact_store, None)?,
-                allow_named_snapshots: settings.allow_named_snapshots,
-            },
-        );
-    }
+    let targets: dagnet_server::api::types::PublicationTargets =
+        publication_targets(config.targets.unwrap_or_default())?;
     let release = MachineRelease {
         product: "DagNet",
         header: "x-dagnet-version",
         version: || Some(env!("CARGO_PKG_VERSION")),
     };
-    let targets: dagnet_server::api::types::PublicationTargets = targets.into();
     let people = crate::bindings::_helpers::python::sign_in::routes(
         &store,
         authentication,
@@ -258,6 +249,23 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         joined??;
     }
     result
+}
+
+/// Each configured target's artifact store, opened.
+fn publication_targets(
+    targets: BTreeMap<String, dagnet_server::api::models::PublicationSettings>,
+) -> Result<dagnet_server::api::types::PublicationTargets, ControlError> {
+    let mut opened: BTreeMap<String, PublicationStore> = BTreeMap::new();
+    for (name, settings) in targets {
+        opened.insert(
+            name,
+            PublicationStore {
+                objects: open_output_store(settings.artifact_store, None)?,
+                allow_named_snapshots: settings.allow_named_snapshots,
+            },
+        );
+    }
+    Ok(opened.into())
 }
 
 /// `[retention] run_summary_days`, `scheduler_event_days` and `heartbeat_days`, at least a day each; a run summary outlives the run's log, so by default it is kept for 90 days or `run_log_days`, whichever is longer.

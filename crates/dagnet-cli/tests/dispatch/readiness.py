@@ -545,6 +545,13 @@ scheduler_event_days = 30
         assert detail["selection"] == jobs["orders_job"]["selection"], detail
         assert detail["members"] == [] and detail["member_of"] == [], detail
         assert detail["variables"] == [] and detail["select"] == "tag:daily", detail
+        job_file = "orchestration/jobs/orders_job.toml"
+        assert detail["declared_at"] == {"path": job_file, "line": 1}, detail
+        assert detail["declaration"] == {
+            "source_file": job_file,
+            "line": 1,
+            "code": (project / job_file).read_text(),
+        }, detail
         assert jobs["nightly_job_group"]["kind"] == "job_group", jobs
         assert set(jobs["nightly_job_group"]["selection"]) == {"asset:orders", "check:counted"}, jobs
         grouped = read("/jobs/nightly_job_group")
@@ -627,7 +634,11 @@ scheduler_event_days = 30
         schedule = listed["orders_job"]
         assert schedule["job_key"] == "orders_job" and len(schedule["upcoming"]) == 5, schedule
         assert schedule["latest_tick"]["trigger_id"] == schedule["trigger_id"], schedule
+        assert schedule["declaration"]["source_file"] == job_file, schedule
         watch = listed["watch_orders"]
+        assert watch["declaration"]["source_file"] == "orchestration/watch.py", watch
+        assert watch["declaration"]["line"] == 4, watch
+        assert watch["declaration"]["code"].startswith("@sensor("), watch
         assert watch["job_key"] is None and watch["upcoming"] == [], watch
         assert watch["status"] == "paused", watch
         sensor = read(f"/triggers/{watch['trigger_id']}/sensor?limit=5")

@@ -48,9 +48,8 @@ class AssetBuild:
         reuse: bool,
         snapshot: str = DEFAULT_SNAPSHOT,
         upstream: dict[str, str],
-        on_node: Callable[[str, str | None], None] = lambda key, status: None,
+        on_node: Callable[..., None] = lambda *, key, status: None,
     ) -> None:
-        # Told each node's start (status None) and finish as they happen, as `asset:<name>` or `check:<name>`.
         self.on_node = on_node
         self.store = store
         self.upstream = upstream
@@ -178,8 +177,8 @@ class AssetBuild:
         if isinstance(task, ArtifactVersion):
             self.results[key] = task
             self.verdicts.record(key, "success")
-            self.on_node(f"asset:{key}", None)
-            self.on_node(f"asset:{key}", "success")
+            self.on_node(key=f"asset:{key}", status=None)
+            self.on_node(key=f"asset:{key}", status="success")
             return False
         self.pending[key] = task
         return True
@@ -208,7 +207,7 @@ class AssetBuild:
     def execute(
         self, *, key: str, slot: BlobStore
     ) -> ArtifactVersion | PythonNodeSkipResult | Exception:
-        self.on_node(f"asset:{key}", None)
+        self.on_node(key=f"asset:{key}", status=None)
         try:
             with NodeOutput.scope(f"asset:{key}"):
                 return self.pending.pop(key)()
@@ -233,8 +232,8 @@ class AssetBuild:
             self.results[key] = result
             self.verdicts.record(key, "success")
         self.on_node(
-            f"asset:{key}",
-            "failed"
+            key=f"asset:{key}",
+            status="failed"
             if isinstance(result, Exception)
             else "skipped"
             if isinstance(result, PythonNodeSkipResult)

@@ -15,6 +15,7 @@ use std::{
 use uuid::Uuid;
 
 impl AssetWorker {
+    /// The report's terminal statuses, read after at most a start and a finish line per node and each step's lines; a report from a worker that predates the lines is the outcomes alone.
     pub(super) fn outcomes(&mut self) -> Result<BTreeMap<String, RunOutcome>, &'static str> {
         if let Some(broken) = self.told.broken {
             return Err(broken);
@@ -27,10 +28,9 @@ impl AssetWorker {
             .map(|key| 6 * key.len() + 20)
             .sum::<usize>()
             + 2;
-        // At most a start and a finish line per node, then the outcomes; a report from a worker that predates the lines is the outcomes alone.
         let lines = (2 * selection.len() + 2 * super::live_report::STEPS.len())
             * (super::live_report::longest_line(selection) + 1);
-        let mut bytes = Vec::new();
+        let mut bytes: Vec<u8> = Vec::new();
         report
             .take((lines + limit + 1) as u64)
             .read_to_end(&mut bytes)

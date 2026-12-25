@@ -524,6 +524,16 @@ pub enum FollowedOutput {
     },
 }
 
+/// Where an artifact store is, as its configuration says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct StoreLocation {
+    pub(crate) kind: &'static str,
+    pub(crate) cloud: Option<String>,
+    pub(crate) region: Option<String>,
+    pub(crate) bucket: Option<String>,
+    pub(crate) prefix: String,
+}
+
 /// Where a target's artifact store keeps published snapshots, as configured, and whether the server reached it just now; never its credentials.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ArtifactStoreSource {

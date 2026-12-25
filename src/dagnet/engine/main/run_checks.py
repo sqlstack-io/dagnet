@@ -42,7 +42,7 @@ def run_checks(build: AssetBuild) -> dict[str, dict[str, object]]:
             results[key] = {"status": CHECK_FAILURE, "message": unread}
             continue
         definition: CheckDefinition = build.plan.checks[key]
-        build.on_node(f"check:{key}", None)
+        build.on_node(key=f"check:{key}", status=None)
         try:
             with NodeOutput.scope(f"check:{key}"), ExitStack() as downloads:
                 context: CheckContext = CheckContext(
@@ -77,5 +77,5 @@ def run_checks(build: AssetBuild) -> dict[str, dict[str, object]]:
             "message": result.message,
             "metadata": result.metadata,
         }
-        build.on_node(f"check:{key}", CHECK_STATUSES[str(results[key]["status"])])
+        build.on_node(key=f"check:{key}", status=CHECK_STATUSES[str(results[key]["status"])])
     return results

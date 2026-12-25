@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import PlayIcon from '@lucide/svelte/icons/play';
+	import CodePreview from '@sqlstack/dagnet-ui/code-preview.svelte';
 	import { discoveredBoxes, setsInJob } from '@sqlstack/dagnet-ui/discovered';
 	import GroupGrid from '@sqlstack/dagnet-ui/group-grid.svelte';
 	import JobDetail from '@sqlstack/dagnet-ui/job-detail.svelte';
@@ -210,23 +211,8 @@
 		{#snippet chips(select, exclude)}<SelectionChips {select} {exclude} />{/snippet}
 		{#snippet history(members)}<GroupGrid {members} history={groupRuns.data} now={now.value} {readNodes} {nodeLabel} {to} />{/snippet}
 		{#snippet code(declaration)}
-			<p class="faint mono">{declaration.sourceFile}:{declaration.line}</p>
-			<pre class="code">{declaration.code}</pre>
+			<CodePreview file="{declaration.sourceFile}:{declaration.line}" code={declaration.code} firstLine={declaration.line} maxLines={200} />
 		{/snippet}
 	</JobDetail>
 {/key}
 
-<style>
-	.code {
-		padding: 12px;
-		overflow: auto;
-		font-size: 12px;
-	}
-	.faint {
-		color: var(--sb-text-faint);
-		font-size: 12px;
-	}
-	.mono {
-		font-family: var(--font-mono);
-	}
-</style>

@@ -113,7 +113,7 @@ function toTrigger(wire: Wire['PersonTriggerRecord_AssetDocument'], runs: Run[])
 		lastSensorTick: wire.latest_sensor_tick ? toEvaluation(wire.latest_sensor_tick) : null,
 		lastRun: recent[0] ?? null,
 		recentRuns: recent,
-		sourceFile: d.declared_at ? `${d.declared_at.path}:${d.declared_at.line}` : null,
+		sourceFile: d.declared_at ? `${d.declared_at.path}:${d.declared_at.line}` : wire.declaration ? `${wire.declaration.source_file}:${wire.declaration.line}` : null,
 		definitionChanged: false
 	};
 }
@@ -181,7 +181,7 @@ export async function readJob(scope: Scope, name: string): Promise<DagJob | null
 		overlap: job.overlap,
 		onFailure: job.on_failure ? { retries: job.on_failure.retries, retryDelaySeconds: job.on_failure.retry_delay_seconds } : null,
 		owner: job.owner ?? null,
-		sourceFile: job.declared_at ? `${job.declared_at.path}:${job.declared_at.line}` : null,
+		sourceFile: job.declared_at ? `${job.declared_at.path}:${job.declared_at.line}` : job.declaration ? `${job.declaration.source_file}:${job.declaration.line}` : null,
 		triggerIds: triggers.filter((t) => t.jobKey === job.job_key).map((t) => t.id),
 		lastRun: null,
 		pools: job.pools.map((p) => ({ pool: p.pool, amount: p.amount, limit: p.limit, cap: p.cap ?? null, serverLimit: p.server_limit, clamped: p.clamped, sharedWith: p.shared_with })),
@@ -227,7 +227,7 @@ export async function readTrigger(scope: Scope, id: string): Promise<TriggerDeta
 	const last = state?.evaluations[0];
 	return {
 		...trigger,
-		declaration: null,
+		declaration: wire.declaration ? { sourceFile: wire.declaration.source_file, line: wire.declaration.line, code: wire.declaration.code } : null,
 		targets: null,
 		catchUp: null,
 		upcoming: wire.upcoming ?? null,

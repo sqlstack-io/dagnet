@@ -9,7 +9,7 @@ use crate::events::models::PlatformEvent;
 use crate::health::main::store_bytes::store_bytes;
 use crate::health::models::ServerHealth;
 
-/// Records `server`'s check-in for this 30-second window: its ID, whether it runs the scheduler, its version and the store's size.
+/// Records `server`'s one check-in for this 30-second window, whatever the store's size when it was taken: its ID, whether it runs the scheduler, its version and the store's size.
 pub async fn server_heartbeat(
     transaction: ControlTransaction,
     installation_id: Uuid,
@@ -22,7 +22,6 @@ pub async fn server_heartbeat(
         scheduler: Some(scheduler),
         version: Some(server.version.clone()),
     };
-    // One check-in per server and window, whatever the store's size when it was taken.
     observe(
         transaction,
         installation_id,

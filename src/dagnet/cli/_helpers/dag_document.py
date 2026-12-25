@@ -75,7 +75,7 @@ def _asset_fields(definition: AssetDefinition) -> dict:
 
 
 def node_sources(*, plan: AssetPlan, nodes: list[dict], root: Path) -> dict:
-    """Set each node's `source_hash`; return each file's text once and each node's first and last lines in it."""
+    """Set each node's `source_hash`; return each file's text once, with universal newlines as Python numbers lines, and each node's lines in it."""
     hashes: dict[str, str] = {}
     files: dict[str, str] = {}
     for node in nodes:
@@ -83,7 +83,6 @@ def node_sources(*, plan: AssetPlan, nodes: list[dict], root: Path) -> dict:
         if path not in hashes:
             data: bytes = (root / path).read_bytes()
             hashes[path] = hashlib.sha256(data).hexdigest()
-            # Python numbers source lines with universal newlines, so the server's line counts must see them too.
             files[path] = data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
         node["source_hash"] = hashes[path]
     return {

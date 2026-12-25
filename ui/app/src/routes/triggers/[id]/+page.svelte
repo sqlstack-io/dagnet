@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import CodePreview from '@sqlstack/dagnet-ui/code-preview.svelte';
 	import SensorPanel from '@sqlstack/dagnet-ui/sensor-panel.svelte';
 	import TriggerDetail from '@sqlstack/dagnet-ui/trigger-detail.svelte';
 	import Topbar from '$lib/components/app-topbar.svelte';
@@ -36,7 +37,7 @@
 				<SensorPanel {trigger} now={now.value} {to} locationId={place.scope?.locationId ?? ''} />
 			{/snippet}
 			{#snippet code(declaration)}
-				<pre class="code">{declaration.code}</pre>
+				<CodePreview file="{declaration.sourceFile}:{declaration.line}" code={declaration.code} firstLine={declaration.line} maxLines={20} />
 			{/snippet}
 		</TriggerDetail>
 	{:else}
@@ -72,10 +73,5 @@
 	code {
 		font-family: var(--font-mono);
 		font-size: 11.5px;
-	}
-	.code {
-		padding: 12px;
-		overflow: auto;
-		font-size: 12px;
 	}
 </style>

@@ -1,7 +1,9 @@
 //! A published job group of two jobs, and its members ended as their worker reports them.
 
+use crate::proxy::test_types::Published;
 use chrono::{Duration, Utc};
 use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_server::launchers::types::SupervisedWorker;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::scheduler::models::AssetClaim;
 use dagnet_store::store::models::ControlStore;
@@ -44,16 +46,6 @@ pub(crate) async fn end(
         .progress(session, Some(outcome), "", &nodes)
         .await
         .expect("end the run");
-}
-
-/// A location with a person, a publication route and a publisher's token, which publishes the jobs `graph` declares.
-pub(crate) struct Published {
-    pub(crate) location_id: uuid::Uuid,
-    pub(crate) context: dagnet_auth::credentials::models::AuditContext,
-    pub(crate) administrator: uuid::Uuid,
-    routes: axum::Router,
-    bearer: String,
-    grant: dagnet_server::api::models::PublicationGrant,
 }
 
 impl Published {
@@ -149,6 +141,11 @@ impl Published {
 
     /// Publishes `graph(group)`; the generation it published, or null when the server refused it.
     pub(crate) async fn publish(&self, group: &Value) -> Value {
+        self.publish_graph(&graph(group)).await
+    }
+
+    /// Publishes the compiled `graph`; the generation it published, or null when the server refused it.
+    pub(crate) async fn publish_graph(&self, graph: &Value) -> Value {
         let submit = format!(
             "/api/v1/locations/{}/targets/dev/snapshots/default/requests",
             self.location_id
@@ -170,10 +167,92 @@ impl Published {
                 .header("authorization", format!("Bearer {}", self.bearer))
                 .header("x-dagnet-version", "test")
                 .header("content-type", "application/json")
-                .body(axum::body::Body::from(graph(group).to_string()))
+                .body(axum::body::Body::from(graph.to_string()))
                 .expect("request"),
         )
         .await
         .1
     }
+}
+
+/// Each node of `run` as `(key, status, started, ended)`, by key.
+pub(crate) async fn nodes(
+    store: &dagnet_store::store::models::ControlStore,
+    run: uuid::Uuid,
+) -> Vec<(String, String, bool, bool)> {
+    let rows: Vec<serde_json::Value> = dagnet_store::store::main::read_records::read_records(
+        store,
+        "SELECT node_key, status, started_at, ended_at FROM dgn_run_nodes WHERE run_id=$1 ORDER BY node_key",
+        vec![dagnet_store::store::models::Parameter::Id(run)],
+    )
+    .await
+    .expect("nodes");
+    rows.iter()
+        .map(|row| {
+            (
+                row["node_key"].as_str().unwrap_or_default().to_owned(),
+                row["status"].as_str().unwrap_or_default().to_owned(),
+                !row["started_at"].is_null(),
+                !row["ended_at"].is_null(),
+            )
+        })
+        .collect()
+}
+
+/// The run's status and why it ended.
+pub(crate) async fn ended(
+    store: &dagnet_store::store::models::ControlStore,
+    run: uuid::Uuid,
+) -> (String, String) {
+    let rows: Vec<serde_json::Value> = dagnet_store::store::main::read_records::read_records(
+        store,
+        "SELECT status, status_reason FROM dgn_runs WHERE run_id=$1",
+        vec![dagnet_store::store::models::Parameter::Id(run)],
+    )
+    .await
+    .expect("run");
+    (
+        rows[0]["status"].as_str().unwrap_or_default().to_owned(),
+        rows[0]["status_reason"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+    )
+}
+
+/// Starts `claim`'s run with a worker whose report the test writes.
+pub(crate) async fn started(
+    session: (&dagnet_store::store::models::ControlStore, &SchedulerLease),
+    claim: AssetClaim,
+) -> (dagnet_server::scheduler::models::AssetWorker, std::fs::File) {
+    let report = tempfile::tempfile().expect("report");
+    claim
+        .progress(session, None, "", &Default::default())
+        .await
+        .expect("start the run");
+    (
+        dagnet_server::scheduler::models::AssetWorker::with_report(
+            claim,
+            report.try_clone().expect("report"),
+        ),
+        report,
+    )
+}
+
+/// Ends the worker's run as an exit with `code`, as the server sees one.
+pub(crate) async fn ends(
+    session: (&dagnet_store::store::models::ControlStore, &SchedulerLease),
+    worker: &mut dagnet_server::scheduler::models::AssetWorker,
+    code: i64,
+) {
+    worker.record_exit(Some(dagnet_cli::workers::models::WorkerExit::Code(code)));
+    let state = dagnet_server::runs::main::liveness::observe_run::observe_run::<
+        dagnet_server::scheduler::models::AssetChangeRequest,
+    >(session.0, worker.claim().request.run_id)
+    .await
+    .expect("observe");
+    worker
+        .report_end(session, &state, "the worker exited")
+        .await
+        .expect("end the run");
 }

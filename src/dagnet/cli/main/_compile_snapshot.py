@@ -10,6 +10,7 @@ from dagnet.cli._helpers.dag_document import dag_document, node_sources
 from dagnet.cli._helpers.discover_plan import discover_plan
 from dagnet.cli._helpers.discovery import project_imports, providers_document
 from dagnet.cli._helpers.orchestration import (
+    declaration_sources,
     merged_schedules,
     target_groups,
     target_jobs,
@@ -89,14 +90,21 @@ def _declarations(
             root=args.project.parent, plan=plan, providers=providers, nodes=nodes
         )
     root: Path = args.project.parent / "orchestration"
+    sources: dict[tuple[str, str], dict] = {}
     for folder in ("jobs", "schedules", "calendars", "job_groups"):
         declarations: dict = {}
         for path in sorted((root / folder).rglob("*.toml")):
-            declaration: dict = tomllib.loads(path.read_text(encoding="utf-8"))
+            text: str = path.read_text(encoding="utf-8")
+            declaration: dict = tomllib.loads(text)
             key: str = declaration["name"]
             if key in declarations:
                 raise SnapshotError(f"Duplicate declaration: {key}")
             declarations[key] = declaration
+            sources[folder, key] = {
+                "source_file": path.relative_to(args.project.parent).as_posix(),
+                "line": 1,
+                "code": text,
+            }
         result[folder] = declarations
     targets: set[str] = set(args.config["targets"])
     result["sensors"] = sensor_definitions(
@@ -122,4 +130,12 @@ def _declarations(
     )
     result["jobs"] = jobs
     result["job_groups"] = groups
+    result["declarations"] = declaration_sources(
+        result=result,
+        sources=sources,
+        root=args.project.parent,
+        target=args.target,
+        targets=targets,
+    )
     return result
+

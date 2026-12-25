@@ -9,6 +9,9 @@ pub(crate) const IGNORE_AUDIT_FAILURES_SETTING: &str = "ignore_audit_failures";
 /// The snapshot document listing the providers a location declares.
 pub(crate) const PROVIDERS_DOCUMENT: &str = "providers";
 
+/// The snapshot document holding each job's, group's and trigger's source as written.
+pub(crate) const DECLARATIONS_DOCUMENT: &str = "declarations";
+
 /// How many due times a person's trigger listing gives for each running schedule.
 pub(crate) const UPCOMING_TIMES: usize = 5;
 

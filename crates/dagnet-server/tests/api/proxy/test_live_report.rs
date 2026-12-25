@@ -1,93 +1,48 @@
-use crate::proxy::groups::Published;
+use crate::proxy::groups::{ended, ends, nodes, started};
+use crate::proxy::test_types::LiveReportTestCase;
+use crate::proxy::test_types::Published;
 use crate::store_helpers::{close_test_store, migrate_store, open_test_store, run};
 use crate::store_test_types::Backend;
-use dagnet_cli::workers::models::WorkerExit;
-use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_server::launchers::models::LauncherScope;
 use dagnet_server::launchers::types::SupervisedWorker;
-use dagnet_server::runs::main::liveness::observe_run::observe_run;
-use dagnet_server::scheduler::models::{
-    AssetChangeRequest, AssetClaim, AssetScheduler, AssetWorker, SchedulerState,
-};
+use dagnet_server::scheduler::models::{AssetClaim, AssetScheduler, AssetWorker, SchedulerState};
 use dagnet_store::store::main::read_records::read_records;
-use dagnet_store::store::models::{ControlStore, Parameter};
+use dagnet_store::store::models::Parameter;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::io::Write;
 use uuid::Uuid;
 
-/// Each node of `run` as `(key, status, started, ended)`, by key.
-async fn nodes(store: &ControlStore, run: Uuid) -> Vec<(String, String, bool, bool)> {
-    let rows: Vec<Value> = read_records(
-        store,
-        "SELECT node_key, status, started_at, ended_at FROM dgn_run_nodes WHERE run_id=$1 ORDER BY node_key",
-        vec![Parameter::Id(run)],
-    )
-    .await
-    .expect("nodes");
-    rows.iter()
-        .map(|row| {
-            (
-                row["node_key"].as_str().unwrap_or_default().to_owned(),
-                row["status"].as_str().unwrap_or_default().to_owned(),
-                !row["started_at"].is_null(),
-                !row["ended_at"].is_null(),
-            )
-        })
-        .collect()
-}
-
-/// The run's status and why it ended.
-async fn ended(store: &ControlStore, run: Uuid) -> (String, String) {
-    let rows: Vec<Value> = read_records(
-        store,
-        "SELECT status, status_reason FROM dgn_runs WHERE run_id=$1",
-        vec![Parameter::Id(run)],
-    )
-    .await
-    .expect("run");
-    (
-        rows[0]["status"].as_str().unwrap_or_default().to_owned(),
-        rows[0]["status_reason"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned(),
-    )
-}
-
-/// Starts `claim`'s run with a worker whose report the test writes.
-async fn started(
-    session: (&ControlStore, &SchedulerLease),
-    claim: AssetClaim,
-) -> (AssetWorker, std::fs::File) {
-    let report = tempfile::tempfile().expect("report");
-    claim
-        .progress(session, None, "", &Default::default())
-        .await
-        .expect("start the run");
-    (
-        AssetWorker::with_report(claim, report.try_clone().expect("report")),
-        report,
-    )
-}
-
-async fn ends(session: (&ControlStore, &SchedulerLease), worker: &mut AssetWorker, code: i64) {
-    worker.record_exit(Some(WorkerExit::Code(code)));
-    let state = observe_run::<AssetChangeRequest>(session.0, worker.claim().request.run_id)
-        .await
-        .expect("observe");
-    worker
-        .report_end(session, &state, "the worker exited")
-        .await
-        .expect("end the run");
-}
+/// A fetch step's start and end, then two nodes' starts and finishes.
+const STEP_AND_TWO_NODES: [&str; 6] = [
+    "step_started",
+    "step_finished",
+    "node_started",
+    "node_finished",
+    "node_started",
+    "node_finished",
+];
 
 #[test]
 fn given_a_worker_reporting_each_node_as_it_goes_when_the_server_polls_then_each_node_starts_and_ends_as_told_and_a_broken_line_fails_the_run()
  {
-    for backend in [Backend::Sqlite, Backend::Postgres] {
+    let test_cases = [
+        LiveReportTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_events: STEP_AND_TWO_NODES,
+            expected_broken_reason: "Worker report names a node outside the selection",
+        },
+        LiveReportTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_events: STEP_AND_TWO_NODES,
+            expected_broken_reason: "Worker report names a node outside the selection",
+        },
+    ];
+    for test_case in test_cases {
         run(async {
-            let Some(fixture) = open_test_store(backend).await else {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
                 return;
             };
             let store = &fixture.store;
@@ -99,7 +54,9 @@ fn given_a_worker_reporting_each_node_as_it_goes_when_the_server_polls_then_each
                         &json!({"description":"Nightly","jobs":["orders_only_job","counted_job"]})
                     )
                     .await,
-                json!(1)
+                json!(1),
+                "{}",
+                test_case.description
             );
             let state = SchedulerState::new(Uuid::now_v7());
             let (state, _) = SchedulerState::scheduler_cycle::<AssetScheduler>(store, state)
@@ -138,20 +95,25 @@ fn given_a_worker_reporting_each_node_as_it_goes_when_the_server_polls_then_each
                     node("asset:orders", "running", true, false),
                     node("asset:returns", "pending", false, false)
                 ],
-                "a start shows at once on {backend:?}"
+                "a start shows at once on {}", test_case.description
             );
             assert_eq!(
                 tell(&mut worker, "{\"finished\":\"asset:orders\",\"status\":\"success\"}\n{\"started\":\"asset:returns\"}\n{\"finished\":\"asset:ret").await,
                 [node("asset:orders", "success", true, true), node("asset:returns", "running", true, false)],
-                "a finish shows at once, and half a line waits for the rest on {backend:?}"
+                "a finish shows at once, and half a line waits for the rest on {}", test_case.description
             );
             assert_eq!(
                 tell(&mut worker, "urns\",\"status\":\"failed\"}\n{\"asset:orders\":\"success\",\"asset:returns\":\"failed\"}").await,
                 [node("asset:orders", "success", true, true), node("asset:returns", "failed", true, true)],
-                "the rest of the line finishes the node on {backend:?}"
+                "the rest of the line finishes the node on {}", test_case.description
             );
             ends(session, &mut worker, 1).await;
-            assert_eq!(ended(store, run).await.0, "failed", "on {backend:?}");
+            assert_eq!(
+                ended(store, run).await.0,
+                "failed",
+                "{}",
+                test_case.description
+            );
             let events: Vec<Value> = read_records(
                 store,
                 "SELECT event_type FROM dgn_lifecycle_event_log WHERE run_id=$1 AND event_type IN ('step_started','step_finished','node_started','node_finished') ORDER BY storage_id",
@@ -164,15 +126,9 @@ fn given_a_worker_reporting_each_node_as_it_goes_when_the_server_polls_then_each
                     .iter()
                     .map(|e| e["event_type"].as_str().unwrap_or_default())
                     .collect::<Vec<_>>(),
-                [
-                    "step_started",
-                    "step_finished",
-                    "node_started",
-                    "node_finished",
-                    "node_started",
-                    "node_finished"
-                ],
-                "each node's start and finish is one event, however often it was read, on {backend:?}"
+                test_case.expected_events,
+                "each node's start and finish is one event, however often it was read, on {}",
+                test_case.description
             );
 
             // The group's other member checks what the first built; its worker starts the check, then names a node it doesn't build.
@@ -189,7 +145,8 @@ fn given_a_worker_reporting_each_node_as_it_goes_when_the_server_polls_then_each
             assert_eq!(
                 nodes(store, checked).await,
                 [node("check:counted", "running", true, false)],
-                "what came before a broken line is told, and nothing after it on {backend:?}"
+                "what came before a broken line is told, and nothing after it on {}",
+                test_case.description
             );
             report
                 .write_all(b"{\"check:counted\":\"success\"}")
@@ -200,11 +157,12 @@ fn given_a_worker_reporting_each_node_as_it_goes_when_the_server_polls_then_each
                 (
                     (
                         "failed".to_owned(),
-                        "Worker report names a node outside the selection".to_owned()
+                        test_case.expected_broken_reason.to_owned()
                     ),
                     vec![node("check:counted", "failed", true, true)]
                 ),
-                "the outcomes after a broken line count for nothing, and the started check ends with the run on {backend:?}"
+                "the outcomes after a broken line count for nothing, and the started check ends with the run on {}",
+                test_case.description
             );
             close_test_store(fixture).await;
         });
