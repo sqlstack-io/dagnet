@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	acknowledgementOf,
 	boundedKey,
 	boundedShape,
 	clearedAcknowledgements,
@@ -119,5 +120,17 @@ describe('acknowledgements of conditions that cleared', () => {
 describe('the configured snooze', () => {
 	it('is worded in plain units', () => {
 		expect([86_400, 5_400, 129_600, 1, 172_800].map(snoozeWords)).toEqual(['1 day', '1 hour and 30 minutes', '1 day and 12 hours', '1 second', '2 days']);
+	});
+});
+
+describe('whether an item is acknowledged', () => {
+	it('takes a run by its own mark and a condition only while its acknowledgement holds', () => {
+		const run = { acknowledged: { by: 'ada', at: iso(-2) } };
+		const held = { condition: conditionState(counted(2, 3), [acknowledged(counted(2, 3))], now) };
+		const lapsed = { condition: conditionState(counted(4, 3), [acknowledged(counted(2, 3))], now) };
+		expect(acknowledgementOf(run)).toEqual({ by: 'ada', at: iso(-2) });
+		expect(acknowledgementOf(held)).toEqual({ by: 'ada', at: iso(-1), until: iso(23) });
+		expect(acknowledgementOf(lapsed)).toBeNull();
+		expect(acknowledgementOf({ acknowledged: null })).toBeNull();
 	});
 });

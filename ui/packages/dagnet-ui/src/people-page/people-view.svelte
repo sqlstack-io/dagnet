@@ -3,7 +3,7 @@
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 		import UserIcon from '@lucide/svelte/icons/user';
-	import RefreshButton from './refresh-button.svelte';
+	import RefreshButton from '../refresh-button.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import ChoiceFilter from '@sqlstack/ui-kit/list/choice-filter.svelte';
 	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';

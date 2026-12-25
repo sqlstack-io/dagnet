@@ -25,6 +25,8 @@
 		"./trigger-changes.svelte": "./src/trigger-changes.svelte.ts",
 		"./api-errors": "./src/api-errors.ts",
 		"./attention-conditions": "./src/attention-conditions.ts",
+		"./page-refresh": "./src/page-refresh.ts",
+		"./refresh-button.svelte": "./src/refresh-button.svelte",
 		"./principal": "./src/principal.ts",
 		"./sensors": "./src/sensors.ts",
 		"./run-id": "./src/run-id.ts",

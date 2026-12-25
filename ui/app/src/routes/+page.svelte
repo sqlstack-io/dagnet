@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { clearedAcknowledgements, clearedWithdrawalId, CLEARED_REASON, snoozeWords } from '@sqlstack/dagnet-ui/attention-conditions';
+	import { acknowledgementOf, clearedAcknowledgements, clearedWithdrawalId, CLEARED_REASON, snoozeWords } from '@sqlstack/dagnet-ui/attention-conditions';
 	import { countStatus } from '@sqlstack/dagnet-ui/catalog/build-status';
 	import { cappedFolders } from '@sqlstack/dagnet-ui/catalog/folders';
 	import type { GroupStatus } from '@sqlstack/dagnet-ui/catalog/types';
@@ -12,7 +12,7 @@
 	import { noun } from '@sqlstack/ui-kit/counts';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { PRODUCT, to } from '$lib/app';
-	import { acknowledgementOf, attentionItems, attentionViews, presentConditions, visibleCondition, type AttentionItem } from '$lib/attention';
+	import { attentionItems, attentionViews, presentConditions, visibleCondition, type AttentionItem } from '$lib/attention';
 	import { listCatalog } from '$lib/catalog';
 	import { listChecks } from '$lib/checks';
 	import { listProblems } from '$lib/health';

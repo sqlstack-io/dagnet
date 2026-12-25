@@ -132,6 +132,17 @@ export function conditionState(found: FoundCondition, acknowledgements: readonly
 }
 
 /**
+ * Whether an item is acknowledged now: a run by its own mark, a condition while its acknowledgement holds. `until`
+ * is absent for a run, acknowledged for good, and null for a condition without a time limit.
+ */
+export function acknowledgementOf(
+	item: { acknowledged: { by: string; at: string } | null } | { condition?: AttentionCondition | null }
+): { by: string; at: string; until?: string | null } | null {
+	if ('acknowledged' in item) return item.acknowledged;
+	return item.condition?.acknowledged ?? null;
+}
+
+/**
  * Acknowledged conditions no longer `present`, among those this read can `see`; a condition it can't see is never
  * judged gone. Runs are acknowledged for good and have no condition, so never appear.
  */

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import RefreshButton from './refresh-button.svelte';
+	import RefreshButton from '../refresh-button.svelte';
 	import NoAccess from '../no-access.svelte';
 	import AssignmentList from './assignment-list.svelte';
 	import AuditMini from './audit-mini.svelte';
