@@ -241,8 +241,8 @@ type Loop = { key: string; members: string[]; container: string | null };
  */
 const OPEN_LOOP_FOLDERS = 4;
 
-/** The height of the lane an open loop's box keeps below its cards for the line that closes the loop. */
-export const LOOP_LANE = 32;
+/** The height of the gutter an open loop's box keeps below its cards for the line that closes the loop. */
+export const LOOP_GUTTER = 32;
 
 /** The end of the id of a line that closes an open loop: the layout, which sees only ids and ends, leaves it out. */
 const BACK = '~back';
@@ -611,9 +611,9 @@ export function layoutFolderGraph(nodes: Node[], edges: Edge[]): Node[] {
 		for (const [id, r] of placed) rects.set(id, { x: r.x, y: r.y });
 		const width = Math.max(...[...placed.values()].map((r) => r.x + r.width));
 		const height = Math.max(...[...placed.values()].map((r) => r.y + r.height));
-		// An open loop's box keeps a lane below its cards for the line that closes the loop, clear of the lines routed past them.
-		const lane = container.startsWith(folderBoxId(LOOP)) ? LOOP_LANE : 0;
-		const size = container ? { width: Math.max(MIN_BOX_WIDTH, width + 2 * BOX_PAD), height: height + 2 * BOX_PAD + BOX_HEADER + lane } : { width, height };
+		// An open loop's box keeps a gutter below its cards for the line that closes the loop, clear of the lines routed past them.
+		const gutter = container.startsWith(folderBoxId(LOOP)) ? LOOP_GUTTER : 0;
+		const size = container ? { width: Math.max(MIN_BOX_WIDTH, width + 2 * BOX_PAD), height: height + 2 * BOX_PAD + BOX_HEADER + gutter } : { width, height };
 		if (container) sizes.set(container, size);
 		return size;
 	};

@@ -13,12 +13,12 @@
 	const twoWay = $derived((data as VisibleEdgeData | undefined)?.back !== undefined);
 	const marker = $derived(`two-way-${id.replace(/[^\w-]/g, '_')}`);
 	// The line that closes an open loop (`mergeLoops`) runs back from the folder that reads to the one it
-	// reads: it hooks down into the lane the loop's box keeps below its cards, clear of the lines routed
+	// reads: it hooks down into the gutter the loop's box keeps below its cards, clear of the lines routed
 	// past them, so it can't be mistaken for the lines running left to right.
 	const back = $derived((data as { loop?: string } | undefined)?.loop === 'back');
 	const cards = sharedObstacles();
-	/** The height of the lane in the open loop box around `id`: 16 px below the lines routed under its cards (`CLEARANCE` past them). */
-	const laneOf = (id: string) => {
+	/** The height of the gutter in the open loop box around `id`: 16 px below the lines routed under its cards (`CLEARANCE` past them). */
+	const gutterOf = (id: string) => {
 		const o = cards?.();
 		const box = o?.ancestors.get(id)?.find((a) => a.startsWith('folder:loop:'));
 		const b = box ? o!.boxes.find((x) => x.id === box) : undefined;
@@ -26,7 +26,7 @@
 	};
 	const hook = (low: number) => `M ${sourceX} ${sourceY} C ${sourceX + 12} ${sourceY}, ${sourceX + 12} ${low}, ${sourceX} ${low} L ${targetX} ${low} C ${targetX - 12} ${low}, ${targetX - 12} ${targetY}, ${targetX} ${targetY}`;
 	const path = $derived(
-		(back ? hook(laneOf(source) ?? Math.max(sourceY, targetY) + CARD_HEIGHT / 2 + 7) : null) ??
+		(back ? hook(gutterOf(source) ?? Math.max(sourceY, targetY) + CARD_HEIGHT / 2 + 7) : null) ??
 		(cards && routedPath(cards(), source, target, sourceX, sourceY, targetX, targetY)) ??
 			trunkPath(sourceX, sourceY, targetX, targetY) ??
 			getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition })[0]
