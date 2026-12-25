@@ -3,7 +3,7 @@
 import { ApiError } from '@sqlstack/dagnet-ui/api-errors';
 import { outputLive, pageQuery, SEARCH_PARTS, toNodeOutputIndex, toNodeOutputPage, type NodeOutputAt, type OutputWire as Wire } from '@sqlstack/dagnet-ui/output-wire';
 import type { NodeOutputMatches, NodeOutputSearch } from '@sqlstack/dagnet-ui/node-output';
-import { RUN_WINDOW, runRowPageOver, runTabCountsOf, toRun, windowEnd, type RunListingWire, type RunRowPage, type RunWire } from '@sqlstack/dagnet-ui/run-wire';
+import { RUN_WINDOW, queueEntriesOf, runRowPageOver, runTabCountsOf, toRun, windowEnd, type RunListingWire, type RunRowPage, type RunWire } from '@sqlstack/dagnet-ui/run-wire';
 import type { Run } from '@sqlstack/dagnet-ui/runs';
 import { person } from '$lib/person.svelte';
 import { cancelRun } from '$lib/run-page';
@@ -64,6 +64,12 @@ export const runsClient = {
 	},
 	async runTabCounts(scope: Scope, query: RunRowQuery = {}): Promise<RunTabCounts> {
 		return runTabCountsOf((await window(scope, nodeOf(query))).runs, scope.locationId, query);
+	},
+	/** The queue in claim order, each run with its position and what it waits on. */
+	async listQueue(scope: Scope) {
+		const query = new URLSearchParams({ queued: 'true', limit: String(RUN_WINDOW) });
+		const listing = await read<RunListingWire>(`/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}/runs?${query}`);
+		return queueEntriesOf(listing.runs, scope.locationId, toRun);
 	},
 	cancelRun: (_scope: Scope, runId: string) => cancelRun(runId),
 	/** Cancels each active run the query's newest window shows that no one asked to cancel yet. */

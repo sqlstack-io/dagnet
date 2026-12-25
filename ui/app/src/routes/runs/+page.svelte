@@ -12,7 +12,9 @@
 	import { PRODUCT, to } from '$lib/app';
 	import { person } from '$lib/person.svelte';
 	import { place } from '$lib/place.svelte';
+	import { createResource } from '$lib/resource.svelte';
 	import { runsClient, watchChanges } from '$lib/runs';
+	import RunQueue from './run-queue.svelte';
 
 	/** Controls inside a row that act on their own rather than open the run. */
 	const ROW_CONTROL = 'a, button, input, label, [data-control]';
@@ -50,7 +52,7 @@
 		},
 		// A person cancels runs here and reruns them from their page; the server decides whether they may.
 		can: (permission) => permission === 'run.cancel',
-		supports: (method) => method === 'cancelMatchingRuns',
+		supports: (method) => method === 'cancelMatchingRuns' || method === 'listQueue',
 		client: {
 			listRunRows: (s, query) => runsClient.listRunRows({ ...s, target: scope?.target ?? '' }, query),
 			runTabCounts: (s, query) => runsClient.runTabCounts({ ...s, target: scope?.target ?? '' }, query),
@@ -64,6 +66,7 @@
 		narrowingTag: (_, jobKey) => ({ text: 'partial', title: `Ran part of ${jobKey ?? 'the job'}` })
 	};
 	const list = createRunsState(host);
+	const queue = createResource((s) => runsClient.listQueue(s), ['runs']);
 	const p = $derived(list.params);
 	const filtered = $derived(p.q.trim() !== '' || p.range !== 'any');
 	const emptyText = $derived.by(() => {
@@ -81,6 +84,10 @@
 </script>
 
 <Topbar product={PRODUCT} title="Runs" />
-<RunsToolbar {list} queued={undefined} />
+<RunsToolbar {list} queued={queue.data ? queue.data.length : queue.error ? null : undefined} />
 <UnreadableRuns runs={list.unreadable} />
-<RunList {list} onfilter={filterBy} {emptyText} />
+{#if p.view === 'queue'}
+	<RunQueue entries={queue.data ?? []} resource={queue} {now} />
+{:else}
+	<RunList {list} onfilter={filterBy} {emptyText} />
+{/if}

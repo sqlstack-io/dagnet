@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RUN_WINDOW, runRowPageOver, toRun, type RunListingWire, type RunWire } from './run-wire';
+import { RUN_WINDOW, queueEntriesOf, runRowPageOver, toRun, type RunListingWire, type RunWire } from './run-wire';
 
 const run = (id: number, status: RunWire['status'], parent: string | null = null): RunWire => ({
 	run_id: `run-${id}`,
@@ -35,5 +35,41 @@ describe('runRowPageOver', () => {
 		expect(page.rows.map((row) => row.run.requestedBy.kind)).toEqual(['scheduler']);
 		expect(page.unreadable).toEqual([{ id: 'run-9', queuedAt: '2026-12-23T09:00:00Z', error: 'bad row' }]);
 		expect(page.nextCursor).toBeNull();
+	});
+});
+
+describe('queueEntriesOf', () => {
+	it('keeps claim order, drops runs that started meanwhile and never names a run elsewhere', () => {
+		const entries = queueEntriesOf(
+			[
+				{ ...run(1, 'queued'), queue: { position: 1, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: ['held'] }] } },
+				run(2, 'queued'),
+				{
+					...run(3, 'queued'),
+					queue: {
+						position: 2,
+						waits: [
+							{ kind: 'earlier_run', run_id: null, pool: 'warehouse' },
+							{ kind: 'upstream_job', run_id: 'stage', job_key: 'staging' },
+							{ kind: 'upstream_job', run_id: 'retry', job_key: 'partner_export', attempt: 2 },
+							{ kind: 'not_before', time: '06:00', timezone: 'UTC', due_at: '2026-12-23T05:00:00Z' }
+						]
+					}
+				}
+			],
+			'loc',
+			toRun
+		);
+		expect(entries.map((q) => [q.run.id, q.position])).toEqual([
+			['run-1', 1],
+			['run-3', 2]
+		]);
+		expect(entries[0].waits).toEqual([{ kind: 'pool_full', pool: 'warehouse', holders: ['held'] }]);
+		expect(entries[1].waits).toEqual([
+			{ kind: 'earlier_run', runId: null, pool: 'warehouse' },
+			{ kind: 'upstream_job', runId: 'stage', jobKey: 'staging', attempt: null },
+			{ kind: 'upstream_job', runId: 'retry', jobKey: 'partner_export', attempt: 2 },
+			{ kind: 'not_before', time: '06:00', timezone: 'UTC', dueAt: '2026-12-23T05:00:00Z' }
+		]);
 	});
 });
