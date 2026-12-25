@@ -6,7 +6,7 @@ import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
 import { staleReasons, staleStatus } from '@sqlstack/dagnet-ui/catalog/staleness';
 import type { CatalogNode, NodeBuildStatus } from '@sqlstack/dagnet-ui/catalog/types';
 import type { CatalogVocabulary } from '@sqlstack/dagnet-ui/catalog/vocabulary';
-import type { NodeOutcome } from '@sqlstack/dagnet-ui/runs';
+import type { CheckCounts, NodeOutcome } from '@sqlstack/dagnet-ui/runs';
 import type { components } from '@sqlstack/dagnet-ui/schema';
 import { createResource } from '$lib/resource.svelte';
 import { read } from '$lib/runs';
@@ -63,6 +63,19 @@ function statusOf(state: Wire['AssetNodeState'] | undefined): { status: NodeBuil
 /** The nodes and their newest outcomes as catalog nodes, sorted by name. */
 export function toCatalogNodes(nodes: readonly Wire['AssetNode'][], states: Readonly<Record<string, Wire['AssetNodeState']>>): AssetCatalogNode[] {
 	const stale = staleReasons(nodes, states);
+	// Each asset's checks, counted by their latest outcome; a check not yet run counts towards the total only.
+	const checksOn = new Map<string, CheckCounts>();
+	for (const c of nodes.filter((node) => node.check)) {
+		for (const key of c.depends_on) {
+			const counts = checksOn.get(key) ?? { total: 0, passing: 0, warning: 0, failing: 0 };
+			const status = states[c.key]?.status;
+			counts.total += 1;
+			if (status === 'success') counts.passing += 1;
+			else if (status === 'warn') counts.warning += 1;
+			else if (status === 'failed') counts.failing += 1;
+			checksOn.set(key, counts);
+		}
+	}
 	return nodes
 		.map((n) => {
 			const kind = kindOf(n.key);
@@ -85,7 +98,7 @@ export function toCatalogNodes(nodes: readonly Wire['AssetNode'][], states: Read
 				lastOutcome: outcome,
 				stale: reasons,
 				sourceFreshness: null,
-				checks: null,
+				checks: checksOn.get(n.key) ?? { total: 0, passing: 0, warning: 0, failing: 0 },
 				status,
 				statusAt: state?.ended_at ?? null,
 				columns: n.columns ?? [],

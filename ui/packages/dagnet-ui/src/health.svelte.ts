@@ -16,7 +16,7 @@ const DEFAULT_RETRY_SECONDS = 10;
  * while the control database is unreachable, and load them again by itself when it is back.
  */
 export class HealthState {
-	constructor(private readonly isUnsupported: (error: unknown) => boolean, private readonly product = 'Dagnet') {}
+	constructor(private readonly isUnsupported: (error: unknown) => boolean, private readonly product = 'DagNet') {}
 
 	report = $state<ServerHealth | null>(null);
 	/** The server itself didn't answer: why, and since when. */

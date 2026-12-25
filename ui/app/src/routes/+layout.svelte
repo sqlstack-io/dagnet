@@ -129,7 +129,7 @@
 	<div class="flex h-screen overflow-hidden">
 		<AppNav>
 			{#snippet sidebar()}
-				<Sidebar groups={person.bootstrap ? NAV : []} {path} {to} {counts} blocked={false} problemsTone="var(--sb-warning)" showGeneral={false} showStatus>
+				<Sidebar groups={person.bootstrap ? NAV : []} {path} {to} {counts} blocked={false} problemsTone="var(--sb-warning)" showGeneral={true} showStatus>
 					{#snippet header()}
 						<ProductMark product={PRODUCT} logo={{ light: logoForLight, dark: logoForDark }} version={toolVersion} />
 						{#if place.current}

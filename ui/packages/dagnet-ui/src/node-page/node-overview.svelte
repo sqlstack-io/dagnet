@@ -6,13 +6,14 @@
 	import CopyButton from '../copy-button.svelte';
 	import PanelDivider from '../lineage/panel-divider.svelte';
 	import { createPanelWidth } from '../lineage/panel-width.svelte';
+	import { plural } from '@sqlstack/ui-kit/counts';
 	import { checkOutcomeLabel, checkOutcomeTone } from '../checks';
 	import type { CatalogNode } from '../catalog/types';
 	import type { NodeCheck, NodeColumn } from './types';
 
 	// A node's Overview tab: its description, the host's status card and sections, its checks, first columns and
-	// neighbours, and a Definition rail. The host adds rows to the rail's Definition (`definition`) and sections
-	// under it (`rail`), such as the node's jobs.
+	// neighbours, and a Definition rail with its tags and jobs. The host adds rows to the rail's Definition
+	// (`definition`) and sections under it (`rail`).
 	let {
 		node,
 		downstream,
@@ -23,6 +24,8 @@
 		panel,
 		sections,
 		definition,
+		jobs = null,
+		jobHref,
 		rail
 	}: {
 		node: CatalogNode;
@@ -38,6 +41,9 @@
 		sections?: Snippet;
 		/** More `<div><dt/><dd/></div>` rows after Kind, Group and Path. */
 		definition?: Snippet<[typeof identifier]>;
+		/** The jobs whose selection holds the node, each with how many triggers start it; null leaves the section out. */
+		jobs?: { key: string; kind: 'job' | 'job_group'; triggerIds: string[] }[] | null;
+		jobHref?: (key: string) => string;
 		rail?: Snippet;
 	} = $props();
 
@@ -107,6 +113,16 @@
 				<div class="tags">{#each node.tags as t (t)}<span class="sb-tag">{t}</span>{/each}</div>
 			</section>
 		{/if}
+		{#if jobs}
+			<section>
+				<h3>Jobs</h3>
+				{#each jobs as j (j.key)}
+					<a class="job-row" href={jobHref?.(j.key)}><span><BreakableName text={j.key} /></span><small>{j.kind === 'job_group' ? 'job group' : 'job'}{j.triggerIds.length ? ` · ${plural(j.triggerIds.length, 'trigger')}` : ' · manual'}</small></a>
+				{:else}
+					<p class="muted">No jobs.</p>
+				{/each}
+			</section>
+		{/if}
 		{@render rail?.()}
 	</aside>
 </div>
@@ -140,6 +156,9 @@
 	.muted { color: var(--muted-foreground); }
 	.ml-auto { margin-left: auto; }
 	.tags { display: flex; flex-wrap: wrap; gap: 4px; }
+	.job-row { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; padding: 4px 0; }
+	.job-row span { min-width: 0; color: var(--primary); }
+	.job-row small { margin-left: auto; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; }
 	.deps { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 	.deps a, .deps .muted { display: block; padding: 3px 0; font-size: 12.5px; }
 	.deps a { color: var(--primary); }

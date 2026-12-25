@@ -29,6 +29,7 @@
 	import { nodeChecks, readNodeCode, readNodeError, readNodeRuns, type NodeCode } from '$lib/nodes';
 	import { useNow } from '$lib/now.svelte';
 	import { place } from '$lib/place.svelte';
+	import { listJobs } from '$lib/jobs';
 	import { createResource } from '$lib/resource.svelte';
 	import { planHref } from '$lib/plan';
 
@@ -37,6 +38,7 @@
 	const name = $derived(page.params.name ?? '');
 	const catalog = useCatalog();
 	const checks = createResource(listChecks, ['snapshot', 'runs']);
+	const jobs = createResource(listJobs, ['snapshot', 'ticks']);
 	const discovered = createResource(readDiscovered, ['snapshot']);
 	const runs = createResource((scope) => readNodeRuns(scope, name), ['runs', 'snapshot']);
 	const code = createResource((scope) => readNodeCode(scope, name), ['snapshot']);
@@ -158,7 +160,7 @@
 	{#snippet body(t)}
 		{#if n}
 			{#if t === 'overview'}
-				<NodeOverview node={n} {downstream} {columns} checks={onNode} {nodeHref} onTab={setTab}>
+				<NodeOverview node={n} {downstream} {columns} checks={onNode} {nodeHref} onTab={setTab} jobs={jobs.data?.filter((j) => j.nodes.includes(n.key)) ?? null} jobHref={(key) => to(`/jobs/${key}`)}>
 					{#snippet panel()}
 						<NodeStatusPanel node={n} {recentOutcomes}>
 							{#snippet lastBuilt()}

@@ -6,7 +6,7 @@ import { anonymousHealth } from '@sqlstack/dagnet-ui/shell/health-reads';
 import { appPaths } from '@sqlstack/dagnet-ui/shell/paths';
 import { signIn } from '@sqlstack/dagnet-ui/shell/session';
 
-export const PRODUCT = 'Dagnet';
+export const PRODUCT = 'DagNet';
 
 /** Links inside the app, under the path `dgn server` serves it at. */
 export const { to, appPath } = appPaths(resolve('/').replace(/\/$/, ''), goto);

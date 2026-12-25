@@ -8,7 +8,7 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Dagnet's accent, the violet of its logo, over the kit's theme. */
+/* DagNet's accent, the violet of its logo, over the kit's theme. */
 :root {
 	--primary: #6a40ec;
 	--ring: #6a40ec;

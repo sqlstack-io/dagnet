@@ -10,8 +10,8 @@ it('renders the standalone sign-in page without host branding or routes', () => 
 			onSignedIn: () => {}
 		}
 	});
-	expect(head).toContain('Sign in · Dagnet');
-	expect(body).toContain('Dagnet');
+	expect(head).toContain('Sign in · DagNet');
+	expect(body).toContain('DagNet');
 	expect(body).not.toContain('<img');
 	expect(body).toContain('autocomplete="current-password"');
 });
