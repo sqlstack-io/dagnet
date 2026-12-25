@@ -15,10 +15,10 @@ describe('the banner of a run that failed as a whole', () => {
 	const failure: RunFailure = { phase: 'worker_start', code: 'AssetDiscoveryError', message: 'worker stopped' };
 
 	it('says where the run stopped and leads with the first error it printed, the server\'s account beside it', () => {
-		const b = banner(failed(failure), "error[D011]: Failed to import asset file python/assets/raw_payments.py");
+		const b = banner(failed(failure), "error[E011]: Failed to import asset file python/assets/raw_payments.py");
 		expect([b?.title, b?.body.map((p) => p.text).join(''), b?.detail]).toEqual([
 			"The run couldn't start.",
-			'error[D011]: Failed to import asset file python/assets/raw_payments.py',
+			'error[E011]: Failed to import asset file python/assets/raw_payments.py',
 			'AssetDiscoveryError: worker stopped'
 		]);
 	});
