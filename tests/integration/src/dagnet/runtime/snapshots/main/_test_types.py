@@ -88,3 +88,12 @@ class DeclarationsCase:
     description: str
     sensor_preamble: str
     expected_sensor_line: int
+
+
+@dataclass(frozen=True)
+class IdentityCase:
+    description: str
+    edited: str
+    old: str
+    new: str
+    expected_changed: dict[str, bool]

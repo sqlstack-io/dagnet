@@ -221,3 +221,10 @@ pub(crate) struct Published {
     pub(crate) bearer: String,
     pub(crate) grant: dagnet_server::api::models::PublicationGrant,
 }
+
+pub(crate) struct DefinitionChangeTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// Whether each node reads as built from another definition after the republish, by key.
+    pub(crate) expected_changed: [(&'static str, bool); 2],
+}

@@ -1,6 +1,7 @@
 """Return the original artifact version to downstream workers on a hit."""
 
 import json
+import os
 import subprocess
 import sys
 from dataclasses import replace
@@ -20,7 +21,10 @@ from dagnet.engine.classes.asset_context import AssetContext
 from dagnet.engine.main._run_asset import run_asset
 from dagnet.runtime.asset_io.main.load_input import load_input
 from dagnet.runtime.asset_io.main.save_output import save_output
-from tests.integration.src.dagnet.runtime.asset_io.main._test_types import PayloadCase
+from tests.integration.src.dagnet.runtime.asset_io.main._test_types import (
+    PayloadCase,
+    ReachedEditCase,
+)
 
 
 @pytest.mark.parametrize(
@@ -282,3 +286,66 @@ def test_given_a_named_snapshot_when_building_then_it_writes_apart_and_default_n
     assert len(calls) == test_case.expected_size
     with pytest.raises(ArtifactError, match="reserved partition key: snapshot"):
         version_prefix(replace(default, partition=(("snapshot", "x"),)))
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ReachedEditCase(
+            "a helper in a module the asset imports",
+            edited="python/helpers/pricing.py",
+            old="quantity * RATE",
+            new="quantity * RATE + 1",
+            expected_line=b"priced 7",
+        ),
+        ReachedEditCase(
+            "a module the helper's module imports",
+            edited="python/helpers/rates.py",
+            old="RATE = 2",
+            new="RATE = 30",
+            expected_line=b"priced 90",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_cached_asset_when_a_module_it_reaches_changes_then_it_runs_again(
+    tmp_path: Path, test_case: ReachedEditCase
+) -> None:
+    (tmp_path / "dagnet_project.toml").write_text('[targets.dev]\nartifact_store = "file://outputs"\n')
+    files: dict[str, str] = {
+        "python/nodes/orders.py": (
+            "from dagnet.assets import asset\nfrom python.helpers.pricing import price\n\n\n"
+            "@asset(cache=True)\ndef orders(ctx):\n    print('priced', price(3))\n    return price(3)\n"
+        ),
+        "python/helpers/pricing.py": (
+            "from python.helpers.rates import RATE\n\n\ndef price(quantity):\n    return quantity * RATE\n"
+        ),
+        "python/helpers/rates.py": "RATE = 2\n",
+    }
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    command: list[str] = [
+        str(Path(sys.executable).with_name("dgn")),
+        "build",
+        "--project-dir",
+        str(tmp_path),
+        "--target",
+        "dev",
+        "--json",
+    ]
+    environment: dict[str, str] = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    subprocess.run(command, capture_output=True, check=True, env=environment)
+    warm: subprocess.CompletedProcess[bytes] = subprocess.run(
+        command, capture_output=True, check=True, env=environment
+    )
+    (tmp_path / test_case.edited).write_text(files[test_case.edited].replace(test_case.old, test_case.new))
+    edited: subprocess.CompletedProcess[bytes] = subprocess.run(
+        command, capture_output=True, check=True, env=environment
+    )
+
+    assert (
+        json.loads(warm.stdout)["assets"]["orders"]["cached"],
+        json.loads(edited.stdout)["assets"]["orders"]["cached"],
+        test_case.expected_line in edited.stderr,
+    ) == (True, False, True), test_case.description

@@ -1,12 +1,13 @@
 """Describe nodes, dependencies and their source files for the terminal and location."""
 
-import hashlib
 import inspect
 from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
 
 from dagnet.engine.classes.asset_plan import AssetPlan
+from dagnet.python_nodes.main.identity_pass import identity_pass
+from dagnet.python_nodes.main.python_identity import python_identity
 from dagnet.python_nodes.models import AssetDefinition, CheckDefinition
 
 
@@ -75,16 +76,21 @@ def _asset_fields(definition: AssetDefinition) -> dict:
 
 
 def node_sources(*, plan: AssetPlan, nodes: list[dict], root: Path) -> dict:
-    """Set each node's `source_hash`; return each file's text once, with universal newlines as Python numbers lines, and each node's lines in it."""
-    hashes: dict[str, str] = {}
+    """Set each node's `source_hash` to its code's identity; return each file's text once, with universal newlines as Python numbers lines, and each node's lines in it."""
     files: dict[str, str] = {}
-    for node in nodes:
-        path: str = node["path"]
-        if path not in hashes:
-            data: bytes = (root / path).read_bytes()
-            hashes[path] = hashlib.sha256(data).hexdigest()
-            files[path] = data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
-        node["source_hash"] = hashes[path]
+    with identity_pass():
+        for node in nodes:
+            path: str = node["path"]
+            if path not in files:
+                data: bytes = (root / path).read_bytes()
+                files[path] = data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+            node["source_hash"] = python_identity(
+                node_type=node["kind"],
+                node_name=node["name"],
+                function=plan.functions[node["name"]],
+                project_dir=root,
+                decorator_config={},
+            ).version_hash
     return {
         "files": files,
         "nodes": {node["id"]: _lines(plan=plan, node=node) for node in nodes},
