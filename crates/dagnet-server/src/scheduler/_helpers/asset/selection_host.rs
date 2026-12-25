@@ -7,14 +7,16 @@ use uuid::Uuid;
 
 use crate::runs::models::{SelectionProblem, SelectionVariables, VocabularyEntry};
 use crate::runs::types::{Evaluated, PastRunsFound, SelectionHost};
-use crate::scheduler::_helpers::asset::manual::{asset_nodes, bare_name, selected_nodes};
+use crate::scheduler::_helpers::asset::manual::{
+    JobNodes, asset_nodes, bare_name, job_nodes, selected_nodes,
+};
 use crate::scheduler::constants::{ASSET_KIND, CHECK_KIND};
 use crate::scheduler::models::{AssetNode, AssetRunHost, AssetVocabulary};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
 impl SelectionHost for AssetRunHost {
-    type Publication = Vec<AssetNode>;
+    type Publication = (Vec<AssetNode>, JobNodes);
     type Vocabulary = AssetVocabulary;
     type PastRun = serde_json::Value;
     const AUDIT_KEY_PREFIX: Option<&'static str> = None;
@@ -23,18 +25,19 @@ impl SelectionHost for AssetRunHost {
         &self,
         transaction: ControlTransaction,
         (_, snapshot_id): ((Uuid, &str), Uuid),
-    ) -> Result<(ControlTransaction, Arc<Vec<AssetNode>>), ControlError> {
+    ) -> Result<(ControlTransaction, Arc<(Vec<AssetNode>, JobNodes)>), ControlError> {
         let (transaction, nodes) = asset_nodes(transaction, snapshot_id).await?;
-        Ok((transaction, Arc::new(nodes)))
+        let (transaction, jobs) = job_nodes(transaction, snapshot_id).await?;
+        Ok((transaction, Arc::new((nodes, jobs))))
     }
 
     async fn evaluate(
         &self,
         transaction: ControlTransaction,
-        (_, nodes): ((Uuid, &str), &Vec<AssetNode>),
+        (_, (nodes, jobs)): ((Uuid, &str), &(Vec<AssetNode>, JobNodes)),
         selectors: (&str, &str),
     ) -> Result<(ControlTransaction, Evaluated), ControlError> {
-        let keys = selected_nodes(nodes, selectors)
+        let keys = selected_nodes((nodes, jobs), selectors)
             .map(sorted_keys)
             .map_err(|message| Box::new(problem(message)));
         Ok((transaction, keys))
@@ -42,7 +45,7 @@ impl SelectionHost for AssetRunHost {
 
     async fn vocabulary(
         &self,
-        (snapshot_id, nodes): (Uuid, &Vec<AssetNode>),
+        (snapshot_id, (nodes, _)): (Uuid, &(Vec<AssetNode>, JobNodes)),
     ) -> Result<AssetVocabulary, ControlError> {
         let mut tags: BTreeMap<String, u64> = BTreeMap::new();
         let mut kinds: BTreeMap<String, u64> = BTreeMap::new();

@@ -1,6 +1,6 @@
 //! Read, refuse and narrow the published job a person asks `dgn server` to run.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use uuid::Uuid;
 
@@ -131,8 +131,9 @@ async fn narrowed_selection(
     request: &AssetJobRunRequest,
 ) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
     let (transaction, nodes) = asset_nodes(transaction, snapshot_id).await?;
+    let (transaction, jobs) = job_nodes(transaction, snapshot_id).await?;
     let selection = narrow(
-        &nodes,
+        (&nodes, &jobs),
         &job.selection,
         (&request.select.join(" "), &request.exclude.join(" ")),
     )
@@ -142,11 +143,11 @@ async fn narrowed_selection(
 
 /// The nodes of `job_selection` that `select` (or everything) less `exclude` keeps, as `dgn build` resolves them over `nodes`; refused when that leaves nothing. A node whose upstream asset is left out reads that asset's latest result when it runs.
 pub(crate) fn narrow(
-    nodes: &[AssetNode],
+    (nodes, jobs): (&[AssetNode], &JobNodes),
     job_selection: &BTreeSet<String>,
     (select, exclude): (&str, &str),
 ) -> Result<BTreeSet<String>, String> {
-    let kept: Vec<&AssetNode> = selected_nodes(nodes, (select, exclude))?
+    let kept: Vec<&AssetNode> = selected_nodes((nodes, jobs), (select, exclude))?
         .into_iter()
         .filter(|node| job_selection.contains(&node.key))
         .collect();
@@ -157,9 +158,12 @@ pub(crate) fn narrow(
     Ok(selection)
 }
 
-/// The assets and checks of `nodes` that `select` (or everything) less `exclude` picks, in build order, as `dgn build` resolves them.
+/// Each job's and group's nodes by bare name, by job name, which `job:<name>` selects.
+pub(crate) type JobNodes = HashMap<String, HashSet<String>>;
+
+/// The assets and checks of `nodes` that `select` (or everything) less `exclude` picks, in build order, as `dgn build` resolves them, with `job:<name>` resolved over `jobs`.
 pub(crate) fn selected_nodes<'a>(
-    nodes: &'a [AssetNode],
+    (nodes, jobs): (&'a [AssetNode], &JobNodes),
     (select, exclude): (&str, &str),
 ) -> Result<Vec<&'a AssetNode>, String> {
     let keys: HashMap<String, &AssetNode> = nodes
@@ -175,17 +179,45 @@ pub(crate) fn selected_nodes<'a>(
             .iter()
             .map(|node| (bare_name(&node.key), node.tags.clone()))
             .collect(),
-        nodes
-            .iter()
-            .filter(|node| node.check)
-            .map(|node| bare_name(&node.key))
-            .collect(),
+        (
+            nodes
+                .iter()
+                .filter(|node| node.check)
+                .map(|node| bare_name(&node.key))
+                .collect(),
+            jobs,
+        ),
         (select, exclude, false),
     )?;
     Ok(order
         .iter()
         .filter_map(|name| keys.get(name).copied())
         .collect())
+}
+
+/// The nodes each job and group of one snapshot builds, by bare name, by job name.
+pub(crate) async fn job_nodes(
+    transaction: ControlTransaction,
+    snapshot_id: Uuid,
+) -> Result<(ControlTransaction, JobNodes), ControlError> {
+    let (transaction, rows) = query(
+        transaction,
+        "SELECT job_key, definition_json FROM {prefix}jobs WHERE snapshot_id=$1 AND kind IN ('job','group')",
+        vec![Parameter::Id(snapshot_id)],
+    )
+    .await?;
+    let mut jobs = JobNodes::new();
+    for row in rows {
+        let job: JobDefinition<serde_json::Value> =
+            serde_json::from_value(row["definition_json"].clone())
+                .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        let name = row["job_key"].as_str().unwrap_or_default().to_owned();
+        jobs.insert(
+            name,
+            job.selection.iter().map(|key| bare_name(key)).collect(),
+        );
+    }
+    Ok((transaction, jobs))
 }
 
 /// Every asset and check of one snapshot, with its upstream keys and tags.

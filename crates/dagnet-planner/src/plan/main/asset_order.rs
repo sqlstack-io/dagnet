@@ -4,11 +4,11 @@ use crate::plan::_helpers::selection::{Graph, Rows, index};
 use dagnet_discovery::graph::main::downstream_edges::downstream_edges;
 use std::collections::{HashMap, HashSet};
 
-/// The selected assets and checks in build order: `select` (or everything) less `exclude`, with each check whose inputs all stay selected; with `checks_only`, only checks, sorted.
+/// The selected assets and checks in build order: `select` (or everything) less `exclude`, with each check whose inputs all stay selected; with `checks_only`, only checks, sorted. `jobs` holds each job's nodes by name, which `job:<name>` selects; a caller that resolves `job:` itself passes none.
 pub fn asset_order(
     parents: Rows,
     tags: HashMap<String, Vec<String>>,
-    checks: HashSet<String>,
+    (checks, jobs): (HashSet<String>, &HashMap<String, HashSet<String>>),
     selectors: (&str, &str, bool),
 ) -> Result<Vec<String>, String> {
     let (select, exclude, checks_only) = selectors;
@@ -18,6 +18,7 @@ pub fn asset_order(
         down: index(&downstream),
         tags,
         checks,
+        jobs,
         checks_only,
     };
     let selected = graph.selected(&parents, select, exclude)?;

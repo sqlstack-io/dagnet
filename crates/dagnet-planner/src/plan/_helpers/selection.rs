@@ -3,7 +3,7 @@
 use crate::plan::main::selector_closure::selector_closure;
 use dagnet_core::text::main::glob_match::glob_match;
 use dagnet_discovery::graph::main::kahn_order::kahn_order;
-use dagnet_selector_syntax::selector::constants::{NAME_KIND, TAG_KIND};
+use dagnet_selector_syntax::selector::constants::{JOB_KIND, NAME_KIND, NODE_KIND_KIND, TAG_KIND};
 use dagnet_selector_syntax::selector::main::selection_tokens::selection_tokens;
 use dagnet_selector_syntax::selector::models::ParsedSelector;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -42,6 +42,8 @@ pub(crate) struct Graph<'a> {
     pub(crate) down: Direction<'a>,
     pub(crate) tags: HashMap<String, Vec<String>>,
     pub(crate) checks: HashSet<String>,
+    /// Each job's nodes by name, which `job:<name>` selects.
+    pub(crate) jobs: &'a HashMap<String, HashSet<String>>,
     pub(crate) checks_only: bool,
 }
 
@@ -79,6 +81,22 @@ impl Graph<'_> {
             return Err("Empty asset selection".to_owned());
         }
         Ok(selected)
+    }
+
+    /// The node's kind, `asset` or `check`, which `kind:<glob>` matches.
+    fn node_kind(&self, name: &str) -> &'static str {
+        if self.checks.contains(name) {
+            CHECK
+        } else {
+            ASSET
+        }
+    }
+
+    /// Whether a job whose name matches `pattern` builds the node, as `job:<glob>` selects.
+    fn in_job(&self, name: &str, pattern: &str) -> bool {
+        self.jobs
+            .iter()
+            .any(|(job, nodes)| glob_match(job, pattern) && nodes.contains(name))
     }
 
     /// `selected` in build order, upstream first and by name among equals.
@@ -147,6 +165,8 @@ impl Graph<'_> {
                                         && glob_match(name, &value)
                                 }
                                 TAG_KIND => tags.contains(&value),
+                                NODE_KIND_KIND => glob_match(self.node_kind(name), &value),
+                                JOB_KIND => self.in_job(name, &value),
                                 _ => false,
                             })
                             .map(|(name, _)| name.clone())
