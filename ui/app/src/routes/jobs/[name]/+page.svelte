@@ -211,7 +211,7 @@
 		{#snippet chips(select, exclude)}<SelectionChips {select} {exclude} />{/snippet}
 		{#snippet history(members)}<GroupGrid {members} history={groupRuns.data} now={now.value} {readNodes} {nodeLabel} {to} />{/snippet}
 		{#snippet code(declaration)}
-			<CodePreview file="{declaration.sourceFile}:{declaration.line}" code={declaration.code} firstLine={declaration.line} maxLines={200} />
+			<CodePreview file="{declaration.sourceFile}:{declaration.line}" code={declaration.code.replace(/\n$/, '')} firstLine={declaration.line} maxLines={200} />
 		{/snippet}
 	</JobDetail>
 {/key}

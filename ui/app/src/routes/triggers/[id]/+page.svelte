@@ -37,7 +37,7 @@
 				<SensorPanel {trigger} now={now.value} {to} locationId={place.scope?.locationId ?? ''} />
 			{/snippet}
 			{#snippet code(declaration)}
-				<CodePreview file="{declaration.sourceFile}:{declaration.line}" code={declaration.code} firstLine={declaration.line} maxLines={20} />
+				<CodePreview file="{declaration.sourceFile}:{declaration.line}" code={declaration.code.replace(/\n$/, '')} firstLine={declaration.line} maxLines={20} />
 			{/snippet}
 		</TriggerDetail>
 	{:else}
