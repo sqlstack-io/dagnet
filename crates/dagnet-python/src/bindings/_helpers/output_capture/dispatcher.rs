@@ -17,8 +17,10 @@ use dagnet_core::command_output::models::{
 };
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::{
-    Bound, Py, PyAny, PyAnyMethods, PyErr, PyResult, Python, pyclass, pyfunction, pymethods,
+    Bound, Py, PyAny, PyAnyMethods, PyErr, PyModule, PyResult, Python, pyclass, pyfunction,
+    pymethods,
 };
+use pyo3::sync::PyOnceLock;
 use pyo3::types::{PyDict, PyString, PyTuple};
 
 use crate::bindings::_helpers::output_capture::values::freeze;
@@ -39,6 +41,46 @@ const DEFAULT_QUEUE_CAPACITY: i64 = 1024;
 const DEFAULT_BATCH_SIZE: i64 = 64;
 const DEFAULT_MAX_RECORD_BYTES: i64 = 64 * 1024;
 const DEFAULT_SHUTDOWN_TIMEOUT_SECONDS: f64 = 2.0;
+
+/// The delivery thread's target, which calls the exporter from a Python frame.
+const DELIVERY_LOOP: &std::ffi::CStr = cr"
+def deliver(worker, exporter):
+    '''Export each batch until the worker stops.
+
+    The interpreter ends a daemon thread still exporting at finalization by unwinding its stack, which aborts the
+    process if native frames are on it, so the exporter is called from here rather than from the native worker.
+    '''
+    try:
+        while (batch := worker.next_batch()) is not None:
+            worker.begin_export()
+            try:
+                exporter.export_output(batch)
+            except BaseException as error:
+                worker.export_failed(len(batch), error)
+            else:
+                worker.export_succeeded(len(batch))
+            finally:
+                worker.end_export()
+    finally:
+        worker.finish()
+";
+
+static DELIVER: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+
+/// `deliver(worker, exporter)`, compiled once per interpreter.
+fn deliver_function(py: Python<'_>) -> PyResult<&Bound<'_, PyAny>> {
+    DELIVER
+        .get_or_try_init(py, || {
+            let module = PyModule::from_code(
+                py,
+                DELIVERY_LOOP,
+                c"dagnet_output_delivery.py",
+                c"dagnet_output_delivery",
+            )?;
+            Ok(module.getattr("deliver")?.unbind())
+        })
+        .map(|function| function.bind(py))
+}
 
 /// Delivery state, read and written only while holding the dispatcher's Python condition.
 struct DispatchState {
@@ -73,7 +115,7 @@ pub(crate) struct OutputCaptureDispatcher {
     thread: Py<PyAny>,
 }
 
-/// The dispatcher's delivery worker, run as a Python daemon thread's target.
+/// The dispatcher's delivery worker, driven by `deliver` on a Python daemon thread.
 #[pyclass(module = "dagnet._native", frozen)]
 pub(crate) struct OutputDeliveryWorker {
     shared: Arc<Shared>,
@@ -290,44 +332,21 @@ impl Shared {
         }
     }
 
-    /// `_export`: deliver one batch with output from this thread excluded from capture.
-    fn export(&self, py: Python<'_>, batch: Vec<Py<PyAny>>) -> PyResult<()> {
-        let thread = thread_ident(py)?;
-        self.locked()?.suppressed_threads.insert(thread);
-        let size = u64::try_from(batch.len()).unwrap_or(u64::MAX);
-        let records = PyTuple::new(py, batch)?;
-        let result = self
-            .exporter
-            .bind(py)
-            .call_method1("export_output", (records,));
-        match result {
-            Ok(_) => {
-                let _held = self.hold(py)?;
-                self.locked()?.queue.delivered += size;
-            }
-            Err(error) => {
-                {
-                    let _held = self.hold(py)?;
-                    self.locked()?.queue.failed += size;
-                }
-                self.report_failure(py, error);
+    /// Count one delivered or failed batch, reporting a failure to the callback.
+    fn exported(&self, py: Python<'_>, size: usize, error: Option<PyErr>) -> PyResult<()> {
+        let size = u64::try_from(size).unwrap_or(u64::MAX);
+        {
+            let _held = self.hold(py)?;
+            let mut state = self.locked()?;
+            match error {
+                None => state.queue.delivered += size,
+                Some(_) => state.queue.failed += size,
             }
         }
-        self.locked()?.suppressed_threads.remove(&thread);
+        if let Some(error) = error {
+            self.report_failure(py, error);
+        }
         Ok(())
-    }
-
-    fn run(&self, py: Python<'_>) -> PyResult<()> {
-        let result = (|| -> PyResult<()> {
-            while let Some(batch) = self.next_batch(py)? {
-                self.export(py, batch)?;
-            }
-            Ok(())
-        })();
-        let _held = self.hold(py)?;
-        self.locked()?.worker_finished = true;
-        self.notify(py, "notify_all")?;
-        result
     }
 }
 
@@ -337,8 +356,41 @@ fn input_error(py: Python<'_>, message: &str) -> PyErr {
 
 #[pymethods]
 impl OutputDeliveryWorker {
-    fn __call__(&self, py: Python<'_>) -> PyResult<()> {
-        self.shared.run(py)
+    /// The next batch of records, or `None` once the worker should stop.
+    fn next_batch<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyTuple>>> {
+        self.shared
+            .next_batch(py)?
+            .map(|batch| PyTuple::new(py, batch))
+            .transpose()
+    }
+
+    /// Exclude this thread's own output from capture while it exports.
+    fn begin_export(&self, py: Python<'_>) -> PyResult<()> {
+        let thread = thread_ident(py)?;
+        self.shared.locked()?.suppressed_threads.insert(thread);
+        Ok(())
+    }
+
+    fn end_export(&self, py: Python<'_>) -> PyResult<()> {
+        let thread = thread_ident(py)?;
+        self.shared.locked()?.suppressed_threads.remove(&thread);
+        Ok(())
+    }
+
+    fn export_succeeded(&self, py: Python<'_>, size: usize) -> PyResult<()> {
+        self.shared.exported(py, size, None)
+    }
+
+    fn export_failed(&self, py: Python<'_>, size: usize, error: Bound<'_, PyAny>) -> PyResult<()> {
+        self.shared
+            .exported(py, size, Some(PyErr::from_value(error)))
+    }
+
+    /// Mark the worker finished and wake whoever waits for it to drain.
+    fn finish(&self, py: Python<'_>) -> PyResult<()> {
+        let _held = self.shared.hold(py)?;
+        self.shared.locked()?.worker_finished = true;
+        self.shared.notify(py, "notify_all")
     }
 }
 
@@ -435,7 +487,12 @@ impl OutputCaptureDispatcher {
         let thread = call_with(
             &imported(py, "threading", "Thread")?,
             &[
-                ("target", worker.clone()),
+                ("target", deliver_function(py)?.clone()),
+                (
+                    "args",
+                    PyTuple::new(py, [worker.clone(), shared.exporter.bind(py).clone()])?
+                        .into_any(),
+                ),
                 ("name", object(py, host().output_thread_name)?),
                 ("daemon", object(py, true)?),
             ],

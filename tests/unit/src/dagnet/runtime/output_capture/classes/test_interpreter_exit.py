@@ -34,7 +34,7 @@ _SLOW_SINK: str = dedent(
 
     class SlowExporter:
         def export_output(self, records):
-            time.sleep(1.0)
+            time.sleep(EXPORT_SECONDS)
 
     output = OutputCaptureDispatcher(
         exporter=SlowExporter(),
@@ -52,10 +52,16 @@ _SLOW_SINK: str = dedent(
     (
         InterpreterExitTestCase(
             "slow sink still running after close",
-            _SLOW_SINK + "output.close()\n",
+            "EXPORT_SECONDS = 1.0\n" + _SLOW_SINK + "output.close()\n",
             0,
         ),
-        InterpreterExitTestCase("capture never closed", _SLOW_SINK, 0),
+        InterpreterExitTestCase("capture never closed", "EXPORT_SECONDS = 1.0\n" + _SLOW_SINK, 0),
+        # Exit waits a second for the sink, so this one wakes while the interpreter finalizes, before the process ends.
+        InterpreterExitTestCase(
+            "sink still exporting after exit stops waiting",
+            "EXPORT_SECONDS = 2.0\n" + _SLOW_SINK,
+            0,
+        ),
     ),
     ids=lambda case: case.description,
 )
