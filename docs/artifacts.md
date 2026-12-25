@@ -45,7 +45,7 @@ dgn build --vars quantity=3 --json
 dgn build --no-cache --json
 ```
 
-The third build changes `quantity` in `ctx.vars`, so `orders` writes a new directory. The fourth bypasses reuse for the whole run. DagNet skips archived, missing and expired results. Use `cache=True` only when the asset's code, inputs, variables and configuration determine its output. Avoid caching assets with side effects or unversioned external inputs.
+The third build changes `quantity` in `ctx.vars`, so `orders` writes a new directory. The fourth bypasses reuse for the whole run. A change to the asset's file, or to any project module it reaches through calls and imports, runs it again; comments, docstrings and formatting don't. DagNet skips archived, missing and expired results. Use `cache=True` only when the asset's code, inputs, variables and configuration determine its output. Avoid caching assets with side effects or unversioned external inputs.
 
 ## Preview cleanup before deleting anything
 

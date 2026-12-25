@@ -171,3 +171,30 @@ class CheckDefinition:
     targets: tuple[str, ...] = ()
     cancel_grace: str | None = None
     cancel_grace_seconds: int | None = None
+
+
+@dataclass(frozen=True)
+class PythonIdentityDependency:
+    """One first-party module a Python node reaches through its calls and imports, whole."""
+
+    kind: str
+    module: str
+    qualname: str
+    source_path: str
+    source_hash: str
+    source_text: str
+
+
+@dataclass(frozen=True)
+class PythonNodeIdentity:
+    """What a Python node's code is: its own source and config, and every first-party module it reaches."""
+
+    node_type: str
+    node_name: str
+    source_path: str
+    source_hash: str
+    definition_hash: str
+    version_hash: str
+    dependencies: tuple[PythonIdentityDependency, ...]
+    definition_json: str
+    metadata_json: str

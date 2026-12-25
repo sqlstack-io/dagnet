@@ -1,7 +1,6 @@
 """Identify an opted-in computation independently of the run that requested it."""
 
 import hashlib
-import inspect
 import json
 from collections.abc import Callable, Mapping
 
@@ -9,6 +8,7 @@ from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion, Manifest
+from dagnet.python_nodes.main.function_identity import function_identity
 
 
 def result_key(
@@ -26,15 +26,14 @@ def result_key(
         if manifest.version != source or store.archive_marker(manifest) is not None:
             raise ArtifactError(f"Unavailable input: {name}")
         digests[name] = manifest.digest
-    module_lines, start = inspect.findsource(inspect.unwrap(function))
+    code: str = function_identity(function)
     content: bytes = json.dumps(
         [
             version.asset,
             version.partition,
             version.item,
             version.retention,
-            hashlib.sha256("".join(module_lines).encode()).hexdigest(),
-            start,
+            code,
             digests,
             vars,
             config_fingerprint,

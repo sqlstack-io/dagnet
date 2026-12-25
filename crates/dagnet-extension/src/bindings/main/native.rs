@@ -22,6 +22,10 @@ pub(crate) fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
         module
     )?)?;
     module.add_function(wrap_pyfunction!(
+        crate::bindings::_helpers::python::identity::python_imported_files,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
         crate::bindings::_helpers::python::selection::asset_order,
         module
     )?)?;

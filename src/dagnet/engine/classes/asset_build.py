@@ -25,6 +25,7 @@ from dagnet.engine.models import (
     NodeCompletion,
     PythonNodeSkipResult,
 )
+from dagnet.python_nodes.main.identity_pass import identity_pass
 from dagnet.python_nodes.types import SkipMode
 from dagnet.runtime.execution_limits.main.cancel_running_statements import (
     cancel_running_statements,
@@ -98,8 +99,9 @@ class AssetBuild:
             },
             pass_through=frozenset(),
         )
-        self.engine.seed(order)
-        self.engine.run_concurrent()
+        with identity_pass():
+            self.engine.seed(order)
+            self.engine.run_concurrent()
         for key in order:
             if key not in self.engine.completed:
                 self.record_skipped(key)

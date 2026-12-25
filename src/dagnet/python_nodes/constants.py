@@ -1,4 +1,11 @@
-"""Context names and dependency keys for Python nodes."""
+"""Context names, dependency keys and identity settings for Python nodes."""
 
 CONTEXT_PARAMETER_NAMES: frozenset[str] = frozenset({"ctx", "context", "_ctx", "hook_context"})
 ITEM_DEPENDENCY_KIND: str = "item"
+
+IGNORED_PATH_PARTS: frozenset[str] = frozenset(
+    {".venv", "venv", "env", ".tox", ".nox", "site-packages", "dist-packages", "__pycache__"}
+)
+PYTHON_NODE_ROOT: str = "python/nodes"
+MODULE_DEPENDENCY_KIND: str = "module"
+MODULE_QUALNAME: str = "<module>"

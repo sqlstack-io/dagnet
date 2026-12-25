@@ -45,3 +45,12 @@ class GroupUpstreamCase:
     description: str
     upstream_outcomes: list[dict[str, str]]
     expected_outcomes: dict[str, str]
+
+
+@dataclass(frozen=True)
+class ReachedEditCase:
+    description: str
+    edited: str
+    old: str
+    new: str
+    expected_line: bytes

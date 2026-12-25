@@ -53,3 +53,11 @@ class DiscoverDefinitionTestCase:
     description: str
     expected_definition: DiscoverDefinition
     expected_for_each: str
+
+
+@dataclass(frozen=True)
+class UnreadableSourceCase:
+    description: str
+    name: str
+    source: str
+    expected_error: str
