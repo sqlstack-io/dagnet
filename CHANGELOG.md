@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.2](https://github.com/sqlstack-io/dagnet/compare/v0.17.1...v0.17.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **ui:** read the catalog host's filter once per list, not once per node ([#76](https://github.com/sqlstack-io/dagnet/issues/76)) ([9f45a45](https://github.com/sqlstack-io/dagnet/commit/9f45a458550dfbcb59194b78525e17ac543fb342))
+
 ## [0.17.1](https://github.com/sqlstack-io/dagnet/compare/v0.17.0...v0.17.1) (2026-12-25)
 
 
