@@ -4,11 +4,11 @@
 
 pub(crate) mod constants;
 pub mod cpython_tree;
-pub mod module_imports;
 pub mod definition_locations;
 pub mod errors;
 pub mod graph;
 pub mod models;
+pub mod module_imports;
 pub mod node_units;
 pub mod orchestration_modules;
 pub mod toml;

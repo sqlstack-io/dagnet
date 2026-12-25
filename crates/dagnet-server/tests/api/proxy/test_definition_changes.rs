@@ -105,7 +105,9 @@ fn given_a_built_node_when_its_code_identity_changes_on_republish_then_only_that
                     .iter()
                     .find(|node| node.key == key)
                     .map(|node| node.definition_hash.clone());
-                let built = states.get(key).and_then(|state| state.definition_hash.clone());
+                let built = states
+                    .get(key)
+                    .and_then(|state| state.definition_hash.clone());
                 (key, built.is_some() && built != current)
             });
             assert_eq!(

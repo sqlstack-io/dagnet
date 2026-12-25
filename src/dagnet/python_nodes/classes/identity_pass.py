@@ -6,10 +6,11 @@ import ast
 import inspect
 import os
 from collections.abc import Callable
+from contextvars import ContextVar
 from importlib.util import decode_source
 from pathlib import Path
 from types import ModuleType
-from typing import cast
+from typing import ClassVar, cast
 
 from dagnet._native import python_imported_files
 from dagnet.python_nodes._helpers.object_source import (
@@ -25,6 +26,8 @@ from dagnet.python_nodes._helpers.object_source import (
 
 class IdentityPass:
     """Read, parse, hash and resolve each object, text or path once; facts keep objects alive."""
+
+    active: ClassVar[ContextVar[IdentityPass | None]] = ContextVar("python_identity_pass", default=None)
 
     def __init__(self) -> None:
         self._facts: dict[tuple[str, int], tuple[object, object]] = {}

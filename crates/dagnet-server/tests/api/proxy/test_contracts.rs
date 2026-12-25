@@ -14,10 +14,10 @@ mod republish_load;
 mod runs;
 #[path = "test_asset_groups.rs"]
 mod test_asset_groups;
-#[path = "test_definition_changes.rs"]
-mod test_definition_changes;
 #[path = "test_declaration_sources.rs"]
 mod test_declaration_sources;
+#[path = "test_definition_changes.rs"]
+mod test_definition_changes;
 #[path = "test_external_sessions.rs"]
 mod test_external_sessions;
 #[path = "test_keys.rs"]

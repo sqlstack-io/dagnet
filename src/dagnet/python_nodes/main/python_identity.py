@@ -15,7 +15,6 @@ from dagnet.python_nodes._helpers.identity_closure import (
 )
 from dagnet.python_nodes._helpers.object_source import hash_text
 from dagnet.python_nodes.classes.identity_pass import IdentityPass
-from dagnet.python_nodes.constants import ACTIVE_IDENTITY_PASS
 from dagnet.python_nodes.models import PythonIdentityDependency, PythonNodeIdentity
 
 
@@ -29,7 +28,7 @@ def python_identity(
 ) -> PythonNodeIdentity:
     """`function`'s identity; a node of `project_dir` reaches only that project's and its Git checkout's files."""
 
-    memo: IdentityPass = ACTIVE_IDENTITY_PASS.get() or IdentityPass()
+    memo: IdentityPass = IdentityPass.active.get() or IdentityPass()
     roots: tuple[Path, ...] = allowed_roots(project_dir=project_dir)
     source: str = memo.source(function)
     source_path: Path | None = memo.source_path(function)
