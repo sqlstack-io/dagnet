@@ -37,5 +37,5 @@
 		{#snippet copyDecision(id: string)}<CopyButton value={id} label="Copy decision ID" />{/snippet}
 	</AuditLog>
 {:else}
-	<NoAccess what="the audit log" requires="audit.view" />
+	<NoAccess what="the audit log" requires="audit.view" label={auditActionLabel} />
 {/if}

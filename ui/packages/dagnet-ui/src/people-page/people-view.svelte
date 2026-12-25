@@ -97,7 +97,7 @@ import type { AssignmentSource, RoleAssignment } from '../access';
 <RefreshButton onclick={() => (tab === 'service-accounts' ? sa.list.refresh() : d.refresh())} />
 
 {#if !allowed}
-	<NoAccess what={tab === 'service-accounts' ? 'service accounts' : 'people'} requires={['user.manage', 'role.assign']} />
+	<NoAccess what={tab === 'service-accounts' ? 'service accounts' : 'people'} requires={['user.manage', 'role.assign']} label={app.auditActionLabel} />
 {:else}
 	{#if hasServiceAccounts}
 		<PageTabs
