@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/sqlstack-io/dagnet/compare/v0.15.0...v0.16.0) (2026-12-25)
+
+
+### Features
+
+* the app on SQLBuild's navigation and views ([#67](https://github.com/sqlstack-io/dagnet/issues/67)) ([cdac914](https://github.com/sqlstack-io/dagnet/commit/cdac914682d840478c21b6c0214d1f0f78ed84ae))
+
 ## [0.15.0](https://github.com/sqlstack-io/dagnet/compare/v0.14.1...v0.15.0) (2026-12-25)
 
 
