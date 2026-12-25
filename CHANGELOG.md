@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.14.1](https://github.com/sqlstack-io/dagnet/compare/v0.14.0...v0.14.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* advance PostgreSQL group runs for hosts without definition documents, and carry the run core's own tests ([#55](https://github.com/sqlstack-io/dagnet/issues/55)) ([46206d3](https://github.com/sqlstack-io/dagnet/commit/46206d3cfa39f8281b998297ea5a27d7ddccdeff))
+* keep store opens spawnable and build the run-core tests after the exit-code field ([#63](https://github.com/sqlstack-io/dagnet/issues/63)) ([e75effc](https://github.com/sqlstack-io/dagnet/commit/e75effce2af1a1c5c119bb392d3f01f842c6ac35))
+* let a PostgreSQL store open while another server builds a concurrent index on a table its open statements index ([#60](https://github.com/sqlstack-io/dagnet/issues/60)) ([b2d77e5](https://github.com/sqlstack-io/dagnet/commit/b2d77e5ca00637053865488cc83e8be646ed87d6))
+* stamp each run change after its run's newest event ([#61](https://github.com/sqlstack-io/dagnet/issues/61)) ([5a533f5](https://github.com/sqlstack-io/dagnet/commit/5a533f5bc85e99d774dc1a6e2a86df06fed0bfa7))
+
 ## [0.14.0](https://github.com/sqlstack-io/dagnet/compare/v0.13.1...v0.14.0) (2026-12-24)
 
 
