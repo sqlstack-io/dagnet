@@ -10,11 +10,10 @@ import type { Edge, Node } from '@xyflow/svelte';
 import type { ClassValue } from 'svelte/elements';
 import { tick, untrack } from 'svelte';
 import { absolutePosition, anchoredViewport, viewKeeping, viewShowing, type Viewport } from '@sqlstack/ui-kit/graph/fit';
-import { placed, plainGraph, type LayoutRequest } from './layout-request';
+import { placed, plainGraph, type LayoutRequest } from './layout-geometry';
 import type { LayoutAnswer, LayoutAsk } from './layout.worker';
-import { runLayout } from './layout-request';
 
-/** What lays a graph out: the app's layout worker, or the page's own thread. */
+/** What lays a graph out: the app's layout worker. */
 type LayoutRunner = Pick<Worker, 'postMessage' | 'terminate'> & {
 	onmessage: ((event: MessageEvent<LayoutAnswer>) => void) | null;
 	onerror: ((event: ErrorEvent) => void) | null;
@@ -23,36 +22,16 @@ type LayoutRunner = Pick<Worker, 'postMessage' | 'terminate'> & {
 let makeWorker: (() => LayoutRunner) | null = null;
 
 /**
- * Lays graphs out in `factory`'s worker from now on. An app calls it once as it starts, with its bundler's worker for
- * `@sqlstack/dagnet-ui/lineage/layout.worker`; until then, and in tests, layouts run on the page's thread.
+ * Lays graphs out in `factory`'s worker. An app calls it once as it starts, with its bundler's worker for
+ * `@sqlstack/dagnet-ui/lineage/layout.worker`. Layouts never run on the page's thread, so a page carries no layout code.
  */
 export function useLayoutWorker(factory: () => Worker) {
 	makeWorker = factory as () => LayoutRunner;
 }
 
-/** A layout on the page's thread, answering as the worker does, after the current task. */
-function inlineRunner(): LayoutRunner {
-	let ended = false;
-	const runner: LayoutRunner = {
-		onmessage: null,
-		onerror: null,
-		postMessage(ask: LayoutAsk) {
-			setTimeout(() => {
-				if (ended) return;
-				let answer: LayoutAnswer;
-				try {
-					answer = { id: ask.id, nodes: runLayout(ask.request, ask.nodes, ask.edges) };
-				} catch (error) {
-					answer = { id: ask.id, error: error instanceof Error ? error.message : String(error) };
-				}
-				runner.onmessage?.({ data: answer } as MessageEvent<LayoutAnswer>);
-			});
-		},
-		terminate() {
-			ended = true;
-		}
-	};
-	return runner;
+function layoutWorker(): LayoutRunner {
+	if (!makeWorker) throw new Error('No layout worker: call useLayoutWorker as the app starts');
+	return makeWorker();
 }
 
 /**
@@ -245,7 +224,7 @@ export class GraphFlow {
 		// A layout still running is for cards no longer drawn: its worker ends, and a fresh one starts.
 		if (this.laying) this.stop();
 		this.#halt();
-		const worker = (this.#worker ??= makeWorker ? makeWorker() : inlineRunner());
+		const worker = (this.#worker ??= layoutWorker());
 		const id = ++this.#asked;
 		this.laying = true;
 		worker.onmessage = ({ data }: MessageEvent<LayoutAnswer>) => {
