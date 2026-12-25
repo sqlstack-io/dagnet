@@ -1472,7 +1472,7 @@ export interface components {
             column_lineage?: {
                 [key: string]: components["schemas"]["ColumnRef"][];
             };
-            /** @description The columns its declaration names; empty when it names none. */
+            /** @description The columns its declaration names; empty when it names none, or names them in a shape this release can't read. */
             columns?: components["schemas"]["DeclaredColumn"][];
             /** @description Its upstream node keys. */
             depends_on: string[];
