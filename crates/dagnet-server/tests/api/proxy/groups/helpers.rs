@@ -225,18 +225,11 @@ pub(crate) async fn started(
     session: (&dagnet_store::store::models::ControlStore, &SchedulerLease),
     claim: AssetClaim,
 ) -> (dagnet_server::scheduler::models::AssetWorker, std::fs::File) {
-    let report = tempfile::tempfile().expect("report");
     claim
         .progress(session, None, "", &Default::default())
         .await
         .expect("start the run");
-    (
-        dagnet_server::scheduler::models::AssetWorker::with_report(
-            claim,
-            report.try_clone().expect("report"),
-        ),
-        report,
-    )
+    dagnet_server::scheduler::models::AssetWorker::with_report(claim).expect("report")
 }
 
 /// Ends the worker's run as an exit with `code`, as the server sees one.

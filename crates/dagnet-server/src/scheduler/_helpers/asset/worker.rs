@@ -162,7 +162,7 @@ impl SupervisedWorker for AssetWorker {
         ] {
             command.env_remove(name).env_remove(format!("{name}_FILE"));
         }
-        let report = tempfile::tempfile()?;
+        let report = super::live_report::report_file()?;
         let child = LocalSpawn::prepare(
             command,
             &local.claim(self.claim.claim_id, Self::WORKER_NAMES),

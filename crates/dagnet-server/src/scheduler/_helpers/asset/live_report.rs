@@ -256,13 +256,22 @@ impl AssetClaim {
     }
 }
 
+/// A new report file for a worker's child to write and the server to read while it does; the child's writes land at the end, wherever the server's reads leave the position they share.
+pub(crate) fn report_file() -> std::io::Result<std::fs::File> {
+    Ok(tempfile::Builder::new()
+        .append(true)
+        .tempfile()?
+        .into_file())
+}
+
 #[cfg(feature = "test-support")]
 impl AssetWorker {
-    /// A worker of `claim` whose report is `report`, as if its child wrote to it, with no child to supervise.
-    #[must_use]
-    pub fn with_report(claim: AssetClaim, report: std::fs::File) -> Self {
+    /// A worker of `claim` with a new report and no child to supervise, and the handle its child would write the report with.
+    pub fn with_report(claim: AssetClaim) -> std::io::Result<(Self, std::fs::File)> {
+        let report = report_file()?;
+        let child = report.try_clone()?;
         let mut worker = <Self as crate::launchers::types::SupervisedWorker>::pending(claim);
         worker.report = Some(report);
-        worker
+        Ok((worker, child))
     }
 }

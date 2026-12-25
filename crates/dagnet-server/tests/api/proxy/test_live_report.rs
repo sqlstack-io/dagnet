@@ -164,6 +164,19 @@ fn given_a_worker_reporting_each_node_as_it_goes_when_the_server_polls_then_each
                 "the outcomes after a broken line count for nothing, and the started check ends with the run on {}",
                 test_case.description
             );
+            let cursors: Vec<Value> = read_records(
+                store,
+                "SELECT (SELECT changed_storage_id FROM dgn_run_nodes WHERE run_id=$1 AND node_key='check:counted') AS node, \
+                 (SELECT MAX(storage_id) FROM dgn_lifecycle_event_log WHERE run_id=$2 AND event_type='run_finished') AS finished",
+                vec![Parameter::Id(checked), Parameter::Text(checked.to_string())],
+            )
+            .await
+            .expect("cursors");
+            assert_eq!(
+                cursors[0]["node"], cursors[0]["finished"],
+                "a page reading changes since the check started sees it end on {}",
+                test_case.description
+            );
             close_test_store(fixture).await;
         });
     }

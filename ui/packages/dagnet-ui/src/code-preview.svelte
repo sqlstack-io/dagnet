@@ -27,7 +27,9 @@
 		onOpen?: () => void;
 	} = $props();
 
-	const lines = $derived(highlight ? highlight(code) : code.split('\n').map((l) => l.replace(/&/g, '&amp;').replace(/</g, '&lt;')));
+	/** A file's final newline ends its last line rather than starting another. */
+	const text = $derived(code.endsWith('\n') ? code.slice(0, -1) : code);
+	const lines = $derived(highlight ? highlight(text) : text.split('\n').map((l) => l.replace(/&/g, '&amp;').replace(/</g, '&lt;')));
 	/** The gutter fits the widest number shown, so a node deep in its file keeps its lines aligned. */
 	const digits = $derived(String(firstLine + Math.min(lines.length, maxLines) - 1).length);
 </script>

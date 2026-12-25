@@ -53,23 +53,24 @@ impl AssetClaim {
             (
                 async |tx| Ok(tx),
                 async |tx, _, _| {
-                    let mut tx = self.project_outcomes(tx, nodes).await?;
+                    let tx = self.project_outcomes(tx, nodes).await?;
+                    let (mut tx, ids) =
+                        append(tx, vec![((run, id), kind, json!({"change":change}))]).await?;
+                    let cursor = ids[0];
                     if let Some(result) = outcome {
                         let now = tx.now;
                         (tx, _) = query(
                             tx,
-                            "UPDATE {prefix}run_nodes SET status=$2, ended_at=$3 WHERE run_id=$1 AND kind='check' AND status='running'",
+                            "UPDATE {prefix}run_nodes SET status=$2, ended_at=$3, changed_storage_id=$4 WHERE run_id=$1 AND kind='check' AND status='running'",
                             vec![
                                 Parameter::Id(run),
                                 Parameter::Text(if result == RunOutcome::Cancelled { "cancelled" } else { "failed" }.into()),
                                 Parameter::Time(now),
+                                Parameter::Integer(cursor),
                             ],
                         )
                         .await?;
                     }
-                    let (mut tx, ids) =
-                        append(tx, vec![((run, id), kind, json!({"change":change}))]).await?;
-                    let cursor = ids[0];
 
                     let projection = match outcome {
                         None => Projection::Started,
