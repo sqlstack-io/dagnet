@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.17.0](https://github.com/sqlstack-io/dagnet/compare/v0.16.0...v0.17.0) (2026-12-25)
+
+
+### Features
+
+* Python asset identity covers the modules it reaches ([#68](https://github.com/sqlstack-io/dagnet/issues/68)) ([8238bda](https://github.com/sqlstack-io/dagnet/commit/8238bdaa67f1d19dba6fc992d00e32f63410b962))
+* **ui:** the hooks and shared behaviour SQLBuild's pages need ([#70](https://github.com/sqlstack-io/dagnet/issues/70)) ([660a4bf](https://github.com/sqlstack-io/dagnet/commit/660a4bf9189581bddc8d16a7d3f99a95f876017d))
+
+
+### Bug Fixes
+
+* exit cleanly when a command output sink outlasts the exit wait ([#72](https://github.com/sqlstack-io/dagnet/issues/72)) ([bfd9719](https://github.com/sqlstack-io/dagnet/commit/bfd9719447893f2b1cc4a0f235ca0e253dc40d7e))
+
 ## [0.16.0](https://github.com/sqlstack-io/dagnet/compare/v0.15.0...v0.16.0) (2026-12-25)
 
 
