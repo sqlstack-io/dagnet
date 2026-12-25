@@ -1,6 +1,5 @@
 """Run the asset graph and report version bindings."""
 
-import hashlib
 import json
 import sys
 from contextlib import redirect_stdout
@@ -10,15 +9,15 @@ from uuid6 import uuid7
 
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.constants import DEFAULT_SNAPSHOT
+from dagnet.artifacts.main.config_fingerprint import config_fingerprint
 from dagnet.artifacts.main.open_artifact_store import open_artifact_store
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.cli._helpers.capture import capture_command
 from dagnet.cli._helpers.check_report import report_checks
-from dagnet.cli._helpers.discover_plan import discover_plan
 from dagnet.cli._helpers.discovery import project_imports
+from dagnet.cli._helpers.run_outcomes import node_reporter, record_outcomes, reported_plan
 from dagnet.cli.classes.worker_output import WorkerOutput
 from dagnet.cli.constants import CHECK, DAG, PLAN
-from dagnet.cli._helpers.run_outcomes import record_outcomes
 from dagnet.cli.main._dag import render_dag
 from dagnet.engine.classes.asset_build import AssetBuild
 from dagnet.engine.classes.asset_plan import AssetPlan
@@ -41,7 +40,7 @@ from dagnet.snapshots.exceptions import SnapshotError
 def build_assets(args: SimpleNamespace) -> int:
     with project_imports(args.project.parent):
         print(f"Planning assets for {args.target}...", file=sys.stderr)
-        plan, providers = discover_plan(args)
+        plan, providers = reported_plan(args=args)
         if args.command == DAG:
             return render_dag(args=args, plan=plan, providers=providers)
         print(f"Plan complete: {len(plan.order)} assets.", file=sys.stderr)
@@ -115,11 +114,8 @@ def _execute(
         reuse=not args.no_cache,
         snapshot=args.artifact_snapshot,
         upstream=args.upstream,
-        config_fingerprint=hashlib.sha256(
-            json.dumps(args.config, sort_keys=True, default=str).encode()
-            + b"\0"
-            + args.target.encode()
-        ).hexdigest(),
+        on_node=node_reporter(report=args.report),
+        config_fingerprint=config_fingerprint(config=args.config, target=args.target),
     )
     session: ProviderSession = build_provider_session(
         discovered_providers=providers,

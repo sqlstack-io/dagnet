@@ -169,6 +169,9 @@ impl RunChangeKind for AssetChange {
     fn view(&self) -> ChangeView<'_> {
         match self {
             Self::RunStarted => ChangeView::Started,
+            Self::StepStarted { .. } | Self::StepFinished { .. } => ChangeView::Report,
+            Self::NodeStarted { node_key } => ChangeView::NodeStarted { node_key },
+            Self::CheckStarted { node_key } => ChangeView::CheckStarted { node_key },
             Self::RunFinished {
                 outcome,
                 reason,
@@ -222,6 +225,10 @@ impl RunChangeKind for AssetChange {
         match self {
             Self::RunStarted => "run_started",
             Self::RunFinished { .. } => "run_finished",
+            Self::StepStarted { .. } => "step_started",
+            Self::StepFinished { .. } => "step_finished",
+            Self::NodeStarted { .. } => "node_started",
+            Self::CheckStarted { .. } => "check_started",
             Self::NodeFinished { .. } => "node_finished",
             Self::CheckFinished { .. } => "check_finished",
             Self::Unresponsive => "run_unresponsive",
@@ -239,7 +246,11 @@ impl RunChangeKind for AssetChange {
     fn is_progress(&self) -> bool {
         matches!(
             self,
-            Self::NodeFinished { .. } | Self::CheckFinished { .. } | Self::NodeStopping { .. }
+            Self::NodeStarted { .. }
+                | Self::CheckStarted { .. }
+                | Self::NodeFinished { .. }
+                | Self::CheckFinished { .. }
+                | Self::NodeStopping { .. }
         )
     }
     fn stored(payload: &serde_json::Value) -> Result<Option<Self>, ControlError> {
@@ -258,7 +269,9 @@ impl RunChangeKind for AssetChange {
     }
     fn node_key(&self) -> Option<&str> {
         match self {
-            Self::NodeFinished { node_key, .. }
+            Self::NodeStarted { node_key }
+            | Self::CheckStarted { node_key }
+            | Self::NodeFinished { node_key, .. }
             | Self::CheckFinished { node_key, .. }
             | Self::NodeStopping { node_key, .. } => Some(node_key),
             _ => None,
@@ -1046,6 +1059,8 @@ fn asset_event(mut row: Row) -> Result<AssetRunEvent, ControlError> {
         "message".into(),
         text(&change["reason"]).map_or(serde_json::Value::Null, serde_json::Value::String),
     );
+    row.insert("step".into(), change["step"].clone());
+    row.insert("duration_ms".into(), change["duration_ms"].clone());
     dagnet_store::store::main::decode_row::decode_row(row)
 }
 

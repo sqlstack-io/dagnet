@@ -2,7 +2,7 @@
 import type { components } from '@sqlstack/dagnet-ui/schema';
 import type { JobFacts } from '@sqlstack/dagnet-ui/job-detail';
 import type { JobRow } from '@sqlstack/dagnet-ui/jobs';
-import type { ProviderDeclaration } from '@sqlstack/dagnet-ui/providers';
+import type { ProviderUsage } from '@sqlstack/dagnet-ui/provider-usage';
 import { toRun, type RunListingWire } from '@sqlstack/dagnet-ui/run-wire';
 import type { RunRef } from '@sqlstack/dagnet-ui/run-status';
 import type { Run, RunVariable } from '@sqlstack/dagnet-ui/runs';
@@ -10,13 +10,14 @@ import type { SensorEvaluation } from '@sqlstack/dagnet-ui/sensors';
 import type { Tick } from '@sqlstack/dagnet-ui/ticks';
 import type { Trigger, TriggerDetail, TriggerKind } from '@sqlstack/dagnet-ui/triggers';
 import { ApiError } from '@sqlstack/dagnet-ui/api-errors';
+import { groupMembersOf, type JobGroupMember } from '@sqlstack/dagnet-ui/group-waits';
 import { read } from '$lib/runs';
 
 type Wire = components['schemas'];
 type Scope = { locationId: string; target: string };
 
 /** A provider with the code and jobs that use it. */
-export type Provider = ProviderDeclaration & { usedBy: Wire['ProviderConsumer'][]; jobs: string[] };
+export type Provider = ProviderUsage;
 
 /** What an asset schedule or sensor declares, as the server shows it. */
 type Declared = {
@@ -112,7 +113,7 @@ function toTrigger(wire: Wire['PersonTriggerRecord_AssetDocument'], runs: Run[])
 		lastSensorTick: wire.latest_sensor_tick ? toEvaluation(wire.latest_sensor_tick) : null,
 		lastRun: recent[0] ?? null,
 		recentRuns: recent,
-		sourceFile: d.declared_at ? `${d.declared_at.path}:${d.declared_at.line}` : null,
+		sourceFile: d.declared_at ? `${d.declared_at.path}:${d.declared_at.line}` : wire.declaration ? `${wire.declaration.source_file}:${wire.declaration.line}` : null,
 		definitionChanged: false
 	};
 }
@@ -122,7 +123,7 @@ export async function listTriggers(scope: Scope): Promise<Trigger[]> {
 	return wires.map((wire) => toTrigger(wire, runs));
 }
 
-export async function listJobs(scope: Scope): Promise<JobRow[]> {
+export async function listJobs(scope: Scope): Promise<(JobRow & { nodes: string[] })[]> {
 	const [jobs, triggers, runs] = await Promise.all([read<Wire['JobRecord_AssetDocument'][]>(`${base(scope)}/jobs`), listTriggers(scope), recentRuns(scope)]);
 	return jobs.map((job) => {
 		const last = runs.find((r) => r.jobKey === job.job_key && !r.parentRunId);
@@ -132,6 +133,7 @@ export async function listJobs(scope: Scope): Promise<JobRow[]> {
 			description: job.description,
 			select: job.select ?? null,
 			nodeCount: job.selection.length,
+			nodes: job.selection,
 			overlap: job.overlap,
 			onFailure: job.on_failure ? { retries: job.on_failure.retries, retryDelaySeconds: job.on_failure.retry_delay_seconds } : null,
 			owner: job.owner ?? null,
@@ -151,12 +153,17 @@ export async function listProviders(scope: Scope): Promise<Provider[]> {
 		sourceFile: p.path,
 		settings: p.settings.map((s) => ({ name: s.name, type: s.type, required: s.required, secret: s.secret, env: s.env, description: s.description ?? null, missing: s.missing ?? false })),
 		usedBy: p.used_by,
-		jobs: p.jobs ?? []
+		nodes: p.nodes ?? [],
+		jobs: p.jobs ?? [],
+		jobNodes: p.job_nodes ?? {}
 	}));
 }
 
 /** One published job or job group as its page shows it; null when the snapshot has none by that name. */
-export async function readJob(scope: Scope, name: string): Promise<JobFacts | null> {
+/** A job as its page shows it: the shared facts, the nodes it selects, and a group's members as its graph draws them. */
+export type DagJob = Omit<JobFacts, 'groupMembers'> & { nodes: string[]; groupMembers: JobGroupMember[] | null };
+
+export async function readJob(scope: Scope, name: string): Promise<DagJob | null> {
 	let job: Wire['JobDetailRecord_AssetDocument_Vec_AssetDocument'];
 	try {
 		job = await read(`${base(scope)}/jobs/${encodeURIComponent(name)}`);
@@ -174,7 +181,7 @@ export async function readJob(scope: Scope, name: string): Promise<JobFacts | nu
 		overlap: job.overlap,
 		onFailure: job.on_failure ? { retries: job.on_failure.retries, retryDelaySeconds: job.on_failure.retry_delay_seconds } : null,
 		owner: job.owner ?? null,
-		sourceFile: job.declared_at ? `${job.declared_at.path}:${job.declared_at.line}` : null,
+		sourceFile: job.declared_at ? `${job.declared_at.path}:${job.declared_at.line}` : job.declaration ? `${job.declaration.source_file}:${job.declaration.line}` : null,
 		triggerIds: triggers.filter((t) => t.jobKey === job.job_key).map((t) => t.id),
 		lastRun: null,
 		pools: job.pools.map((p) => ({ pool: p.pool, amount: p.amount, limit: p.limit, cap: p.cap ?? null, serverLimit: p.server_limit, clamped: p.clamped, sharedWith: p.shared_with })),
@@ -186,7 +193,8 @@ export async function readJob(scope: Scope, name: string): Promise<JobFacts | nu
 		// The asset host publishes each variable as a { name, value } document.
 		variables: job.variables as unknown as RunVariable[],
 		targets: job.targets.length ? job.targets : null,
-		groupMembers: null,
+		nodes: job.selection,
+		groupMembers: job.kind === 'job_group' ? groupMembersOf(job.members) : null,
 		memberOf: job.member_of
 	};
 }
@@ -194,6 +202,13 @@ export async function readJob(scope: Scope, name: string): Promise<JobFacts | nu
 /** The runs of one job or job group, newest first; a group's member runs are its own. */
 export async function jobRuns(scope: Scope, name: string): Promise<Run[]> {
 	return (await recentRuns(scope)).filter((r) => r.jobKey === name && !r.parentRunId);
+}
+
+/** A group's last `count` runs, oldest first, each with its member runs by job, from the newest window of runs. */
+export async function groupHistory(scope: Scope, group: string, count = 14): Promise<{ run: Run; members: Map<string, Run> }[]> {
+	const runs = await recentRuns(scope);
+	const own = runs.filter((r) => r.jobKey === group && !r.parentRunId).slice(0, count).reverse();
+	return own.map((run) => ({ run, members: new Map(runs.filter((r) => r.parentRunId === run.id).map((r) => [r.jobKey ?? r.id, r])) }));
 }
 
 /** One schedule or sensor with its ticks and, for a sensor, its state; null when none has that id. */
@@ -212,7 +227,7 @@ export async function readTrigger(scope: Scope, id: string): Promise<TriggerDeta
 	const last = state?.evaluations[0];
 	return {
 		...trigger,
-		declaration: null,
+		declaration: wire.declaration ? { sourceFile: wire.declaration.source_file, line: wire.declaration.line, code: wire.declaration.code } : null,
 		targets: null,
 		catchUp: null,
 		upcoming: wire.upcoming ?? null,

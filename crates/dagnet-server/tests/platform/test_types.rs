@@ -32,3 +32,10 @@ pub(crate) type SeededRow = (
     Option<uuid::Uuid>,
     bool,
 );
+
+pub(crate) struct HeartbeatTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    /// Check-ins kept after one server checks in twice in a window, after another checks in, and after retention.
+    pub(crate) expected_heartbeats: [i64; 3],
+}

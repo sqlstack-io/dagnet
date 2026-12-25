@@ -1,4 +1,5 @@
 pub mod count_person_output_matches;
+pub mod describe_output_store;
 pub mod download_person_output;
 pub mod open_output_store;
 pub mod prune_run_output;

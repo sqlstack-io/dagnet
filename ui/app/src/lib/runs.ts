@@ -1,10 +1,12 @@
 // What the runs list reads of `dgn server`: its asset runs, a window at a time, and the change signals that say
 // when to read again.
 import { ApiError } from '@sqlstack/dagnet-ui/api-errors';
+import { live } from '$lib/live.svelte';
 import { outputLive, pageQuery, SEARCH_PARTS, toNodeOutputIndex, toNodeOutputPage, type NodeOutputAt, type OutputWire as Wire } from '@sqlstack/dagnet-ui/output-wire';
 import type { NodeOutputMatches, NodeOutputSearch } from '@sqlstack/dagnet-ui/node-output';
-import { RUN_WINDOW, runRowPageOver, runTabCountsOf, toRun, windowEnd, type RunListingWire, type RunRowPage, type RunWire } from '@sqlstack/dagnet-ui/run-wire';
-import type { Run } from '@sqlstack/dagnet-ui/runs';
+import { RUN_WINDOW, fullWindow, queueEntriesOf, runRowPageOver, runTabCountsOf, toRun, toRuns, toUnreadableRuns, windowEnd, type RunListingWire, type RunRowPage, type RunWire } from '@sqlstack/dagnet-ui/run-wire';
+import type { Run, Timeline } from '@sqlstack/dagnet-ui/runs';
+import { timelineOf, type TimelineReads } from '@sqlstack/dagnet-ui/timeline';
 import { person } from '$lib/person.svelte';
 import { cancelRun } from '$lib/run-page';
 import type { RunNode, RunRowQuery, RunTabCounts } from '@sqlstack/dagnet-ui/runs';
@@ -65,6 +67,32 @@ export const runsClient = {
 	async runTabCounts(scope: Scope, query: RunRowQuery = {}): Promise<RunTabCounts> {
 		return runTabCountsOf((await window(scope, nodeOf(query))).runs, scope.locationId, query);
 	},
+	/** The queue in claim order, each run with its position and what it waits on. */
+	async listQueue(scope: Scope) {
+		const query = new URLSearchParams({ queued: 'true', limit: String(RUN_WINDOW) });
+		const listing = await read<RunListingWire>(`/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}/runs?${query}`);
+		return queueEntriesOf(listing.runs, scope.locationId, toRun);
+	},
+	/** The timeline of a window: runs back to its start, at most ten windows, and the target's jobs, triggers and ticks since then. */
+	async timeline(scope: Scope, span: { since: string; until: string }): Promise<Timeline> {
+		const base = `/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}`;
+		const runWindows = async () => {
+			const held = [await window(scope, null)];
+			for (let last = held[0]; held.length < 10 && fullWindow(last) && (windowEnd(last)?.queued_at ?? '') >= span.since; held.push(last)) {
+				last = await window(scope, null, windowEnd(last));
+			}
+			return held;
+		};
+		const ticks = new URLSearchParams({ since: span.since, limit: '200' });
+		const [held, jobs, triggers, tickRows] = await Promise.all([
+			runWindows(),
+			read<TimelineReads['jobs']>(`${base}/jobs`),
+			read<TimelineReads['triggers']>(`${base}/triggers`),
+			read<TimelineReads['ticks']>(`${base}/ticks?${ticks}`)
+		]);
+		const runs = toRuns(held.flatMap((w) => w.runs), scope.locationId, toRun);
+		return { ...timelineOf({ runs, jobs, triggers, ticks: tickRows }, span, Date.now()), unreadable: toUnreadableRuns(held) };
+	},
 	cancelRun: (_scope: Scope, runId: string) => cancelRun(runId),
 	/** Cancels each active run the query's newest window shows that no one asked to cancel yet. */
 	async cancelMatchingRuns(scope: Scope, query: RunRowQuery): Promise<{ done: string[]; failed: { runId: string; error: string }[] }> {
@@ -96,6 +124,9 @@ export function watchChanges(scope: Scope, handler: (channel: string) => void): 
 			const topic = (JSON.parse((event as MessageEvent<string>).data) as { topic?: string }).topic;
 			if (topic) for (const h of [...handlers]) h(topic);
 		});
+		// The feed retries by itself while it can; closed, it gives up until the page loads again.
+		feed.onopen = () => live.set(key, 'live');
+		feed.onerror = () => live.set(key, feed.readyState === EventSource.CLOSED ? 'offline' : 'reconnecting');
 		held = { feed, handlers };
 		feeds.set(key, held);
 	}

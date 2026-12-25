@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import UUID
 
 from dagnet._native import dispatch_cli_arguments
+from dagnet.cli._helpers.run_outcomes import reported_step
 from dagnet.cli.constants import UPSTREAM_OUTCOMES
 from dagnet.snapshots.main.bundle_store import bundle_store
 from dagnet.snapshots.main.prepare_generation import prepare_generation
@@ -23,13 +24,16 @@ def dispatch_command() -> tuple[dict, int | None]:
     run: dict = payload["run"]
     cache: Path = Path.cwd() / ".dagnet"
     cache.mkdir(exist_ok=True)
-    store, bundle = bundle_store(source=payload["source"], cache=cache)
-    project, interpreter, _ = prepare_generation(
-        store=store,
-        location=UUID(run["location_id"]),
-        snapshot=UUID(run["snapshot_id"]),
-        bundle=bundle,
-    )
+    with os.fdopen(os.dup(1), "w", encoding="utf-8") as report:
+        with reported_step(report=report, step="fetched"):
+            store, bundle = bundle_store(source=payload["source"], cache=cache)
+        with reported_step(report=report, step="prepared_environment"):
+            project, interpreter, _ = prepare_generation(
+                store=store,
+                location=UUID(run["location_id"]),
+                snapshot=UUID(run["snapshot_id"]),
+                bundle=bundle,
+            )
     os.chdir(project)
     os.execv(
         interpreter,

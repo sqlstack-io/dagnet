@@ -4,9 +4,9 @@
 	import CopyButton from '@sqlstack/dagnet-ui/copy-button.svelte';
 	import type { AuditOutcome } from '@sqlstack/dagnet-ui/audit';
 	import { scopeWords } from '@sqlstack/dagnet-ui/access';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import { PRODUCT } from '$lib/app';
-	import NoAccess from '$lib/no-access.svelte';
+	import NoAccess from '@sqlstack/dagnet-ui/no-access.svelte';
 	import { useNow } from '$lib/now.svelte';
 	import { auditActionLabel } from '$lib/permissions';
 	import { place } from '$lib/place.svelte';
@@ -31,7 +31,7 @@
 	const locations = $derived(place.choices.map((l) => ({ id: locationKey({ locationId: l.location_id, target: l.target }), name: l.name })));
 </script>
 
-<Topbar product={PRODUCT} title="Audit log" />
+<Topbar title="Audit log" />
 {#if allowed}
 	<AuditLog {entries} {everyone} bind:actor bind:action bind:outcome bind:evidenceOnly now={now.value} {auditActionLabel} scopeLabel={(scope) => scopeWords(scope.locationId, locations)}>
 		{#snippet copyDecision(id: string)}<CopyButton value={id} label="Copy decision ID" />{/snippet}

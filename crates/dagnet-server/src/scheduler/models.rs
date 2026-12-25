@@ -2,6 +2,7 @@ use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use dagnet_api::api::errors::ApiError;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use uuid::Uuid;
 /// What a sensor turned back on does with the events from while it was paused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
@@ -367,6 +368,27 @@ pub struct AssetWorker {
     pub(crate) exit: Option<dagnet_cli::workers::models::WorkerExit>,
     pub(crate) forced: bool,
     pub(crate) killed: bool,
+    /// What the worker's report has told so far, read while the worker runs.
+    pub(crate) told: ReportProgress,
+}
+
+/// How far the server has read a worker's report, and the node starts and finishes it projected from it.
+#[derive(Debug, Default)]
+pub struct ReportProgress {
+    /// The bytes read, up to the end of the last whole line.
+    pub(crate) read: u64,
+    pub(crate) seen: ToldSoFar,
+    /// Why the report stopped being read: a line that breaks its rules. The run fails with it.
+    pub(crate) broken: Option<&'static str>,
+}
+
+/// The nodes a worker's report started and finished, and its preparation steps started and done.
+#[derive(Clone, Debug, Default)]
+pub struct ToldSoFar {
+    pub(crate) started: std::collections::BTreeSet<String>,
+    pub(crate) finished: std::collections::BTreeMap<String, crate::runs::models::RunOutcome>,
+    pub(crate) steps_started: std::collections::BTreeSet<String>,
+    pub(crate) steps_done: std::collections::BTreeSet<String>,
 }
 
 /// A person asks `dgn server` to run a published job now; the server resolves the selectors, never the caller.
@@ -429,6 +451,42 @@ pub struct AssetNode {
     /// Its upstream node keys.
     pub depends_on: Vec<String>,
     pub tags: Vec<String>,
+    /// The project file that declares it, relative to the project root.
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    /// The columns its declaration names; empty when it names none, or names them in a shape this release can't read.
+    #[serde(default)]
+    pub columns: Vec<DeclaredColumn>,
+    /// Each declared column's upstream columns, as the declaration states them; not derived from its code.
+    #[serde(default)]
+    pub column_lineage: BTreeMap<String, Vec<ColumnRef>>,
+    /// Its definition's fingerprint in this snapshot; a state built from another fingerprint is out of date.
+    #[serde(default)]
+    pub definition_hash: String,
+    /// A check's severity, `error` or `warn`; null for an asset.
+    #[serde(default)]
+    pub severity: Option<String>,
+}
+
+/// A column an asset's declaration names.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct DeclaredColumn {
+    pub name: String,
+    #[serde(default, rename = "type")]
+    pub data_type: Option<String>,
+    #[serde(default)]
+    pub nullable: Option<bool>,
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+/// An upstream column a declared column reads: the node as the declaration names it (a bare asset name such as `orders`) and its column.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ColumnRef {
+    pub node: String,
+    pub column: String,
 }
 
 /// An asset's or check's latest success or failure on the target; a node with neither has no state.
@@ -438,6 +496,9 @@ pub struct AssetNodeState {
     pub status: String,
     pub run_id: Uuid,
     pub ended_at: Option<DateTime<Utc>>,
+    /// The node's definition fingerprint in the snapshot its run built; null when that snapshot no longer lists it.
+    #[serde(default)]
+    pub definition_hash: Option<String>,
     /// Where in the event log the outcome was recorded; a later read starts after the newest one held.
     #[serde(default, skip_serializing)]
     #[schema(ignore)]
@@ -450,6 +511,9 @@ pub struct DecidedNode {
     pub node_key: String,
     #[serde(flatten)]
     pub state: AssetNodeState,
+    /// The check's latest outcomes, oldest first and this one last; only the list of every check's newest result fills it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recent_outcomes: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -522,6 +586,22 @@ pub enum AssetChange {
         reason: String,
         #[serde(default)]
         reason_code: Option<crate::runs::models::RunReasonCode>,
+    },
+    /// The worker started a preparation step before its first node, such as fetching the snapshot.
+    StepStarted {
+        step: String,
+    },
+    /// The worker finished a preparation step, which took `duration_ms`.
+    StepFinished {
+        step: String,
+        duration_ms: u64,
+    },
+    /// The worker started building the node; its finish follows.
+    NodeStarted {
+        node_key: String,
+    },
+    CheckStarted {
+        node_key: String,
     },
     NodeFinished {
         node_key: String,
@@ -676,6 +756,12 @@ pub struct AssetRunEvent {
     /// The reason a run ended or a cancel gave.
     #[serde(default)]
     pub message: Option<String>,
+    /// The preparation step a step event is about, such as `fetched`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
+    /// How long a finished preparation step took.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<i64>,
 }
 
 /// What an asset run recorded about how it ended; its nodes' printed output is in the run's output index.

@@ -23,15 +23,20 @@ const DECIDED_CHECKS: &str = "SELECT n.node_key, n.status, n.run_id, n.ended_at,
     WHERE r.location_id=$1 AND r.target=$2 AND n.kind='check' AND n.finished_storage_id IS NOT NULL \
     AND n.status IN ('success', 'failed') ORDER BY n.finished_storage_id";
 
+/// How many of a check's latest outcomes the list of every check's newest result carries.
+const RECENT_CHECK_OUTCOMES: usize = 20;
+
 /// One check's successes and failures on the target, newest first.
 const CHECK_HISTORY: &str = "SELECT n.node_key, n.status, n.run_id, n.ended_at, n.finished_storage_id AS storage_id \
     FROM {prefix}run_nodes n JOIN {prefix}runs r ON r.run_id=n.run_id \
     WHERE r.location_id=$1 AND r.target=$2 AND n.node_key=$3 AND n.finished_storage_id IS NOT NULL \
     AND n.status IN ('success', 'failed') ORDER BY n.finished_storage_id DESC LIMIT $4";
 
-/// The target's successes and failures recorded after `$3`, in the order they were recorded.
-const DECIDED_NODES: &str = "SELECT n.node_key, n.status, n.run_id, n.ended_at, n.finished_storage_id AS storage_id \
+/// The target's successes and failures recorded after `$3`, in the order they were recorded, each with the definition its run built.
+const DECIDED_NODES: &str = "SELECT n.node_key, n.status, n.run_id, n.ended_at, n.finished_storage_id AS storage_id, \
+    s.node_hash AS definition_hash \
     FROM {prefix}run_nodes n JOIN {prefix}runs r ON r.run_id=n.run_id \
+    LEFT JOIN {prefix}snapshot_nodes s ON s.snapshot_id=r.snapshot_id AND s.node_key=n.node_key \
     WHERE r.location_id=$1 AND r.target=$2 AND n.finished_storage_id>$3 \
     AND n.status IN ('success', 'failed') ORDER BY n.finished_storage_id";
 
@@ -119,7 +124,14 @@ impl CheckHost for AssetRunHost {
         .await?;
         let mut latest: BTreeMap<String, DecidedNode> = BTreeMap::new();
         for row in rows {
-            let decided: DecidedNode = decode_row(row)?;
+            let mut decided: DecidedNode = decode_row(row)?;
+            if let Some(previous) = latest.remove(&decided.node_key) {
+                decided.recent_outcomes = previous.recent_outcomes;
+            }
+            decided.recent_outcomes.push(decided.state.status.clone());
+            if decided.recent_outcomes.len() > RECENT_CHECK_OUTCOMES {
+                decided.recent_outcomes.remove(0);
+            }
             latest.insert(decided.node_key.clone(), decided);
         }
         Ok((transaction, latest.into_values().collect()))

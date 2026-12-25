@@ -88,3 +88,15 @@ pub(crate) const UTF8_PREFIX_MASK: u8 = 0b1100_0000;
 pub(crate) const UTF8_CONTINUATION: u8 = 0b1000_0000;
 
 pub(crate) const DIGEST_LENGTH: usize = 64;
+
+/// How long the artifact store page's probe waits for the store's first listing.
+pub(crate) const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The longest problem text the artifact store page's probe returns.
+pub(crate) const PROBE_PROBLEM_BYTES: usize = 300;
+
+/// The cloud an S3 store names when its environment sets no endpoint.
+pub(crate) const DEFAULT_S3_CLOUD: &str = "aws";
+
+/// The region an S3 store names when its environment sets none.
+pub(crate) const DEFAULT_S3_REGION: &str = "us-east-1";

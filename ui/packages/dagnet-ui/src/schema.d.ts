@@ -1,5 +1,22 @@
 // Generated from fixture-host --openapi. Run npm run generate; do not edit.
 export interface paths {
+    "/api/admin/artifact-stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Each target's artifact store; only administrators read where the server keeps its files, as with the server's settings. */
+        get: operations["readArtifactStores"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/locations/{location_id}/targets/{target}/roles": {
         parameters: {
             query?: never;
@@ -593,6 +610,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listPersonCatalogNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPersonNodeCode"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1426,6 +1459,32 @@ export interface components {
          * @enum {string}
          */
         ApiErrorCode: "invalid_request" | "malformed_body" | "wrong_shape" | "body_too_large" | "unsupported_media_type" | "conflict" | "not_checking_in" | "unregistered_instance" | "unreadable_snapshot" | "rate_limited" | "release_mismatch" | "other";
+        /** @description Where a target's artifact store keeps published snapshots, as configured, and whether the server reached it just now; never its credentials. */
+        ArtifactStoreSource: {
+            /** @description Null for a local folder. */
+            bucket?: string | null;
+            /**
+             * Format: int64
+             * @description How long the probe took, in milliseconds.
+             */
+            check_ms: number;
+            /** Format: date-time */
+            checked_at: string;
+            /** @description `aws`, or the endpoint host of an S3-compatible service; null for a local folder. */
+            cloud?: string | null;
+            /** @description `file` for a local folder, `s3` for an S3 bucket. */
+            kind: string;
+            /** @description The key prefix inside the bucket, or the local folder's path. */
+            prefix: string;
+            /** @description Why the probe failed, as the store said it; null when it answered. */
+            problem?: string | null;
+            /** @description Whether listing the store's prefix answered within the probe's time limit. */
+            reachable: boolean;
+            /** @description The S3 region the server signs requests for; null for a local folder. */
+            region?: string | null;
+            /** @description The location target whose publications the store keeps. */
+            target: string;
+        };
         /** @description A JSON document an asset project declared, shown as it was published. */
         AssetDocument: Record<string, never>;
         /** @description What an asset location's report says. */
@@ -1468,9 +1527,22 @@ export interface components {
         /** @description One asset or check of a published snapshot, as a manual run's selectors resolve over it and the node list shows it. */
         AssetNode: {
             check: boolean;
+            /** @description Each declared column's upstream columns, as the declaration states them; not derived from its code. */
+            column_lineage?: {
+                [key: string]: components["schemas"]["ColumnRef"][];
+            };
+            /** @description The columns its declaration names; empty when it names none, or names them in a shape this release can't read. */
+            columns?: components["schemas"]["DeclaredColumn"][];
+            /** @description Its definition's fingerprint in this snapshot; a state built from another fingerprint is out of date. */
+            definition_hash?: string;
             /** @description Its upstream node keys. */
             depends_on: string[];
+            description?: string | null;
             key: string;
+            /** @description The project file that declares it, relative to the project root. */
+            path?: string | null;
+            /** @description A check's severity, `error` or `warn`; null for an asset. */
+            severity?: string | null;
             tags: string[];
         };
         /** @description One node of an asset run. */
@@ -1489,6 +1561,8 @@ export interface components {
         };
         /** @description An asset's or check's latest success or failure on the target; a node with neither has no state. */
         AssetNodeState: {
+            /** @description The node's definition fingerprint in the snapshot its run built; null when that snapshot no longer lists it. */
+            definition_hash?: string | null;
             /** Format: date-time */
             ended_at?: string | null;
             /** Format: uuid */
@@ -1507,6 +1581,11 @@ export interface components {
         };
         /** @description One event of an asset run, without its payload beyond the node, outcome and reason it names. */
         AssetRunEvent: {
+            /**
+             * Format: int64
+             * @description How long a finished preparation step took.
+             */
+            duration_ms?: number | null;
             event_id: string;
             event_type: string;
             invocation_id: string;
@@ -1519,6 +1598,8 @@ export interface components {
             /** @description How the node, check or run ended, for an event that ends one. */
             outcome?: string | null;
             producer?: string | null;
+            /** @description The preparation step a step event is about, such as `fetched`. */
+            step?: string | null;
             /** Format: int64 */
             storage_id: number;
         };
@@ -1757,6 +1838,11 @@ export interface components {
             detail: string;
             name: string;
         };
+        /** @description An upstream column a declared column reads: the node as the declaration names it (a bare asset name such as `orders`) and its column. */
+        ColumnRef: {
+            column: string;
+            node: string;
+        };
         /** @description One component's details for administrators: where it is, each cause's message, and the failed requests. */
         ComponentDetails: {
             component: components["schemas"]["HealthComponent"];
@@ -1835,6 +1921,8 @@ export interface components {
         /** @description An asset's or check's success or failure in one run, as the node states and check results show it. */
         DecidedNode: components["schemas"]["AssetNodeState"] & {
             node_key: string;
+            /** @description The check's latest outcomes, oldest first and this one last; only the list of every check's newest result fills it. */
+            recent_outcomes?: string[];
         };
         /** @description A declaration's own source as written: a job or group file, a schedule's table, a sensor's decorated function. */
         DeclarationSource: {
@@ -1852,6 +1940,13 @@ export interface components {
             /** Format: int32 */
             line: number;
             path: string;
+        };
+        /** @description A column an asset's declaration names. */
+        DeclaredColumn: {
+            description?: string | null;
+            name: string;
+            nullable?: boolean | null;
+            type?: string | null;
         };
         /** @description The node one item of a discovered set became under one `for_each` asset. */
         DiscoveredNodeReadback: {
@@ -2365,6 +2460,16 @@ export interface components {
         };
         /** @description What a host that shows nothing beside its node states adds to them. */
         NoExtra: Record<string, never>;
+        /** @description A node's source as the current snapshot published it: its file, the lines it spans and their text. */
+        NodeCode: {
+            /** Format: int32 */
+            end_line: number;
+            /** Format: int32 */
+            line: number;
+            path: string;
+            /** @description The node's own lines, `line` through `end_line`. */
+            source: string;
+        };
         /** @description One line a node logged with `ctx.log`. */
         NodeLogLine: {
             level: string;
@@ -2414,6 +2519,8 @@ export interface components {
             snapshot_id?: string | null;
             states: {
                 [key: string]: {
+                    /** @description The node's definition fingerprint in the snapshot its run built; null when that snapshot no longer lists it. */
+                    definition_hash?: string | null;
                     /** Format: date-time */
                     ended_at?: string | null;
                     /** Format: uuid */
@@ -4196,6 +4303,41 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    readArtifactStores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Each target's artifact store, as configured and probed just now; never its credentials */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactStoreSource"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     listRoleDefinitions: {
         parameters: {
             query?: never;
@@ -5812,6 +5954,52 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiErrorBody"];
                 };
+            };
+        };
+    };
+    readPersonNodeCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                node_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The node's file, its lines and their text, as the current snapshot published them */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NodeCode"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description No such node the person may view, or no source published for it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

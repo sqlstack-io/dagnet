@@ -48,7 +48,9 @@ class AssetBuild:
         reuse: bool,
         snapshot: str = DEFAULT_SNAPSHOT,
         upstream: dict[str, str],
+        on_node: Callable[..., None] = lambda *, key, status: None,
     ) -> None:
+        self.on_node = on_node
         self.store = store
         self.upstream = upstream
         self.run_id = run_id
@@ -175,6 +177,8 @@ class AssetBuild:
         if isinstance(task, ArtifactVersion):
             self.results[key] = task
             self.verdicts.record(key, "success")
+            self.on_node(key=f"asset:{key}", status=None)
+            self.on_node(key=f"asset:{key}", status="success")
             return False
         self.pending[key] = task
         return True
@@ -203,6 +207,7 @@ class AssetBuild:
     def execute(
         self, *, key: str, slot: BlobStore
     ) -> ArtifactVersion | PythonNodeSkipResult | Exception:
+        self.on_node(key=f"asset:{key}", status=None)
         try:
             with NodeOutput.scope(f"asset:{key}"):
                 return self.pending.pop(key)()
@@ -226,6 +231,14 @@ class AssetBuild:
         else:
             self.results[key] = result
             self.verdicts.record(key, "success")
+        self.on_node(
+            key=f"asset:{key}",
+            status="failed"
+            if isinstance(result, Exception)
+            else "skipped"
+            if isinstance(result, PythonNodeSkipResult)
+            else "success",
+        )
         self.engine.mark_complete(key)
 
     def usable(self, connection: BlobStore) -> BlobStore:

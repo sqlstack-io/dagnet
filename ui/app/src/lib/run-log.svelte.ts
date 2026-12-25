@@ -4,12 +4,14 @@ import type { JobDrawerHost } from '@sqlstack/dagnet-ui/run-drawers/job-drawer';
 import type { NodeDrawerHost } from '@sqlstack/dagnet-ui/run-drawers/node-drawer';
 import type { NodeMenuHost } from '@sqlstack/dagnet-ui/run-menus/node-menu';
 import { runLog, secsText, type LogLine, type RunLogHost } from '@sqlstack/dagnet-ui/run-pane/log';
+import { preparing, type StepNames } from '@sqlstack/dagnet-ui/run-tree/preparing';
 import type { LogTabHost } from '@sqlstack/dagnet-ui/run-pane/log-tab';
 import type { RunTreeViewHost } from '@sqlstack/dagnet-ui/run-tree/run-tree-view';
 import { nodeStatusLabel, nodeStatusTone } from '@sqlstack/dagnet-ui/node-status';
-import type { Run, RunEventLevel, RunNode } from '@sqlstack/dagnet-ui/runs';
+import type { Run, RunEventLevel, RunEventPhase, RunNode } from '@sqlstack/dagnet-ui/runs';
 import type { Resource } from '@sqlstack/ui-kit/list/resource';
 import { to } from '$lib/app';
+import { place } from '$lib/place.svelte';
 import type { DagEvent } from '$lib/run-page';
 
 export type DagLine = LogLine<RunNode>;
@@ -26,10 +28,33 @@ const toneOf: Record<RunEventLevel, string> = {
 	error: 'var(--sb-error)'
 };
 
+/** The worker's preparation steps before its first node: each one's short name, past tense and name while under way. */
+const STEP_NAMES: Record<string, StepNames> = {
+	fetched: ['fetch snapshot', 'fetched snapshot', 'fetching snapshot'],
+	prepared_environment: ['prepare environment', 'prepared environment', 'preparing environment'],
+	planned: ['plan', 'planned', 'planning']
+};
+
+/** A finished step in one line, such as `Fetched snapshot · 0.4s`. */
+function stepSummary(p: RunEventPhase): string {
+	const done = STEP_NAMES[p.phase]?.[1] ?? p.phase.replaceAll('_', ' ');
+	return `${done[0].toUpperCase()}${done.slice(1)}${p.durationMs === null ? '' : ` · ${secsText(p.durationMs)}`}`;
+}
+
+const prepared = preparing({ stepNames: STEP_NAMES, phaseSummary: stepSummary });
+/** The preparation reads a launch as its start: a DagNet run's start is its worker's launch. */
+const launches = (events: readonly DagEvent[]) => events.map((e) => (e.type === 'run_started' ? { ...e, type: 'launched' } : e));
+
+/** The run page's Preparing line, from the steps the worker reported. */
+export const PREPARATION = {
+	preparation: (events: readonly DagEvent[], runId: string, nodes: readonly RunNode[]) => prepared.preparation(launches(events), runId, nodes),
+	preparations: (events: readonly DagEvent[], nodes: readonly RunNode[], runs: ReadonlySet<string>) => prepared.preparations(launches(events), nodes, runs)
+};
+
 /** One of the run's events as a log line: its type in words, then its message. */
 function lineOf(e: DagEvent): DagLine {
 	const level = levelOf(e);
-	const words = e.type.replace(/^run_/, 'run ').replaceAll('_', ' ');
+	const words = e.phase && e.type === 'invocation_phase' ? stepSummary(e.phase) : e.type.replace(/^run_/, 'run ').replaceAll('_', ' ');
 	return {
 		id: e.id,
 		runId: e.runId,
@@ -106,10 +131,11 @@ export const LOG_TAB: LogTabHost<DagLine> = {
 	to,
 	clock,
 	outputHref: (runId, nodeKey) => to(outputHref(runId, nodeKey)),
-	kindOf: (e) => (e.category === 'nodes' ? 'node' : e.category === 'output' ? 'log' : 'run'),
+	// As SQLBuild names them: a node's outcome, the run's own events, and printed output.
+	kindOf: (e) => (e.category === 'nodes' ? 'node' : e.category === 'output' ? 'output' : 'run'),
 	outcomeOf: (e) => e.node?.status ?? e.outcome ?? null,
 	outcomes: ['success', 'failed', 'skipped', 'running'],
-	kindsHint: 'node, run, log',
+	kindsHint: 'node, run, output',
 	outcomesHint: 'success, failed, skipped, running; a,b for either',
 	quick: [],
 	states: {
@@ -137,11 +163,11 @@ export const NODE_DRAWER: NodeDrawerHost<RunNode> = {
 };
 
 export const NODE_MENU: NodeMenuHost<Run> = {
-	// dgn server doesn't rerun or cancel runs yet, so the menu offers nothing.
-	off: true,
-	can: () => false,
+	off: false,
+	can: (permission) => place.can(permission),
 	newestVersion: () => null,
-	rerunsByNode: () => false,
+	// dgn server reruns named nodes of a job's or an ad-hoc run; a group run reruns whole, from the header.
+	rerunsByNode: (run) => run.kind !== 'job_group',
 	carriedFlags: () => [],
 	words: {
 		cancels: 'Cancels the job.',

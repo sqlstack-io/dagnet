@@ -178,3 +178,84 @@ pub(crate) async fn remaining(store: &ControlStore) -> [BTreeSet<String>; 4] {
     .await
     .expect("read what retention left")
 }
+
+/// The store's installation ID.
+pub(crate) async fn installation(store: &ControlStore) -> Uuid {
+    let (transaction, rows) = query(
+        dagnet_store::store::main::begin::begin(
+            store,
+            dagnet_store::store::models::TransactionMode::Read,
+        )
+        .await
+        .expect("begin"),
+        "SELECT installation_id FROM {prefix}installation WHERE singleton=1",
+        vec![],
+    )
+    .await
+    .expect("installation");
+    dagnet_store::store::main::commit::commit(transaction)
+        .await
+        .expect("commit");
+    serde_json::from_value(rows[0]["installation_id"].clone()).expect("installation id")
+}
+
+/// Records `server`'s check-in in its own write.
+pub(crate) async fn check_in(
+    store: &ControlStore,
+    installation_id: Uuid,
+    server: &dagnet_server::health::models::ServerHealth,
+    scheduler: bool,
+) {
+    write(store, |transaction| async move {
+        Ok((
+            dagnet_server::platform::main::maintenance::server_heartbeat::server_heartbeat(
+                transaction,
+                installation_id,
+                (server, scheduler),
+            )
+            .await?,
+            (),
+        ))
+    })
+    .await
+    .expect("check in");
+}
+
+/// How many check-ins the store keeps.
+pub(crate) async fn heartbeats(store: &ControlStore) -> i64 {
+    let (transaction, rows) = query(
+        dagnet_store::store::main::begin::begin(store, dagnet_store::store::models::TransactionMode::Read).await.expect("begin"),
+        "SELECT COUNT(*) AS n FROM {prefix}lifecycle_event_log WHERE producer='platform' AND event_type='platform_heartbeat'",
+        vec![],
+    )
+    .await
+    .expect("count");
+    dagnet_store::store::main::commit::commit(transaction)
+        .await
+        .expect("commit");
+    rows[0]["n"].as_i64().expect("count")
+}
+
+/// The servers the problems read lists, by ID, with whether each runs the scheduler.
+pub(crate) async fn listed(store: &ControlStore) -> Vec<(Uuid, Option<bool>, Option<String>)> {
+    let (transaction, servers) = dagnet_server::events::main::recent_servers::recent_servers::<
+        serde_json::Value,
+        serde_json::Value,
+    >(
+        dagnet_store::store::main::begin::begin(
+            store,
+            dagnet_store::store::models::TransactionMode::Read,
+        )
+        .await
+        .expect("begin"),
+    )
+    .await
+    .expect("recent servers");
+    dagnet_store::store::main::commit::commit(transaction)
+        .await
+        .expect("commit");
+    servers
+        .into_iter()
+        .map(|s| (s.server_id, s.scheduler, s.version))
+        .collect()
+}

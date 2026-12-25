@@ -193,3 +193,31 @@ pub(crate) struct RepublishLoad {
     pub(crate) idle_samples: usize,
     pub(crate) longest_idle_in_transaction_ms: u64,
 }
+
+pub(crate) struct DeclarationSourcesTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The generation each publication gets: one naming an unknown job, then the valid one.
+    pub(crate) expected_published: [serde_json::Value; 2],
+    pub(crate) expected_job_line: u32,
+    pub(crate) expected_schedule_line: u32,
+}
+
+pub(crate) struct LiveReportTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    /// The run's step and node events, in order, however often its report was read.
+    pub(crate) expected_events: [&'static str; 6],
+    /// Why a run whose report names a node outside its selection fails.
+    pub(crate) expected_broken_reason: &'static str,
+}
+
+/// A location with a person, a publication route and a publisher's token, which publishes the jobs `graph` declares.
+pub(crate) struct Published {
+    pub(crate) location_id: uuid::Uuid,
+    pub(crate) context: dagnet_auth::credentials::models::AuditContext,
+    pub(crate) administrator: uuid::Uuid,
+    pub(crate) routes: axum::Router,
+    pub(crate) bearer: String,
+    pub(crate) grant: dagnet_server::api::models::PublicationGrant,
+}

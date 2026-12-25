@@ -3,7 +3,7 @@
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { onMount } from 'svelte';
 
-	let { brand = { name: 'Dagnet' }, keysOnly, loginWithPassword, onSignedIn, after }: {
+	let { brand = { name: 'DagNet' }, keysOnly, loginWithPassword, onSignedIn, after }: {
 		brand?: { name: string; logos?: { light: string; dark: string } };
 		keysOnly: () => Promise<boolean>;
 		loginWithPassword: (username: string, password: string) => Promise<'ok' | 'rejected' | 'throttled' | 'unavailable'>;

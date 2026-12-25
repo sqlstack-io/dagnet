@@ -205,10 +205,35 @@ jobs:
           SQLBUILD_TEST_CONTROL_POSTGRES_URL: postgres://postgres:test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
           SQLBUILD_TEST_POSTGRES_CHECKS_PASSWORDS: "1"
 
+  consumer-ui:
+    name: SQLBuild app compatibility
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # SQLBuild's app draws dagnet-ui's views; the ref names the SQLBuild branch or commit whose app matches this DagNet.
+      - name: Read the SQLBuild app to test
+        id: consumer
+        run: echo "ref=$(tr -d '[:space:]' < .github/sqlbuild-ui-ref)" >> "${GITHUB_OUTPUT}"
+      - uses: actions/checkout@v4
+        with:
+          repository: sqlstack-io/sqlbuild
+          ref: ${{ steps.consumer.outputs.ref }}
+          path: consumer-ui
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.24.0"
+      - run: bash scripts/test_sqlbuild_ui.sh consumer-ui
+
   verify:
     name: Verify
     if: always()
-    needs: [changes, checks, distributions, consumer, consumer-rust]
+    needs: [changes, checks, distributions, consumer, consumer-rust, consumer-ui]
     runs-on: ubuntu-24.04
     steps:
       - name: Confirm every job the change needs passed
@@ -219,6 +244,7 @@ jobs:
           DISTRIBUTIONS: ${{ needs.distributions.result }}
           CONSUMER: ${{ needs.consumer.result }}
           CONSUMER_RUST: ${{ needs.consumer-rust.result }}
+          CONSUMER_UI: ${{ needs.consumer-ui.result }}
           PACKAGE_NEEDED: ${{ github.event_name != 'push' && needs.changes.outputs.package == 'true' }}
         run: |
           failed=0
@@ -234,7 +260,7 @@ jobs:
             echo "changes: ${CHANGES}" >&2
             failed=1
           fi
-          for job in "checks:${CHECKS}" "consumer-rust:${CONSUMER_RUST}"; do
+          for job in "checks:${CHECKS}" "consumer-rust:${CONSUMER_RUST}" "consumer-ui:${CONSUMER_UI}"; do
             result=${job#*:}
             if [[ "${result}" == "success" || ( "${CHECKS_NEEDED}" != "true" && "${result}" == "skipped" ) ]]; then
               echo "${job}"

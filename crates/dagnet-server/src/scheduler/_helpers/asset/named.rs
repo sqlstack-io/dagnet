@@ -12,7 +12,7 @@ use crate::api::models::DefaultRole;
 use crate::declarations::models::JobDefinition;
 use crate::runs::models::SkippedVersion;
 use crate::runs::types::NewerStart;
-use crate::scheduler::_helpers::asset::manual::{asset_nodes, narrow};
+use crate::scheduler::_helpers::asset::manual::{asset_nodes, job_nodes, narrow};
 use crate::scheduler::constants::{JOINED_JOB_AUDIT_TAG, PRINCIPAL_ACTOR};
 use crate::scheduler::models::{AssetJobRunRequest, AssetRun, JobRunResponse, NamedPublication};
 use dagnet_auth::access::main::decisions::decide_grant::decide_grant;
@@ -168,11 +168,12 @@ async fn refit(
     let job: JobDefinition<serde_json::Value> = serde_json::from_value(job.clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     let (transaction, nodes) = asset_nodes(transaction, publication.snapshot_id).await?;
+    let (transaction, jobs) = job_nodes(transaction, publication.snapshot_id).await?;
     let selection: BTreeSet<String> = if run.select.is_empty() && run.exclude.is_empty() {
         job.selection.clone()
     } else {
         match narrow(
-            &nodes,
+            (&nodes, &jobs),
             &job.selection,
             (&run.select.join(" "), &run.exclude.join(" ")),
         ) {

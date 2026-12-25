@@ -6,6 +6,8 @@ mod test_compression;
 mod test_development_hosts;
 #[path = "test_server_errors.rs"]
 mod test_server_errors;
+#[path = "test_sources.rs"]
+mod test_sources;
 #[path = "test_types.rs"]
 pub(crate) mod test_types;
 #[path = "test_ui_assets.rs"]

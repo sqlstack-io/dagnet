@@ -1,7 +1,10 @@
-"""Keep the jobs and job groups a target runs, and turn their schedules into triggers."""
+"""Keep the jobs and job groups a target runs, turn their schedules into triggers, and keep each declaration's source."""
 
+import inspect
 from collections.abc import Callable
+from pathlib import Path
 
+from dagnet.cli._helpers.sensors import sensors
 from dagnet.cli.constants import CRON_SCHEDULE_KEYS, UNSTORED_DECLARATION_KEYS
 from dagnet.snapshots.exceptions import SnapshotError
 
@@ -94,3 +97,39 @@ def _with_schedule(*, schedules: dict, name: str, schedule: dict | None) -> dict
     if name in schedules:
         raise SnapshotError(f"Duplicate schedule: {name}")
     return {**schedules, name: schedule}
+
+
+def declaration_sources(
+    *,
+    result: dict,
+    sources: dict[tuple[str, str], dict],
+    root: Path,
+    target: str,
+    targets: set[str],
+) -> dict:
+    """The `declarations` document: each kept job's, group's, schedule's and sensor's source by name, a schedule in a job's file sharing it."""
+    jobs: dict = {}
+    for name, declaration in result["jobs"].items():
+        source: dict | None = sources.get(("jobs", name))
+        if source is not None:
+            jobs[name] = source
+            declaration["declared_at"] = {"path": source["source_file"], "line": source["line"]}
+    for name in result["job_groups"]:
+        group: dict | None = sources.get(("job_groups", name))
+        if group is not None:
+            jobs[name] = group
+    triggers: dict = {}
+    for name, schedule in result["schedules"].items():
+        found: dict | None = sources.get(("schedules", name)) or jobs.get(schedule.get("job_key", ""))
+        if found is not None:
+            triggers[name] = found
+            schedule["declared_at"] = {"path": found["source_file"], "line": found["line"]}
+    for sensor in sensors(root=root, target=target, targets=targets):
+        if sensor.name in result["sensors"]:
+            lines, line = inspect.getsourcelines(sensor.function)
+            triggers[sensor.name] = {
+                "source_file": Path(sensor.function.__code__.co_filename).resolve().relative_to(root.resolve()).as_posix(),
+                "line": line,
+                "code": "".join(lines),
+            }
+    return {"jobs": jobs, "triggers": triggers}

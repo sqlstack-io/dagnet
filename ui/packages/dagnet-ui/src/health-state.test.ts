@@ -32,7 +32,7 @@ describe('health polling', () => {
 		const readHealth = vi.fn(async () => LIVE).mockRejectedValueOnce(new Error('offline'));
 		health.start({ supports: () => true, readHealth, readHealthDetails: async () => [] });
 		await vi.advanceTimersByTimeAsync(0);
-		expect(health.outage?.reason).toBe("Can't reach the Dagnet server");
+		expect(health.outage?.reason).toBe("Can't reach the DagNet server");
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(health.status).toBe('live');
 		await vi.advanceTimersByTimeAsync(30_000);

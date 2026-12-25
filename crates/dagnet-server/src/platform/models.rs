@@ -213,4 +213,6 @@ pub struct SnapshotRecord {
 pub struct ControlRetention {
     pub run_summary_days: u16,
     pub scheduler_event_days: u16,
+    /// Days the control database keeps the servers' check-ins.
+    pub heartbeat_days: u16,
 }

@@ -4,7 +4,7 @@ use crate::selector::tests::test_types::CorpusTestCase;
 #[test]
 fn given_ui_selector_corpus_when_parsing_each_input_then_tokens_match_the_committed_fixture() {
     let test_cases = [CorpusTestCase {
-        description: "every kind and S-code, + on either side, paths, comma parts, whitespace and UTF-16 offsets; copy target/selector-corpus.json to ui/src/lib/selection to update",
+        description: "every kind and S-code, + on either side, paths, comma parts, whitespace and UTF-16 offsets; run make ui-selector-wasm to update the UI copy",
         inputs: &[
             "",
             "  \t ",
@@ -34,6 +34,7 @@ fn given_ui_selector_corpus_when_parsing_each_input_then_tokens_match_the_commit
             "asset:refund_feed",
             "loader:raw_orders",
             "check:fresh_orders",
+            "sink:orders_export",
             "tag:a:b",
             "stg_orders~fct_orders",
             "+stg_orders~fct_orders+",

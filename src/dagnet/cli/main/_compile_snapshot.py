@@ -1,24 +1,25 @@
 """Read declarations in the location's project interpreter without executing assets."""
 
-import hashlib
 import sys
 import tomllib
 from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 
-from dagnet.cli._helpers.dag_document import dag_document
+from dagnet.cli._helpers.dag_document import dag_document, node_sources
 from dagnet.cli._helpers.discover_plan import discover_plan
-from dagnet.cli._helpers.discovery import project_imports
+from dagnet.cli._helpers.discovery import project_imports, providers_document
 from dagnet.cli._helpers.orchestration import (
+    declaration_sources,
     merged_schedules,
     target_groups,
     target_jobs,
 )
 from dagnet.cli._helpers.sensors import sensor_definitions
-from dagnet.cli.constants import DAG
+from dagnet.cli.constants import DAG, SOURCES
 from dagnet.cli.main._project import configure_project
 from dagnet.engine.classes.asset_plan import AssetPlan
+from dagnet.provider.models import DiscoveredProvider
 from dagnet.snapshots.constants import DEFAULT, ROLES
 from dagnet.snapshots.exceptions import SnapshotError
 
@@ -28,18 +29,21 @@ def compile_snapshot(*, name: str, target: str) -> dict:
         args: SimpleNamespace = configure_project(
             SimpleNamespace(command=DAG, target=target, vars={})
         )
-        plan, _ = discover_plan(args)
+        plan, providers = discover_plan(args)
         result: dict = dag_document(args=args, plan=plan)
-        hashes: dict[str, str] = {}
+        result[SOURCES] = node_sources(
+            plan=plan, nodes=result["nodes"], root=args.project.parent
+        )
         for node in result["nodes"]:
-            path: str = node["path"]
-            if path not in hashes:
-                hashes[path] = hashlib.sha256(
-                    (args.project.parent / path).read_bytes()
-                ).hexdigest()
-            node["source_hash"] = hashes[path]
             node["depends_on"] = [f"asset:{key}" for key in plan.parents[node["name"]]]
-        result.update(_declarations(args=args, plan=plan))
+        result.update(
+            _declarations(
+                args=args,
+                plan=plan,
+                providers=providers,
+                nodes={node["id"] for node in result["nodes"]},
+            )
+        )
         roles: Path = Path("roles.toml")
         if name == DEFAULT and roles.is_file():
             document: dict = tomllib.loads(roles.read_text(encoding="utf-8"))
@@ -73,17 +77,34 @@ def _selection(
     ]
 
 
-def _declarations(*, args: SimpleNamespace, plan: AssetPlan) -> dict:
+def _declarations(
+    *,
+    args: SimpleNamespace,
+    plan: AssetPlan,
+    providers: tuple[DiscoveredProvider, ...],
+    nodes: set[str],
+) -> dict:
     result: dict = {}
+    if providers:
+        result["providers"] = providers_document(
+            root=args.project.parent, plan=plan, providers=providers, nodes=nodes
+        )
     root: Path = args.project.parent / "orchestration"
+    sources: dict[tuple[str, str], dict] = {}
     for folder in ("jobs", "schedules", "calendars", "job_groups"):
         declarations: dict = {}
         for path in sorted((root / folder).rglob("*.toml")):
-            declaration: dict = tomllib.loads(path.read_text(encoding="utf-8"))
+            text: str = path.read_text(encoding="utf-8")
+            declaration: dict = tomllib.loads(text)
             key: str = declaration["name"]
             if key in declarations:
                 raise SnapshotError(f"Duplicate declaration: {key}")
             declarations[key] = declaration
+            sources[folder, key] = {
+                "source_file": path.relative_to(args.project.parent).as_posix(),
+                "line": 1,
+                "code": text,
+            }
         result[folder] = declarations
     targets: set[str] = set(args.config["targets"])
     result["sensors"] = sensor_definitions(
@@ -109,4 +130,11 @@ def _declarations(*, args: SimpleNamespace, plan: AssetPlan) -> dict:
     )
     result["jobs"] = jobs
     result["job_groups"] = groups
+    result["declarations"] = declaration_sources(
+        result=result,
+        sources=sources,
+        root=args.project.parent,
+        target=args.target,
+        targets=targets,
+    )
     return result

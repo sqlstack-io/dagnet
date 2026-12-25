@@ -3,6 +3,7 @@
 // fields; its app maps those on top of `toRun`.
 import type { Principal } from '@sqlstack/dagnet-ui/principal';
 import { isActiveRun, type RunStatus } from '@sqlstack/dagnet-ui/run-status';
+import type { QueueEntry, QueueWait } from '@sqlstack/dagnet-ui/queue';
 import { UNFINISHED_NODE_STATUSES, type NodeCounts, type Run, type RunKind, type RunOrigin, type RunRow, type RunRowQuery, type RunTabCounts, type UnreadableRun } from '@sqlstack/dagnet-ui/runs';
 
 /** How many runs one listing read asks for: a window, newest first. */
@@ -42,7 +43,21 @@ export type RunWire = {
 	node_counts_json: Record<string, number>;
 	waiting_for?: { node_key: string; run_id?: string | null; job_key?: string | null }[];
 	not_waited_for?: { job_key: string; run_id?: string | null; status?: RunStatus | null }[];
+	/** Sent by a listing of the queue: the run's place in claim order and what holds it back. */
+	queue?: { position: number; waits: QueueWaitWire[] } | null;
 };
+
+/** Why the scheduler can't claim a queued run yet, as the server writes it. */
+export type QueueWaitWire =
+	| { kind: 'pool_full'; pool: string; holders: string[] }
+	| { kind: 'earlier_run'; run_id?: string | null; pool: string }
+	| { kind: 'database_file'; file: string; holders: string[] }
+	| { kind: 'earlier_file_run'; run_id?: string | null; file: string }
+	| { kind: 'upstream_job'; run_id: string; job_key: string; attempt?: number | null }
+	| { kind: 'job_running'; run_id: string }
+	| { kind: 'group_parent'; run_id: string }
+	| { kind: 'retry_delay'; attempt: number; due_at: string }
+	| { kind: 'not_before'; time: string; timezone: string; due_at: string };
 
 /** A listing read: the runs it read and a marker for each row of the same window it couldn't. */
 export type RunListingWire<W extends RunWire = RunWire> = { runs: W[]; unreadable: { run_id: string; queued_at: string; error: string }[] };
@@ -133,6 +148,34 @@ export function toRuns<W extends RunWire, R extends Run>(wires: W[], locationId:
 	const children = new Map<string, number>();
 	for (const w of wires) if (w.parent_run_id) children.set(w.parent_run_id, (children.get(w.parent_run_id) ?? 0) + 1);
 	return wires.map((w) => convert(w, locationId, children.get(w.run_id) ?? 0));
+}
+
+/** The queue in claim order; a run the read sent without queue state (it started meanwhile) is left out. */
+export function queueEntriesOf<W extends RunWire, R extends Run>(wires: W[], locationId: string, convert: (wire: W, locationId: string, children: number) => R): QueueEntry<R>[] {
+	const runs = toRuns(wires, locationId, convert);
+	return wires.flatMap((wire, i) => (wire.queue ? [{ run: runs[i], position: wire.queue.position, waits: wire.queue.waits.map(toQueueWait) }] : []));
+}
+
+function toQueueWait(wait: QueueWaitWire): QueueWait {
+	switch (wait.kind) {
+		case 'pool_full':
+			return { kind: wait.kind, pool: wait.pool, holders: wait.holders };
+		case 'earlier_run':
+			return { kind: wait.kind, runId: wait.run_id ?? null, pool: wait.pool };
+		case 'database_file':
+			return { kind: wait.kind, file: wait.file, holders: wait.holders };
+		case 'earlier_file_run':
+			return { kind: wait.kind, runId: wait.run_id ?? null, file: wait.file };
+		case 'upstream_job':
+			return { kind: wait.kind, runId: wait.run_id, jobKey: wait.job_key, attempt: wait.attempt ?? null };
+		case 'job_running':
+		case 'group_parent':
+			return { kind: wait.kind, runId: wait.run_id };
+		case 'retry_delay':
+			return { kind: wait.kind, attempt: wait.attempt, dueAt: wait.due_at };
+		case 'not_before':
+			return { kind: wait.kind, time: wait.time, timezone: wait.timezone, dueAt: wait.due_at };
+	}
 }
 
 function rowOf<R extends Run>(run: R, wire: RunWire): RunRow<R> {

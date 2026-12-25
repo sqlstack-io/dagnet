@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import CodePreview from '@sqlstack/dagnet-ui/code-preview.svelte';
 	import SensorPanel from '@sqlstack/dagnet-ui/sensor-panel.svelte';
 	import TriggerDetail from '@sqlstack/dagnet-ui/trigger-detail.svelte';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import { PRODUCT, to } from '$lib/app';
 	import { readTrigger } from '$lib/jobs';
@@ -17,7 +18,7 @@
 	const t = $derived(res.data ?? null);
 </script>
 
-<Topbar product={PRODUCT} title={t ? `${t.name} · Trigger` : 'Trigger'} />
+<Topbar title={t ? `${t.name} · Trigger` : 'Trigger'} />
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="head">
 		<a href={to('/triggers')} class="back">← Schedules and sensors</a>
@@ -36,7 +37,7 @@
 				<SensorPanel {trigger} now={now.value} {to} locationId={place.scope?.locationId ?? ''} />
 			{/snippet}
 			{#snippet code(declaration)}
-				<pre class="code">{declaration.code}</pre>
+				<CodePreview file="{declaration.sourceFile}:{declaration.line}" code={declaration.code.replace(/\n$/, '')} firstLine={declaration.line} maxLines={20} />
 			{/snippet}
 		</TriggerDetail>
 	{:else}
@@ -72,10 +73,5 @@
 	code {
 		font-family: var(--font-mono);
 		font-size: 11.5px;
-	}
-	.code {
-		padding: 12px;
-		overflow: auto;
-		font-size: 12px;
 	}
 </style>

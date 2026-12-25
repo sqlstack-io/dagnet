@@ -238,6 +238,7 @@ fn given_finished_runs_and_scheduler_events_past_retention_when_control_retentio
     let retention = ControlRetention {
         run_summary_days: 90,
         scheduler_event_days: 30,
+        heartbeat_days: 2,
     };
     for backend in [Backend::Sqlite, Backend::Postgres] {
         run(async {

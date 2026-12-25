@@ -11,7 +11,7 @@ import type { DetailsProvenance } from '@sqlstack/dagnet-ui/run-drawers/details-
 import type { LogEvent } from '@sqlstack/dagnet-ui/run-pane/log';
 import type { components } from '@sqlstack/dagnet-ui/schema';
 import type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
-import type { GroupRootFailure, Run, RunEdge, RunNode, RunOutputLine } from '@sqlstack/dagnet-ui/runs';
+import type { GroupRootFailure, Run, RunEdge, RunEventPhase, RunNode, RunOutputLine } from '@sqlstack/dagnet-ui/runs';
 import { person } from '$lib/person.svelte';
 import { place } from '$lib/place.svelte';
 import { read, readRun, watchChanges } from '$lib/runs';
@@ -24,7 +24,12 @@ export type DagEvent = LogEvent & {
 	message: string | null;
 	outcome: string | null;
 	producer: string | null;
+	/** A preparation step the worker reported, such as fetching the snapshot, with how long it took once finished. */
+	phase?: RunEventPhase | null;
 };
+
+/** DagNet's preparation step events under the names the shared run log and preparation read. */
+const STEP_EVENTS: Record<string, string> = { step_started: 'invocation_phase_started', step_finished: 'invocation_phase' };
 
 /** A run as its page shows it, with what the Details panel and the banners read. */
 export type DagDetail = RunPageDetail<Run, RunNode> & {
@@ -155,7 +160,8 @@ async function readOn(scope: Scope, id: string, ended: boolean, h: Held): Promis
 		const eventsBefore = h.eventsAfter;
 		for (const e of page.events) {
 			if (e.storage_id <= h.eventsAfter) continue;
-			h.events.push({ id: e.event_id, runId: id, type: e.event_type, occurredAt: e.occurred_at, nodeKey: e.node_key ?? null, message: e.message ?? null, outcome: e.outcome ?? null, producer: e.producer ?? null });
+			const phase = e.step ? { phase: e.step, durationMs: e.duration_ms ?? null, count: null, name: null, detail: null } : null;
+			h.events.push({ id: e.event_id, runId: id, type: STEP_EVENTS[e.event_type] ?? e.event_type, occurredAt: e.occurred_at, nodeKey: e.node_key ?? null, message: e.message ?? null, outcome: e.outcome ?? null, producer: e.producer ?? null, phase });
 			h.eventsAfter = Math.max(h.eventsAfter, e.storage_id);
 		}
 		more = page.events.length >= EVENTS_LIMIT && h.eventsAfter > eventsBefore;

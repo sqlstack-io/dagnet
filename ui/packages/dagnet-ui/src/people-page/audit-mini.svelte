@@ -1,0 +1,74 @@
+<script lang="ts">
+	import Loading from '@sqlstack/ui-kit/loading.svelte';
+		import type { AuditEntry } from '../audit';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
+		import { peopleHost } from './host';
+
+	const app = peopleHost();
+
+	// The latest audit entries by one account.
+	let { actor, limit = 8 }: { actor: string; limit?: number } = $props();
+
+	const entries = app.resource((client) => (app.can('audit.view') ? client.listAuditEntries({ actor, limit }) : Promise.resolve([] as AuditEntry[])));
+</script>
+
+{#if !app.can('audit.view')}
+	<p class="muted">Requires “See the audit log” (audit.view).</p>
+{:else if entries.data?.length}
+	<ul>
+		{#each entries.data as e (e.id)}
+			<li>
+				<span class="when" title={formatStamp(e.at)}>{formatAgo(e.at, app.now)}</span>
+				<span class:denied={e.outcome === 'denied'}>
+					{e.outcome === 'denied' ? 'Denied: ' : ''}<span title={e.action}>{app.auditActionLabel(e.action)}</span>{#if e.scope.subject}&nbsp;· <code>{e.scope.subject}</code>{/if}
+				</span>
+			</li>
+		{/each}
+	</ul>
+	<a class="all" href={app.to(`/settings/audit?actor=${encodeURIComponent(actor)}`)}>All their activity →</a>
+{:else if entries.data}
+	<p class="muted">Nothing recorded yet.</p>
+{:else if entries.error}
+	<p class="muted">Couldn't load: {entries.error}</p>
+{:else}
+	<Loading />
+{/if}
+
+<style>
+	ul {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		font-size: 12.5px;
+	}
+	li {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px 8px;
+	}
+	.when {
+		min-width: 56px;
+		color: var(--sb-text-faint);
+	}
+	.denied {
+		color: var(--sb-error);
+	}
+	a {
+		color: var(--primary);
+		font-size: 12px;
+	}
+	.all {
+		display: inline-block;
+		margin-top: 10px;
+	}
+	.muted {
+		color: var(--muted-foreground);
+		font-size: 12.5px;
+	}
+	code {
+		min-width: 0;
+		font-family: var(--font-mono);
+		font-size: 11.5px;
+		overflow-wrap: anywhere;
+	}
+</style>

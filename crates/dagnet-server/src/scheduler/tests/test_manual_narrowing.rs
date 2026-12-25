@@ -12,6 +12,12 @@ fn given_selectors_on_a_manual_run_when_the_server_narrows_the_job_then_it_keeps
         check: key.starts_with("check:"),
         depends_on: depends_on.iter().map(|key| (*key).to_owned()).collect(),
         tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),
+        path: None,
+        description: None,
+        columns: Vec::new(),
+        column_lineage: std::collections::BTreeMap::new(),
+        definition_hash: String::new(),
+        severity: None,
     };
     let nodes = [
         node("asset:raw", &[], &["daily"]),
@@ -23,7 +29,23 @@ fn given_selectors_on_a_manual_run_when_the_server_narrows_the_job_then_it_keeps
         .into_iter()
         .map(str::to_owned)
         .collect();
+    let jobs = dagnet_planner::plan::models::JobNodes {
+        jobs: std::collections::HashMap::from([(
+            "nightly".to_owned(),
+            ["raw", "orders", "counted"]
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        )]),
+        job_groups: std::collections::HashMap::new(),
+    };
     let test_cases = [
+        ManualNarrowingTestCase {
+            description: "a job selector intersected with a kind keeps that job's assets, with the checks they feed",
+            select: "job:nightly,kind:asset",
+            exclude: "",
+            expected_selection: Ok(vec!["asset:orders", "asset:raw", "check:counted"]),
+        },
         ManualNarrowingTestCase {
             description: "an asset with its upstream keeps the check that reads it",
             select: "+asset:orders",
@@ -62,7 +84,7 @@ fn given_selectors_on_a_manual_run_when_the_server_narrows_the_job_then_it_keeps
         },
     ];
     for test_case in test_cases {
-        let narrowed = narrow(&nodes, &job, (test_case.select, test_case.exclude));
+        let narrowed = narrow((&nodes, &jobs), &job, (test_case.select, test_case.exclude));
         assert_eq!(
             narrowed,
             test_case

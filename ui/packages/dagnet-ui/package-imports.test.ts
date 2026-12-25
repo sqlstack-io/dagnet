@@ -17,7 +17,8 @@ function foreignImports(src: string, allowed: Set<string>): string[] {
 			? [...source.matchAll(/@import\s+['"]([^'"]+)/g)].map((match) => match[1])
 			: preProcessFile(source).importedFiles.map((ref) => ref.fileName);
 		for (const specifier of imports) {
-			if (file.endsWith('.test.ts') && specifier === 'vitest') continue;
+			// Tests run in Node, so they may read files and time themselves with its builtins.
+			if (file.endsWith('.test.ts') && (specifier === 'vitest' || specifier.startsWith('node:'))) continue;
 			const dependency = specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
 			const local = specifier.startsWith('.') && !relative(src, resolve(dirname(path), specifier)).startsWith('..');
 			if (!local && !allowed.has(dependency)) violations.push(`${file}: ${specifier}`);

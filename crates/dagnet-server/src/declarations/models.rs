@@ -264,6 +264,31 @@ pub(crate) struct StoredJob<W: Default + PartialEq> {
     pub definition_json: JobDefinition<W>,
 }
 
+/// Where a node's definition sits in the project: its file and the lines its function spans, first and last.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct SourceLines {
+    pub path: String,
+    pub line: u32,
+    pub end_line: u32,
+}
+
+/// Each file's text once, and each node's file and lines in it, as a compiled graph carries them.
+#[derive(Clone, Debug, Deserialize)]
+pub struct CompiledSources {
+    pub files: BTreeMap<String, String>,
+    pub nodes: BTreeMap<String, SourceLines>,
+}
+
+/// A node's source as the current snapshot published it: its file, the lines it spans and their text.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct NodeCode {
+    pub path: String,
+    pub line: u32,
+    pub end_line: u32,
+    /// The node's own lines, `line` through `end_line`.
+    pub source: String,
+}
+
 /// Providers the current snapshot declares; empty before a publish or when the project has none.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ProvidersRead {

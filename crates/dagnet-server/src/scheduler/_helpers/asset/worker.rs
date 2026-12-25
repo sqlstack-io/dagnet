@@ -78,6 +78,7 @@ impl SupervisedWorker for AssetWorker {
             exit: None,
             forced: false,
             killed: false,
+            told: Default::default(),
         }
     }
     fn worker(&mut self) -> StoppingWorker<'_> {
@@ -161,7 +162,7 @@ impl SupervisedWorker for AssetWorker {
         ] {
             command.env_remove(name).env_remove(format!("{name}_FILE"));
         }
-        let report = tempfile::tempfile()?;
+        let report = super::live_report::report_file()?;
         let child = LocalSpawn::prepare(
             command,
             &local.claim(self.claim.claim_id, Self::WORKER_NAMES),
@@ -249,6 +250,12 @@ impl SupervisedWorker for AssetWorker {
         self.claim
             .progress(session, Some(result), &reason, &outcomes)
             .await
+    }
+    async fn report_progress(
+        &mut self,
+        session: (&ControlStore, &SchedulerLease),
+    ) -> Result<(), ControlError> {
+        self.project_told(session).await
     }
     async fn record_signal(
         &self,

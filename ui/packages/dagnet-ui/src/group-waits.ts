@@ -23,6 +23,28 @@ export type JobGroupMember = {
 	notWaitedFor?: string[];
 };
 
+/** A group member as both servers' job detail writes it. */
+export type JobMemberWire = {
+	job_key: string;
+	waits_for: string[];
+	not_waited_for?: string[];
+	reasons?: { upstream_job: string; from_node: string; to_node: string }[];
+	start_by?: { time: string; timezone: string } | null;
+	not_before?: { time: string; timezone: string } | null;
+};
+
+/** A group's members in the server's run order, each a stage after the latest member it waits for. */
+export function groupMembersOf(members: readonly JobMemberWire[]): JobGroupMember[] {
+	const stageOf = new Map<string, number>();
+	return members.map((m) => {
+		const stage = Math.max(-1, ...m.waits_for.map((w) => stageOf.get(w) ?? -1)) + 1;
+		stageOf.set(m.job_key, stage);
+		// The server reports the waits, not whether lineage or `after` caused each one.
+		const reasons = (m.reasons ?? []).map((r) => ({ upstreamJob: r.upstream_job, fromNode: r.from_node, toNode: r.to_node }));
+		return { jobKey: m.job_key, upstream: m.waits_for.map((jobKey) => ({ jobKey, source: null })), stage, reasons, startBy: m.start_by ?? null, notBefore: m.not_before ?? null, notWaitedFor: m.not_waited_for ?? [] };
+	});
+}
+
 export const pairKey = (upstream: string, member: string) => `${upstream}>${member}`;
 
 /** Each member's waits within the group, without repeats or waits on itself. */

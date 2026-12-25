@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import RoleDetail from '@sqlstack/dagnet-ui/role-detail.svelte';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import { PRODUCT, to } from '$lib/app';
-	import NoAccess from '$lib/no-access.svelte';
+	import NoAccess from '@sqlstack/dagnet-ui/no-access.svelte';
 	import { permissionOf, type Action } from '$lib/permissions';
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
@@ -15,7 +15,7 @@
 	const locations = $derived(place.choices.map((l) => ({ id: locationKey({ locationId: l.location_id, target: l.target }), name: l.name })));
 </script>
 
-<Topbar product={PRODUCT} title="Roles" subject={name} />
+<Topbar title="Roles" subject={name} />
 {#if allowed}
 	<RoleDetail
 		{name}
@@ -23,7 +23,7 @@
 		{to}
 		{locations}
 		locationName={place.current?.name}
-		nodeHref={(key) => to(`/nodes/${encodeURIComponent(key)}`)}
+		nodeHref={(key) => to(`/catalog/${encodeURIComponent(key)}`)}
 		holderHref={null}
 		permissionOf={(action: Action) => permissionOf(action)}
 	>

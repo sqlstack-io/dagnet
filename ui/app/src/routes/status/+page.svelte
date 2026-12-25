@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import Status from '@sqlstack/dagnet-ui/status.svelte';
 	import { health, PRODUCT } from '$lib/app';
 
@@ -11,5 +11,5 @@
 	});
 </script>
 
-<Topbar product={PRODUCT} title="Status" />
+<Topbar title="Status" />
 <Status {health} {now} />

@@ -6,11 +6,17 @@ use crate::api::models::{
 };
 use crate::api::types::PublicationTargets;
 use crate::declarations::{
+    constants::{
+        COMPILED_SOURCES, DECLARATIONS_DOCUMENT, PROVIDERS_DOCUMENT, SOURCE_DOCUMENT_PREFIX,
+        SOURCE_LINES_DOCUMENT,
+    },
     main::{
         compile_asset_groups::compile_asset_groups, publish_jobs::publish_jobs,
         publish_schedules::publish_schedules, validate_triggers::validate_triggers,
     },
-    models::{AssetDeclarations, AssetDefinitions},
+    models::{
+        AssetDeclarations, AssetDefinitions, CompiledSources, ProviderRecord, PublishedDeclarations,
+    },
 };
 use crate::platform::models::SnapshotRecord;
 use crate::run_output::main::receive_bundle::receive_bundle;
@@ -375,6 +381,24 @@ fn prepare(
     if nodes.is_empty() {
         return Err(invalid());
     }
+    let providers = providers_document(
+        graph
+            .as_object_mut()
+            .ok_or_else(invalid)?
+            .remove(PROVIDERS_DOCUMENT),
+        &nodes,
+    )?;
+    let sources = source_documents(
+        graph
+            .as_object_mut()
+            .ok_or_else(invalid)?
+            .remove(COMPILED_SOURCES),
+        &nodes,
+    )?;
+    let published = graph
+        .as_object_mut()
+        .ok_or_else(invalid)?
+        .remove(DECLARATIONS_DOCUMENT);
     let bytes = canonical_bytes(&graph).map_err(|_| invalid())?;
     let manifest_digest = sha256_hex(&bytes);
     let mut declarations =
@@ -444,27 +468,143 @@ fn prepare(
     validate_triggers(&declarations.schedules, |key| {
         declarations.jobs.contains_key(key) || declarations.groups.contains_key(key)
     })?;
+    let published = declarations_document(published, &declarations)?;
     let definitions = canonical_bytes(&serde_json::json!(AssetDefinitions {
         jobs: declarations.jobs.clone(),
         job_groups: declarations.groups.clone(),
     }))
     .map_err(|_| invalid())?;
+    let mut documents: BTreeMap<String, (String, Vec<u8>)> = [
+        (
+            crate::scheduler::constants::MANIFEST_DOCUMENT.into(),
+            (manifest_digest.clone(), compress(&bytes)?),
+        ),
+        (
+            crate::scheduler::constants::DEFINITIONS_DOCUMENT.into(),
+            (sha256_hex(&definitions), compress(&definitions)?),
+        ),
+    ]
+    .into();
+    if let Some(providers) = providers {
+        documents.insert(
+            PROVIDERS_DOCUMENT.into(),
+            (sha256_hex(&providers), compress(&providers)?),
+        );
+    }
+    if let Some(published) = published {
+        documents.insert(
+            DECLARATIONS_DOCUMENT.into(),
+            (sha256_hex(&published), compress(&published)?),
+        );
+    }
+    for (kind, body) in sources {
+        documents.insert(kind, (sha256_hex(&body), compress(&body)?));
+    }
     Ok((
         PreparedSnapshot {
             nodes,
-            documents: [
-                (
-                    crate::scheduler::constants::MANIFEST_DOCUMENT.into(),
-                    (manifest_digest.clone(), compress(&bytes)?),
-                ),
-                (
-                    crate::scheduler::constants::DEFINITIONS_DOCUMENT.into(),
-                    (sha256_hex(&definitions), compress(&definitions)?),
-                ),
-            ]
-            .into(),
+            documents,
             manifest_digest,
         },
         declarations,
     ))
+}
+
+/// The `declarations` document the compiled graph carries, outside its manifest; refused when it names a job, group or trigger the snapshot lacks, or a source that starts on line 0.
+fn declarations_document(
+    published: Option<Value>,
+    declarations: &AssetDeclarations,
+) -> Result<Option<Vec<u8>>, ControlError> {
+    let Some(published) = published else {
+        return Ok(None);
+    };
+    let refused = |what: String| ControlError::Invalid(format!("declarations document: {what}"));
+    let published = PublishedDeclarations::deserialize(published)
+        .map_err(|error| refused(error.to_string()))?;
+    for (key, source) in &published.jobs {
+        if !declarations.jobs.contains_key(key) && !declarations.groups.contains_key(key) {
+            return Err(refused(format!("names unknown job {key}")));
+        }
+        if source.line == 0 {
+            return Err(refused(format!("{key} starts on line 0")));
+        }
+    }
+    for (name, source) in &published.triggers {
+        if !declarations.schedules.contains_key(name) && !declarations.sensors.contains_key(name) {
+            return Err(refused(format!("names unknown trigger {name}")));
+        }
+        if source.line == 0 {
+            return Err(refused(format!("{name} starts on line 0")));
+        }
+    }
+    canonical_bytes(&serde_json::json!(published))
+        .map(Some)
+        .map_err(|_| refused("encoding".into()))
+}
+
+/// The `providers` document the compiled graph carries, outside its manifest so a setting's unset flag doesn't change the graph's digest; refused when a provider names a node the snapshot lacks.
+fn providers_document(
+    providers: Option<Value>,
+    nodes: &BTreeMap<String, PreparedNode>,
+) -> Result<Option<Vec<u8>>, ControlError> {
+    let Some(providers) = providers else {
+        return Ok(None);
+    };
+    let rows = Vec::<ProviderRecord>::deserialize(&providers)
+        .map_err(|error| ControlError::Invalid(format!("providers document: {error}")))?;
+    if let Some(key) = rows
+        .iter()
+        .flat_map(|row| &row.nodes)
+        .find(|key| !nodes.contains_key(*key))
+    {
+        return Err(ControlError::Invalid(format!(
+            "providers document names unknown node {key}"
+        )));
+    }
+    canonical_bytes(&serde_json::json!({ PROVIDERS_DOCUMENT: rows }))
+        .map(Some)
+        .map_err(|_| ControlError::Invalid("providers document".into()))
+}
+
+/// The compiled sources as a `source_lines` document and one `source:<path>` document per file, kept outside the manifest.
+pub(crate) fn source_documents(
+    sources: Option<Value>,
+    nodes: &BTreeMap<String, PreparedNode>,
+) -> Result<Vec<(String, Vec<u8>)>, ControlError> {
+    let Some(sources) = sources else {
+        return Ok(Vec::new());
+    };
+    let refused = |what: String| ControlError::Invalid(format!("sources document: {what}"));
+    let sources =
+        CompiledSources::deserialize(sources).map_err(|error| refused(error.to_string()))?;
+    for (key, lines) in &sources.nodes {
+        if !nodes.contains_key(key) {
+            return Err(refused(format!("names unknown node {key}")));
+        }
+        let Some(text) = sources.files.get(&lines.path) else {
+            return Err(refused(format!(
+                "{key} names file {} it didn't send",
+                lines.path
+            )));
+        };
+        let count = text.lines().count();
+        if lines.line == 0 || lines.end_line < lines.line || lines.end_line as usize > count {
+            return Err(refused(format!(
+                "{key}'s lines {}-{} fall outside {}",
+                lines.line, lines.end_line, lines.path
+            )));
+        }
+    }
+    let mut documents = Vec::with_capacity(sources.files.len() + 1);
+    documents.push((
+        SOURCE_LINES_DOCUMENT.to_owned(),
+        canonical_bytes(&serde_json::json!({ SOURCE_LINES_DOCUMENT: sources.nodes }))
+            .map_err(|_| refused("lines".into()))?,
+    ));
+    for (path, text) in sources.files {
+        let body = canonical_bytes(&serde_json::json!({ "text": text }))
+            .map_err(|_| refused(path.clone()))?;
+        documents.push((format!("{SOURCE_DOCUMENT_PREFIX}{path}"), body));
+    }
+    Ok(documents)
 }

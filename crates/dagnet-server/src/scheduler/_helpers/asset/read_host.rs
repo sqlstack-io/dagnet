@@ -1,10 +1,12 @@
 //! What asset projects show of their published jobs, triggers and snapshots.
+use crate::declarations::constants::DECLARATIONS_DOCUMENT;
 use crate::declarations::models::{JobDefinition, PublishedDeclarations};
 use crate::declarations::types::{PublishedGroups, PublishedReadHost};
 use crate::scheduler::models::SensorEventChoice;
 use crate::scheduler::models::{AssetDocument, AssetRunHost};
 use crate::sensors::main::read_trial::read_trial;
 use crate::sensors::models::AssetSensor;
+use crate::snapshots::main::read_snapshot_documents::read_snapshot_documents;
 use dagnet_control::scheduler::models::Schedule;
 use dagnet_core::redaction::main::redact_text::redact_text;
 use dagnet_store::store::errors::ControlError;
@@ -32,12 +34,21 @@ impl PublishedReadHost for AssetRunHost {
     ) -> Result<(ControlTransaction, bool), ControlError> {
         Ok((transaction, true))
     }
-    /// Asset publications carry no declaration sources yet.
+    /// The snapshot's `declarations` document; empty for snapshots published without it.
     async fn declarations(
         transaction: ControlTransaction,
-        _: Uuid,
+        snapshot_id: Uuid,
     ) -> Result<(ControlTransaction, PublishedDeclarations), ControlError> {
-        Ok((transaction, PublishedDeclarations::default()))
+        let (transaction, mut documents) =
+            read_snapshot_documents(transaction, snapshot_id, Some(&[DECLARATIONS_DOCUMENT]))
+                .await?;
+        let published = match documents.remove(DECLARATIONS_DOCUMENT) {
+            Some(document) => serde_json::from_value(document).map_err(|error| {
+                ControlError::Invalid(format!("declarations document: {error}"))
+            })?,
+            None => PublishedDeclarations::default(),
+        };
+        Ok((transaction, published))
     }
     type Work = Value;
     type ShownWork = AssetDocument;

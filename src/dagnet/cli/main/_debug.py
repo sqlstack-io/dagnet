@@ -7,46 +7,22 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 
-from pydantic import AliasChoices, AliasPath, ValidationError
-
-from dagnet._native import project_report, provider_variables
-from dagnet.artifacts.exceptions import ArtifactError
-from dagnet.cli._helpers.discovery import project_imports, project_providers
-from dagnet.cli.constants import MISSING
-from dagnet.provider.classes.provider import Provider
+from dagnet._native import project_report
+from dagnet.cli._helpers.discovery import (
+    project_imports,
+    project_providers,
+    provider_settings,
+    unset_settings,
+)
 from dagnet.provider.models import DiscoveredProvider
 
 
 def _settings(provider: DiscoveredProvider) -> list[tuple[str, bool]]:
-    cls: type[Provider] = provider.provider_class
-    fields: list[dict] = []
-    for name, info in cls.model_fields.items():
-        if not info.is_required():
-            continue
-        alias: object = info.validation_alias or info.alias
-        if isinstance(alias, AliasChoices | AliasPath):
-            alias = next(iter(alias.convert_to_aliases()), None)
-            if isinstance(alias, list):
-                alias = next(iter(alias), None)
-        fields.append({"name": name, "alias": alias})
-    declaration: dict = {
-        k: cls.model_config.get(k)
-        for k in ("env_prefix", "case_sensitive", "env_prefix_target")
-    }
-    names: list[str] = provider_variables(json.dumps({**declaration, "fields": fields}))
-    missing: set[str] = set()
-    try:
-        cls()
-    except ValidationError as error:
-        for issue in error.errors(include_input=False):
-            if issue["type"] != MISSING or len(issue["loc"]) != 1:
-                raise ArtifactError(
-                    f"Invalid settings for provider {provider.name}"
-                ) from None
-            missing.add(str(issue["loc"][0]))
+    unset: set[str] = unset_settings(provider)
     return [
-        (env, not missing.intersection((field["name"], field["alias"], env)))
-        for env, field in zip(names, fields, strict=True)
+        (row["env"], row["env"] not in unset)
+        for row in provider_settings(provider.provider_class)
+        if row["required"]
     ]
 
 

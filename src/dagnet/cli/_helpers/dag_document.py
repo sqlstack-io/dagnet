@@ -1,5 +1,6 @@
-"""Describe nodes and dependencies for the terminal and location."""
+"""Describe nodes, dependencies and their source files for the terminal and location."""
 
+import hashlib
 import inspect
 from dataclasses import asdict
 from pathlib import Path
@@ -33,6 +34,7 @@ def dag_document(*, args: SimpleNamespace, plan: AssetPlan) -> dict:
         parents: list[str] = [f"asset:{parent}" for parent in plan.parents[name]]
         edges.extend({"from_id": parent, "to_id": node["id"]} for parent in parents)
         if isinstance(definition, CheckDefinition):
+            node["severity"] = str(definition.severity)
             checks.append(
                 {
                     **node,
@@ -70,3 +72,26 @@ def _asset_fields(definition: AssetDefinition) -> dict:
             lineage[key] = [asdict(ref) for ref in refs]
         fields["column_lineage"] = lineage
     return fields
+
+
+def node_sources(*, plan: AssetPlan, nodes: list[dict], root: Path) -> dict:
+    """Set each node's `source_hash`; return each file's text once, with universal newlines as Python numbers lines, and each node's lines in it."""
+    hashes: dict[str, str] = {}
+    files: dict[str, str] = {}
+    for node in nodes:
+        path: str = node["path"]
+        if path not in hashes:
+            data: bytes = (root / path).read_bytes()
+            hashes[path] = hashlib.sha256(data).hexdigest()
+            files[path] = data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+        node["source_hash"] = hashes[path]
+    return {
+        "files": files,
+        "nodes": {node["id"]: _lines(plan=plan, node=node) for node in nodes},
+    }
+
+
+def _lines(*, plan: AssetPlan, node: dict) -> dict:
+    """Where the node's function sits in its file, from its decorator to its last line."""
+    lines, start = inspect.getsourcelines(inspect.unwrap(plan.functions[node["name"]]))
+    return {"path": node["path"], "line": start, "end_line": start + len(lines) - 1}

@@ -11,7 +11,7 @@ export interface BootFailure {
 /**
  * A server without a person sign-in mode has no bootstrap endpoint, so a 404 there means the
  * UI cannot be used on this server, not that the server is unreachable. `product` names the
- * server, such as `Dagnet`, and `command` what starts it, such as `dgn server`.
+ * server, such as `DagNet`, and `command` what starts it, such as `dgn server`.
  */
 export function bootFailure(error: unknown, product: string, command: string): BootFailure {
 	if (error instanceof ApiError && error.status === 404) {

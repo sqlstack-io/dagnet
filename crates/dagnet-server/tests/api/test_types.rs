@@ -48,3 +48,11 @@ pub(crate) struct CompressionTestCase {
     pub(crate) expected_status: u16,
     pub(crate) expected_gzip: bool,
 }
+pub(crate) struct SourcesTestCase {
+    pub(crate) description: &'static str,
+    /// Changes the sources of one file declaring `helpers::SOURCE_ASSETS` assets; none drops them.
+    pub(crate) sources: fn(serde_json::Value) -> Option<serde_json::Value>,
+    pub(crate) expected_kinds: &'static [&'static str],
+    pub(crate) expected_last_lines: Option<serde_json::Value>,
+    pub(crate) expected_error: Option<&'static str>,
+}

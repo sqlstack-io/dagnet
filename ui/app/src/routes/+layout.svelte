@@ -10,65 +10,101 @@
 	import logoForLight from '$brand/dagnet-logo-light.png';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
+	import CheckCircleIcon from '@lucide/svelte/icons/circle-check';
 	import ClockIcon from '@lucide/svelte/icons/clock-3';
+	import DatabaseIcon from '@lucide/svelte/icons/database';
+	import GitBranchIcon from '@lucide/svelte/icons/git-branch';
+	import GitCompareIcon from '@lucide/svelte/icons/git-compare';
+	import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
 	import ListIcon from '@lucide/svelte/icons/list';
+	import MapPinIcon from '@lucide/svelte/icons/map-pin';
+	import HardDriveIcon from '@lucide/svelte/icons/hard-drive';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import PuzzleIcon from '@lucide/svelte/icons/puzzle';
-	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
-	import BoxesIcon from '@lucide/svelte/icons/boxes';
-	import CameraIcon from '@lucide/svelte/icons/camera';
-	import HeartPulseIcon from '@lucide/svelte/icons/heart-pulse';
-	import KeyRoundIcon from '@lucide/svelte/icons/key-round';
-	import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
-	import ListFilterIcon from '@lucide/svelte/icons/list-filter';
-	import RadarIcon from '@lucide/svelte/icons/radar';
 	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
-	import UnplugIcon from '@lucide/svelte/icons/unplug';
+	import ShieldIcon from '@lucide/svelte/icons/shield';
+	import SquareTerminalIcon from '@lucide/svelte/icons/square-terminal';
+	import UsersIcon from '@lucide/svelte/icons/users';
+	import WrenchIcon from '@lucide/svelte/icons/wrench';
+	import { useLayoutWorker } from '@sqlstack/dagnet-ui/lineage/graph-flow.svelte';
+	import AccountLine from '@sqlstack/dagnet-ui/shell/account-line.svelte';
+	import ProductMark from '@sqlstack/dagnet-ui/shell/product-mark.svelte';
+	import ScopeSwitcher, { type Scope } from '@sqlstack/dagnet-ui/shell/scope-switcher.svelte';
+	import { setGraphHost } from '@sqlstack/dagnet-ui/lineage/graph-host';
+	import LayoutWorker from '@sqlstack/dagnet-ui/lineage/layout.worker?worker';
+	import { VOCABULARY } from '$lib/catalog';
+	import { countProblems } from '$lib/health';
+	import { useNow } from '$lib/now.svelte';
+	import { startSelection } from '$lib/selection';
+	import { createResource } from '$lib/resource.svelte';
 	import { appPath, health, healthReads, PRODUCT, to } from '$lib/app';
 	import { person } from '$lib/person.svelte';
 	import { place } from '$lib/place.svelte';
 
 	let { children } = $props();
 
+	/** The running DagNet release, as SQLBuild's sidebar shows its own. */
+	const toolVersion = $derived(person.bootstrap ? { text: `v${person.bootstrap.version}`, title: `${PRODUCT} ${person.bootstrap.version} · server` } : null);
+	/** A location target as the switcher lists it; `dgn server` serves one target per location. */
+	const scopeOf = (choice: { location_id: string; name: string; target: string }): Scope => ({ id: choice.location_id, name: choice.name, detail: choice.target });
+
+	// What every page's graphs and selection bar read of the app.
+	const now = useNow();
+	setGraphHost({
+		get now() {
+			return now.value;
+		},
+		to,
+		icons: VOCABULARY.icons
+	});
+	useLayoutWorker(() => new LayoutWorker());
+	startSelection();
+
 	const path = $derived(appPath(page.url.pathname));
-	/** The pages a signed-in person reaches from the sidebar; Settings shows only the pages their roles let them use. */
+	/** SQLBuild's navigation without its warehouse pages (Cost, Connections); Settings shows only the pages the person's roles let them use. */
 	const NAV = $derived([
 		{ section: null, items: [{ label: 'Overview', href: '/', icon: LayoutDashboardIcon }] },
 		{
-			section: 'Operate',
+			section: 'Build',
 			items: [
-				{ label: 'Runs', href: '/runs', icon: ListIcon },
-				{ label: 'Jobs', href: '/jobs', icon: PlayIcon },
-				{ label: 'Triggers', href: '/triggers', icon: ClockIcon },
-				{ label: 'Checks', href: '/checks', icon: ShieldCheckIcon },
-				{ label: 'Lost runs', href: '/lost-runs', icon: UnplugIcon }
+				{ label: 'Lineage', href: '/lineage', icon: GitBranchIcon },
+				{ label: 'Catalog', href: '/catalog', icon: DatabaseIcon },
+				{ label: 'Checks', href: '/checks', icon: CheckCircleIcon },
+				{ label: 'Changes', href: '/changes', icon: GitCompareIcon }
 			]
 		},
 		{
-			section: 'Catalog',
+			section: 'Operate',
 			items: [
-				{ label: 'Nodes', href: '/nodes', icon: BoxesIcon },
-				{ label: 'Selection', href: '/selection', icon: ListFilterIcon },
-				{ label: 'Discovered', href: '/discovered', icon: RadarIcon },
-				{ label: 'Snapshots', href: '/snapshots', icon: CameraIcon }
+				{ label: 'Plan', href: '/plan', icon: SquareTerminalIcon },
+				{ label: 'Runs', href: '/runs', icon: ListIcon },
+				{ label: 'Jobs', href: '/jobs', icon: PlayIcon },
+				{ label: 'Triggers', href: '/triggers', icon: ClockIcon }
 			]
 		},
 		{
 			section: 'Platform',
 			items: [
+				{ label: 'Locations', href: '/locations', icon: MapPinIcon, badge: { value: (c: Counts) => c.openProblems, tone: 'problems' as const } },
+				...(place.can('user.manage') ? [{ label: 'Artifact store', href: '/artifact-store', icon: HardDriveIcon }] : []),
 				{ label: 'Providers', href: '/providers', icon: PuzzleIcon },
-				{ label: 'Health', href: '/health', icon: HeartPulseIcon }
+				{ label: 'Maintenance', href: '/maintenance', icon: WrenchIcon }
 			]
 		},
 		{
 			section: 'Settings',
 			settings: true,
 			items: [
-				...(place.can('role.assign') ? [{ label: 'Roles', href: '/settings/roles', icon: KeyRoundIcon }] : []),
+				...(place.can('user.manage') || place.can('role.assign') ? [{ label: 'People', href: '/settings/people', icon: UsersIcon }] : []),
+				...(place.can('role.assign') ? [{ label: 'Roles', href: '/settings/roles', icon: ShieldIcon }] : []),
 				...(place.can('audit.view') ? [{ label: 'Audit log', href: '/settings/audit', icon: ScrollTextIcon }] : [])
 			]
 		}
 	]);
+	type Counts = { openProblems: number };
+	/** The server's open problems, the badge on Locations. */
+	const problemCount = createResource(() => countProblems(Date.now()), ['location_health', 'ticks', 'runs'], { serverWide: true, everyMs: 30_000 });
+	const counts = $derived<Counts | null>(problemCount.data === undefined ? null : { openProblems: problemCount.data });
 	/** Status is public: it shows without a session. */
 	const statusPage = $derived(path === '/status');
 
@@ -95,33 +131,19 @@
 	<div class="flex h-screen overflow-hidden">
 		<AppNav>
 			{#snippet sidebar()}
-				<Sidebar groups={person.bootstrap ? NAV : []} {path} {to} counts={null} blocked={false} problemsTone="var(--sb-warning)" showGeneral={false} showStatus>
+				<Sidebar groups={person.bootstrap ? NAV : []} {path} {to} {counts} blocked={false} problemsTone="var(--sb-warning)" showGeneral={true} showStatus>
 					{#snippet header()}
-						<div class="flex items-center gap-2 px-2 pb-4">
-							<img src={logoForLight} alt={PRODUCT} class="h-6 w-auto dark:hidden" />
-							<img src={logoForDark} alt={PRODUCT} class="hidden h-6 w-auto dark:block" />
-						</div>
-						{#if place.choices.length > 1}
-							<label class="block px-2 pb-3 text-[12px] text-[var(--sidebar-foreground)]">
-								<span class="sr-only">Location</span>
-								<select class="w-full rounded border border-[var(--sidebar-border)] bg-transparent px-2 py-1" value={place.current?.location_id} onchange={(e) => place.choose(e.currentTarget.value)} data-testid="location-picker">
-									{#each place.choices as choice (choice.location_id)}
-										<option value={choice.location_id}>{choice.name} · {choice.target}</option>
-									{/each}
-								</select>
-							</label>
+						<ProductMark product={PRODUCT} logo={{ light: logoForLight, dark: logoForDark }} version={toolVersion} />
+						{#if place.current}
+							<ScopeSwitcher current={scopeOf(place.current)} choices={place.choices.map(scopeOf)} onchoose={(id) => place.choose(id)} />
 						{/if}
 					{/snippet}
 					{#snippet account()}
 						{#if person.bootstrap}
-							<div class="flex items-center gap-2 px-2.5 py-1.5 text-[12.5px] text-[var(--sidebar-foreground)]" data-testid="account">
-								<span class="truncate">{person.bootstrap.display_name ?? person.bootstrap.access.name}</span>
-								{#if person.signOut?.kind === 'link'}
-									<Button variant="ghost" size="sm" class="ml-auto" href={person.signOut.href}>Sign out</Button>
-								{:else if person.signOut?.kind === 'session'}
-									<Button variant="ghost" size="sm" class="ml-auto" onclick={() => person.endSession()}>Sign out</Button>
-								{/if}
-							</div>
+							<AccountLine
+								name={person.bootstrap.display_name ?? person.bootstrap.access.name}
+								signOut={person.signOut?.kind === 'link' ? { href: person.signOut.href } : person.signOut?.kind === 'session' ? { end: () => person.endSession() } : null}
+							/>
 						{:else if person.signedOut}
 							<a class="link px-2.5 py-1.5 text-[12.5px]" href={to(`/login?next=${encodeURIComponent(path + page.url.search)}`)}>Sign in</a>
 						{/if}

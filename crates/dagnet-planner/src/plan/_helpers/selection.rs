@@ -1,9 +1,12 @@
 //! The asset graph a selection resolves over, indexed both ways.
 
 use crate::plan::main::selector_closure::selector_closure;
+use crate::plan::models::JobNodes;
 use dagnet_core::text::main::glob_match::glob_match;
 use dagnet_discovery::graph::main::kahn_order::kahn_order;
-use dagnet_selector_syntax::selector::constants::{NAME_KIND, TAG_KIND};
+use dagnet_selector_syntax::selector::constants::{
+    JOB_GROUP_KIND, JOB_KIND, NAME_KIND, NODE_KIND_KIND, TAG_KIND,
+};
 use dagnet_selector_syntax::selector::main::selection_tokens::selection_tokens;
 use dagnet_selector_syntax::selector::models::ParsedSelector;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -42,6 +45,8 @@ pub(crate) struct Graph<'a> {
     pub(crate) down: Direction<'a>,
     pub(crate) tags: HashMap<String, Vec<String>>,
     pub(crate) checks: HashSet<String>,
+    /// Each job's and job group's nodes, which `job:` and `job_group:` select.
+    pub(crate) jobs: &'a JobNodes,
     pub(crate) checks_only: bool,
 }
 
@@ -79,6 +84,21 @@ impl Graph<'_> {
             return Err("Empty asset selection".to_owned());
         }
         Ok(selected)
+    }
+
+    /// The node's kind, `asset` or `check`, which `kind:<glob>` matches.
+    fn node_kind(&self, name: &str) -> &'static str {
+        if self.checks.contains(name) {
+            CHECK
+        } else {
+            ASSET
+        }
+    }
+
+    /// Whether one of `sets` whose name matches `pattern` holds the node, as `job:<glob>` and `job_group:<glob>` select.
+    fn in_set(sets: &HashMap<String, HashSet<String>>, name: &str, pattern: &str) -> bool {
+        sets.iter()
+            .any(|(job, nodes)| glob_match(job, pattern) && nodes.contains(name))
     }
 
     /// `selected` in build order, upstream first and by name among equals.
@@ -147,6 +167,9 @@ impl Graph<'_> {
                                         && glob_match(name, &value)
                                 }
                                 TAG_KIND => tags.contains(&value),
+                                NODE_KIND_KIND => glob_match(self.node_kind(name), &value),
+                                JOB_KIND => Self::in_set(&self.jobs.jobs, name, &value),
+                                JOB_GROUP_KIND => Self::in_set(&self.jobs.job_groups, name, &value),
                                 _ => false,
                             })
                             .map(|(name, _)| name.clone())

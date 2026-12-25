@@ -101,3 +101,7 @@ under `[retention]` in the server configuration to change it. If you set only
 Workers keep one Python environment for each `uv.lock` they run. The server deletes
 an environment 24 hours after a run last started from it, while no worker is running.
 Set `unused_environment_hours` under `[retention]` to change it.
+
+Each server checks in every 30 seconds, and the Locations page shows the scheduler's
+last check-in. The server keeps check-ins for two days; set `heartbeat_days` under
+`[retention]` to change it.

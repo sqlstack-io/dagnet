@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::plan::main::asset_order::asset_order;
+use crate::plan::models::JobNodes;
 use crate::plan::tests::helpers::asset_graph;
 use crate::plan::tests::test_types::AssetOrderTestCase;
 
@@ -38,6 +39,42 @@ fn given_an_asset_graph_when_resolving_selectors_then_checks_follow_their_inputs
             expected_order: Ok(&["report"]),
         },
         AssetOrderTestCase {
+            description: "a node kind selects every node of it, here each check whose inputs the selection then holds",
+            select: "kind:check",
+            exclude: "",
+            expected_order: Ok(&["counted", "returns_ok"]),
+        },
+        AssetOrderTestCase {
+            description: "a node kind narrows a job to its assets, and the checks on them come along",
+            select: "job:returns_job,kind:asset",
+            exclude: "",
+            expected_order: Ok(&["returns", "report", "returns_ok"]),
+        },
+        AssetOrderTestCase {
+            description: "a job glob selects what every matching job selects",
+            select: "job:*_job",
+            exclude: "kind:check",
+            expected_order: Ok(&["orders", "returns", "report"]),
+        },
+        AssetOrderTestCase {
+            description: "a job group selects what its member jobs select, with the checks that follow",
+            select: "job_group:nightly_group",
+            exclude: "",
+            expected_order: Ok(&["orders", "returns", "counted", "returns_ok"]),
+        },
+        AssetOrderTestCase {
+            description: "a job group is not a job",
+            select: "job:nightly_group",
+            exclude: "",
+            expected_order: Err("Unknown asset selector: job:nightly_group"),
+        },
+        AssetOrderTestCase {
+            description: "an unknown job is refused",
+            select: "job:missing",
+            exclude: "",
+            expected_order: Err("Unknown asset selector: job:missing"),
+        },
+        AssetOrderTestCase {
             description: "an unknown name is refused",
             select: "missing",
             exclude: "",
@@ -47,10 +84,27 @@ fn given_an_asset_graph_when_resolving_selectors_then_checks_follow_their_inputs
     for test_case in test_cases {
         let (parents, tags, checks) = asset_graph();
         let inputs: HashMap<String, Vec<String>> = parents.iter().cloned().collect();
+        let sets = |rows: &[(&str, &[&str])]| -> HashMap<String, HashSet<String>> {
+            rows.iter()
+                .map(|(name, nodes)| {
+                    (
+                        (*name).to_owned(),
+                        nodes.iter().map(|n| (*n).to_owned()).collect(),
+                    )
+                })
+                .collect()
+        };
+        let jobs = JobNodes {
+            jobs: sets(&[
+                ("orders_job", &["orders", "counted"]),
+                ("returns_job", &["returns", "report", "returns_ok"]),
+            ]),
+            job_groups: sets(&[("nightly_group", &["orders", "counted", "returns"])]),
+        };
         let result = asset_order(
             parents,
             tags,
-            checks,
+            (checks, &jobs),
             (test_case.select, test_case.exclude, false),
         );
         let got = result

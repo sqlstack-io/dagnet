@@ -1,6 +1,6 @@
 <script lang="ts">
 	import TriggerList from '@sqlstack/dagnet-ui/trigger-list.svelte';
-	import Topbar from '@sqlstack/dagnet-ui/shell/topbar.svelte';
+	import Topbar from '$lib/components/app-topbar.svelte';
 	import { PRODUCT, openRow, to } from '$lib/app';
 	import { listTriggers } from '$lib/jobs';
 	import { TRIGGER_CHANGES_REFUSED, triggerKindHelp, triggerKindLabel } from '$lib/labels';
@@ -11,5 +11,5 @@
 	const now = useNow();
 </script>
 
-<Topbar product={PRODUCT} title="Triggers" />
+<Topbar title="Triggers" />
 <TriggerList {triggers} {openRow} {to} now={now.value} canToggle={false} refusal={TRIGGER_CHANGES_REFUSED} canSkip={false} {triggerKindHelp} {triggerKindLabel} setStates={() => null} resetDefault={() => null} />

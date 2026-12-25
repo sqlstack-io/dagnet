@@ -14,6 +14,8 @@ mod republish_load;
 mod runs;
 #[path = "test_asset_groups.rs"]
 mod test_asset_groups;
+#[path = "test_declaration_sources.rs"]
+mod test_declaration_sources;
 #[path = "test_external_sessions.rs"]
 mod test_external_sessions;
 #[path = "test_keys.rs"]
@@ -44,5 +46,7 @@ mod oidc_helpers;
 #[path = "oidc/test_types.rs"]
 mod oidc_test_types;
 mod test_anonymous;
+#[path = "test_live_report.rs"]
+mod test_live_report;
 mod test_oidc;
 mod test_oidc_groups;

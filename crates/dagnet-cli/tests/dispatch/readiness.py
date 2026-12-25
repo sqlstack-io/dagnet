@@ -385,18 +385,30 @@ scheduler_event_days = 30
         listed_nodes = {node["key"]: node for node in read("/nodes")}
         assert listed_nodes["check:counted"]["check"], listed_nodes
         assert listed_nodes["check:counted"]["depends_on"] == ["asset:orders"], listed_nodes
+        declared = listed_nodes["asset:orders"]
+        assert declared["path"] == "python/nodes/orders.py", declared
+        assert declared["description"] == "Read the count from the injected source.", declared
+        assert declared["columns"] == [{"name": "rows", "type": "integer", "nullable": None, "description": "Orders counted"}], declared
+        assert declared["column_lineage"] == {"rows": [{"node": "order_feed", "column": "order_count"}]}, declared
+        assert listed_nodes["check:counted"]["columns"] == [], listed_nodes
+        assert (listed_nodes["check:counted"]["severity"], declared["severity"]) == ("error", None), listed_nodes
         node_states = read("/node-states")
         assert node_states["version"] >= 1, node_states
         assert {
             key: (state["status"], state["run_id"]) for key, state in node_states["states"].items()
         } == {"asset:orders": ("success", run_id), "check:counted": ("success", run_id)}, node_states
+        # Each state names the definition its run built, which the served snapshot still holds.
+        assert {key: state["definition_hash"] for key, state in node_states["states"].items()} == {
+            key: listed_nodes[key]["definition_hash"] for key in ("asset:orders", "check:counted")
+        }, (node_states, listed_nodes)
+        assert all(len(node["definition_hash"]) == 64 for node in listed_nodes.values()), listed_nodes
         for path in ("nodes", "node-states"):
             assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
         with urlopen(Request(base + "/checks", headers=headers), timeout=5) as reply:
             checks_tag = reply.headers["ETag"]
             latest_checks = json.loads(reply.read())
-        assert [(check["node_key"], check["status"]) for check in latest_checks] == [
-            ("check:counted", "success")
+        assert [(check["node_key"], check["status"], check["recent_outcomes"]) for check in latest_checks] == [
+            ("check:counted", "success", ["success"])
         ], latest_checks
         try:
             with urlopen(
@@ -426,6 +438,9 @@ scheduler_event_days = 30
         ), everything
         snapshot_id = everything["snapshot_id"]
         assert read("/selection?select=orders&exclude=counted")["keys"] == ["asset:orders"]
+        assert read("/selection?select=job:orders_job,kind:check")["keys"] == ["check:counted"]
+        assert read("/selection?select=job_group:nightly_job_group")["keys"] == ["asset:orders", "check:counted"]
+        assert read("/selection?select=job:nightly_job_group")["error"]["message"] == "Unknown asset selector: job:nightly_job_group"
         assert read("/selection?select=tag:daily&limit=1") == {
             "snapshot_id": snapshot_id,
             "count": 2,
@@ -530,6 +545,13 @@ scheduler_event_days = 30
         assert detail["selection"] == jobs["orders_job"]["selection"], detail
         assert detail["members"] == [] and detail["member_of"] == [], detail
         assert detail["variables"] == [] and detail["select"] == "tag:daily", detail
+        job_file = "orchestration/jobs/orders_job.toml"
+        assert detail["declared_at"] == {"path": job_file, "line": 1}, detail
+        assert detail["declaration"] == {
+            "source_file": job_file,
+            "line": 1,
+            "code": (project / job_file).read_text(),
+        }, detail
         assert jobs["nightly_job_group"]["kind"] == "job_group", jobs
         assert set(jobs["nightly_job_group"]["selection"]) == {"asset:orders", "check:counted"}, jobs
         grouped = read("/jobs/nightly_job_group")
@@ -540,7 +562,44 @@ scheduler_event_days = 30
         except HTTPError as error:
             assert error.code == 404
         providers = read("/providers")
-        assert providers["snapshot_id"] == snapshot and providers["providers"] == [], providers
+        assert providers["snapshot_id"] == snapshot, providers
+        feeding = [key for key, job in jobs.items() if "asset:orders" in job["selection"]]
+        assert providers["providers"] == [
+            {
+                "name": "order_source",
+                "class": "python.providers.order_source.provider.OrderSource",
+                "description": "Order count supplied by this installation.",
+                "path": "python/providers/order_source/provider.py",
+                "settings": [
+                    {
+                        "name": "order_count",
+                        "type": "int",
+                        "required": True,
+                        "secret": False,
+                        "env": "ORDER_COUNT",
+                        "description": None,
+                        "missing": False,
+                    }
+                ],
+                "used_by": [{"kind": "asset", "name": "orders"}],
+                "nodes": ["asset:orders"],
+                "jobs": feeding,
+                "job_nodes": {key: ["asset:orders"] for key in feeding},
+            }
+        ], providers
+        code = read("/nodes/asset:orders/code")
+        orders_source = (Path(__file__).parent / "orders/python/nodes/orders.py").read_text().splitlines()
+        assert code == {
+            "path": "python/nodes/orders.py",
+            "line": 4,
+            "end_line": 11,
+            "source": "\n".join(orders_source[3:11]),
+        }, code
+        try:
+            with urlopen(Request(base + "/nodes/asset:no_such_node/code", headers=headers), timeout=5):
+                raise AssertionError("an unknown node has no source")
+        except HTTPError as error:
+            assert error.code == 404
         (published, *_) = read("/snapshots?limit=5")
         assert published["snapshot_id"] == snapshot and published["version"], published
         assert published["connection"] is None, published
@@ -550,7 +609,7 @@ scheduler_event_days = 30
         ) as reply:
             roles = {role["key"]: role for role in json.loads(reply.read())}
         assert roles["admin"]["builtin"] and roles["admin"]["holders"] >= 1, roles
-        for path in ("jobs", "jobs/{job_key}", "providers", "snapshots"):
+        for path in ("jobs", "jobs/{job_key}", "providers", "snapshots", "nodes/{node_key}/code"):
             assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
         assert "/api/admin/locations/{location_id}/targets/{target}/roles" in contract["paths"]
         discovered = read("/discovered")
@@ -575,7 +634,11 @@ scheduler_event_days = 30
         schedule = listed["orders_job"]
         assert schedule["job_key"] == "orders_job" and len(schedule["upcoming"]) == 5, schedule
         assert schedule["latest_tick"]["trigger_id"] == schedule["trigger_id"], schedule
+        assert schedule["declaration"]["source_file"] == job_file, schedule
         watch = listed["watch_orders"]
+        assert watch["declaration"]["source_file"] == "orchestration/watch.py", watch
+        assert watch["declaration"]["line"] == 4, watch
+        assert watch["declaration"]["code"].startswith("@sensor("), watch
         assert watch["job_key"] is None and watch["upcoming"] == [], watch
         assert watch["status"] == "paused", watch
         sensor = read(f"/triggers/{watch['trigger_id']}/sensor?limit=5")
@@ -664,11 +727,11 @@ scheduler_event_days = 30
         assert "verified 17 orders" not in invoke(*check, "stderr")
         print("PASS compute log")
 
-        def launch(request):
+        def launch(request, route="/api/control/runs"):
             try:
                 with urlopen(
                     Request(
-                        origin + "/api/control/runs",
+                        origin + route,
                         data=json.dumps(request).encode(),
                         headers=headers,
                     ),
@@ -699,6 +762,11 @@ scheduler_event_days = 30
         assert unknown[0] == 400 and "no job missing_job" in json.dumps(unknown[1]), unknown
         emptied = launch({**manual, "run_id": str(uuid4()), "exclude": ["asset:orders", "check:counted"]})
         assert emptied[0] == 400 and "Empty asset selection" in json.dumps(emptied[1]), emptied
+        planned = launch(
+            {**manual, "run_id": str(uuid4()), "select": ["job:orders_job,kind:asset"], "exclude": []},
+            "/api/control/runs/plan",
+        )
+        assert planned[0] == 200 and planned[1]["selection"] == ["asset:orders", "check:counted"], planned
         wait_for(
             lambda: db.execute(
                 "SELECT 1 FROM dgn_runs WHERE run_id=? AND origin='manual' AND status='success' AND requested_by LIKE 'principal:%' AND trigger_id IS NULL",
@@ -729,6 +797,9 @@ scheduler_event_days = 30
         )
         nodes = read(f"/runs/{alone['run_id']}/nodes")
         assert [node["node_key"] for node in nodes] == ["check:counted"], nodes
+        # The list's recent outcomes are the check's own history, oldest first.
+        recent = read("/checks")[0]["recent_outcomes"]
+        assert len(recent) >= 2 and recent == [r["status"] for r in reversed(read("/checks/check:counted?limit=20"))], recent
         print("PASS manual launch")
 
         def change(path, body):
@@ -979,6 +1050,11 @@ scheduler_event_days = 30
             "SELECT MAX(generation) FROM dgn_publications WHERE name='my_branch'"
         ).fetchone()[0], plan
         assert plan["selection"] == ["asset:orders", "asset:returns"], plan
+        named = launch(
+            {**manual, "run_id": str(uuid4()), "snapshot": "my_branch", "select": ["job:orders_job,kind:asset"], "exclude": []},
+            "/api/control/runs/plan",
+        )
+        assert named[0] == 200 and named[1]["selection"] == ["asset:orders", "asset:returns", "check:counted"], named
         assert plan["joins"] == newest["run_id"], plan
         config.write_text(launched)
         stop(server)

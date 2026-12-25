@@ -18,7 +18,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 impl AssetClaim {
-    /// Record this claimed run starting (`outcome` `None`) or ending with `outcome`, each node in `nodes` ending as reported, as the lease holder that watches its worker does.
+    /// Record this claimed run starting (`outcome` `None`) or ending with `outcome`, each node in `nodes` ending as reported, as the lease holder that watches its worker does; a check the worker started and never finished ends with the run.
     pub async fn progress(
         &self,
         (store, lease): (&ControlStore, &SchedulerLease),
@@ -57,6 +57,20 @@ impl AssetClaim {
                     let (mut tx, ids) =
                         append(tx, vec![((run, id), kind, json!({"change":change}))]).await?;
                     let cursor = ids[0];
+                    if let Some(result) = outcome {
+                        let now = tx.now;
+                        (tx, _) = query(
+                            tx,
+                            "UPDATE {prefix}run_nodes SET status=$2, ended_at=$3, changed_storage_id=$4 WHERE run_id=$1 AND kind='check' AND status='running'",
+                            vec![
+                                Parameter::Id(run),
+                                Parameter::Text(if result == RunOutcome::Cancelled { "cancelled" } else { "failed" }.into()),
+                                Parameter::Time(now),
+                                Parameter::Integer(cursor),
+                            ],
+                        )
+                        .await?;
+                    }
 
                     let projection = match outcome {
                         None => Projection::Started,

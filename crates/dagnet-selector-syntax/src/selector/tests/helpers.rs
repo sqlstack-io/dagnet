@@ -4,7 +4,7 @@ use crate::selector::main::selection_json::selection_json;
 /// The UI fixture the corpus is checked against.
 const COMMITTED_CORPUS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../ui/src/lib/selection/selector-corpus.json"
+    "/../../ui/packages/dagnet-ui/src/selection/selector-corpus.json"
 );
 /// Where the corpus this parser reads is written, for the host UI build to copy into the UI.
 const WRITTEN_CORPUS: &str = concat!(
