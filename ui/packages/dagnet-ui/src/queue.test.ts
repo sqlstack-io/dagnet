@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeNodeWaits, describeWait, nodeWaitTechnical, waitTechnical, type QueueWait } from './queue';
+import { describeNodeWaits, describeWait, nodeWaitTechnical, toLostRunBlock, waitTechnical, type QueueWait } from './queue';
 
 const text = (w: QueueWait) => describeWait(w).map((p) => p.text).join('');
 
@@ -32,5 +32,14 @@ describe('why a queued run waits', () => {
 		expect(describeNodeWaits(waits).map((p) => p.text).join('')).toBe('Waiting for asset:orders (run 7f3a, orders_refresh_job), asset:returns (run 9c1e), asset:customers (a run elsewhere)');
 		expect(describeNodeWaits(waits).filter((p) => p.href).map((p) => p.href)).toEqual(['/catalog/asset:orders', '/runs/run-7f3a', '/catalog/asset:returns', '/runs/run-9c1e', '/catalog/asset:customers']);
 		expect(nodeWaitTechnical(waits)).toBe('write claim on asset:orders held by run-7f3a (job orders_refresh_job)\nwrite claim on asset:returns held by run-9c1e\nwrite claim on asset:customers held by another location or target');
+	});
+});
+
+describe("a lost run's block", () => {
+	const wire = { run_id: 'r1', node_keys: ['asset:orders'], lost_at: '2026-12-25T10:00:00Z', clears_at: '2026-12-25T11:00:00Z' };
+	it('carries the writer its host reported, and null when it reported none', () => {
+		expect(toLostRunBlock({ ...wire, writer: 'etl_loader' })).toEqual({ runId: 'r1', nodeKeys: ['asset:orders'], lostAt: '2026-12-25T10:00:00Z', clearsAt: '2026-12-25T11:00:00Z', writer: 'etl_loader' });
+		expect(toLostRunBlock(wire).writer).toBeNull();
+		expect(toLostRunBlock({ ...wire, writer: null }).writer).toBeNull();
 	});
 });

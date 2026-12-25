@@ -41,9 +41,9 @@ pub struct LostRunBlock {
     pub lost_at: DateTime<Utc>,
     /// When the nodes clear by themselves.
     pub clears_at: DateTime<Utc>,
-    /// The warehouse user its worker connected as, whose query history shows whether its statements stopped, when it reported one.
+    /// Who its worker wrote as, as its host reported it, such as a database user whose history shows whether its writes stopped; absent when the host reported none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub warehouse_user: Option<String>,
+    pub writer: Option<String>,
 }
 
 /// What a run's page offers to confirm stopped: the lost runs still blocking the nodes this run failed for them, and the nodes this run, if lost, still blocks.

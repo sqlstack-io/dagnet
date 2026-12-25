@@ -2418,8 +2418,8 @@ export interface components {
              * @description The lost run.
              */
             run_id: string;
-            /** @description The warehouse user its worker connected as, whose query history shows whether its statements stopped, when it reported one. */
-            warehouse_user?: string | null;
+            /** @description Who its worker wrote as, as its host reported it, such as a database user whose history shows whether its writes stopped; absent when the host reported none. */
+            writer?: string | null;
         };
         /** @description What a run's page offers to confirm stopped: the lost runs still blocking the nodes this run failed for them, and the nodes this run, if lost, still blocks. */
         LostRunBlocks: {

@@ -130,10 +130,13 @@ export function waitTechnical(wait: QueueWait): string {
 	}
 }
 
-/** Nodes a lost run blocks while its warehouse statements may still write them, until they clear by themselves or someone confirms its statements stopped. */
-export type LostRunBlock = { runId: string; nodeKeys: string[]; lostAt: string; clearsAt: string; warehouseUser: string | null };
+/**
+ * Nodes a lost run blocks while its statements may still write them, until they clear by themselves or someone confirms
+ * its statements stopped. `writer` is who its worker wrote as, as its host reported it, or null when it reported none.
+ */
+export type LostRunBlock = { runId: string; nodeKeys: string[]; lostAt: string; clearsAt: string; writer: string | null };
 
-/** A lost run's block as the server sends it; every host's server names the fields the same. */
-export function toLostRunBlock(b: { run_id: string; node_keys: string[]; lost_at: string; clears_at: string; warehouse_user?: string | null }): LostRunBlock {
-	return { runId: b.run_id, nodeKeys: b.node_keys, lostAt: b.lost_at, clearsAt: b.clears_at, warehouseUser: b.warehouse_user ?? null };
+/** A lost run's block as DagNet's server sends it. */
+export function toLostRunBlock(b: { run_id: string; node_keys: string[]; lost_at: string; clears_at: string; writer?: string | null }): LostRunBlock {
+	return { runId: b.run_id, nodeKeys: b.node_keys, lostAt: b.lost_at, clearsAt: b.clears_at, writer: b.writer ?? null };
 }
