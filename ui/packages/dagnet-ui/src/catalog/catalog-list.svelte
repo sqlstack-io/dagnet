@@ -79,17 +79,19 @@
 	const showChecks = $derived(all.some((n) => n.checks !== null));
 	const linksNodes = $derived(all.length > 0 && host.nodeHref(all[0].key) !== null);
 
-	const filtered = $derived(
-		all.filter((n) => {
+	const filtered = $derived.by(() => {
+		// Read once for the whole list: each read of a host prop is a call, and the list can hold 10,000 nodes.
+		const filter = host.filter;
+		const q = query.trim().toLowerCase();
+		return all.filter((n) => {
 			if (!selection.has(n.key)) return false;
 			if (kindFilter !== 'all' && kindTabs.of(n.kind) !== kindFilter) return false;
-			if (host.filter && !host.filter.keep(n)) return false;
+			if (filter && !filter.keep(n)) return false;
 			// A filter whose control is hidden, for example from a shared link, never narrows the list.
 			if (showBuildState && statusFilter.length && !statusFilter.some((f) => matchesStatus(n, f))) return false;
-			const q = query.trim().toLowerCase();
 			return !q || [n.key, n.description, n.kindLine, ...n.tags].some((s) => s.toLowerCase().includes(q));
-		})
-	);
+		});
+	});
 
 	const statusOptions: { value: StatusFilter; label: string }[] = [
 		{ value: 'stale', label: 'Stale' },
