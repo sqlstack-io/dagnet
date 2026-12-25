@@ -28,7 +28,7 @@
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import Panel from '@sqlstack/ui-kit/panel.svelte';
 
-	let { name, role, locations, locationName, to, nodeHref, permissionOf, permission, code }: {
+	let { name, role, locations, locationName, to, nodeHref, holderHref = principalHref, permissionOf, permission, code }: {
 		name: string;
 		/** `null` once the server says there is no such role. */
 		role: Resource<RoleFacts<A> | null>;
@@ -38,6 +38,8 @@
 		to: (path: string) => string;
 		/** The address of a node's own page. */
 		nodeHref: (key: string) => string;
+		/** The path of a holder's own page, or `null` when the product has none, which shows holders as plain names. */
+		holderHref?: ((principal: { kind: string; name: string }) => string) | null;
 		/** What an action allows, in a sentence, and whether it changes data or administers the server. */
 		permissionOf: (action: A) => { description: string; risky: boolean };
 		/** An action's name, as the product words it. */
@@ -147,10 +149,14 @@
 							{#each r.assignments as a (a.id)}
 								<li>
 									{#if a.principal.kind === 'service'}
-										<a class="holder" href={to(principalHref(a.principal))} title="Service account"><BotIcon size={13} strokeWidth={1.75} />{a.principal.displayName}</a>
+										{#if holderHref}
+											<a class="holder" href={to(holderHref(a.principal))} title="Service account"><BotIcon size={13} strokeWidth={1.75} />{a.principal.displayName}</a>
+										{:else}
+											<span class="holder" title="Service account"><BotIcon size={13} strokeWidth={1.75} />{a.principal.displayName}</span>
+										{/if}
 										<span class="kind">service account</span>
 									{:else}
-										<a href={to(principalHref(a.principal))}>{a.principal.displayName}</a>
+										{#if holderHref}<a href={to(holderHref(a.principal))}>{a.principal.displayName}</a>{:else}<span>{a.principal.displayName}</span>{/if}
 									{/if}
 									<span class="muted">{scopeWords(a.scope.locationId, locations)}</span>
 									<SourceChip assignment={a} />

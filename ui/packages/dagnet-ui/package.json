@@ -31,6 +31,7 @@
 		"./node-status": "./src/node-status.ts",
 		"./jobs": "./src/jobs.ts",
 		"./providers": "./src/providers.ts",
+		"./problems": "./src/problems.ts",
 		"./queue": "./src/queue.ts",
 		"./discovered": "./src/discovered.ts",
 		"./cant-run": "./src/cant-run.ts",

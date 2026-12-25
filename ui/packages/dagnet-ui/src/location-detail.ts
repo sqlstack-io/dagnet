@@ -51,3 +51,29 @@ export function shortImage(imageId: string | null): string {
 	if (!imageId) return '—';
 	return imageId.replace(/^sha256:/, '').slice(0, 7);
 }
+
+/** How long after its last check-in a process still counts as running; `dgn server` calls a location quiet after the same 90 s. */
+export const LIVE_WINDOW_MS = 90_000;
+
+type PoolCapped = { kind: 'pool_capped'; jobs: { job_key: string; kind: string; pool: string; amount: number; cap: number; message: string }[] };
+/** A location's check-in as the server keeps it; `health` is absent on a check-in that reports nothing more. */
+export type CheckIn = { received_at: string; report: { session_id: string; health?: { kind: string } | PoolCapped } };
+
+/** One process per reporting session, newest check-in first; the server's own pool-cap warning is no process. */
+export function instancesOf(observations: readonly CheckIn[], now: number): LocationProcess[] {
+	const lastSeen = new Map<string, string>();
+	for (const o of observations) {
+		if (o.report.health?.kind === 'pool_capped') continue;
+		const seen = lastSeen.get(o.report.session_id);
+		if (!seen || o.received_at > seen) lastSeen.set(o.report.session_id, o.received_at);
+	}
+	return [...lastSeen]
+		.sort(([, a], [, b]) => b.localeCompare(a))
+		.map(([id, lastSeenAt]) => ({ id, lastSeenAt, state: now - Date.parse(lastSeenAt) <= LIVE_WINDOW_MS ? 'live' : 'stale' }));
+}
+
+/** The server's newest pool-cap warning (observations come newest first): each job or group asking a pool for more than this server's cap. */
+export function poolCapWarningsOf(observations: readonly CheckIn[]): LocationFacts['poolCapWarnings'] {
+	const newest = observations.find((o) => o.report.health?.kind === 'pool_capped')?.report.health as PoolCapped | undefined;
+	return (newest?.jobs ?? []).map((w) => ({ jobKey: w.job_key, kind: w.kind === 'job_group' ? 'job_group' : 'job', pool: w.pool, amount: w.amount, cap: w.cap, message: w.message }));
+}

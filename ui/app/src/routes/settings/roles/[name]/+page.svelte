@@ -24,9 +24,10 @@
 		{locations}
 		locationName={place.current?.name}
 		nodeHref={(key) => to(`/nodes/${encodeURIComponent(key)}`)}
+		holderHref={null}
 		permissionOf={(action: Action) => permissionOf(action)}
 	>
-		{#snippet permission(action: Action)}<code>{action}</code>{/snippet}
+		{#snippet permission(action: Action)}<span title={action}>{permissionOf(action).label}</span>{/snippet}
 		{#snippet code(definition: string)}<pre class="definition">{definition}</pre>{/snippet}
 	</RoleDetail>
 {:else}
