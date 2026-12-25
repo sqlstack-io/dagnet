@@ -1,6 +1,6 @@
 // What the Snapshots page reads of `dgn server`: each publication, what it changed, and the runs that followed it.
 import type { components } from '@sqlstack/dagnet-ui/schema';
-import { toSnapshotChanges, type ChangeOp, type NodeChange, type NodeChangeGroup, type SnapshotChange } from '@sqlstack/dagnet-ui/changes';
+import { nodeChangeGroups as sharedNodeChangeGroups, toSnapshotChanges, type NodeChange, type NodeChangeGroup, type SnapshotChange } from '@sqlstack/dagnet-ui/changes';
 import type { RunListingWire } from '@sqlstack/dagnet-ui/run-wire';
 import { read } from '$lib/runs';
 
@@ -37,16 +37,5 @@ export async function listSnapshots(scope: Scope): Promise<SnapshotChange[]> {
 }
 
 /** A deploy's node changes counted by change and kind, largest first, such as 252 added assets. */
-export function nodeChangeGroups(nodes: readonly NodeChange[]): NodeChangeGroup[] {
-	const groups = new Map<string, { op: ChangeOp; prefix: string; count: number }>();
-	for (const n of nodes) {
-		const prefix = n.key.includes(':') ? n.key.slice(0, n.key.indexOf(':')) : 'node';
-		const id = `${n.op}\u0000${prefix}`;
-		const group = groups.get(id) ?? { op: n.op, prefix, count: 0 };
-		group.count += 1;
-		groups.set(id, group);
-	}
-	return [...groups.values()]
-		.sort((a, b) => b.count - a.count || a.prefix.localeCompare(b.prefix))
-		.map(({ op, prefix, count }) => ({ op, prefix, count, noun: (NOUNS[prefix] ?? [prefix, `${prefix}s`])[count === 1 ? 0 : 1] }));
-}
+export const nodeChangeGroups = (nodes: readonly NodeChange[]): NodeChangeGroup[] =>
+	sharedNodeChangeGroups(nodes, (kind, count) => (NOUNS[kind] ?? [kind, `${kind}s`])[count === 1 ? 0 : 1], 'node');

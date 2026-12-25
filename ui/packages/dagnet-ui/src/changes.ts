@@ -67,6 +67,24 @@ export function summarizeChange(change: SnapshotChange): string {
 	return parts.length ? parts.join(' · ') : 'No definition changes';
 }
 
+/**
+ * A deploy's node changes counted by change and kind, largest first, such as 252 added models. `noun` names `count`
+ * nodes of a kind, and `bare` is the kind of a key without a `kind:` prefix.
+ */
+export function nodeChangeGroups(nodes: readonly NodeChange[], noun: (kind: string, count: number) => string, bare: string): NodeChangeGroup[] {
+	const groups = new Map<string, { op: ChangeOp; prefix: string; count: number }>();
+	for (const n of nodes) {
+		const prefix = n.key.includes(':') ? n.key.slice(0, n.key.indexOf(':')) : bare;
+		const id = `${n.op}\u0000${prefix}`;
+		const group = groups.get(id) ?? { op: n.op, prefix, count: 0 };
+		group.count += 1;
+		groups.set(id, group);
+	}
+	return [...groups.values()]
+		.sort((a, b) => b.count - a.count || a.prefix.localeCompare(b.prefix))
+		.map(({ op, prefix, count }) => ({ op, prefix, count, noun: noun(prefix, count) }));
+}
+
 /** A deploy lists its node changes one by one up to this many; more are counted by kind. */
 export const NODE_LIST_LIMIT = 20;
 

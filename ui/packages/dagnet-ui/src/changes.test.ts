@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toSnapshotChanges, type FollowingRun, type PublishedSnapshotWire } from './changes';
+import { nodeChangeGroups, toSnapshotChanges, type FollowingRun, type NodeChange, type PublishedSnapshotWire } from './changes';
 
 function snapshot(id: string, generation: number, environment: string, changes: [string, string][]): PublishedSnapshotWire {
 	return {
@@ -69,5 +69,20 @@ describe('change feed mapping', () => {
 	it('keeps missing git facts empty instead of inventing them', () => {
 		expect([second.gitRevision, second.gitAuthor, second.gitDirty]).toEqual(['a1b2c3d', 'Avery Example', true]);
 		expect([first.gitRevision, first.gitAuthor]).toEqual([null, null]);
+	});
+});
+
+describe('node change groups', () => {
+	const change = (key: string, op: NodeChange['op'] = 'added'): NodeChange => ({ key, kind: null, op, formerKey: null, compiledOnly: false, detail: '', columns: [] });
+	const noun = (kind: string, count: number) => (count === 1 ? kind : `${kind}s`);
+
+	it('counts by change and kind, largest first, a key without a kind counted as the bare kind', () => {
+		const nodes = [change('check:a'), change('asset:x'), change('asset:y'), change('plain'), change('asset:z', 'removed')];
+		expect(nodeChangeGroups(nodes, noun, 'node')).toEqual([
+			{ op: 'added', prefix: 'asset', count: 2, noun: 'assets' },
+			{ op: 'removed', prefix: 'asset', count: 1, noun: 'asset' },
+			{ op: 'added', prefix: 'check', count: 1, noun: 'check' },
+			{ op: 'added', prefix: 'node', count: 1, noun: 'node' }
+		]);
 	});
 });
