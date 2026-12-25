@@ -149,6 +149,8 @@ def imported_closure(
 
 
 def resolve_reference(*, ref: tuple[str, ...], globals_map: Mapping[str, object]) -> object | None:
+    """The object a dotted call reference names, or None; a property or lazy `__getattr__` that raises reaches nothing."""
+
     if not ref:
         return None
     current: object | None = globals_map.get(ref[0])
@@ -156,7 +158,10 @@ def resolve_reference(*, ref: tuple[str, ...], globals_map: Mapping[str, object]
         return None
     attr: str
     for attr in ref[1:]:
-        current = getattr(current, attr, None)
+        try:
+            current = getattr(current, attr, None)
+        except Exception:
+            return None
         if current is None:
             return None
     return current
@@ -165,10 +170,17 @@ def resolve_reference(*, ref: tuple[str, ...], globals_map: Mapping[str, object]
 def is_first_party_source(
     *, source_path: Path, allowed_roots: tuple[Path, ...], memo: IdentityPass
 ) -> bool:
+    """Whether the file is below an allowed root and outside virtualenv-like folders below it, not above it."""
+
     resolved: Path = memo.resolved(source_path)
-    if any(part in IGNORED_PATH_PARTS for part in resolved.parts):
-        return False
-    return any(is_relative_to(path=resolved, root=root, memo=memo) for root in allowed_roots)
+    parts: tuple[str, ...] = memo.parts(resolved)
+    root: Path
+    for root in allowed_roots:
+        if is_relative_to(path=resolved, root=root, memo=memo):
+            below: tuple[str, ...] = parts[len(memo.parts(memo.resolved(root))) :]
+            if not any(part in IGNORED_PATH_PARTS for part in below):
+                return True
+    return False
 
 
 def object_qualname(obj: object) -> str:

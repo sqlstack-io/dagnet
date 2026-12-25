@@ -13,7 +13,14 @@ FILES: dict[str, str] = {
         "from dagnet.assets import asset\nfrom python.helpers.pricing import price\n\n\n"
         "@asset()\ndef orders(ctx):\n    return price(3)\n"
     ),
-    "python/nodes/customers.py": "from dagnet.assets import asset\n\n\n@asset()\ndef customers(ctx):\n    return 1\n",
+    "python/nodes/customers.py": (
+        "from dagnet.assets import asset\nfrom python.helpers.client import client\n\n\n"
+        "@asset()\ndef customers(ctx):\n    return client.session.get(1)\n"
+    ),
+    "python/helpers/client.py": (
+        "class Client:\n    @property\n    def session(self):\n        raise RuntimeError('not connected')\n\n\n"
+        "client = Client()\n"
+    ),
     "python/helpers/pricing.py": (
         "from python.helpers.rates import RATE\n\n\ndef price(quantity):\n    return quantity * RATE\n"
     ),
@@ -28,6 +35,7 @@ MODULES: list[str] = [
     "python.helpers",
     "python.helpers.pricing",
     "python.helpers.rates",
+    "python.helpers.client",
     "python.helpers.unrelated",
 ]
 
@@ -69,17 +77,20 @@ MODULES: list[str] = [
 def test_given_a_reached_module_edited_when_compiled_again_then_only_nodes_that_reach_it_change(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: IdentityCase
 ) -> None:
-    (tmp_path / "dagnet_project.toml").write_text(
+    # The project sits below a folder named like a virtualenv, and `customers` reads a property that raises when read.
+    project: Path = tmp_path / "env" / "shop"
+    project.mkdir(parents=True)
+    (project / "dagnet_project.toml").write_text(
         'default_target = "local"\n\n[targets.local]\nartifact_store = "file://.dagnet/orders"\n'
     )
     for name, text in FILES.items():
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_text(text)
-    monkeypatch.chdir(tmp_path)
+        (project / name).parent.mkdir(parents=True, exist_ok=True)
+        (project / name).write_text(text)
+    monkeypatch.chdir(project)
 
     hashes: list[dict[str, str]] = []
     for text in (FILES[test_case.edited], FILES[test_case.edited].replace(test_case.old, test_case.new)):
-        (tmp_path / test_case.edited).write_text(text)
+        (project / test_case.edited).write_text(text)
         # A compile runs in a fresh project interpreter; each compile here must not reuse the last one's modules.
         for module in MODULES:
             monkeypatch.delitem(sys.modules, module, raising=False)

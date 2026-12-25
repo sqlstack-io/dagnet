@@ -55,6 +55,12 @@ path = "src/dagnet/engine/types.py"
 reason = "SubworkItem and SubworkOutcome bound DagEngine.run_subwork's type parameters, which the reachability analysis does not follow."
 
 [[targets.python.rule_exceptions]]
+rule = "FFH005"
+path = "src/dagnet/python_nodes/_helpers/identity_closure.py"
+symbols = ["resolve_reference"]
+reason = "Resolving a call reference reads attributes of user objects, whose properties may raise anything; such a reference reaches no module, and identifying the node must not fail on it."
+
+[[targets.python.rule_exceptions]]
 rule = "FFR309"
 path = "src/dagnet/orchestration_declarations/__init__.py"
 reason = "Native bindings own declaration validation, snapshot compilation and sensor evaluation; this package only declares the calendar, sensor and event records they read."
