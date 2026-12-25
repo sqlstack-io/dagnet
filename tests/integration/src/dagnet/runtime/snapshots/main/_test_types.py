@@ -79,3 +79,5 @@ class SourcesCase:
     files: int
     assets_per_file: int
     expected_last_lines: dict
+    #: How the files end their lines; the text sent always ends them with `\n`.
+    newline: str = "\n"

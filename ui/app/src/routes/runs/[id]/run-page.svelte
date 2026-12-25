@@ -1,6 +1,6 @@
 <script lang="ts">
 	// DagNet's run page (@sqlstack/dagnet-ui/run-page/run-view.svelte): the header, a group run's root causes, the tree,
-	// the Log tab and the node's panel. `dgn server` doesn't draw a run's lineage or change runs yet.
+	// the selection bar and its narrowed rerun, the Log tab and the node's panel. `dgn server` doesn't draw a run's lineage yet.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import RootCauses from '@sqlstack/dagnet-ui/run-head/root-causes.svelte';
@@ -12,7 +12,6 @@
 	import { skipCauses } from '@sqlstack/dagnet-ui/run-drawers/skips';
 	import RunView from '@sqlstack/dagnet-ui/run-page/run-view.svelte';
 	import type { RunViewHost } from '@sqlstack/dagnet-ui/run-page/run-view';
-	import type { RunPageSelection } from '@sqlstack/dagnet-ui/run-page/host';
 	import { runState } from '@sqlstack/dagnet-ui/run-page/state.svelte';
 	import type { DetailsProvenance } from '@sqlstack/dagnet-ui/run-drawers/details-drawer';
 	import LogTab from '@sqlstack/dagnet-ui/run-pane/log-tab.svelte';
@@ -30,6 +29,10 @@
 	import { jobRuns } from '$lib/jobs';
 	import { follower, post, runPageClient, type DagDetail, type DagEvent } from '$lib/run-page';
 	import RerunButton from '@sqlstack/dagnet-ui/run-menus/rerun-button.svelte';
+	import SelectionActions from '@sqlstack/dagnet-ui/run-menus/selection-actions.svelte';
+	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
+	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
+	import { planHref } from '$lib/plan';
 	import { nodeLabel } from '@sqlstack/dagnet-ui/run-labels';
 	import { DETAILS_DRAWER, LOG_TAB, NODE_DRAWER, NODE_MENU, TREE_VIEW, clock, jobDrawer, logParts, type DagLine } from '$lib/run-log.svelte';
 
@@ -66,14 +69,11 @@
 
 	const follow = follower();
 	// svelte-ignore state_referenced_locally
-	const core = runState<Run, RunNode, DagDetail, 'build', DagEvent, Awaited<ReturnType<typeof follow>>, RunPageSelection, 'log'>(
+	const core = runState<Run, RunNode, DagDetail, 'build', DagEvent, Awaited<ReturnType<typeof follow>>, ReturnType<typeof createSelection>, 'log'>(
 		{
 			app,
 			resource: (load, topics) => createResource((scope) => load(runPageClient, scope), topics ?? []),
-			selection: (initial) => {
-				const s = $state({ select: initial.select, exclude: initial.exclude, keys: null });
-				return s;
-			},
+			selection: (initial) => createSelection({ initial }),
 			open: (path) => goto(to(path)),
 			workOf: () => 'build',
 			errorMessage: (error) => (error instanceof Error ? error.message : String(error)),
@@ -85,9 +85,10 @@
 	);
 	/** A new run of the picked nodes of this run, and with `downstream` what depends on them in it; opens it. */
 	async function rerunSelection(downstream: boolean, picked: { select: string; exclude: string }) {
-		const named = new Set(picked.select.split(' '));
+		const named = new Set(picked.select.split(/\s+/).filter(Boolean));
+		const out = new Set(picked.exclude.split(/\s+/).filter(Boolean));
 		const inRun = new Set(core.countedNodes.map((n) => n.nodeKey));
-		const nodes = new Set([...inRun].filter((key) => named.has(nodeLabel(key))));
+		const nodes = new Set([...inRun].filter((key) => named.has(nodeLabel(key)) && !out.has(nodeLabel(key))));
 		for (let grew = downstream; grew; ) {
 			grew = false;
 			for (const edge of core.edges) {
@@ -104,6 +105,16 @@
 	// The page's state with the one action the app adds, a rerun of the picked nodes.
 	// The core's members are copied as they are defined, getters included: a spread would read each once, here.
 	const view = Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(core), rerunSelection: { value: rerunSelection } }) as typeof core & { rerunSelection: typeof rerunSelection };
+	// The selection bar names the run's nodes, and suggests the run's own terms (`run:failed` and the like).
+	const names = $derived([...new Map(view.nodes.map((n) => [nodeLabel(n.nodeKey), { value: nodeLabel(n.nodeKey), hint: n.jobKey ?? '' }])).values()]);
+	/** Plan these: the selection as the run's job would build it, narrowed after a comma; none for an ad-hoc run. */
+	const planLink = $derived.by(() => {
+		const run = view.run;
+		const words = view.selection.select.trim().split(/\s+/).filter(Boolean);
+		if (!run?.jobKey || !words.length) return null;
+		const whole = `${run.kind === 'job_group' ? 'job_group' : 'job'}:${run.jobKey}`;
+		return to(planHref({ select: words.map((w) => `${whole},${w}`).join(' '), exclude: view.selection.exclude }));
+	});
 	const linkedNode = page.url.searchParams.get('node');
 	if (linkedNode) view.openDrawer(linkedNode);
 
@@ -140,6 +151,7 @@
 	const isGroup = $derived(!!detail?.children.length);
 	const tree = $derived(!detail ? [] : isGroup ? runTree(detail.children, view.currentNodes, NO_CATALOG, TREE_HOST) : jobTree(runId, view.currentNodes, NO_CATALOG, TREE_HOST));
 	const terms = $derived(runTerms(view.currentNodes, view.countedNodes, tree, () => undefined, runId, view.active, () => ''));
+	const runSelectors = $derived(terms.filter((t) => t.kind === 'run').map((t) => ({ insert: t.value, type: null, label: t.value, hint: t.hint, count: t.count, complete: true })));
 	const facts = $derived(view.run ? runFacts(view.run, { work: null, selected: null, narrowed: [], retried: 0, versions: [], versionsTitle: '' }) : []);
 
 	// The Log tab: one part per run, every node's outcome line among its events and what it printed.
@@ -195,7 +207,13 @@
 		{/if}
 	{/snippet}
 	{#snippet notices()}{/snippet}
-	{#snippet toolbar(leading)}<div class="toolbar">{@render leading()}</div>{/snippet}
+	{#snippet toolbar(leading, onrerun)}
+		<SelectionBar selection={view.selection} {names} runs={runSelectors} total={view.currentNodes.length} build={false} copy={false} {leading}>
+			{#snippet trailing()}
+				<SelectionActions count={view.selected.length} {onrerun} planHref={planLink} />
+			{/snippet}
+		</SelectionBar>
+	{/snippet}
 	{#snippet graph()}<p class="faint graph">dgn server doesn't draw a run's lineage yet.</p>{/snippet}
 	{#snippet tabs()}
 		<Pane tabs={[{ value: 'log', label: 'Log', count: logCount }]} tab="log" log="log" onshowall={() => {}} {logCount} logQuery={view.logQuery} {printed} active={view.active} memory={view.memory}>
@@ -215,12 +233,5 @@
 	.graph {
 		padding: 16px 24px;
 		font-size: 13px;
-	}
-	.toolbar {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 6px 24px;
-		border-bottom: 1px solid var(--border);
 	}
 </style>

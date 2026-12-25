@@ -51,7 +51,10 @@
 	];
 	const checked = $derived([...new Set(all.flatMap((c) => c.reads))].sort());
 	const byNode = $derived(countBy(all.flatMap((c) => c.reads), (k) => k));
-	const columns: TableColumn[] = [{ id: 'checks', label: 'Checks', width: '30%' }];
+	const columns: TableColumn[] = [
+		{ id: 'checks', label: 'Checks', width: '30%' },
+		{ id: 'severity', label: 'Severity', width: '90px' }
+	];
 	const refusal = $derived(place.can('job.run') ? null : 'Requires job.run');
 	/** Runs the visible checks: all of them when nothing narrows the list. */
 	const runSelect = $derived(filtered.length === all.length ? 'kind:check' : filtered.map((c) => c.id).join(' '));
@@ -80,6 +83,7 @@
 <CheckList {checks} {filtered} now={now.value} opensCheck={() => true} {openRow} {to} detailColumns={columns} results={false}>
 	{#snippet details(c: AssetCheck)}
 		<td><span class="assets">{#each c.reads as key (key)}<a class="link" href={to(`/catalog/${encodeURIComponent(key)}`)}>{shortName(key)}</a>{/each}</span></td>
+		<td class="muted capitalize">{c.severity}</td>
 	{/snippet}
 </CheckList>
 

@@ -34,6 +34,7 @@ def dag_document(*, args: SimpleNamespace, plan: AssetPlan) -> dict:
         parents: list[str] = [f"asset:{parent}" for parent in plan.parents[name]]
         edges.extend({"from_id": parent, "to_id": node["id"]} for parent in parents)
         if isinstance(definition, CheckDefinition):
+            node["severity"] = str(definition.severity)
             checks.append(
                 {
                     **node,
@@ -82,7 +83,8 @@ def node_sources(*, plan: AssetPlan, nodes: list[dict], root: Path) -> dict:
         if path not in hashes:
             data: bytes = (root / path).read_bytes()
             hashes[path] = hashlib.sha256(data).hexdigest()
-            files[path] = data.decode("utf-8", errors="replace")
+            # Python numbers source lines with universal newlines, so the server's line counts must see them too.
+            files[path] = data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
         node["source_hash"] = hashes[path]
     return {
         "files": files,

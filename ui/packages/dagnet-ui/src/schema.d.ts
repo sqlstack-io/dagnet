@@ -1498,6 +1498,8 @@ export interface components {
             key: string;
             /** @description The project file that declares it, relative to the project root. */
             path?: string | null;
+            /** @description A check's severity, `error` or `warn`; null for an asset. */
+            severity?: string | null;
             tags: string[];
         };
         /** @description One node of an asset run. */
@@ -1869,6 +1871,8 @@ export interface components {
         /** @description An asset's or check's success or failure in one run, as the node states and check results show it. */
         DecidedNode: components["schemas"]["AssetNodeState"] & {
             node_key: string;
+            /** @description The check's latest outcomes, oldest first and this one last; only the list of every check's newest result fills it. */
+            recent_outcomes?: string[];
         };
         /** @description A declaration's own source as written: a job or group file, a schedule's table, a sensor's decorated function. */
         DeclarationSource: {

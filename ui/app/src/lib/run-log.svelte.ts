@@ -10,6 +10,7 @@ import { nodeStatusLabel, nodeStatusTone } from '@sqlstack/dagnet-ui/node-status
 import type { Run, RunEventLevel, RunNode } from '@sqlstack/dagnet-ui/runs';
 import type { Resource } from '@sqlstack/ui-kit/list/resource';
 import { to } from '$lib/app';
+import { place } from '$lib/place.svelte';
 import type { DagEvent } from '$lib/run-page';
 
 export type DagLine = LogLine<RunNode>;
@@ -137,11 +138,11 @@ export const NODE_DRAWER: NodeDrawerHost<RunNode> = {
 };
 
 export const NODE_MENU: NodeMenuHost<Run> = {
-	// dgn server doesn't rerun or cancel runs yet, so the menu offers nothing.
-	off: true,
-	can: () => false,
+	off: false,
+	can: (permission) => place.can(permission),
 	newestVersion: () => null,
-	rerunsByNode: () => false,
+	// dgn server reruns named nodes of a job's or an ad-hoc run; a group run reruns whole, from the header.
+	rerunsByNode: (run) => run.kind !== 'job_group',
 	carriedFlags: () => [],
 	words: {
 		cancels: 'Cancels the job.',

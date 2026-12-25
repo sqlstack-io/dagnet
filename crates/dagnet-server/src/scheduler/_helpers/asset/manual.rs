@@ -274,6 +274,7 @@ pub(crate) fn decode_asset_nodes(rows: Vec<Row>) -> Result<Vec<AssetNode>, Contr
             column_lineage: serde_json::from_value(definition["column_lineage"].clone())
                 .unwrap_or_default(),
             definition_hash: row["node_hash"].as_str().unwrap_or_default().to_owned(),
+            severity: text("severity"),
             key,
         });
     }

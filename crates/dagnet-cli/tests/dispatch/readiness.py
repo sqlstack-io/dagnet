@@ -391,6 +391,7 @@ scheduler_event_days = 30
         assert declared["columns"] == [{"name": "rows", "type": "integer", "nullable": None, "description": "Orders counted"}], declared
         assert declared["column_lineage"] == {"rows": [{"node": "order_feed", "column": "order_count"}]}, declared
         assert listed_nodes["check:counted"]["columns"] == [], listed_nodes
+        assert (listed_nodes["check:counted"]["severity"], declared["severity"]) == ("error", None), listed_nodes
         node_states = read("/node-states")
         assert node_states["version"] >= 1, node_states
         assert {
@@ -406,8 +407,8 @@ scheduler_event_days = 30
         with urlopen(Request(base + "/checks", headers=headers), timeout=5) as reply:
             checks_tag = reply.headers["ETag"]
             latest_checks = json.loads(reply.read())
-        assert [(check["node_key"], check["status"]) for check in latest_checks] == [
-            ("check:counted", "success")
+        assert [(check["node_key"], check["status"], check["recent_outcomes"]) for check in latest_checks] == [
+            ("check:counted", "success", ["success"])
         ], latest_checks
         try:
             with urlopen(
@@ -785,6 +786,9 @@ scheduler_event_days = 30
         )
         nodes = read(f"/runs/{alone['run_id']}/nodes")
         assert [node["node_key"] for node in nodes] == ["check:counted"], nodes
+        # The list's recent outcomes are the check's own history, oldest first.
+        recent = read("/checks")[0]["recent_outcomes"]
+        assert len(recent) >= 2 and recent == [r["status"] for r in reversed(read("/checks/check:counted?limit=20"))], recent
         print("PASS manual launch")
 
         def change(path, body):

@@ -15,7 +15,7 @@
 	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import { PRODUCT, to } from '$lib/app';
 	import { acknowledgementOf, attentionItems, attentionViews, presentConditions, visibleCondition, type AttentionItem } from '$lib/attention';
-	import { useCatalog } from '$lib/catalog';
+	import { listCatalog } from '$lib/catalog';
 	import { listChecks } from '$lib/checks';
 	import { listProblems } from '$lib/health';
 	import { listTriggers } from '$lib/jobs';
@@ -37,10 +37,12 @@
 		const at = Date.now();
 		return load(at).then((data) => ({ at, data }));
 	};
-	const catalog = useCatalog();
+	// Timed like the condition reads: the out-of-date alert's absence is judged from this read too.
+	const catalog = createResource((scope) => timed(() => listCatalog(scope)), ['snapshot', 'runs']);
+	const catalogNodes = $derived(catalog.data?.data);
 	/** The catalog's out-of-date nodes: changed since their last build, and behind an upstream built after them. */
 	const staleKeys = $derived.by(() => {
-		const nodes = catalog.data ?? [];
+		const nodes = catalogNodes ?? [];
 		const keys = (reason: string) => nodes.filter((n) => n.stale?.some((r) => r.reason === reason)).map((n) => n.key);
 		return { changed: keys('changed'), behind: keys('behind') };
 	});
@@ -131,7 +133,7 @@
 	$effect(() => {
 		const scope = place.scope;
 		if (!scope || !loaded || error) return;
-		const since = Math.min(problems.data!.at, lost.data!.at, triggers.data!.at);
+		const since = Math.min(problems.data!.at, lost.data!.at, triggers.data!.at, catalog.data!.at);
 		const present = presentConditions(items);
 		const due = clearedAcknowledgements(present, conditions.data!.acknowledgements, (key) => visibleCondition(key, locationKey(scope))).filter((a) => Date.parse(a.at) < since);
 		untrack(() => {
@@ -166,11 +168,11 @@
 	});
 	const finished = $derived(runs24h.success + runs24h.warn + runs24h.failed);
 	const successRate = $derived(finished ? Math.round(((runs24h.success + runs24h.warn) / finished) * 100) : null);
-	const assets = $derived((catalog.data ?? []).filter((n) => n.kind === 'asset').length);
+	const assets = $derived((catalogNodes ?? []).filter((n) => n.kind === 'asset').length);
 	/** Assets the deploys of the last 7 days added that are still deployed, and removed that are gone; republishing one counts it once. */
 	const week = $derived.by(() => {
 		const recent = (snapshots.data ?? []).filter((s) => now.value - Date.parse(s.publishedAt) <= 7 * DAY_MS).flatMap((s) => s.nodes.filter((n) => n.key.startsWith('asset:')));
-		const deployed = new Set((catalog.data ?? []).map((n) => n.key));
+		const deployed = new Set((catalogNodes ?? []).map((n) => n.key));
 		const keys = (op: string) => new Set(recent.filter((n) => n.op === op).map((n) => n.key));
 		return { added: [...keys('added')].filter((k) => deployed.has(k)).length, removed: [...keys('removed')].filter((k) => !deployed.has(k)).length };
 	});
@@ -181,7 +183,7 @@
 	});
 	const FAILING_CHECKS_HREF = '/checks?outcome=failing';
 	const folders = $derived.by<FolderRows | null>(() => {
-		const nodes = catalog.data;
+		const nodes = catalogNodes;
 		if (!nodes?.length) return null;
 		const groups = new Map<string, GroupStatus>();
 		for (const n of nodes) {
@@ -196,7 +198,6 @@
 
 	function refresh() {
 		for (const r of [...reads, checks, snapshots]) r.refresh();
-		catalog.refresh();
 	}
 </script>
 

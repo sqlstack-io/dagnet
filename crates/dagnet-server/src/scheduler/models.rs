@@ -444,6 +444,9 @@ pub struct AssetNode {
     /// Its definition's fingerprint in this snapshot; a state built from another fingerprint is out of date.
     #[serde(default)]
     pub definition_hash: String,
+    /// A check's severity, `error` or `warn`; null for an asset.
+    #[serde(default)]
+    pub severity: Option<String>,
 }
 
 /// A column an asset's declaration names.
@@ -487,6 +490,9 @@ pub struct DecidedNode {
     pub node_key: String,
     #[serde(flatten)]
     pub state: AssetNodeState,
+    /// The check's latest outcomes, oldest first and this one last; only the list of every check's newest result fills it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recent_outcomes: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

@@ -194,7 +194,7 @@
 			{:else if t === 'code'}
 				<div class="p-5">
 					{#if code.data}
-						<CodePreview file={codeFile(code.data)} code={code.data.source} firstLine={code.data.line} maxLines={200} />
+						<CodePreview file={codeFile(code.data)} code={code.data.source} firstLine={code.data.line} maxLines={code.data.end_line - code.data.line + 1} />
 					{:else if code.data === null}
 						<p class="muted">This snapshot published no source for <code>{n.path}</code>; publish again to show it.</p>
 					{/if}

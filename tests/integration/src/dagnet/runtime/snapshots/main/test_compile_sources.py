@@ -31,6 +31,13 @@ PEAK_BYTES: int = 40 * 1024 * 1024
             assets_per_file=1,
             expected_last_lines={"path": "python/nodes/many_1.py", "line": 4, "end_line": 6},
         ),
+        SourcesCase(
+            "a file ending its lines with a lone carriage return",
+            files=1,
+            assets_per_file=3,
+            expected_last_lines={"path": "python/nodes/many_0.py", "line": 12, "end_line": 14},
+            newline="\r",
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -48,7 +55,9 @@ def test_given_files_declaring_assets_when_compiled_then_each_file_text_is_sent_
             f"\n@asset()\ndef many_{file}_{i}(ctx):\n    return {i}\n"
             for i in range(test_case.assets_per_file)
         )
-        (tmp_path / f"python/nodes/many_{file}.py").write_text(texts[f"python/nodes/many_{file}.py"])
+        (tmp_path / f"python/nodes/many_{file}.py").write_bytes(
+            texts[f"python/nodes/many_{file}.py"].replace("\n", test_case.newline).encode()
+        )
     monkeypatch.chdir(tmp_path)
     # A compile runs in a fresh project interpreter; here each case must not reuse the last one's modules.
     for name in ["python", "python.nodes", *(f"python.nodes.many_{file}" for file in range(test_case.files))]:

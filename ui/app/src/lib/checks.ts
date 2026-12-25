@@ -7,7 +7,13 @@ type Wire = components['schemas'];
 type Scope = { locationId: string; target: string };
 
 /** An asset check as the list shows it: the assets it reads besides the shared row. */
-export type AssetCheck = CheckRow & { checks: string[]; /** The keys of the nodes it reads. */ reads: string[] };
+export type AssetCheck = CheckRow & {
+	checks: string[];
+	/** The keys of the nodes it reads. */
+	reads: string[];
+	/** `error` or `warn`, as the check declares it. */
+	severity: string;
+};
 
 
 const base = (scope: Scope) => `/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}`;
@@ -48,7 +54,8 @@ export async function listChecks(scope: Scope): Promise<AssetCheck[]> {
 				definition: null,
 				evaluationMode: 'violations' as const,
 				latest: result ? evaluation(result) : null,
-				recentOutcomes: null,
+				recentOutcomes: result?.recent_outcomes?.length ? result.recent_outcomes.map(outcomeOf) : null,
+				severity: n.severity ?? 'error',
 				checks: n.depends_on.map(bareName),
 				reads: n.depends_on
 			};
