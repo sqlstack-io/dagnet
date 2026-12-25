@@ -13,3 +13,14 @@ export function sortFolders(groups: readonly GroupStatus[]): GroupStatus[] {
 		(a, b) => b.failed - a.failed || b.changed - a.changed || b.behind - a.behind || b.total - a.total || a.group.localeCompare(b.group)
 	);
 }
+
+/** Folders the Overview's Build status card shows at most; the catalog's folder view lists them all. */
+export const FOLDER_ROWS = 8;
+
+/**
+ * The Overview card's folders: at most `limit`, most urgent first, however many need attention (the
+ * catalog's folder view lists them all), with how many there are and how many need attention.
+ */
+export function cappedFolders(groups: readonly GroupStatus[], limit = FOLDER_ROWS): { rows: GroupStatus[]; total: number; attention: number } {
+	return { rows: sortFolders(groups).slice(0, limit), total: groups.length, attention: groups.filter(needsAttention).length };
+}
