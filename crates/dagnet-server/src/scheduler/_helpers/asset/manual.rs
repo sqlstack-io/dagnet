@@ -239,7 +239,6 @@ pub(crate) fn decode_asset_nodes(rows: Vec<Row>) -> Result<Vec<AssetNode>, Contr
             tags: strings("tags"),
             path: text("path"),
             description: text("description"),
-            // A declaration this release can't read leaves the node listed without its columns.
             columns: serde_json::from_value(definition["columns"].clone()).unwrap_or_default(),
             column_lineage: serde_json::from_value(definition["column_lineage"].clone()).unwrap_or_default(),
             key,

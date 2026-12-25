@@ -435,7 +435,7 @@ pub struct AssetNode {
     pub path: Option<String>,
     #[serde(default)]
     pub description: Option<String>,
-    /// The columns its declaration names; empty when it names none.
+    /// The columns its declaration names; empty when it names none, or names them in a shape this release can't read.
     #[serde(default)]
     pub columns: Vec<DeclaredColumn>,
     /// Each declared column's upstream columns, as the declaration states them; not derived from its code.
