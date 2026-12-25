@@ -23,6 +23,7 @@
 		width = $bindable(),
 		onresized,
 		detail,
+		after,
 		drawer
 	}: {
 		/** Whether the panel shows; the host's drawer stays open without it. */
@@ -47,6 +48,8 @@
 		onresized: () => void;
 		/** The selected node's facts, between its header and its dependencies. */
 		detail: Snippet<[string]>;
+		/** The selected node's facts below its dependencies, such as SQLBuild's Definition. */
+		after?: Snippet<[string]>;
 		drawer?: Snippet;
 	} = $props();
 
@@ -135,6 +138,7 @@
 				</div>
 			</div>
 		</InspectorSection>
+		{@render after?.(primarySlug)}
 		{/if}
 	</div>
 </aside>
