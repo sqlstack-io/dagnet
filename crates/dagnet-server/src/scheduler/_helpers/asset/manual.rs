@@ -10,8 +10,10 @@ use crate::api::models::DefaultRole;
 use crate::declarations::models::JobDefinition;
 use crate::runs::main::history::record_authored::record_authored;
 use crate::runs::models::RunKind;
+use crate::runs::types::RunHost;
 use crate::scheduler::constants::{CHECK_KIND, MANUAL_JOB_AUDIT_TAG};
-use crate::scheduler::models::{AssetJobRunRequest, AssetNode, AssetRun};
+use crate::scheduler::models::{AssetJobRunRequest, AssetNode, AssetRun, AssetRunHost};
+use dagnet_planner::plan::models::JobNodes;
 
 /// A requested job's or group's snapshot ID and which of the two it is, its definition and the nodes its run builds.
 pub(crate) type RequestedJob = (
@@ -158,9 +160,6 @@ pub(crate) fn narrow(
     Ok(selection)
 }
 
-/// Each job's and group's nodes by bare name, by job name, which `job:<name>` selects.
-pub(crate) type JobNodes = HashMap<String, HashSet<String>>;
-
 /// The assets and checks of `nodes` that `select` (or everything) less `exclude` picks, in build order, as `dgn build` resolves them, with `job:<name>` resolved over `jobs`.
 pub(crate) fn selected_nodes<'a>(
     (nodes, jobs): (&'a [AssetNode], &JobNodes),
@@ -195,28 +194,28 @@ pub(crate) fn selected_nodes<'a>(
         .collect())
 }
 
-/// The nodes each job and group of one snapshot builds, by bare name, by job name.
+/// The nodes each job and job group of one snapshot builds, by bare name, from the definitions it published, so a named snapshot's jobs resolve too.
 pub(crate) async fn job_nodes(
     transaction: ControlTransaction,
     snapshot_id: Uuid,
 ) -> Result<(ControlTransaction, JobNodes), ControlError> {
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT job_key, definition_json FROM {prefix}jobs WHERE snapshot_id=$1 AND kind IN ('job','group')",
-        vec![Parameter::Id(snapshot_id)],
-    )
-    .await?;
-    let mut jobs = JobNodes::new();
-    for row in rows {
-        let job: JobDefinition<serde_json::Value> =
-            serde_json::from_value(row["definition_json"].clone())
-                .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        let name = row["job_key"].as_str().unwrap_or_default().to_owned();
-        jobs.insert(
-            name,
-            job.selection.iter().map(|key| bare_name(key)).collect(),
-        );
-    }
+    let (transaction, definitions) =
+        <AssetRunHost as RunHost>::definitions(transaction, snapshot_id).await?;
+    let names = |selection: &BTreeSet<String>| -> HashSet<String> {
+        selection.iter().map(|key| bare_name(key)).collect()
+    };
+    let jobs = JobNodes {
+        jobs: definitions
+            .jobs
+            .iter()
+            .map(|(name, job)| (name.clone(), names(&job.selection)))
+            .collect(),
+        job_groups: definitions
+            .job_groups
+            .iter()
+            .map(|(name, group)| (name.clone(), names(&group.job.selection)))
+            .collect(),
+    };
     Ok((transaction, jobs))
 }
 

@@ -15,7 +15,7 @@ pub(crate) fn asset_order(
     dagnet_planner::plan::main::asset_order::asset_order(
         parents,
         tags,
-        (checks, &HashMap::new()),
+        (checks, &dagnet_planner::plan::models::JobNodes::default()),
         selectors,
     )
     .map_err(PyValueError::new_err)

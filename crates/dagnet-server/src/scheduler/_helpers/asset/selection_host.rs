@@ -8,10 +8,11 @@ use uuid::Uuid;
 use crate::runs::models::{SelectionProblem, SelectionVariables, VocabularyEntry};
 use crate::runs::types::{Evaluated, PastRunsFound, SelectionHost};
 use crate::scheduler::_helpers::asset::manual::{
-    JobNodes, asset_nodes, bare_name, job_nodes, selected_nodes,
+    asset_nodes, bare_name, job_nodes, selected_nodes,
 };
 use crate::scheduler::constants::{ASSET_KIND, CHECK_KIND};
 use crate::scheduler::models::{AssetNode, AssetRunHost, AssetVocabulary};
+use dagnet_planner::plan::models::JobNodes;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 

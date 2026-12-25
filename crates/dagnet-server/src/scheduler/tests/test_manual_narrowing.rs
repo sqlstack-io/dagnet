@@ -27,13 +27,16 @@ fn given_selectors_on_a_manual_run_when_the_server_narrows_the_job_then_it_keeps
         .into_iter()
         .map(str::to_owned)
         .collect();
-    let jobs = std::collections::HashMap::from([(
-        "nightly".to_owned(),
-        ["raw", "orders", "counted"]
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
-    )]);
+    let jobs = dagnet_planner::plan::models::JobNodes {
+        jobs: std::collections::HashMap::from([(
+            "nightly".to_owned(),
+            ["raw", "orders", "counted"]
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        )]),
+        job_groups: std::collections::HashMap::new(),
+    };
     let test_cases = [
         ManualNarrowingTestCase {
             description: "a job selector intersected with a kind keeps that job's assets, with the checks they feed",

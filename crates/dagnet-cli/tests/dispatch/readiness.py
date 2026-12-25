@@ -433,6 +433,8 @@ scheduler_event_days = 30
         snapshot_id = everything["snapshot_id"]
         assert read("/selection?select=orders&exclude=counted")["keys"] == ["asset:orders"]
         assert read("/selection?select=job:orders_job,kind:check")["keys"] == ["check:counted"]
+        assert read("/selection?select=job_group:nightly_job_group")["keys"] == ["asset:orders", "check:counted"]
+        assert read("/selection?select=job:nightly_job_group")["error"]["message"] == "Unknown asset selector: job:nightly_job_group"
         assert read("/selection?select=tag:daily&limit=1") == {
             "snapshot_id": snapshot_id,
             "count": 2,
@@ -1015,6 +1017,11 @@ scheduler_event_days = 30
             "SELECT MAX(generation) FROM dgn_publications WHERE name='my_branch'"
         ).fetchone()[0], plan
         assert plan["selection"] == ["asset:orders", "asset:returns"], plan
+        named = launch(
+            {**manual, "run_id": str(uuid4()), "snapshot": "my_branch", "select": ["job:orders_job,kind:asset"], "exclude": []},
+            "/api/control/runs/plan",
+        )
+        assert named[0] == 200 and named[1]["selection"] == ["asset:orders", "asset:returns", "check:counted"], named
         assert plan["joins"] == newest["run_id"], plan
         config.write_text(launched)
         stop(server)
