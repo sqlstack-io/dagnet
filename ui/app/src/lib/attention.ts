@@ -21,7 +21,9 @@ export type AttentionItem =
 	| { kind: 'problem'; problem: Problem; condition: AttentionCondition }
 	| { kind: 'lost_runs'; blocks: LostRunBlock[]; condition: AttentionCondition }
 	/** A running trigger whose newest tick failed; it leaves the list with the next good tick. */
-	| { kind: 'trigger_failing'; trigger: Trigger & { lastTick: NonNullable<Trigger['lastTick']> }; condition: AttentionCondition };
+	| { kind: 'trigger_failing'; trigger: Trigger & { lastTick: NonNullable<Trigger['lastTick']> }; condition: AttentionCondition }
+	/** Built nodes whose definition changed since, or that an upstream was built after; it grows worse as either count grows. */
+	| { kind: 'stale_models'; changed: string[]; behind: string[]; condition: AttentionCondition };
 
 /** What a problem is, as an alert's title names it. */
 const PROBLEM_TITLE: Record<Problem['kind'], string> = {
@@ -47,12 +49,45 @@ const lostCondition = (blocks: readonly LostRunBlock[]): FoundCondition => {
 	const runs = [...new Set(blocks.map((b) => b.runId))].sort();
 	return { key: 'lost_runs', noun: 'lost run', shape: boundedShape({ members: runs }) };
 };
+const staleCondition = (changed: readonly string[], behind: readonly string[]): FoundCondition => ({
+	key: 'stale_models',
+	noun: 'node',
+	shape: { counts: { changed: new Set(changed).size, behind: new Set(behind).size } }
+});
+/** How many out-of-date nodes the alert names before it counts the rest. */
+const STALE_NAMES_SHOWN = 3;
+const shortName = (key: string) => key.slice(key.indexOf(':') + 1);
+const andList = (parts: string[]) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`);
+
+/** What the out-of-date alert says: how many changed and how many more are behind, naming the first few. */
+export function staleSentence(changed: readonly string[], behind: readonly string[]): string {
+	const changedSet = new Set(changed);
+	const onlyBehind = new Set(behind.filter((key) => !changedSet.has(key))).size;
+	const all = [...new Set([...changed, ...behind])].map(shortName);
+	const parts = [
+		changedSet.size ? `${changedSet.size} changed since ${changedSet.size === 1 ? 'its' : 'their'} last build` : '',
+		onlyBehind ? `${onlyBehind}${changedSet.size ? ' more' : ''} ${onlyBehind === 1 ? 'is' : 'are'} behind an upstream rebuild` : ''
+	].filter(Boolean);
+	const counts = parts.join(', and ');
+	if (all.length <= STALE_NAMES_SHOWN) return `${counts}: ${andList(all)}.`;
+	return `${counts}. Including ${all.slice(0, STALE_NAMES_SHOWN).join(', ')} and ${all.length - STALE_NAMES_SHOWN} more.`;
+}
+
 /** Held until the trigger's ticks succeed again, which clears it; each further failed tick is the same condition. */
 const triggerCondition = (t: Trigger): FoundCondition => ({ key: `trigger:${t.id}`, noun: 'failed tick', shape: {} });
 
 /** The items `dgn server`'s reads hold, each condition with its acknowledgement. Top-level runs only. */
 export function attentionItems(
-	reads: { runs: readonly Run[]; runAcks: ReadonlyMap<string, RunAcknowledgement>; problems: readonly Problem[]; lost: readonly LostRunBlock[]; triggers: readonly Trigger[]; acknowledgements: readonly AttentionAcknowledgement[] },
+	reads: {
+		runs: readonly Run[];
+		runAcks: ReadonlyMap<string, RunAcknowledgement>;
+		problems: readonly Problem[];
+		lost: readonly LostRunBlock[];
+		triggers: readonly Trigger[];
+		/** The catalog's changed and behind nodes. */
+		stale: { changed: string[]; behind: string[] };
+		acknowledgements: readonly AttentionAcknowledgement[];
+	},
 	now: number
 ): AttentionItem[] {
 	const items: AttentionItem[] = [];
@@ -69,6 +104,8 @@ export function attentionItems(
 		if (trigger.state !== 'running' || tick?.outcome !== 'failed') continue;
 		items.push({ kind: 'trigger_failing', trigger: { ...trigger, lastTick: tick }, condition: conditionState(triggerCondition(trigger), reads.acknowledgements, now) });
 	}
+	const { changed, behind } = reads.stale;
+	if (changed.length || behind.length) items.push({ kind: 'stale_models', changed, behind, condition: conditionState(staleCondition(changed, behind), reads.acknowledgements, now) });
 	return items;
 }
 
@@ -77,11 +114,11 @@ export const presentConditions = (items: readonly AttentionItem[]) => new Set(it
 
 /**
  * Whether this Overview sees a condition in full, so its absence means it cleared: the server-wide scheduler and
- * this target's own problems, its lost runs and its triggers. Other targets' problems reach only those who may view
+ * this target's own problems, its lost runs, its out-of-date nodes and its triggers. Other targets' problems reach only those who may view
  * them, so their absence here says nothing.
  */
 export const visibleCondition = (key: string, locationKey: string) =>
-	key === 'lost_runs' || key.startsWith('trigger:') || key.startsWith('event:scheduler_no_leader::') || new RegExp(`^event:[a-z_]+:${locationKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:`).test(key);
+	key === 'lost_runs' || key === 'stale_models' || key.startsWith('trigger:') || key.startsWith('event:scheduler_no_leader::') || new RegExp(`^event:[a-z_]+:${locationKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:`).test(key);
 
 /** Whether an item is acknowledged now: a run by its own mark, a condition while its acknowledgement holds. */
 export function acknowledgementOf(item: AttentionItem): { by: string; at: string; until?: string | null } | null {
@@ -140,6 +177,19 @@ export function attentionView(item: AttentionItem, now: number): AttentionView {
 				since: formatAgo(item.blocks.reduce((a, b) => (a < b.lostAt ? a : b.lostAt), item.blocks[0].lostAt), now),
 				href: '/maintenance',
 				action: 'View claims',
+				consequences: []
+			};
+		}
+		case 'stale_models': {
+			const all = new Set([...item.changed, ...item.behind]).size;
+			return {
+				key: 'stale',
+				tone: 'stale',
+				title: `${plural(all, 'node')} out of date`,
+				detail: staleSentence(item.changed, item.behind),
+				since: '',
+				href: '/catalog?stale=1',
+				action: 'View in catalog',
 				consequences: []
 			};
 		}

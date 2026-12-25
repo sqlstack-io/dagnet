@@ -1490,6 +1490,8 @@ export interface components {
             };
             /** @description The columns its declaration names; empty when it names none, or names them in a shape this release can't read. */
             columns?: components["schemas"]["DeclaredColumn"][];
+            /** @description Its definition's fingerprint in this snapshot; a state built from another fingerprint is out of date. */
+            definition_hash?: string;
             /** @description Its upstream node keys. */
             depends_on: string[];
             description?: string | null;
@@ -1514,6 +1516,8 @@ export interface components {
         };
         /** @description An asset's or check's latest success or failure on the target; a node with neither has no state. */
         AssetNodeState: {
+            /** @description The node's definition fingerprint in the snapshot its run built; null when that snapshot no longer lists it. */
+            definition_hash?: string | null;
             /** Format: date-time */
             ended_at?: string | null;
             /** Format: uuid */
@@ -2461,6 +2465,8 @@ export interface components {
             snapshot_id?: string | null;
             states: {
                 [key: string]: {
+                    /** @description The node's definition fingerprint in the snapshot its run built; null when that snapshot no longer lists it. */
+                    definition_hash?: string | null;
                     /** Format: date-time */
                     ended_at?: string | null;
                     /** Format: uuid */

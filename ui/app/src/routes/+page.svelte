@@ -21,6 +21,7 @@
 	import { listTriggers } from '$lib/jobs';
 	import { listLostRuns } from '$lib/lost-runs';
 	import { useNow } from '$lib/now.svelte';
+	import { readTimeline } from '$lib/timeline';
 	import { acknowledgeCondition, acknowledgeRun, readConditionAcknowledgements, readRecentRuns, readRunAcknowledgements } from '$lib/overview';
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
@@ -37,6 +38,13 @@
 		return load(at).then((data) => ({ at, data }));
 	};
 	const catalog = useCatalog();
+	/** The catalog's out-of-date nodes: changed since their last build, and behind an upstream built after them. */
+	const staleKeys = $derived.by(() => {
+		const nodes = catalog.data ?? [];
+		const keys = (reason: string) => nodes.filter((n) => n.stale?.some((r) => r.reason === reason)).map((n) => n.key);
+		return { changed: keys('changed'), behind: keys('behind') };
+	});
+	const staleCount = $derived(new Set([...staleKeys.changed, ...staleKeys.behind]).size);
 	const checks = createResource(listChecks, ['snapshot', 'runs']);
 	const runs = createResource(readRecentRuns, ['runs']);
 	const runAcks = createResource(readRunAcknowledgements, ['runs']);
@@ -46,7 +54,7 @@
 	const triggers = createResource((scope) => timed(() => listTriggers(scope)), ['ticks', 'snapshot']);
 	const snapshots = createResource(listSnapshots, ['snapshot']);
 
-	const reads = [runs, runAcks, conditions, problems, lost, triggers];
+	const reads = [runs, runAcks, conditions, problems, lost, triggers, catalog];
 	const error = $derived(reads.find((r) => r.error)?.error ?? null);
 	const loaded = $derived(reads.every((r) => r.data !== undefined));
 	const items = $derived(
@@ -58,6 +66,7 @@
 						problems: problems.data!.data,
 						lost: lost.data!.data,
 						triggers: triggers.data!.data,
+						stale: staleKeys,
 						acknowledgements: conditions.data!.acknowledgements
 					},
 					now.value
@@ -65,6 +74,7 @@
 			: []
 	);
 	const viewed = $derived(attentionViews(items, now.value));
+	const staleListed = $derived(items.some((item) => item.kind === 'stale_models' && !acknowledgementOf(item)));
 
 	// Acknowledged or undone here, and saved, while the reads come back: the item moves at once.
 	let settling = $state<ReadonlyMap<string, boolean>>(new Map());
@@ -214,16 +224,19 @@
 	{acknowledging}
 	{acknowledgeError}
 	onacknowledge={acknowledge}
-	metricColumns={3}
+	metricColumns={4}
 	{folders}
 	{deployRows}
 	changeLine={(change) => nodeChangeGroups(change.nodes).map((g) => `${g.count} ${g.op} ${g.noun}`).join(', ')}
-	timeline={null}
+	timeline={readTimeline}
 >
 	{#snippet facts()}
-		{#if checkCounts.failing}
-			<div class="health-facts"><a class="fact-link" href={to(FAILING_CHECKS_HREF)}><i class="status-dot error"></i><b>{checkCounts.failing}</b> failing {noun(checkCounts.failing, 'check')}</a></div>
-		{/if}
+		<div class="health-facts">
+			<!-- The out-of-date alert already counts these. -->
+			{#if staleKeys.changed.length && !staleListed}<span><i class="status-dot stale"></i><b>{staleKeys.changed.length}</b> changed</span>{/if}
+			{#if staleKeys.behind.length && !staleListed}<span><i class="status-dot behind"></i><b>{staleKeys.behind.length}</b> behind</span>{/if}
+			{#if checkCounts.failing}<a class="fact-link" href={to(FAILING_CHECKS_HREF)}><i class="status-dot error"></i><b>{checkCounts.failing}</b> failing {noun(checkCounts.failing, 'check')}</a>{/if}
+		</div>
 	{/snippet}
 	{#snippet metrics()}
 		<div class="metric">
@@ -240,6 +253,11 @@
 			<span class="metric-label">Checks passing</span>
 			<div><strong>{checkCounts.passing}</strong><small>of {checkCounts.total}</small></div>
 			<span class:warning-note={checkCounts.warning + checkCounts.failing > 0}>{#if checkCounts.failing}<a class="metric-link" href={to(FAILING_CHECKS_HREF)}>{checkCounts.failing} failing</a>{:else}0 failing{/if} · {checkCounts.warning} warning</span>
+		</div>
+		<div class="metric">
+			<span class="metric-label">Stale</span>
+			<div><strong class="stale-value">{staleCount}</strong><small>nodes</small></div>
+			<span>{staleKeys.changed.length} changed · {staleKeys.behind.length} behind</span>
 		</div>
 	{/snippet}
 </OverviewView>

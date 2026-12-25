@@ -237,7 +237,7 @@ pub(crate) async fn asset_node_rows(
     query(
         transaction,
         &format!(
-            "SELECT n.node_key, n.node_kind, {body} AS body FROM {{prefix}}snapshot_nodes n \
+            "SELECT n.node_key, n.node_kind, n.node_hash, {body} AS body FROM {{prefix}}snapshot_nodes n \
              JOIN {{prefix}}node_definitions d ON d.node_hash=n.node_hash \
              WHERE n.snapshot_id=$1 AND n.node_kind IN ('asset','check')"
         ),
@@ -273,6 +273,7 @@ pub(crate) fn decode_asset_nodes(rows: Vec<Row>) -> Result<Vec<AssetNode>, Contr
             columns: serde_json::from_value(definition["columns"].clone()).unwrap_or_default(),
             column_lineage: serde_json::from_value(definition["column_lineage"].clone())
                 .unwrap_or_default(),
+            definition_hash: row["node_hash"].as_str().unwrap_or_default().to_owned(),
             key,
         });
     }

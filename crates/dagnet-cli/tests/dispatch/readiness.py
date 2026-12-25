@@ -396,6 +396,11 @@ scheduler_event_days = 30
         assert {
             key: (state["status"], state["run_id"]) for key, state in node_states["states"].items()
         } == {"asset:orders": ("success", run_id), "check:counted": ("success", run_id)}, node_states
+        # Each state names the definition its run built, which the served snapshot still holds.
+        assert {key: state["definition_hash"] for key, state in node_states["states"].items()} == {
+            key: listed_nodes[key]["definition_hash"] for key in ("asset:orders", "check:counted")
+        }, (node_states, listed_nodes)
+        assert all(len(node["definition_hash"]) == 64 for node in listed_nodes.values()), listed_nodes
         for path in ("nodes", "node-states"):
             assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
         with urlopen(Request(base + "/checks", headers=headers), timeout=5) as reply:

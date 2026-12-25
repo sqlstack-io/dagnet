@@ -3,6 +3,7 @@
 import BoxIcon from '@lucide/svelte/icons/box';
 import SendIcon from '@lucide/svelte/icons/send';
 import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
+import { staleReasons, staleStatus } from '@sqlstack/dagnet-ui/catalog/staleness';
 import type { CatalogNode, NodeBuildStatus } from '@sqlstack/dagnet-ui/catalog/types';
 import type { CatalogVocabulary } from '@sqlstack/dagnet-ui/catalog/vocabulary';
 import type { NodeOutcome } from '@sqlstack/dagnet-ui/runs';
@@ -61,11 +62,14 @@ function statusOf(state: Wire['AssetNodeState'] | undefined): { status: NodeBuil
 
 /** The nodes and their newest outcomes as catalog nodes, sorted by name. */
 export function toCatalogNodes(nodes: readonly Wire['AssetNode'][], states: Readonly<Record<string, Wire['AssetNodeState']>>): AssetCatalogNode[] {
+	const stale = staleReasons(nodes, states);
 	return nodes
 		.map((n) => {
 			const kind = kindOf(n.key);
 			const state = states[n.key];
-			const { status, outcome } = statusOf(state);
+			const reasons = stale.get(n.key) ?? [];
+			const { status: built, outcome } = statusOf(state);
+			const status: NodeBuildStatus = built === 'current' ? staleStatus(reasons) : built;
 			return {
 				key: n.key,
 				kind,
@@ -79,7 +83,7 @@ export function toCatalogNodes(nodes: readonly Wire['AssetNode'][], states: Read
 				upstream: n.depends_on,
 				columnCount: n.columns?.length ?? 0,
 				lastOutcome: outcome,
-				stale: null,
+				stale: reasons,
 				sourceFreshness: null,
 				checks: null,
 				status,

@@ -29,9 +29,11 @@ const CHECK_HISTORY: &str = "SELECT n.node_key, n.status, n.run_id, n.ended_at, 
     WHERE r.location_id=$1 AND r.target=$2 AND n.node_key=$3 AND n.finished_storage_id IS NOT NULL \
     AND n.status IN ('success', 'failed') ORDER BY n.finished_storage_id DESC LIMIT $4";
 
-/// The target's successes and failures recorded after `$3`, in the order they were recorded.
-const DECIDED_NODES: &str = "SELECT n.node_key, n.status, n.run_id, n.ended_at, n.finished_storage_id AS storage_id \
+/// The target's successes and failures recorded after `$3`, in the order they were recorded, each with the definition its run built.
+const DECIDED_NODES: &str = "SELECT n.node_key, n.status, n.run_id, n.ended_at, n.finished_storage_id AS storage_id, \
+    s.node_hash AS definition_hash \
     FROM {prefix}run_nodes n JOIN {prefix}runs r ON r.run_id=n.run_id \
+    LEFT JOIN {prefix}snapshot_nodes s ON s.snapshot_id=r.snapshot_id AND s.node_key=n.node_key \
     WHERE r.location_id=$1 AND r.target=$2 AND n.finished_storage_id>$3 \
     AND n.status IN ('success', 'failed') ORDER BY n.finished_storage_id";
 

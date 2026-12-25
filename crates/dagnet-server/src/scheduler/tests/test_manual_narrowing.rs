@@ -16,6 +16,7 @@ fn given_selectors_on_a_manual_run_when_the_server_narrows_the_job_then_it_keeps
         description: None,
         columns: Vec::new(),
         column_lineage: std::collections::BTreeMap::new(),
+        definition_hash: String::new(),
     };
     let nodes = [
         node("asset:raw", &[], &["daily"]),

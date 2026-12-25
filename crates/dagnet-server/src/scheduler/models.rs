@@ -441,6 +441,9 @@ pub struct AssetNode {
     /// Each declared column's upstream columns, as the declaration states them; not derived from its code.
     #[serde(default)]
     pub column_lineage: BTreeMap<String, Vec<ColumnRef>>,
+    /// Its definition's fingerprint in this snapshot; a state built from another fingerprint is out of date.
+    #[serde(default)]
+    pub definition_hash: String,
 }
 
 /// A column an asset's declaration names.
@@ -469,6 +472,9 @@ pub struct AssetNodeState {
     pub status: String,
     pub run_id: Uuid,
     pub ended_at: Option<DateTime<Utc>>,
+    /// The node's definition fingerprint in the snapshot its run built; null when that snapshot no longer lists it.
+    #[serde(default)]
+    pub definition_hash: Option<String>,
     /// Where in the event log the outcome was recorded; a later read starts after the newest one held.
     #[serde(default, skip_serializing)]
     #[schema(ignore)]
