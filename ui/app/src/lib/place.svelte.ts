@@ -12,6 +12,11 @@ class Place {
 	/** The scope the run reads take; `dgn server` serves one target per location. */
 	readonly scope = $derived(this.current ? { locationId: this.current.location_id, target: this.current.target } : null);
 
+	/** Whether the person may take `action` here: held outside any one location, or at the chosen one. Each request still checks its own access. */
+	can(action: string): boolean {
+		return [...(person.bootstrap?.access.actions ?? []), ...(this.current?.actions ?? [])].includes(action as never);
+	}
+
 	choose(locationId: string) {
 		this.#chosen = locationId;
 		localStorage.setItem(KEY, locationId);

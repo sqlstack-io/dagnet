@@ -15,6 +15,7 @@
 		"./access": "./src/access.ts",
 		"./people": "./src/people.ts",
 		"./audit": "./src/audit.ts",
+		"./roles": "./src/roles.ts",
 		"./health": "./src/health.ts",
 		"./health.svelte": "./src/health.svelte.ts",
 		"./scheduler": "./src/scheduler.ts",

@@ -1,3 +1,4 @@
+import type { components } from './schema';
 import type { RunRef } from './run-status';
 
 /** One discovered set of the current snapshot, as `readDiscovered` reads it back, with the nodes its items became. */
@@ -65,4 +66,21 @@ export function itemOf(sets: DiscoveredSet[], key: string): { set: DiscoveredSet
 		if (item) return { set, item };
 	}
 	return null;
+}
+
+/** A discovered set as the server reads it back; a set that never fetched has no times, digest or error. */
+export function toDiscoveredSet(wire: components['schemas']['DiscoveredSetReadback']): DiscoveredSet {
+	return {
+		name: wire.name,
+		status: wire.status,
+		items: wire.items,
+		fetchedAt: wire.fetched_at ?? null,
+		lastGoodAt: wire.last_good_at ?? null,
+		digest: wire.digest ?? null,
+		error: wire.error ?? null,
+		checkEverySeconds: wire.check_every_seconds ?? null,
+		tags: wire.tags,
+		assets: wire.assets,
+		nodes: wire.nodes.map((n) => ({ key: n.key, asset: n.asset, step: n.step, args: n.args }))
+	};
 }

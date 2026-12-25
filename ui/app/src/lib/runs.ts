@@ -15,7 +15,12 @@ type Scope = { locationId: string; target: string };
 const windows = new Map<string, RunListingWire[]>();
 
 export async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
-	const response = await fetch(`/api/control${path}`, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal });
+	return readAt(`/api/control${path}`, signal);
+}
+
+/** A read of any of the server's JSON routes, such as `/api/admin/...`, by its full path. */
+export async function readAt<T>(url: string, signal?: AbortSignal): Promise<T> {
+	const response = await fetch(url, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal });
 	if (response.status === 401) person.sessionEnded();
 	if (!response.ok) throw new ApiError((await response.text()) || response.statusText, response.status);
 	return (await response.json()) as T;
