@@ -24,4 +24,14 @@ describe('which selected runs a bulk action applies to', () => {
 		expect([missingFor('rerun', holds('run.rerun')), missingFor('from_failure', holds('run.adhoc'))]).toEqual([null, null]);
 		expect(eligibleIds('rerun', rows, holds('run.cancel'))).toEqual([]);
 	});
+
+	// A rerun from failure is a plain build, which never rewrites history, so either permission covers it.
+	it.each([
+		['run.rerun alone', ['run.rerun'], ['rewrote']],
+		['run.adhoc alone', ['run.adhoc'], ['rewrote']],
+		['neither', ['view'], []]
+	] as const)('reruns a run that rewrote history from failure with %s', (_, held, expected) => {
+		const rewrote = { ...row('rewrote', 'failed', 1), run: { id: 'rewrote', status: 'failed', rewriteHistory: true } } as unknown as RunRow;
+		expect(eligibleIds('from_failure', [rewrote], holds(...held))).toEqual(expected);
+	});
 });
