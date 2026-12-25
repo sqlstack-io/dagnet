@@ -93,6 +93,10 @@ where
             "/api/admin/server",
             get(crate::api::_helpers::transport::settings::server::<A, F>),
         )
+        .route(
+            "/api/admin/artifact-stores",
+            get(crate::api::_helpers::transport::settings::artifact_stores::<A>),
+        )
         .route("/api/health/details", get(details::<A>))
         .route("/api/control/audit", get(read::<A>))
 }

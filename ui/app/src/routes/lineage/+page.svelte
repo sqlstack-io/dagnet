@@ -5,7 +5,6 @@
 	import Topbar from '$lib/components/app-topbar.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import PlayIcon from '@lucide/svelte/icons/play';
-	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import { PRODUCT, to } from '$lib/app';
 	import { useCatalog, VOCABULARY } from '$lib/catalog';
 	import NodeFacts from '$lib/node-facts.svelte';
@@ -29,7 +28,6 @@
 <LineageView {host}>
 	{#snippet topbar(selection)}
 		<Topbar title="Lineage">
-			<Button variant="ghost" size="icon-bar" onclick={() => catalog.refresh()} title="Read the catalog again" aria-label="Refresh"><RefreshCwIcon /></Button>
 			<span title={refusal ?? 'Open the plan for what the selection bar selects'}>
 				<Button size="bar" variant="default" disabled={refusal !== null} onclick={() => goto(to(planHref(selection)))}><PlayIcon class="size-3.5 fill-current stroke-none" />Execute</Button>
 			</span>

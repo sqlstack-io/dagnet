@@ -107,10 +107,11 @@ export const LOG_TAB: LogTabHost<DagLine> = {
 	to,
 	clock,
 	outputHref: (runId, nodeKey) => to(outputHref(runId, nodeKey)),
-	kindOf: (e) => (e.category === 'nodes' ? 'node' : e.category === 'output' ? 'log' : 'run'),
+	// As SQLBuild names them: a node's outcome, the run's own events, and printed output.
+	kindOf: (e) => (e.category === 'nodes' ? 'node' : e.category === 'output' ? 'output' : 'run'),
 	outcomeOf: (e) => e.node?.status ?? e.outcome ?? null,
 	outcomes: ['success', 'failed', 'skipped', 'running'],
-	kindsHint: 'node, run, log',
+	kindsHint: 'node, run, output',
 	outcomesHint: 'success, failed, skipped, running; a,b for either',
 	quick: [],
 	states: {

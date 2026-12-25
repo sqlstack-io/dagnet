@@ -12,7 +12,6 @@
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { noun } from '@sqlstack/ui-kit/counts';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
-	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import { PRODUCT, to } from '$lib/app';
 	import { acknowledgementOf, attentionItems, attentionViews, presentConditions, visibleCondition, type AttentionItem } from '$lib/attention';
 	import { listCatalog } from '$lib/catalog';
@@ -196,14 +195,9 @@
 	});
 	const deployRows = $derived(recentDeployRows(snapshots.data ?? []));
 
-	function refresh() {
-		for (const r of [...reads, checks, snapshots]) r.refresh();
-	}
 </script>
 
-<Topbar title="Overview" subject={place.current?.name}>
-	<Button variant="ghost" size="icon-bar" onclick={refresh} title="Read the overview again" aria-label="Refresh"><RefreshCwIcon /></Button>
-</Topbar>
+<Topbar title="Overview" subject={place.current?.name} />
 
 <OverviewView
 	{error}

@@ -6,7 +6,6 @@
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import ChoiceFilter from '@sqlstack/ui-kit/list/choice-filter.svelte';
 	import PlayIcon from '@lucide/svelte/icons/play';
-	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import { openRow, PRODUCT, to } from '$lib/app';
 	import { KIND_TABS, useCatalog, VOCABULARY, type AssetCatalogNode } from '$lib/catalog';
 	import { readDiscovered } from '$lib/discovered';
@@ -59,7 +58,6 @@
 <CatalogList {host}>
 	{#snippet topbar({ selection, shown, narrowed })}
 		<Topbar title="Catalog">
-			<Button variant="ghost" size="icon-bar" onclick={() => catalog.refresh()} title="Read the catalog again" aria-label="Refresh"><RefreshCwIcon /></Button>
 			<span title={refusal ?? 'Open the plan for the nodes listed'}>
 				<Button size="bar" variant="default" disabled={refusal !== null} onclick={() => goto(to(planHref(narrowed ? { select: shown.map((n) => n.key).join(' '), exclude: '' } : selection)))}
 					><PlayIcon class="size-3.5 fill-current stroke-none" />Execute{narrowed ? ` ${shown.length}` : ''}</Button

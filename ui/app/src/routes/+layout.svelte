@@ -18,6 +18,7 @@
 	import LayoutDashboardIcon from '@lucide/svelte/icons/layout-dashboard';
 	import ListIcon from '@lucide/svelte/icons/list';
 	import MapPinIcon from '@lucide/svelte/icons/map-pin';
+	import HardDriveIcon from '@lucide/svelte/icons/hard-drive';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import PuzzleIcon from '@lucide/svelte/icons/puzzle';
 	import ScrollTextIcon from '@lucide/svelte/icons/scroll-text';
@@ -85,6 +86,7 @@
 			section: 'Platform',
 			items: [
 				{ label: 'Locations', href: '/locations', icon: MapPinIcon, badge: { value: (c: Counts) => c.openProblems, tone: 'problems' as const } },
+				...(place.can('user.manage') ? [{ label: 'Artifact store', href: '/artifact-store', icon: HardDriveIcon }] : []),
 				{ label: 'Providers', href: '/providers', icon: PuzzleIcon },
 				{ label: 'Maintenance', href: '/maintenance', icon: WrenchIcon }
 			]

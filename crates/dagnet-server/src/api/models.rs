@@ -499,6 +499,7 @@ impl DevelopmentScope {
     crate::api::_helpers::transport::acknowledgements::attention_acknowledgements,
     crate::api::_helpers::transport::bootstrap::bootstrap,
     crate::api::_helpers::transport::settings::server,
+    crate::api::_helpers::transport::settings::artifact_stores,
     crate::api::_helpers::transport::changes::subscribe,
     crate::api::_helpers::transport::changes::subscribe_person,
     crate::api::_helpers::machine::output::output_batch,

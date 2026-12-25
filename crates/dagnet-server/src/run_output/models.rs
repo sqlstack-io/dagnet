@@ -523,3 +523,27 @@ pub enum FollowedOutput {
         page: OutputPage,
     },
 }
+
+/// Where a target's artifact store keeps published snapshots, as configured, and whether the server reached it just now; never its credentials.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ArtifactStoreSource {
+    /// The location target whose publications the store keeps.
+    pub target: String,
+    /// `file` for a local folder, `s3` for an S3 bucket.
+    pub kind: String,
+    /// `aws`, or the endpoint host of an S3-compatible service; null for a local folder.
+    pub cloud: Option<String>,
+    /// The S3 region the server signs requests for; null for a local folder.
+    pub region: Option<String>,
+    /// Null for a local folder.
+    pub bucket: Option<String>,
+    /// The key prefix inside the bucket, or the local folder's path.
+    pub prefix: String,
+    /// Whether listing the store's prefix answered within the probe's time limit.
+    pub reachable: bool,
+    /// Why the probe failed, as the store said it; null when it answered.
+    pub problem: Option<String>,
+    pub checked_at: chrono::DateTime<chrono::Utc>,
+    /// How long the probe took, in milliseconds.
+    pub check_ms: i64,
+}

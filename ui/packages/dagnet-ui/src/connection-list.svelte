@@ -18,14 +18,30 @@
 		bad: number;
 		fullAt: string | null;
 	};
-	let { all, resource, now, check, test, facts, history }: {
+	let {
+		all,
+		resource,
+		now,
+		check,
+		test,
+		facts,
+		history,
+		label = 'Connection',
+		noun = 'target',
+		searchPlaceholder = 'Search connections'
+	}: {
 		all: Row[];
 		resource: Resource<unknown>;
 		now: number;
 		check: Snippet<[C]>;
 		test: Snippet<[C]>;
 		facts: Snippet<[C]>;
-		history: Snippet<[C]>;
+		/** The State history sync column and section; without it the list has neither. */
+		history?: Snippet<[C]>;
+		/** The first column's heading, and what the toolbar counts. */
+		label?: string;
+		noun?: string;
+		searchPlaceholder?: string;
 	} = $props();
 
 	let query = $state('');
@@ -37,15 +53,15 @@
 	const isOpen = (c: Row) => open[c.connection.id] ?? problem(c);
 	const toggle = (c: Row) => (open[c.connection.id] = !isOpen(c));
 
-	const columns: TableColumn[] = [
-		{ id: 'connection', label: 'Connection', minWidth: 260 },
+	const columns: TableColumn[] = $derived([
+		{ id: 'connection', label, minWidth: 260 },
 		{ id: 'check', label: 'Last check', width: '240px' },
-		{ id: 'sync', label: 'State history sync', width: '250px' },
-		{ id: 'test', label: '', width: '170px', align: 'right' }
-	];
+		...(history ? [{ id: 'sync', label: 'State history sync', width: '250px' }] : []),
+		{ id: 'test', label: '', width: '170px', align: 'right' as const }
+	]);
 </script>
 
-<ListToolbar loading={resource.data === undefined} bind:query placeholder="Search connections" total={plural(shown.length, 'target')} counts={[{ tone: 'var(--sb-error)', count: attention, label: 'need attention' }]} />
+<ListToolbar loading={resource.data === undefined} bind:query placeholder={searchPlaceholder} total={plural(shown.length, noun)} counts={[{ tone: 'var(--sb-error)', count: attention, label: 'need attention' }]} />
 
 <DataTable {columns} rows={shown} key={(c) => c.connection.id} {resource} empty={all.length ? 'No connections match the search.' : 'Nothing reported yet.'}>
 	{#snippet row(c)}
@@ -63,6 +79,7 @@
 				</div>
 			</td>
 			<td>{@render check(c.connection)}</td>
+			{#if history}
 			<td>
 				{#if !c.total}
 					<StatusLabel tone="var(--sb-text-faint)" label="Not reported yet" muted />
@@ -77,6 +94,7 @@
 				{/if}
 				{#if fullAt}<div class="cell-desc">full sync {formatAgo(fullAt, now)}</div>{/if}
 			</td>
+			{/if}
 			<td onclick={(e) => e.stopPropagation()}>
 				<div class="test">{@render test(c.connection)}</div>
 			</td>
@@ -88,10 +106,12 @@
 						<div class="facts">
 							{@render facts(c.connection)}
 						</div>
-						<div class="sync">
-							<h3>State history sync</h3>
-							{@render history(c.connection)}
-						</div>
+						{#if history}
+							<div class="sync">
+								<h3>State history sync</h3>
+								{@render history(c.connection)}
+							</div>
+						{/if}
 					</div>
 				</td>
 			</tr>
