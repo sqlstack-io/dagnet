@@ -279,17 +279,20 @@ pub(crate) async fn build_index(
     deadline: Duration,
     (name, build): (&str, &str),
 ) -> Result<(), ControlError> {
-    let valid: Option<bool> = within(
+    let state: Option<(bool, String)> = within(
         deadline,
-        sqlx_core::query_scalar::query_scalar(INDEX_STATE)
+        sqlx_core::query_as::query_as(INDEX_STATE)
             .bind(name)
             .fetch_optional(&mut *session),
     )
     .await?;
-    let steps: Vec<String> = match valid {
-        Some(true) => Vec::new(),
-        Some(false) => vec![
-            format!("DROP INDEX CONCURRENTLY IF EXISTS {name}"),
+    let steps: Vec<String> = match state {
+        Some((true, _)) => Vec::new(),
+        Some((false, schema)) => vec![
+            format!(
+                "DROP INDEX CONCURRENTLY IF EXISTS \"{}\".{name}",
+                schema.replace('"', "\"\"")
+            ),
             build.to_owned(),
         ],
         None => vec![build.to_owned()],

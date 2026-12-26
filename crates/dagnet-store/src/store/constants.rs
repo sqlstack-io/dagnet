@@ -62,6 +62,7 @@ pub(crate) const POOL_CONNECTIONS_PER_WORKER: u32 = 2;
 
 /// What a concurrent index failure log line names when the builds failed before any one index was tried.
 pub const EVERY_INDEX: &str = "all";
-/// Whether the PostgreSQL index named `$1` is valid; no row when there is none.
-pub const INDEX_STATE: &str =
-    "SELECT i.indisvalid FROM pg_index i WHERE i.indexrelid = to_regclass($1)";
+/// Whether the PostgreSQL index named `$1` in the store's own schema is valid, and that schema's name; no row when the schema has none. A schema later on the search path may hold an index of the same name, which is another store's.
+pub const INDEX_STATE: &str = "SELECT i.indisvalid, pg_catalog.current_schema() \
+     FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid \
+     WHERE c.relname = $1 AND c.relnamespace = pg_catalog.to_regnamespace(pg_catalog.current_schema())";

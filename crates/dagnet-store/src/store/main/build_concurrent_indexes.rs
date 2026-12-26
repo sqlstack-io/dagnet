@@ -9,7 +9,7 @@ use crate::store::constants::EVERY_INDEX;
 use crate::store::errors::ControlError;
 use crate::store::models::{ControlStore, TransactionMode};
 
-/// Build each `(name, statement)` index a PostgreSQL store lacks, in order, on a session taken out of the pool and held to the migration limit, and return the first failure. One opener builds at a time: it holds a session advisory lock derived from the host's writer lock, and an opener that can't take it leaves the builds to the holder. A valid index is left alone without touching its table, and an invalid one, which an interrupted or failed build leaves, is dropped and built again. Each failed index is logged and the next one is still tried, unless the connection broke; the next open tries the failed ones again. A SQLite store has nothing to build here.
+/// Build each `(name, statement)` index a PostgreSQL store lacks, in order, on a session taken out of the pool and held to the migration limit, and return the first failure. One opener builds at a time: it holds a session advisory lock derived from the host's writer lock, and an opener that can't take it leaves the builds to the holder and logs the ones it needed, since the holder may have listed fewer. A valid index is left alone without touching its table, and an invalid one, which an interrupted or failed build leaves, is dropped and built again. Each failed index is logged and the next one is still tried, unless the connection broke; the next open tries the failed ones again. A SQLite store has nothing to build here.
 pub async fn build_concurrent_indexes(
     store: &ControlStore,
     builds: &[(String, String)],
@@ -23,7 +23,14 @@ pub async fn build_concurrent_indexes(
     let deadline = answer_deadline(TransactionMode::Migrate);
     let mut session = match locked_session(postgres, deadline).await {
         Ok(Some(session)) => session,
-        Ok(None) => return None,
+        Ok(None) => {
+            let names: Vec<&str> = builds.iter().map(|(name, _)| name.as_str()).collect();
+            (postgres.host.log_line)(&format!(
+                "concurrent_index_build_skipped indexes={} reason=another_opener_building retry=next_open",
+                names.join(",")
+            ));
+            return None;
+        }
         Err(error) => return Some(logged(postgres, EVERY_INDEX, error)),
     };
     let mut first: Option<ControlError> = None;

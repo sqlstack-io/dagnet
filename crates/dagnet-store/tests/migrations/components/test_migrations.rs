@@ -157,6 +157,11 @@ const POSTGRES_VALID_ORDER_INDEXES: &str = "SELECT c.relname AS name FROM pg_ind
     JOIN pg_class c ON c.oid = i.indexrelid WHERE i.indrelid = to_regclass('dgn_orders') \
     AND i.indisvalid AND NOT i.indisprimary";
 
+/// Every index, valid or not, on the `elsewhere` schema's orders table, which another store owns.
+const POSTGRES_ELSEWHERE_ORDER_INDEXES: &str = "SELECT c.relname AS name FROM pg_index i \
+    JOIN pg_class c ON c.oid = i.indexrelid WHERE i.indrelid = to_regclass('elsewhere.dgn_orders') \
+    AND NOT i.indisprimary";
+
 #[test]
 fn given_an_unversioned_store_when_upgrading_then_only_known_baselines_preserve_references() {
     let test_cases = [
@@ -698,17 +703,44 @@ fn given_an_invalid_leftover_of_an_index_the_migration_creates_when_a_postgresql
 }
 
 #[test]
-fn given_an_index_of_the_same_name_in_a_later_schema_on_the_search_path_when_a_postgresql_store_opens_then_it_creates_its_own()
+fn given_an_index_of_the_same_name_in_a_later_schema_on_the_search_path_when_a_postgresql_store_opens_then_it_creates_its_own_and_leaves_that_one_alone()
  {
-    let test_cases = [OtherSchemaIndexTestCase {
-        description: "another store's keyed index in a schema after this store's",
-        elsewhere: &[
-            "CREATE SCHEMA elsewhere",
-            "CREATE TABLE elsewhere.dgn_orders (id BIGINT PRIMARY KEY, note TEXT)",
-            "CREATE INDEX dgn_orders_keyed ON elsewhere.dgn_orders(id, note)",
-        ],
-        expected_valid: vec!["dgn_orders_keyed", "dgn_orders_note"],
-    }];
+    let test_cases = [
+        OtherSchemaIndexTestCase {
+            description: "another store's keyed index in a schema after this store's",
+            elsewhere: &[
+                "CREATE SCHEMA elsewhere",
+                "CREATE TABLE elsewhere.dgn_orders (id BIGINT PRIMARY KEY, note TEXT)",
+                "CREATE INDEX dgn_orders_keyed ON elsewhere.dgn_orders(id, note)",
+            ],
+            expected_failed: vec![],
+            expected_valid: vec!["dgn_orders_keyed", "dgn_orders_note"],
+            expected_elsewhere: vec!["dgn_orders_keyed"],
+        },
+        OtherSchemaIndexTestCase {
+            description: "another store's valid index named like one this store builds concurrently",
+            elsewhere: &[
+                "CREATE SCHEMA elsewhere",
+                "CREATE TABLE elsewhere.dgn_orders (id BIGINT PRIMARY KEY, note TEXT)",
+                "CREATE INDEX dgn_orders_note ON elsewhere.dgn_orders(note)",
+            ],
+            expected_failed: vec![],
+            expected_valid: vec!["dgn_orders_keyed", "dgn_orders_note"],
+            expected_elsewhere: vec!["dgn_orders_note"],
+        },
+        OtherSchemaIndexTestCase {
+            description: "another store's invalid index named like one this store builds concurrently, which this store must not drop",
+            elsewhere: &[
+                "CREATE SCHEMA elsewhere",
+                "CREATE TABLE elsewhere.dgn_orders (id BIGINT PRIMARY KEY, note TEXT)",
+                "INSERT INTO elsewhere.dgn_orders (id, note) VALUES (1, 'same'), (2, 'same')",
+                "CREATE UNIQUE INDEX CONCURRENTLY dgn_orders_note ON elsewhere.dgn_orders(note)",
+            ],
+            expected_failed: vec![3],
+            expected_valid: vec!["dgn_orders_keyed", "dgn_orders_note"],
+            expected_elsewhere: vec!["dgn_orders_note"],
+        },
+    ];
     for test_case in test_cases {
         run(async {
             let Some(fixture) = open_test_store(Backend::Postgres).await else {
@@ -720,15 +752,22 @@ fn given_an_index_of_the_same_name_in_a_later_schema_on_the_search_path_when_a_p
                 .expect("the store with a later schema on its search path");
             let opened = migrate(&store, &NOTED_AND_KEYED).await.is_ok();
             let valid = listed_names(&store, POSTGRES_VALID_ORDER_INDEXES).await;
+            let elsewhere = listed_names(&store, POSTGRES_ELSEWHERE_ORDER_INDEXES).await;
             close_store(store).await;
             close_test_store(fixture).await;
             assert_eq!(
                 (
                     failed,
                     opened,
-                    valid.iter().map(String::as_str).collect::<Vec<_>>()
+                    valid.iter().map(String::as_str).collect::<Vec<_>>(),
+                    elsewhere.iter().map(String::as_str).collect::<Vec<_>>()
                 ),
-                (Vec::<usize>::new(), true, test_case.expected_valid.clone()),
+                (
+                    test_case.expected_failed.clone(),
+                    true,
+                    test_case.expected_valid.clone(),
+                    test_case.expected_elsewhere.clone()
+                ),
                 "{}",
                 test_case.description
             );
