@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/sqlstack-io/dagnet/compare/v0.17.2...v0.18.0) (2026-12-26)
+
+
+### Miscellaneous Chores
+
+* release 0.18.0 ([#78](https://github.com/sqlstack-io/dagnet/issues/78)) ([a665583](https://github.com/sqlstack-io/dagnet/commit/a665583e9146bcfdcb30e44b0c8cc4ca97d9e188))
+
 ## [0.17.2](https://github.com/sqlstack-io/dagnet/compare/v0.17.1...v0.17.2) (2026-12-25)
 
 
