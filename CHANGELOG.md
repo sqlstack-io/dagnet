@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/sqlstack-io/dagnet/compare/v0.18.1...v0.19.0) (2026-12-26)
+
+
+### Features
+
+* share custom role rules, sensor results and snapshot document reads with hosts ([#84](https://github.com/sqlstack-io/dagnet/issues/84)) ([f8d0ca8](https://github.com/sqlstack-io/dagnet/commit/f8d0ca888ed37dc215d312e1a27f43085a929b8e))
+
 ## [0.18.1](https://github.com/sqlstack-io/dagnet/compare/v0.18.0...v0.18.1) (2026-12-26)
 
 
