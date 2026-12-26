@@ -65,4 +65,5 @@ pub const EVERY_INDEX: &str = "all";
 /// Whether the PostgreSQL index named `$1` in the store's own schema is valid, and that schema's name; no row when the schema has none. A schema later on the search path may hold an index of the same name, which is another store's.
 pub const INDEX_STATE: &str = "SELECT i.indisvalid, pg_catalog.current_schema() \
      FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid \
-     WHERE c.relname = $1 AND c.relnamespace = pg_catalog.to_regnamespace(pg_catalog.current_schema())";
+     JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace \
+     WHERE c.relname = $1 AND n.nspname = pg_catalog.current_schema()";

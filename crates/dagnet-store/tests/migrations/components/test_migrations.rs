@@ -657,23 +657,51 @@ fn given_another_server_building_a_concurrent_index_mid_build_when_a_postgresql_
 #[test]
 fn given_an_invalid_leftover_of_an_index_the_migration_creates_when_a_postgresql_store_opens_then_it_rebuilds_it()
  {
-    let test_cases = [InvalidLeftoverTestCase {
-        description: "a failed concurrent build left the keyed index invalid",
-        leftover: &[
-            "DROP INDEX dgn_orders_keyed",
-            "INSERT INTO dgn_orders (id, note) VALUES (1, 'first'), (2, 'second')",
-            "CREATE UNIQUE INDEX CONCURRENTLY dgn_orders_keyed ON dgn_orders((1))",
-        ],
-        expected_failed_statements: vec![2],
-        expected_valid_before: vec!["dgn_orders_note"],
-        expected_valid_after: vec!["dgn_orders_keyed", "dgn_orders_note"],
-    }];
+    let test_cases = [
+        InvalidLeftoverTestCase {
+            description: "a failed concurrent build left the keyed index invalid",
+            own_schema: "orders_plain",
+            leftover: &[
+                "DROP INDEX dgn_orders_keyed",
+                "INSERT INTO dgn_orders (id, note) VALUES (1, 'first'), (2, 'second')",
+                "CREATE UNIQUE INDEX CONCURRENTLY dgn_orders_keyed ON dgn_orders((1))",
+            ],
+            expected_failed_statements: vec![2],
+            expected_valid_before: vec!["dgn_orders_note"],
+            expected_valid_after: vec!["dgn_orders_keyed", "dgn_orders_note"],
+        },
+        InvalidLeftoverTestCase {
+            description: "a failed build left the concurrent note index invalid, in a schema whose name needs quoting",
+            own_schema: "\"Orders_Mixed\"",
+            leftover: &[
+                "DROP INDEX dgn_orders_note",
+                "INSERT INTO dgn_orders (id, note) VALUES (1, 'same'), (2, 'same')",
+                "CREATE UNIQUE INDEX CONCURRENTLY dgn_orders_note ON dgn_orders(note)",
+                "DELETE FROM dgn_orders WHERE id = 2",
+            ],
+            expected_failed_statements: vec![2],
+            expected_valid_before: vec!["dgn_orders_keyed"],
+            expected_valid_after: vec!["dgn_orders_keyed", "dgn_orders_note"],
+        },
+    ];
     for test_case in test_cases {
         run(async {
             let Some(fixture) = open_test_store(Backend::Postgres).await else {
                 return;
             };
-            let store = &fixture.store;
+            let schema = test_case.own_schema;
+            let created =
+                run_outside_transaction(&fixture.store, &[&format!("CREATE SCHEMA {schema}")])
+                    .await;
+            let (_, test_schema) = fixture.postgres.as_ref().expect("a PostgreSQL fixture");
+            let address = fixture.address.replace(
+                &format!("search_path%3D{test_schema}"),
+                &format!("search_path%3D{}", schema.replace('"', "%22")),
+            );
+            let own = open_store(&address)
+                .await
+                .expect("the store in its own schema");
+            let store = &own;
             migrate(store, &NOTED_AND_KEYED)
                 .await
                 .expect("open the store");
@@ -681,15 +709,18 @@ fn given_an_invalid_leftover_of_an_index_the_migration_creates_when_a_postgresql
             let before = listed_names(store, POSTGRES_VALID_ORDER_INDEXES).await;
             let reopened = migrate(store, &NOTED_AND_KEYED).await.is_ok();
             let after = listed_names(store, POSTGRES_VALID_ORDER_INDEXES).await;
+            close_store(own).await;
             close_test_store(fixture).await;
             assert_eq!(
                 (
+                    created,
                     failed,
                     before.iter().map(String::as_str).collect::<Vec<_>>(),
                     reopened,
                     after.iter().map(String::as_str).collect::<Vec<_>>()
                 ),
                 (
+                    Vec::new(),
                     test_case.expected_failed_statements.clone(),
                     test_case.expected_valid_before.clone(),
                     true,

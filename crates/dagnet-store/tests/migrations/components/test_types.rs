@@ -82,6 +82,8 @@ pub(crate) struct BuildingConcurrentIndexTestCase {
 
 pub(crate) struct InvalidLeftoverTestCase {
     pub(crate) description: &'static str,
+    /// The schema the store opens in, written as PostgreSQL needs it quoted.
+    pub(crate) own_schema: &'static str,
     /// Statements run outside a transaction after the store opens, leaving an invalid index of a name the schema creates in its migration transaction.
     pub(crate) leftover: &'static [&'static str],
     pub(crate) expected_failed_statements: Vec<usize>,
