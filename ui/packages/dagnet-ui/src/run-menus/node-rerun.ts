@@ -31,15 +31,32 @@ export function downstreamInRun(seeds: readonly string[], edges: readonly { from
  * of it, which reruns some that built fine. From selected: the nodes and their downstream, whatever their state.
  * Selected only: just the nodes. `from` are the nodes the new run selects; `nodes` every node it reruns.
  */
-export type NodeRerunChoice = { key: 'from_failure' | 'from_selected' | 'selected_only'; label: string; from: string[]; downstream: boolean; nodes: string[]; succeeded: number };
+export type NodeRerunChoice = {
+	key: 'from_failure' | 'from_selected' | 'selected_only';
+	label: string;
+	/** What the choice includes, as the menu's lines under its label: which nodes, then how many of them already succeeded. */
+	detail: [string, string];
+	from: string[];
+	downstream: boolean;
+	nodes: string[];
+	succeeded: number;
+	/** The jobs the rerun reaches besides those of the picked nodes, in a group run; empty otherwise. */
+	otherJobs: string[];
+};
 
 /** The choices for `picked` within a run's `nodes`; a choice that would rerun nothing is left out. */
-export function nodeRerunChoices(picked: readonly string[], nodes: readonly { nodeKey: string; status: RunNodeStatus }[], edges: readonly { from: string; to: string }[]): NodeRerunChoice[] {
+export function nodeRerunChoices(picked: readonly string[], nodes: readonly { nodeKey: string; status: RunNodeStatus; jobKey?: string | null }[], edges: readonly { from: string; to: string }[]): NodeRerunChoice[] {
 	const status = new Map(nodes.map((n) => [n.nodeKey, n.status]));
+	const jobOf = new Map(nodes.map((n) => [n.nodeKey, n.jobKey ?? null]));
 	const inRun = new Set(status.keys());
 	const make = (key: NodeRerunChoice['key'], label: string, from: string[], downstream: boolean): NodeRerunChoice => {
 		const all = [...new Set([...from, ...(downstream ? downstreamInRun(from, edges, inRun) : [])])].sort();
-		return { key, label, from, downstream, nodes: all, succeeded: all.filter((k) => status.get(k) === 'success' || status.get(k) === 'warn').length };
+		const succeeded = all.filter((k) => status.get(k) === 'success' || status.get(k) === 'warn').length;
+		const pickedJobs = new Set(from.map((k) => jobOf.get(k)));
+		const otherJobs = [...new Set(all.map((k) => jobOf.get(k)).filter((j): j is string => !!j && !pickedJobs.has(j)))].sort();
+		const done = succeeded ? `${succeeded} already succeeded` : 'none already succeeded';
+		const detail: [string, string] = key === 'from_failure' ? ["What didn't succeed, plus downstream", done] : key === 'from_selected' ? ['All selected, plus downstream', done] : ['Only the selected nodes', `${done} · downstream not updated`];
+		return { key, label, detail, from, downstream, nodes: all, succeeded, otherJobs };
 	};
 	const picks = [...new Set(picked)].filter((k) => inRun.has(k)).sort();
 	if (!picks.length) return [];
