@@ -51,7 +51,7 @@
 </script>
 
 {#snippet long(values: readonly string[], noun: string, label: string)}
-	<details><summary>{values.length} {noun}<CopyButton value={values.join(' ')} {label} showValue={false} /></summary><code>{values.join(' ')}</code></details>
+	<span class="long"><details><summary>{values.length} {noun}</summary><code>{values.join(' ')}</code></details><CopyButton value={values.join(' ')} {label} showValue={false} /></span>
 {/snippet}
 
 {#snippet copyable(value: string, label: string, shown: string = value)}
@@ -187,6 +187,12 @@
 	.copyable:hover :global(.copy),
 	.copyable :global(.copy:focus-visible) {
 		opacity: 1;
+	}
+	/* The copy button sits beside the toggle, outside it, so the toggle stays one control. */
+	.long {
+		display: flex;
+		align-items: flex-start;
+		gap: 4px;
 	}
 	summary {
 		width: fit-content;

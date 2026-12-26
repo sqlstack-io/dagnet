@@ -110,7 +110,7 @@
 	const canCancel = $derived(host.can('run.cancel'));
 	// Not every run reruns by node: the app says which do, and the rest rerun from the header's Rerun.
 	const builds = $derived(!!view.run && host.rerunsByNode(view.run));
-	const choices = $derived(menu && !view.active && builds ? nodeRerunChoices(menu.keys, view.countedNodes, view.edges) : []);
+	const choices = $derived(menu && !view.active && builds ? nodeRerunChoices(menu.keys, view.countedNodes.map((n) => ({ ...n, jobKey: jobOfNode.get(n.nodeKey) ?? n.jobKey })), view.edges) : []);
 	/** While the run's lineage is still being read, what depends on the nodes is unknown, so the downstream choices show no count. */
 	const counted = (c: NodeRerunChoice) => !c.downstream || view.edgesKnown;
 	/** Inside a group run still going: the menu's jobs that have ended, those a retry of unfinished nodes applies to, and those still to end. */

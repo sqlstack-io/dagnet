@@ -53,7 +53,7 @@ export function runFacts(run: Run, own: OwnFacts): Fact[] {
 
 /**
  * A run narrowed at launch, as a fact beside its title: the app's tag (such as `partial`), with the selectors after it
- * only when they are one or two short ones. However many there are, the line stays short; the full narrowing is in the
+ * only when there are at most three and they are short. However many there are, the line stays short; the full narrowing is in the
  * run's Details, to read and copy.
  */
 export function narrowingFact(narrowing: { select: readonly string[]; exclude: readonly string[] }, tag: { text: string; title: string }): Fact {
