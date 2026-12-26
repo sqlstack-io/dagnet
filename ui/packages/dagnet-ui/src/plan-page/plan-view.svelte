@@ -19,6 +19,8 @@
 	import Said from '../command-assist/said.svelte';
 	import { createCopyState } from '../copy-state.svelte';
 	import GroupPlan from '../group-plan.svelte';
+	import type { SyncedCopy } from '../plan-freshness';
+	import PlanFreshness from './plan-freshness.svelte';
 	import type { OwnPlan, PageJob, PagePlan } from './host';
 	import type { PlanViewHost, RunButton } from './plan-view';
 	import type { PlanState } from './state.svelte';
@@ -44,7 +46,8 @@
 		browser,
 		nodes,
 		runsAs,
-		run
+		run,
+		freshness = null
 	}: {
 		core: PlanState<V, C, P, S, J, Pg, O, K>;
 		host: PlanViewHost<V, C, P>;
@@ -79,6 +82,8 @@
 		/** What the app adds to the line that names the job a run is of. */
 		runsAs?: Snippet;
 		run: Snippet<[RunButton]>;
+		/** A build preview's freshness: the synced copy it was planned from, or none when planned live; absent when the host doesn't say. */
+		freshness?: { copy: SyncedCopy | null; clock: { readonly now: number }; checking: boolean; oncheck?: () => void } | null;
 	} = $props();
 
 	let lineWidth = $state(0);
@@ -249,6 +254,7 @@
 					-->{#each core.optionChips.shown as chip (chip.text)}<span class="sb-tag code chip" title="{chip.lead ? (chip.withheld ? host.withheldVariable : 'Variable') : 'Option'}: {chip.text}">{#if chip.lead}<span>{chip.lead}</span>{/if}{chip.text}</span>{/each}<!--
 					-->{#if core.optionChips.more.length}<span class="sb-tag chip" data-testid="plan-more-options" title={core.optionChips.more.map((chip) => chip.text).join('\n')}>+{core.optionChips.more.length}</span>{/if}<!--
 					-->{@render notes?.()}<!--
+					-->{#if core.shown.verb === 'build' && freshness}<PlanFreshness copy={freshness.copy} clock={freshness.clock} checking={freshness.checking} oncheck={freshness.oncheck} />{/if}<!--
 					--><div class="tabs">
 						<SegmentedFilter label="View" value={tab} options={tabs} onselect={onview} />
 					</div><!--
