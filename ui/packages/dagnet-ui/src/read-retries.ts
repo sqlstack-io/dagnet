@@ -69,7 +69,9 @@ export function retried<A extends unknown[], T>(load: (...args: A) => Promise<T>
 				setPending(false);
 				return value;
 			} catch (error) {
-				if (stopped || call !== calls || isAccessRefusal(error)) {
+				// A call a newer one replaced leaves the pending state to that newer call.
+				if (call !== calls) throw error;
+				if (stopped || isAccessRefusal(error)) {
 					setPending(false);
 					throw error;
 				}

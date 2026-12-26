@@ -71,7 +71,10 @@ export function runState<Rn extends Run, N extends RunNode, D extends RunPageDet
 		return resource;
 	};
 	let partTimer: ReturnType<typeof setTimeout> | null = null;
+	/** Set once the page closes: a read still under way then must not start the part retries again. */
+	let closed = false;
 	$effect(() => () => {
+		closed = true;
 		reads.forEach((read) => read.stop());
 		if (partTimer) clearTimeout(partTimer);
 	});
@@ -137,7 +140,7 @@ export function runState<Rn extends Run, N extends RunNode, D extends RunPageDet
 	 * Reads `read` for each of the page's runs, again only for a run with signals on `topics(id)` since this reading
 	 * last read it: a group run's page reads the job runs that moved, not every member on every change.
 	 */
-	function perRun<T>(read: (id: string) => Promise<T[]>, topics: (id: string) => string[] = (id) => [id]) {
+	function perRun<T>(read: (id: string) => Promise<T[]>, topics: (id: string) => string[] = (id) => [id], incomplete: (rows: T[]) => boolean = () => false) {
 		const held = new Map<string, { seen: string; rows: T[] }>();
 		/** The runs the last answer covered: before a group's detail loads, only the group run itself. */
 		let answered = $state<string | null>(null);
@@ -152,7 +155,8 @@ export function runState<Rn extends Run, N extends RunNode, D extends RunPageDet
 				const kept = held.get(key);
 				if (kept?.seen === seen) return kept.rows;
 				const rows = await read(id);
-				held.set(key, { seen, rows });
+				// An answer missing a part is kept to show, but not as current: the next read asks for it again.
+				held.set(key, { seen: incomplete(rows) ? '' : seen, rows });
 				return rows;
 			});
 			// Each run is read on its own: a job run whose read failed keeps what it showed, and the others still show.
@@ -181,7 +185,11 @@ export function runState<Rn extends Run, N extends RunNode, D extends RunPageDet
 		return new Set([d?.run, ...(d?.children ?? [])].filter((r) => r && !isActiveRun(r.status)).map((r) => r!.id));
 	};
 	/** What each run's last read found; a run's lists change only with its own next read, so an unread run keeps its part. */
-	const followed = perRun(async (id) => [await follow(id, endedRuns().has(id))]);
+	const followed = perRun(
+		async (id) => [await follow(id, endedRuns().has(id))],
+		undefined,
+		(rows) => rows.some((r) => !!r.failed?.length)
+	);
 	/** When each part of the follow read that is failing now first failed, by run and part. */
 	const failingParts = new Map<string, number>();
 	let partAttempts = 0;
@@ -189,6 +197,7 @@ export function runState<Rn extends Run, N extends RunNode, D extends RunPageDet
 	let failedParts = $state.raw<{ runId: string; part: string; message: string }[]>([]);
 	/** Notes the parts this read couldn't give, and reads again soon while any is missing: nothing else may ask on a quiet run. */
 	function noteParts(parts: { runId: string; part: string; message: string }[]) {
+		if (closed) return;
 		const now = Date.now();
 		const keys = new Set(parts.map((p) => `${p.runId} ${p.part}`));
 		for (const key of failingParts.keys()) if (!keys.has(key)) failingParts.delete(key);
@@ -201,7 +210,7 @@ export function runState<Rn extends Run, N extends RunNode, D extends RunPageDet
 			partAttempts = 0;
 			return;
 		}
-		partTimer = setTimeout(() => followRes.refresh(), retryDelay(++partAttempts));
+		partTimer = setTimeout(() => !closed && followRes.refresh(), retryDelay(++partAttempts));
 	}
 	const followRes = createResource(
 		async (client) => {

@@ -247,4 +247,31 @@ describe('the run page riding out failed follow reads', () => {
 		});
 		stop();
 	});
+
+	it('reads a failed output again on a quiet run, and clears the note once it comes', async () => {
+		let outputBack = false;
+		const { view, stop } = page(async (id) => (outputBack ? lines(id) : { ...lines(id), lines: [], failed: [{ part: 'output', message: 'output store unreachable' }] }));
+		await pass(10_000);
+		const named = view.followNotice?.kind;
+		outputBack = true;
+		await pass(6000);
+		expect({ named, notice: view.followNotice, output: view.output.length }).toEqual({ named: 'partial', notice: null, output: 1 });
+		stop();
+	});
+
+	it('stops asking for a failed part once the page closes, even with a read under way', async () => {
+		let reads = 0;
+		let release: () => void = () => {};
+		const { stop } = page(async (id) => {
+			reads += 1;
+			if (reads === 2) await new Promise<void>((resolve) => (release = resolve));
+			return { ...lines(id), failed: [{ part: 'output', message: 'output store unreachable' }] };
+		});
+		await pass(2000);
+		const atClose = reads;
+		stop();
+		release();
+		await pass(30_000);
+		expect({ heldOpen: atClose >= 2, readsAfterClose: reads - atClose }).toEqual({ heldOpen: true, readsAfterClose: 0 });
+	});
 });
