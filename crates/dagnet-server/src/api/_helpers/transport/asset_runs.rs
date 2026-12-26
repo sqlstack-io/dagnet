@@ -6,6 +6,7 @@ use crate::api::models::{
     DefaultRole, ReadQuery, RequestId, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery,
     RunNodePath, RunsQuery, StandaloneRunFollowQuery,
 };
+use crate::api::types::{PersonAction, PersonApiHost};
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::lost_runs::main::{
     confirm_statements_stopped::confirm_statements_stopped,
@@ -39,6 +40,7 @@ use axum::{
     extract::{Path, Query, State},
 };
 use dagnet_api::api::errors::ApiError;
+use dagnet_auth::access::types::AmbientGrant;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
@@ -81,14 +83,17 @@ pub(crate) async fn runs(
         (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_nodes(
+pub(crate) async fn run_nodes<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<AssetNodeRecord>>, ApiError> {
+) -> Result<Json<Vec<H::NodeRecord>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     found(
-        list_person_run_nodes::<Action, AssetRunHost>(
+        list_person_run_nodes::<A, H>(
             &store,
             (&context, principal),
             (location_id, &target, run_id),
@@ -156,14 +161,17 @@ pub(crate) async fn run_family(
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_root_failures(
+pub(crate) async fn run_root_failures<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<JobGroupRootFailure>>, ApiError> {
+) -> Result<Json<Vec<JobGroupRootFailure>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     found(
-        list_person_root_failures::<Action, AssetRunHost>(
+        list_person_root_failures::<A, H>(
             &store,
             (&context, principal),
             (location_id, &target, run_id),
@@ -179,14 +187,17 @@ pub(crate) async fn run_root_failures(
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_edges(
+pub(crate) async fn run_edges<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<RunEdgeRecord>>, ApiError> {
+) -> Result<Json<Vec<RunEdgeRecord>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     found(
-        list_person_run_edges::<Action, AssetRunHost>(
+        list_person_run_edges::<A, H>(
             &store,
             (&context, principal),
             (location_id, &target, run_id),
@@ -202,7 +213,7 @@ pub(crate) async fn run_edges(
     responses((status = 200, body = Vec<NodeRunRecord>, description = "Runs that built the node, newest first"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn node_runs(
+pub(crate) async fn node_runs<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     (Path((location_id, target, node_key)), Query(options)): (
@@ -210,9 +221,12 @@ pub(crate) async fn node_runs(
         Query<ReadQuery>,
     ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<NodeRunRecord>>, ApiError> {
+) -> Result<Json<Vec<NodeRunRecord>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     Ok(Json(
-        read_person_node_runs::<AssetRunHost, Action>(
+        read_person_node_runs::<H, A>(
             &store,
             (&context, principal),
             (location_id, &target, &node_key),
@@ -231,7 +245,7 @@ pub(crate) async fn node_runs(
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_events(
+pub(crate) async fn run_events<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     (Path((location_id, target, run_id)), Query(options)): (
@@ -239,7 +253,10 @@ pub(crate) async fn run_events(
         Query<RunEventsQuery>,
     ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<AssetRunEvent>>, ApiError> {
+) -> Result<Json<Vec<H::Event>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     let types = event_types(&options.types);
     let page = (
         options.after.unwrap_or(0),
@@ -247,7 +264,7 @@ pub(crate) async fn run_events(
         types.as_slice(),
     );
     found(
-        read_person_run_events::<Action, AssetRunHost>(
+        read_person_run_events::<A, H>(
             &store,
             (&context, principal),
             ((location_id, &target, run_id), page),
@@ -263,17 +280,20 @@ pub(crate) async fn run_events(
         (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on every node the run selected"),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_output(
+pub(crate) async fn run_output<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<AssetRunOutput>, ApiError> {
+) -> Result<Json<H::Output>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     found(
-        read_person_run_output::<Action, AssetRunHost>(
+        read_person_run_output::<A, H>(
             &store,
             (&context, principal),
-            ((location_id, &target, run_id), Action::ViewEvidence),
+            ((location_id, &target, run_id), A::view_evidence()),
             default_role,
         )
         .await,
@@ -286,20 +306,23 @@ pub(crate) async fn run_output(
         (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view.evidence on the node"),
         (status = 404, description = "Node not found in this run")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_node_error(
+pub(crate) async fn run_node_error<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     Path(path): Path<RunNodePath>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<RunNodeFailure>, ApiError> {
+) -> Result<Json<RunNodeFailure>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     let key = RunNodeErrorKey {
         run_id: path.run_id,
         node_key: path.node_key,
     };
-    let read = read_person_run_node_errors::<Action, AssetRunHost>(
+    let read = read_person_run_node_errors::<A, H>(
         &store,
         ((&context, principal), default_role),
-        ((path.location_id, &path.target), Action::ViewEvidence),
+        ((path.location_id, &path.target), A::view_evidence()),
         std::slice::from_ref(&key),
     )
     .await?
@@ -324,17 +347,20 @@ pub(crate) async fn run_node_error(
         (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "Asked for none or more than 100 nodes"),
         (status = 401, description = "Session rejected")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_node_errors(
+pub(crate) async fn run_node_errors<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): Person,
     Path((location_id, target)): Path<(Uuid, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
     Json(request): Json<RunNodeErrorsRequest>,
-) -> Result<Json<Vec<RunNodeErrorRead>>, ApiError> {
+) -> Result<Json<Vec<RunNodeErrorRead>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     Ok(Json(
-        read_person_run_node_errors::<Action, AssetRunHost>(
+        read_person_run_node_errors::<A, H>(
             &store,
             ((&context, principal), DefaultRole::None),
-            ((location_id, &target), Action::ViewEvidence),
+            ((location_id, &target), A::view_evidence()),
             &request.nodes,
         )
         .await?,

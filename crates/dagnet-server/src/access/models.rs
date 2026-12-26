@@ -175,6 +175,8 @@ impl crate::access::types::RoleDescriptions for Action {
     }
 }
 
+impl crate::api::types::PersonAction for Action {}
+
 impl crate::sensors::types::SensorReadAccess for Action {
     const VIEW_EVIDENCE: Self = Action::ViewEvidence;
     const TRIGGER_TOGGLE: Self = Action::TriggerToggle;

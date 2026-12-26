@@ -264,7 +264,11 @@ pub trait RunHost: Send + Sync + 'static {
         events: &[SchedulerEvent],
     ) -> Result<Vec<Self::Record>, ControlError>;
     /// A run's node row, as its listings show it.
-    type NodeRecord: ListedNodeFields + Clone + std::fmt::Debug + serde::de::DeserializeOwned;
+    type NodeRecord: ListedNodeFields
+        + Clone
+        + std::fmt::Debug
+        + serde::Serialize
+        + serde::de::DeserializeOwned;
     /// The jobs, groups and triggers a snapshot declares, as the run core reads them.
     type Definitions: std::fmt::Debug + Send + Sync;
     /// A job's own declaration, which a group's flattens.

@@ -6,14 +6,14 @@ use uuid::Uuid;
 
 use crate::changes::models::Change;
 use crate::platform::models::SnapshotRecord;
-use crate::sensors::models::{AbandonReason, SensorEvaluationOutcome};
-use crate::sensors::models::{AssetSensor, SensorEvaluationFact};
+use crate::sensors::models::{AbandonReason, SensorEvaluationFact, SensorEvaluationOutcome};
+use crate::sensors::types::Sensor;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
-use dagnet_store::store::models::ControlTransaction;
-use dagnet_store::store::models::Parameter;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
 
+/// The target's sensors as the previous snapshot left them, by trigger ID, and the newest stored event's storage ID.
 pub(crate) async fn previous_sensors(
     mut transaction: ControlTransaction,
     snapshot: &SnapshotRecord,
@@ -45,6 +45,7 @@ pub(crate) async fn previous_sensors(
     Ok((transaction, previous, newest))
 }
 
+/// Writes the snapshot's sensor definitions and their states.
 pub(crate) async fn write_sensors(
     mut transaction: ControlTransaction,
     snapshot: &SnapshotRecord,
@@ -83,7 +84,7 @@ pub(crate) async fn write_sensors(
 }
 
 /// Only the latest request can still be in flight. As in `last_attempt`, an older undecodable fact is not an open request.
-pub(crate) async fn abandon_skipped(
+pub(crate) async fn abandon_skipped<D: Sensor>(
     mut transaction: ControlTransaction,
     skipped: Vec<Value>,
 ) -> Result<ControlTransaction, ControlError> {
@@ -96,7 +97,7 @@ pub(crate) async fn abandon_skipped(
             WHERE r.trigger_id=j.trigger_id AND r.phase='requested' ORDER BY r.occurred_at DESC, r.evaluation_id DESC LIMIT 1) \
             WHERE NOT EXISTS (SELECT 1 FROM {{prefix}}sensor_evaluation_events t WHERE t.evaluation_id=e.evaluation_id AND t.phase<>'requested')"), vec![Parameter::Json(Value::Array(chunk))]).await?;
         for row in rows {
-            let Ok(mut fact) = serde_json::from_value::<SensorEvaluationFact<AssetSensor, Value>>(
+            let Ok(mut fact) = serde_json::from_value::<SensorEvaluationFact<D, D::Event>>(
                 row["fact_json"].clone(),
             ) else {
                 continue;
@@ -110,7 +111,7 @@ pub(crate) async fn abandon_skipped(
                 .changes
                 .insert(Change::Trigger(request.trigger_id));
             facts.push(json!({"event_id":Uuid::new_v5(&request.evaluation_id,phase.as_bytes()),"evaluation_id":request.evaluation_id,
-                "trigger_id":request.trigger_id,"phase":phase,"subject":request.event.as_ref().and_then(|event|event["id"].as_str()),"fact":transaction.json_cell(Parameter::Json(json!(fact)))}));
+                "trigger_id":request.trigger_id,"phase":phase,"subject":request.event.as_ref().and_then(D::abandoned_subject),"fact":transaction.json_cell(Parameter::Json(json!(fact)))}));
         }
     }
     let source = transaction.json_rows(

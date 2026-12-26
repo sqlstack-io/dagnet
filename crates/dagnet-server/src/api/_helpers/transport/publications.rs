@@ -350,6 +350,7 @@ pub(crate) async fn finish(
                 &declarations.sensors,
             )
             .await
+            .map(|(tx, _)| tx)
         },
     )
     .await

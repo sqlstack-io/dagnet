@@ -8,7 +8,7 @@ pub mod newest_ticks_in;
 pub mod paused_at;
 pub mod pending_events;
 pub mod poll_sensor;
-pub(crate) mod publish_sensors;
+pub mod publish_sensors;
 pub mod read_person_sensor;
 pub mod read_person_sensor_events;
 pub mod read_sensor_cursor;

@@ -4,6 +4,7 @@ use crate::access::models::Action;
 use crate::access::models::{RoleOverview, RoleOverviewGrant};
 use crate::api::main::transport::not_found::not_found;
 use crate::api::models::{BrowserOrigin, DefaultRole, ReadQuery};
+use crate::api::types::{PersonAction, PersonApiHost};
 use crate::declarations::main::list_person_jobs::list_person_jobs;
 use crate::declarations::main::list_person_triggers::list_person_triggers;
 use crate::declarations::main::read_person_job::read_person_job;
@@ -17,7 +18,7 @@ use crate::scheduler::models::{AssetDocument, AssetRunHost};
 use crate::scheduler::models::{SensorEventChoice, SensorEventsQuery};
 use crate::sensors::main::read_person_sensor::read_person_sensor;
 use crate::sensors::main::read_person_sensor_events::read_person_sensor_events;
-use crate::sensors::models::{AssetSensor, PersonSensorState};
+use crate::sensors::models::PersonSensorState;
 use crate::snapshots::main::list_person_snapshots::list_person_snapshots;
 use crate::snapshots::models::PublishedSnapshot;
 use axum::{
@@ -25,6 +26,7 @@ use axum::{
     extract::{Path, Query, State},
 };
 use dagnet_api::api::errors::ApiError;
+use dagnet_auth::access::types::AmbientGrant;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
@@ -73,14 +75,17 @@ pub(crate) async fn roles(
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = ProvidersRead, description = "Declared providers without setting values"), (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn providers(
+pub(crate) async fn providers<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     Path((location_id, target)): Path<(Uuid, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<ProvidersRead>, ApiError> {
+) -> Result<Json<ProvidersRead>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     Ok(Json(
-        read_person_providers::<Action, AssetRunHost>(
+        read_person_providers::<A, H>(
             &store,
             (&context, principal),
             (location_id, &target),
@@ -165,7 +170,7 @@ pub(crate) async fn triggers(
         (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Sensor not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn sensor_state(
+pub(crate) async fn sensor_state<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     (Path((location_id, target, trigger_id)), Query(options)): (
@@ -173,8 +178,11 @@ pub(crate) async fn sensor_state(
         Query<ReadQuery>,
     ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<PersonSensorState>, ApiError> {
-    read_person_sensor::<Action, AssetSensor>(
+) -> Result<Json<PersonSensorState>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
+    read_person_sensor::<A, H::Sensor>(
         &store,
         (&context, principal),
         (
@@ -282,25 +290,23 @@ pub(crate) async fn discovered(
         (status = 304, description = "Unchanged since the If-None-Match ETag", headers(("ETag" = String))),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn nodes(
-    (Extension(cache), Extension(context)): (
-        Extension<NodeStateCache<AssetRunHost>>,
-        Extension<AuditContext>,
-    ),
+pub(crate) async fn nodes<A: PersonAction, H: PersonApiHost>(
+    (Extension(cache), Extension(context)): (Extension<NodeStateCache<H>>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
     (Path((location_id, target)), headers): (Path<(Uuid, String)>, axum::http::HeaderMap),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<axum::response::Response, ApiError> {
-    let listing = crate::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes::<
-        Action,
-        AssetRunHost,
-    >(
-        &cache,
-        (&context, principal),
-        (location_id, &target),
-        default_role,
-    )
-    .await?;
+) -> Result<axum::response::Response, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
+    let listing =
+        crate::node_states::main::list_person_catalog_nodes::list_person_catalog_nodes::<A, H>(
+            &cache,
+            (&context, principal),
+            (location_id, &target),
+            default_role,
+        )
+        .await?;
     crate::api::main::transport::cached_json::cached_json(listing, &headers)
 }
 
@@ -309,24 +315,22 @@ pub(crate) async fn nodes(
     responses((status = 200, body = crate::node_states::models::NodeStatesRecord<crate::scheduler::models::AssetNodeState, crate::node_states::models::NoExtra>, description = "Every current node's latest success or failure at the state version node_status events continue from"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn node_states(
-    (Extension(cache), Extension(context)): (
-        Extension<NodeStateCache<AssetRunHost>>,
-        Extension<AuditContext>,
-    ),
+pub(crate) async fn node_states<A: PersonAction, H: PersonApiHost>(
+    (Extension(cache), Extension(context)): (Extension<NodeStateCache<H>>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
     Path((location_id, target)): Path<(Uuid, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<axum::response::Response, ApiError> {
-    let states = crate::node_states::main::read_person_node_states::read_person_node_states::<
-        Action,
-        AssetRunHost,
-    >(
-        &cache,
-        (&context, principal),
-        (location_id, &target),
-        default_role,
-    )
-    .await?;
+) -> Result<axum::response::Response, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
+    let states =
+        crate::node_states::main::read_person_node_states::read_person_node_states::<A, H>(
+            &cache,
+            (&context, principal),
+            (location_id, &target),
+            default_role,
+        )
+        .await?;
     crate::api::main::transport::cached_json::cached_json(states, &axum::http::HeaderMap::new())
 }

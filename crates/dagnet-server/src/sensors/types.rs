@@ -22,6 +22,8 @@ pub trait Sensor: Clone + Eq + Serialize + DeserializeOwned + Send + Sync + 'sta
     fn decode(row: Row) -> Result<DueSensor<Self>, ControlError>;
     fn listens(&self) -> bool;
     fn on_resume(&self) -> Option<crate::scheduler::models::SensorResume>;
+    /// The status a deployment gives the sensor unless an operator overrode it.
+    fn default_status(&self) -> crate::scheduler::models::TriggerStatus;
     fn backlog(
         &self,
         transaction: ControlTransaction,
@@ -38,6 +40,10 @@ pub trait Sensor: Clone + Eq + Serialize + DeserializeOwned + Send + Sync + 'sta
     fn interval(&self) -> chrono::TimeDelta;
     fn fingerprint(&self) -> Result<String, ControlError>;
     fn subject(event: &Self::Event) -> &str;
+    /// The subject an abandoned request's evaluation row records; `None` records none.
+    fn abandoned_subject(event: &Self::Event) -> Option<&str> {
+        Some(Self::subject(event))
+    }
     /// One line naming the event, as a person's sensor history shows it.
     fn summary(event: &Self::Event) -> String {
         Self::subject(event).to_owned()

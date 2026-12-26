@@ -147,3 +147,5 @@ impl crate::api::types::RepublishHost for AssetRunHost {
         Ok(None)
     }
 }
+
+impl crate::api::types::PersonApiHost for AssetRunHost {}

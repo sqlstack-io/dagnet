@@ -1,13 +1,12 @@
 //! `dgn server`'s reads of its asset checks' results for a signed-in person.
-use crate::access::models::Action;
 use crate::api::main::transport::cached_json::cached_json;
 use crate::api::main::transport::not_found::not_found;
 use crate::api::models::{CheckResultPath, DefaultRole, ReadQuery, RunCheckResultPath};
+use crate::api::types::{PersonAction, PersonApiHost};
 use crate::node_states::main::list_person_checks::list_person_checks;
 use crate::node_states::main::read_person_check::read_person_check;
 use crate::node_states::models::NodeStateCache;
-use crate::node_states::types::CheckHost;
-use crate::scheduler::models::{AssetRunHost, DecidedNode};
+use crate::scheduler::models::DecidedNode;
 use axum::http::HeaderMap;
 use axum::response::Response;
 use axum::{
@@ -15,6 +14,7 @@ use axum::{
     extract::{Path, Query, State},
 };
 use dagnet_api::api::errors::ApiError;
+use dagnet_auth::access::types::AmbientGrant;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;
@@ -27,16 +27,16 @@ use uuid::Uuid;
         (status = 304, description = "Unchanged since the If-None-Match ETag", headers(("ETag" = String))),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn checks(
-    (Extension(cache), Extension(context)): (
-        Extension<NodeStateCache<AssetRunHost>>,
-        Extension<AuditContext>,
-    ),
+pub(crate) async fn checks<A: PersonAction, H: PersonApiHost>(
+    (Extension(cache), Extension(context)): (Extension<NodeStateCache<H>>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
     (Path((location_id, target)), headers): (Path<(Uuid, String)>, HeaderMap),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Response, ApiError> {
-    let listing = list_person_checks::<Action, AssetRunHost>(
+) -> Result<Response, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
+    let listing = list_person_checks::<A, H>(
         &cache,
         (&context, principal),
         (location_id, &target),
@@ -52,7 +52,7 @@ pub(crate) async fn checks(
     responses((status = 200, body = Vec<DecidedNode>, description = "Empty for an unknown check"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn check_history(
+pub(crate) async fn check_history<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
     (Path((location_id, target, binding_key)), Query(options)): (
@@ -60,9 +60,12 @@ pub(crate) async fn check_history(
         Query<ReadQuery>,
     ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<DecidedNode>>, ApiError> {
+) -> Result<Json<Vec<H::CheckResult>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     Ok(Json(
-        read_person_check::<Action, AssetRunHost>(
+        read_person_check::<A, H>(
             &store,
             (&context, principal),
             (location_id, &target, &binding_key),
@@ -76,13 +79,13 @@ pub(crate) async fn check_history(
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("binding_key" = String, Path), ("event_id" = Uuid, Path)),
     responses((status = 200, body = Option<serde_json::Value>, description = "Null: asset checks keep no rows"), (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn check_evidence(
+pub(crate) async fn check_evidence<H: PersonApiHost>(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Path(path): Path<CheckResultPath>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Option<serde_json::Value>>, ApiError> {
+) -> Result<Json<Option<H::Evidence>>, ApiError> {
     Ok(Json(
-        AssetRunHost::check_evidence(
+        H::check_evidence(
             &store,
             (&context, principal),
             (path.location_id, &path.target, &path.binding_key),
@@ -100,13 +103,13 @@ pub(crate) async fn check_evidence(
         (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run or check result not found; asset checks keep no rows")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_check_evidence(
+pub(crate) async fn run_check_evidence<H: PersonApiHost>(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     Extension(default_role): Extension<DefaultRole>,
     Path(path): Path<RunCheckResultPath>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<serde_json::Value>, ApiError> {
-    AssetRunHost::run_check_evidence(
+) -> Result<Json<H::Evidence>, ApiError> {
+    H::run_check_evidence(
         &store,
         (&context, principal),
         (

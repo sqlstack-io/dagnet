@@ -136,3 +136,17 @@ pub type StandalonePersonPlatformEvent =
     crate::events::models::PersonPlatformEvent<StandalonePlatformEvent>;
 pub type StandalonePersonPlatformEventPage =
     crate::events::models::PersonPlatformEventPage<StandalonePersonPlatformEvent>;
+
+/// A host whose runs, checks, published declarations and sensors the person read routes serve.
+pub trait PersonApiHost:
+    crate::runs::types::RunReadHost
+    + crate::node_states::types::CheckHost
+    + crate::declarations::types::PublishedReadHost
+{
+}
+
+/// An action vocabulary the person read routes authorize with: it names the evidence and sensor reads.
+pub trait PersonAction:
+    crate::run_output::types::OutputAccess + crate::sensors::types::SensorReadAccess
+{
+}
