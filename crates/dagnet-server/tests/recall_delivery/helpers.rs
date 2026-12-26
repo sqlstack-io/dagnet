@@ -192,7 +192,7 @@ pub(crate) fn run_pass(
     deliver_recall(host, hours_ago(since_hours_ago), deadline)
 }
 
-/// The interval `value` sets, or, when it is refused, whether the refusal names the variable.
+/// The interval `value` sets, or the message refusing it.
 pub(crate) fn read_seconds(value: Option<String>) -> Result<Option<u64>, String> {
     recall_delivery_seconds(
         SECONDS_VARIABLE,
