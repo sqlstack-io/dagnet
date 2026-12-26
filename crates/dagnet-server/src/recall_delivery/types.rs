@@ -33,3 +33,20 @@ pub trait RecallDeliveryHost {
     /// Close the store at the end of the pass.
     fn close_sink(&self, sink: Self::Sink);
 }
+
+/// A location that copies its target's finished runs' Recall on a timer: it runs each pass its own way and reports what the pass found.
+pub trait RecallDeliveryLocation {
+    /// One pass: its report, `None` when the target records no Recall, or why the pass could not run.
+    fn pass(
+        &mut self,
+    ) -> impl std::future::Future<
+        Output = Option<Result<crate::recall_delivery::models::RecallDeliveryReport, String>>,
+    > + Send;
+    /// Send the pass's report to the server as the target's health.
+    fn report(
+        &mut self,
+        report: crate::recall_delivery::models::RecallDeliveryReport,
+    ) -> impl std::future::Future<Output = ()> + Send;
+    /// Tell whoever watches the location what a pass did.
+    fn say(&self, line: &str);
+}

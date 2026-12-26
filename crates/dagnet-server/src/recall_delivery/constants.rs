@@ -19,3 +19,9 @@ pub(crate) const SUCCEEDED: &str = "payload->'report'->'health'->>'error' IS NUL
 /// A pass that counted what the store lacked, including one that stopped after counting; one that could not read the store counts every listed run as missing.
 pub(crate) const COUNTED: &str = "(payload->'report'->'health'->>'error' IS NULL \
      OR payload->'report'->'health'->>'oldest_missing_at' IS NOT NULL)";
+/// When a location's first delivery pass runs after it starts, once its first publication has had time to settle.
+pub const RECALL_DELIVERY_FIRST_PASS: std::time::Duration = std::time::Duration::from_secs(30);
+/// Time between a location's delivery passes.
+pub const RECALL_DELIVERY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+/// The longest time between delivery passes a location accepts: a pass reads the daily slice before its own, so passes further apart skip runs.
+pub const RECALL_DELIVERY_MAX_SECONDS: u64 = 600;

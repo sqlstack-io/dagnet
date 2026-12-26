@@ -25,3 +25,10 @@ pub(crate) struct SeededStoreTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: crate::store_test_types::Backend,
 }
+
+/// An interval a location's environment sets between delivery passes.
+pub(crate) struct DeliverySecondsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) value: Option<String>,
+    pub(crate) expected: Result<Option<u64>, ()>,
+}

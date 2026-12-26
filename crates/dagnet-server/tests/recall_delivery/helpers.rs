@@ -2,7 +2,8 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, TimeDelta, Utc};
-use dagnet_server::recall_delivery::types::RecallDeliveryHost;
+use dagnet_server::recall_delivery::models::RecallDeliveryReport;
+use dagnet_server::recall_delivery::types::{RecallDeliveryHost, RecallDeliveryLocation};
 use dagnet_server::runs::models::{
     RecallDeliveryInvocation, RecallDeliveryRunCursor, RecallDeliveryRunsPage,
 };
@@ -160,4 +161,25 @@ pub(crate) fn page(
 /// When the run of the invocation listed `hours_ago` before the listing ended.
 pub(crate) fn hours_ago(hours: i64) -> DateTime<Utc> {
     LISTED_AT.parse::<DateTime<Utc>>().expect("listing time") - TimeDelta::hours(hours)
+}
+
+/// A location whose passes answer in turn from a script, recording what it reports and says.
+pub(crate) struct ScriptedLocation {
+    pub(crate) passes: std::collections::VecDeque<Option<Result<RecallDeliveryReport, String>>>,
+    pub(crate) reported: Vec<RecallDeliveryReport>,
+    pub(crate) said: std::sync::Mutex<Vec<String>>,
+}
+
+impl RecallDeliveryLocation for ScriptedLocation {
+    async fn pass(&mut self) -> Option<Result<RecallDeliveryReport, String>> {
+        self.passes.pop_front().flatten()
+    }
+
+    async fn report(&mut self, report: RecallDeliveryReport) {
+        self.reported.push(report);
+    }
+
+    fn say(&self, line: &str) {
+        self.said.lock().expect("said").push(line.to_owned());
+    }
 }

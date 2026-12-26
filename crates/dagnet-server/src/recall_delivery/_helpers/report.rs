@@ -27,3 +27,18 @@ pub(crate) fn report(tally: DeliveryTally, error: Option<&str>) -> RecallDeliver
 pub(crate) const fn is_zero(count: &u64) -> bool {
     *count == 0
 }
+
+/// What a pass that copied or failed says; nothing for one that had nothing to copy.
+pub(crate) fn announcement(report: &RecallDeliveryReport) -> Option<String> {
+    let missing = report.missing;
+    match &report.error {
+        Some(error) => Some(format!(
+            "Recall delivery stopped: {error}; {missing} finished-run invocations wait for the next pass.\n"
+        )),
+        None if report.delivered > 0 => Some(format!(
+            "Recall delivery copied {} finished-run invocations to the target's store; {missing} still missing.\n",
+            report.delivered
+        )),
+        None => None,
+    }
+}
