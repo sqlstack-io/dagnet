@@ -26,11 +26,11 @@ fn given_a_hosts_roles_document_when_decoded_then_only_non_administrative_grants
         },
         CustomRolesTestCase {
             description: "the host's audit action",
-            document: json!({"auditor": {"description": "Reads history", "grants": [
+            document: json!({"history_reader": {"description": "Reads history", "grants": [
                 {"nodes": ["tag:finance"], "permissions": ["view", "audit.view"]}
             ]}}),
             expected_roles: None,
-            expected_error: Some("role auditor needs a description"),
+            expected_error: Some("role history_reader needs a description"),
         },
         CustomRolesTestCase {
             description: "role assignment",
