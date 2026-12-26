@@ -1,4 +1,4 @@
-//! A signed-in person's reads of a host's runs, checks, nodes, providers and sensors; mount behind the person sign-in middleware.
+//! A signed-in person's reads of a host's runs, checks, nodes, providers and sensors; mount behind the person sign-in middleware. It already includes `run_detail_routes`, so mount that alone only on another router, such as one for shared run links.
 use crate::api::_helpers::transport::asset_checks::{
     check_evidence, check_history, checks, run_check_evidence,
 };
