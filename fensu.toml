@@ -209,13 +209,33 @@ reason = "Host extensions such as SQLBuild test their Recall delivery listings a
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
-path = "crates/dagnet-server/src/runs/main/recall_delivery/previous_slice.rs"
-reason = "Host extensions such as SQLBuild place the slice a location's delivery report read before pruning a run's log; those hosts live outside this workspace."
+path = "crates/dagnet-server/src/recall_delivery/main/deliver_recall.rs"
+reason = "Host extensions such as SQLBuild run a location's Recall delivery pass through it over their own store; those hosts live outside this workspace."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
-path = "crates/dagnet-server/src/runs/main/recall_delivery/slice_listed_from.rs"
-reason = "Host extensions such as SQLBuild find the delivery listings that read a run's daily slice before pruning its log; those hosts live outside this workspace."
+path = "crates/dagnet-server/src/recall_delivery/main/lost_runs.rs"
+reason = "Host extensions such as SQLBuild find the runs retention deletes before their Recall store holds them through it; those hosts live outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/recall_delivery/main/recall_backlogs.rs"
+reason = "Host extensions such as SQLBuild list each target's Recall delivery backlog through it for their health listings; those hosts live outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/recall_delivery/main/recall_delivery_seconds.rs"
+reason = "Host extensions such as SQLBuild read their location's Recall delivery interval through it; those hosts live outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/recall_delivery/main/recall_losses.rs"
+reason = "Host extensions such as SQLBuild count each active target's lost runs through it for their health listings; those hosts live outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/recall_delivery/main/run_recall_deliveries.rs"
+reason = "Host extensions such as SQLBuild run their locations' Recall delivery timer through it; those hosts live outside this workspace."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"

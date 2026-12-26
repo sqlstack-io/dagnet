@@ -1,23 +1,14 @@
 //! A delivery pass copies what the target's store lacks, oldest run first, and reports what it copied and what is still missing, whichever step fails.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::time::{Duration, Instant};
+use std::collections::BTreeSet;
 
 use dagnet_server::recall_delivery::constants::RECALL_DELIVERY_ERROR_CHARACTERS;
-use dagnet_server::recall_delivery::main::deliver_recall::deliver_recall;
 use dagnet_server::recall_delivery::models::RecallDeliveryReport;
 
-use crate::recall_delivery::helpers::{Copied, FakeDeliveryHost, hours_ago, invocation, page};
-use crate::recall_delivery::test_types::DeliveryPassTestCase;
-
-fn with(mut host: FakeDeliveryHost, held: &[&str], copies: &[(&str, Copied)]) -> FakeDeliveryHost {
-    host.held = std::cell::RefCell::new(held.iter().map(|id| (*id).to_owned()).collect());
-    host.copies = copies
-        .iter()
-        .map(|(id, copied)| ((*id).to_owned(), *copied))
-        .collect::<BTreeMap<_, _>>();
-    host
-}
+use crate::recall_delivery::helpers::{hours_ago, invocation, page, run_pass, scripted_host};
+use crate::recall_delivery::test_types::{
+    Copied, DeliveryAskTestCase, DeliveryErrorTestCase, DeliveryPassTestCase, FakeDeliveryHost,
+};
 
 #[test]
 fn given_a_listing_and_a_store_when_a_pass_runs_then_it_copies_what_the_store_lacks_and_reports_what_is_missing()
@@ -25,7 +16,7 @@ fn given_a_listing_and_a_store_when_a_pass_runs_then_it_copies_what_the_store_la
     let test_cases = [
         DeliveryPassTestCase {
             description: "copies only what the store lacks, oldest run first",
-            host: with(
+            host: scripted_host(
                 FakeDeliveryHost::new(vec![page(
                     vec![
                         invocation("a", (10, 9)),
@@ -50,7 +41,7 @@ fn given_a_listing_and_a_store_when_a_pass_runs_then_it_copies_what_the_store_la
         },
         DeliveryPassTestCase {
             description: "a copy with a stand-in header counts as incomplete",
-            host: with(
+            host: scripted_host(
                 FakeDeliveryHost::new(vec![page(vec![invocation("a", (6, 5))], false)]),
                 &[],
                 &[("a", Copied::StandIn)],
@@ -68,7 +59,7 @@ fn given_a_listing_and_a_store_when_a_pass_runs_then_it_copies_what_the_store_la
         },
         DeliveryPassTestCase {
             description: "an invocation waiting for its header is not delivered and stays missing",
-            host: with(
+            host: scripted_host(
                 FakeDeliveryHost::new(vec![page(
                     vec![invocation("a", (6, 5)), invocation("b", (4, 3))],
                     false,
@@ -174,7 +165,7 @@ fn given_a_listing_and_a_store_when_a_pass_runs_then_it_copies_what_the_store_la
         },
         DeliveryPassTestCase {
             description: "a refused copy ends the pass, which still counts what its page lacks",
-            host: with(
+            host: scripted_host(
                 FakeDeliveryHost::new(vec![
                     page(
                         vec![
@@ -202,7 +193,7 @@ fn given_a_listing_and_a_store_when_a_pass_runs_then_it_copies_what_the_store_la
         },
         DeliveryPassTestCase {
             description: "a listing that fails keeps what earlier pages counted",
-            host: with(
+            host: scripted_host(
                 FakeDeliveryHost::new(vec![
                     page(vec![invocation("a", (10, 9))], true),
                     Err("the server did not answer".to_owned()),
@@ -240,13 +231,11 @@ fn given_a_listing_and_a_store_when_a_pass_runs_then_it_copies_what_the_store_la
         },
     ];
     for test_case in test_cases {
-        let deadline: Instant = if test_case.deadline_passed {
-            Instant::now()
-        } else {
-            Instant::now() + Duration::from_secs(60)
-        };
-        let since = hours_ago(test_case.since_hours_ago);
-        let report: RecallDeliveryReport = deliver_recall(&test_case.host, since, deadline);
+        let report: RecallDeliveryReport = run_pass(
+            &test_case.host,
+            test_case.since_hours_ago,
+            test_case.deadline_passed,
+        );
         let copied: Vec<String> = test_case.host.copied.borrow().clone();
         assert_eq!(
             copied, test_case.expected_copied,
@@ -258,7 +247,7 @@ fn given_a_listing_and_a_store_when_a_pass_runs_then_it_copies_what_the_store_la
             RecallDeliveryReport {
                 missing: test_case.expected_missing,
                 run_log_days: Some(30),
-                since: Some(since),
+                since: Some(hours_ago(test_case.since_hours_ago)),
                 oldest_missing_at: test_case.expected_oldest_missing_hours_ago.map(hours_ago),
                 delivered: test_case.expected_delivered,
                 incomplete: test_case.expected_incomplete,
@@ -285,33 +274,74 @@ fn given_a_listing_and_a_store_when_a_pass_runs_then_it_copies_what_the_store_la
 #[test]
 fn given_a_page_of_runs_when_a_pass_asks_the_store_what_it_holds_then_it_asks_from_the_pages_earliest_start()
  {
-    let host = FakeDeliveryHost::new(vec![page(
-        vec![invocation("a", (8, 7)), invocation("b", (10, 3))],
-        false,
-    )]);
-    let report = deliver_recall(
-        &host,
-        hours_ago(48),
-        Instant::now() + Duration::from_secs(60),
-    );
-    assert_eq!(report.delivered, 2);
-    let asked: BTreeSet<_> = host.asked_since.borrow().iter().copied().collect();
-    assert_eq!(asked, BTreeSet::from([hours_ago(10)]));
+    let test_cases = [
+        DeliveryAskTestCase {
+            description: "the earlier start is the second run's",
+            host: FakeDeliveryHost::new(vec![page(
+                vec![invocation("a", (8, 7)), invocation("b", (10, 3))],
+                false,
+            )]),
+            expected_asked_hours_ago: &[10],
+        },
+        DeliveryAskTestCase {
+            description: "each page asks from its own earliest start",
+            host: FakeDeliveryHost::new(vec![
+                page(vec![invocation("a", (12, 11))], true),
+                page(vec![invocation("b", (6, 5))], false),
+            ]),
+            expected_asked_hours_ago: &[12, 6],
+        },
+    ];
+    for test_case in test_cases {
+        let _ = run_pass(&test_case.host, 48, false);
+        let asked: BTreeSet<_> = test_case
+            .host
+            .asked_since
+            .borrow()
+            .iter()
+            .copied()
+            .collect();
+        assert_eq!(
+            asked,
+            test_case
+                .expected_asked_hours_ago
+                .iter()
+                .copied()
+                .map(hours_ago)
+                .collect::<BTreeSet<_>>(),
+            "{}",
+            test_case.description
+        );
+    }
 }
 
 #[test]
 fn given_a_long_failure_when_a_pass_reports_it_then_the_report_keeps_a_bounded_prefix() {
-    let host = FakeDeliveryHost {
-        reads: Err("x".repeat(RECALL_DELIVERY_ERROR_CHARACTERS * 3)),
-        ..FakeDeliveryHost::new(vec![page(vec![invocation("a", (6, 5))], false)])
-    };
-    let report = deliver_recall(
-        &host,
-        hours_ago(48),
-        Instant::now() + Duration::from_secs(60),
-    );
-    assert_eq!(
-        report.error.map(|error| error.chars().count()),
-        Some(RECALL_DELIVERY_ERROR_CHARACTERS)
-    );
+    let test_cases = [
+        DeliveryErrorTestCase {
+            description: "a store that can't be read with a long reason",
+            host: FakeDeliveryHost {
+                reads: Err("x".repeat(RECALL_DELIVERY_ERROR_CHARACTERS * 3)),
+                ..FakeDeliveryHost::new(vec![page(vec![invocation("a", (6, 5))], false)])
+            },
+            expected_error_characters: Some(RECALL_DELIVERY_ERROR_CHARACTERS),
+        },
+        DeliveryErrorTestCase {
+            description: "a short reason is kept whole",
+            host: FakeDeliveryHost {
+                reads: Err("no".to_owned()),
+                ..FakeDeliveryHost::new(vec![page(vec![invocation("a", (6, 5))], false)])
+            },
+            expected_error_characters: Some(2),
+        },
+    ];
+    for test_case in test_cases {
+        let report = run_pass(&test_case.host, 48, false);
+        assert_eq!(
+            report.error.map(|error| error.chars().count()),
+            test_case.expected_error_characters,
+            "{}",
+            test_case.description
+        );
+    }
 }
