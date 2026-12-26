@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.18.1](https://github.com/sqlstack-io/dagnet/compare/v0.18.0...v0.18.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* keep a store's concurrent index builds to its own schema ([#81](https://github.com/sqlstack-io/dagnet/issues/81)) ([a65edbf](https://github.com/sqlstack-io/dagnet/commit/a65edbf05f6b6522bd2d9f8584e607235f7718ce))
+* keep the rerun header on one line and say what each rerun choice includes ([#80](https://github.com/sqlstack-io/dagnet/issues/80)) ([b55b503](https://github.com/sqlstack-io/dagnet/commit/b55b50357dc99a28959d1bc805fb03cb9be125dd))
+* keep the run page following a run through failed and early reads ([#83](https://github.com/sqlstack-io/dagnet/issues/83)) ([aa05fd3](https://github.com/sqlstack-io/dagnet/commit/aa05fd3f9d76746ce94e6959f4e5156bf5121260))
+
 ## [0.18.0](https://github.com/sqlstack-io/dagnet/compare/v0.17.2...v0.18.0) (2026-12-26)
 
 
