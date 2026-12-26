@@ -88,8 +88,8 @@ pub(crate) struct DeliveryErrorTestCase {
 pub(crate) struct DeliverySecondsTestCase {
     pub(crate) description: &'static str,
     pub(crate) value: Option<String>,
-    /// The interval taken, or `Err(true)` when the value is refused with a message naming the variable.
-    pub(crate) expected_seconds: Result<Option<u64>, bool>,
+    /// The interval taken, or the message refusing the value.
+    pub(crate) expected_seconds: Result<Option<u64>, String>,
 }
 
 /// Passes a location runs on a one-second timer, and what it reports and says.

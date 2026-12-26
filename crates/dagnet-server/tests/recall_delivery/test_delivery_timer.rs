@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use dagnet_server::recall_delivery::constants::RECALL_DELIVERY_MAX_SECONDS;
 use dagnet_server::recall_delivery::models::RecallDeliveryReport;
 
-use crate::recall_delivery::helpers::{read_seconds, run_timer};
+use crate::recall_delivery::helpers::{SECONDS_VARIABLE, read_seconds, run_timer};
 use crate::recall_delivery::test_types::{
     DeliverySecondsTestCase, DeliveryTimerTestCase, ScriptedLocation,
 };
@@ -13,6 +13,10 @@ use crate::recall_delivery::test_types::{
 #[test]
 fn given_a_pass_interval_in_the_environment_when_it_is_read_then_only_whole_seconds_within_bounds_are_taken()
  {
+    let refused = format!(
+        "invalid control-plane data: {SECONDS_VARIABLE} must be a whole number of seconds from 1 \
+         to 600; passes further apart skip runs when copying them to the target's Recall store"
+    );
     let test_cases = [
         DeliverySecondsTestCase {
             description: "unset keeps the default",
@@ -32,17 +36,17 @@ fn given_a_pass_interval_in_the_environment_when_it_is_read_then_only_whole_seco
         DeliverySecondsTestCase {
             description: "no interval",
             value: Some("0".to_owned()),
-            expected_seconds: Err(true),
+            expected_seconds: Err(refused.clone()),
         },
         DeliverySecondsTestCase {
             description: "past the longest interval",
             value: Some((RECALL_DELIVERY_MAX_SECONDS + 1).to_string()),
-            expected_seconds: Err(true),
+            expected_seconds: Err(refused.clone()),
         },
         DeliverySecondsTestCase {
             description: "not a number",
             value: Some("5m".to_owned()),
-            expected_seconds: Err(true),
+            expected_seconds: Err(refused.clone()),
         },
     ];
     for test_case in test_cases {

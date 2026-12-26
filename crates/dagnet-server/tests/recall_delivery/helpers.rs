@@ -193,12 +193,12 @@ pub(crate) fn run_pass(
 }
 
 /// The interval `value` sets, or, when it is refused, whether the refusal names the variable.
-pub(crate) fn read_seconds(value: Option<String>) -> Result<Option<u64>, bool> {
+pub(crate) fn read_seconds(value: Option<String>) -> Result<Option<u64>, String> {
     recall_delivery_seconds(
         SECONDS_VARIABLE,
         value.ok_or(std::env::VarError::NotPresent),
     )
-    .map_err(|error| error.to_string().contains(SECONDS_VARIABLE))
+    .map_err(|error| error.to_string())
 }
 
 /// `location` after six seconds of passes every second.
@@ -433,7 +433,6 @@ pub(crate) async fn seeded_lost_runs(store: &ControlStore) -> Vec<String> {
             location_id: east,
             target: target.to_owned(),
             run_id: Uuid::now_v7(),
-            job_key: "orders".to_owned(),
             ended_at,
         })
         .collect();

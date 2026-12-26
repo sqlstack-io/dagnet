@@ -97,7 +97,6 @@ pub struct ExpiredRun {
     pub location_id: uuid::Uuid,
     pub target: String,
     pub run_id: uuid::Uuid,
-    pub job_key: String,
     pub ended_at: DateTime<Utc>,
 }
 
