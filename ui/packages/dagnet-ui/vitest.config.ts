@@ -4,5 +4,11 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
 	plugins: [svelte({ configFile: false })],
 	ssr: { noExternal: true },
-	test: { include: ['packages/**/*.test.ts'] }
+	test: {
+		projects: [
+			{ extends: true, test: { name: 'node', include: ['packages/**/*.test.ts'], exclude: ['packages/**/*.svelte.test.ts'] } },
+			// Runes and effects run only as the browser compiles them, so a `.svelte.test.ts` gets the browser's build.
+			{ extends: true, test: { name: 'runes', include: ['packages/**/*.svelte.test.ts'], environment: './packages/dagnet-ui/client-environment.ts' } }
+		]
+	}
 });

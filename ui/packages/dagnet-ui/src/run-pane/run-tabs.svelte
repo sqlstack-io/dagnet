@@ -5,6 +5,7 @@
 	import { plural } from '@sqlstack/ui-kit/counts';
 	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
+	import type { FollowNotice } from '../run-page/state.svelte';
 
 	// The pane under a run's tree: its tabs, what narrows them, and the body of the tab shown, which the app draws.
 	// The log's tab follows new lines while it is at its newest one, and keeps its place through a filter.
@@ -19,6 +20,11 @@
 		printed,
 		active,
 		memory,
+		notice = null,
+		readError = null,
+		loadedBefore = false,
+		readWhat = "this run's log",
+		nameOf = (runId: string) => runId.slice(0, 8),
 		children
 	}: {
 		/** The tabs, each with its count once read and its hint. */
@@ -40,9 +46,22 @@
 		active: boolean;
 		/** The page's memory, so Back restores where the log was scrolled. */
 		memory: Record<string, unknown>;
+		/** What the log says about its read: the run is starting, or which runs' parts have failed for a while. */
+		notice?: FollowNotice | null;
+		/** Why the log's read failed, once it has failed for a while; null while it reads or retries. */
+		readError?: string | null;
+		/** Whether the log still shows what an earlier read brought. */
+		loadedBefore?: boolean;
+		/** What the log's read brings, as its error names it, such as "this run's log and statements". */
+		readWhat?: string;
+		/** A run's name in a part's error: a job run's job. */
+		nameOf?: (runId: string) => string;
 		/** The body of the tab shown. */
 		children: Snippet;
 	} = $props();
+	const partsText = $derived(
+		notice?.kind === 'partial' ? notice.parts.map((p) => `Couldn't load ${nameOf(p.runId)}'s ${p.part}: ${p.message}`).join('; ') : ''
+	);
 
 	// svelte-ignore state_referenced_locally
 	const mem = memory;
@@ -152,6 +171,14 @@
 	{/if}
 </div>
 
+{#if notice?.kind === 'starting' && !readError}
+	<p class="read-note" data-testid="follow-starting">Starting…</p>
+{:else if readError}
+	<p class="read-note err" role="alert" data-testid="follow-error">Couldn't load {readWhat}{loadedBefore ? '; showing what was loaded before' : ''}: {readError}</p>
+{:else if partsText}
+	<p class="read-note err" role="alert" data-testid="follow-partial">{partsText}</p>
+{/if}
+
 <div class="log-area">
 <PageBody padding="0" bind:scroller {onscroll}>
 	{@render children()}
@@ -170,6 +197,17 @@
 		min-height: 0;
 		flex: 1;
 		flex-direction: column;
+	}
+	.read-note {
+		flex: 0 0 auto;
+		margin: 0;
+		padding: 6px 16px;
+		border-bottom: 1px solid var(--border);
+		color: var(--muted-foreground);
+		font-size: 12px;
+	}
+	.read-note.err {
+		color: var(--destructive);
 	}
 	.new-lines {
 		position: absolute;

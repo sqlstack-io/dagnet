@@ -21,7 +21,7 @@
 	import { rootCauses } from '@sqlstack/dagnet-ui/run-tree/job-outcomes';
 	import { runTerms } from '@sqlstack/dagnet-ui/run-tree/run-terms';
 	import type { Run, RunNode } from '@sqlstack/dagnet-ui/runs';
-	import { launches } from '@sqlstack/dagnet-ui/launches.svelte';
+	import { launches, noteLaunched } from '@sqlstack/dagnet-ui/launches.svelte';
 	import { untrack } from 'svelte';
 	import { to } from '$lib/app';
 	import { place } from '$lib/place.svelte';
@@ -100,6 +100,7 @@
 		}
 		const id = crypto.randomUUID();
 		await post('/runs/rerun', { run_id: id, source_run_id: runId, from_failure: false, priority: 0, reason: 'Rerun from the web UI', nodes: [...nodes] });
+		noteLaunched(id);
 		await goto(to(`/runs/${id}`));
 	}
 	// The page's state with the one action the app adds, a rerun of the picked nodes.
@@ -119,6 +120,12 @@
 	if (linkedNode) view.openDrawer(linkedNode);
 
 	const detail = $derived(view.detail);
+	/** A run as a read's error names it: a job run by its job, the page's own run as this run. */
+	function runName(id: string): string {
+		if (id === runId) return 'this run';
+		const child = view.detail?.children.find((c) => c.id === id);
+		return child?.jobKey ?? id.slice(0, 8);
+	}
 	/** The Plan page's start of this run, until the server lists it. */
 	const launch = $derived(launches.get(runId));
 	function back() {
@@ -169,6 +176,7 @@
 			{runId}
 			loadError={view.detailRes.error}
 			missing={view.detailRes.error === null && !view.detailRes.loading && !detail}
+			starting={view.starting}
 			selection={[]}
 			{facts}
 			active={view.active}
@@ -216,7 +224,21 @@
 	{/snippet}
 	{#snippet graph()}<p class="faint graph">dgn server doesn't draw a run's lineage yet.</p>{/snippet}
 	{#snippet tabs()}
-		<Pane tabs={[{ value: 'log', label: 'Log', count: logCount }]} tab="log" log="log" onshowall={() => {}} {logCount} logQuery={view.logQuery} {printed} active={view.active} memory={view.memory}>
+		<Pane
+			tabs={[{ value: 'log', label: 'Log', count: logCount }]}
+			tab="log"
+			log="log"
+			onshowall={() => {}}
+			{logCount}
+			logQuery={view.logQuery}
+			{printed}
+			active={view.active}
+			memory={view.memory}
+			notice={view.followNotice}
+			readError={view.followRes.error}
+			loadedBefore={!!view.followRes.data}
+			nameOf={runName}
+		>
 			<LogTab host={LOG_TAB} {parts} grouped={isGroup} runId={view.run?.id ?? runId} bind:printed bind:query={view.logQuery} memory={view.memory} runTerms={terms} onnode={(key) => view.focusNode(key, 'log')} onopenfailure={(n) => view.loadNodeErrors([n])} onshownfailures={(ns) => view.loadNodeErrors(ns)} />
 		</Pane>
 	{/snippet}

@@ -2172,6 +2172,10 @@ export interface components {
             page: components["schemas"]["OutputPage"];
             /** @enum {string} */
             state: "read";
+        } | {
+            reason: string;
+            /** @enum {string} */
+            state: "failed";
         };
         /** @description A role every member of an SSO group holds. */
         GroupRole: {

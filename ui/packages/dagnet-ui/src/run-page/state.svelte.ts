@@ -1,7 +1,10 @@
 import { isActiveRun } from '@sqlstack/dagnet-ui/run-status';
 import { formatStamp } from '@sqlstack/ui-kit/time';
 import { untrack } from 'svelte';
+import { ApiError, isAccessRefusal, isNotFound } from '../api-errors';
+import { noteLaunched, startingNow } from '../launches.svelte';
 import { afterPaint } from '../paint';
+import { retried, retryDelay, SHOW_FAILURE_AFTER_MS, type RetriedRead } from '../read-retries';
 import { bannersFor } from '../run-head/banners';
 import { nodeLabel } from '../run-labels';
 import type { LogEvent, RunLog } from '../run-pane/log';
@@ -11,7 +14,8 @@ import { groupRetryRows, restartableJobs } from '../run-menus/group-retry';
 import { baseVersion, currentNodes, groupNodeRows, latestAttempts, previousAttempt, queuedJobs, spanVersions } from '../run-tree/members';
 import type { RowState } from '../run-tree/run-tree';
 import type { MemberRetryScope, Run, RunEdge, RunNode, RunNodeError, RunOutputLine } from '../runs';
-import type { RunPageDetail, RunPageHost, RunPageSelection } from './host';
+import type { RunPageClient, RunPageDetail, RunPageHost, RunPageSelection } from './host';
+import type { Resource } from '@sqlstack/ui-kit/list/resource';
 import { groupNodes, progressOf } from './nodes';
 import { pageMemory } from './page-memory';
 import { withNameToggled } from './picks';
@@ -22,8 +26,18 @@ function message(error: unknown): string {
 
 const NO_EDGES: RunEdge[] = [];
 
-/** One followed run's part of the page: its events, the lines its nodes logged and what it printed. An app adds what else it follows a run for. */
-export type FollowedRun<E extends LogEvent = LogEvent> = { id: string; events: E[]; lines: (RunOutputLine & { runId: string })[]; logs: E[] };
+/**
+ * One followed run's part of the page: its events, the lines its nodes logged and what it printed. An app adds what
+ * else it follows a run for. `failed` names each part of the read the server couldn't give, such as its output, with
+ * why; the other parts still came.
+ */
+export type FollowedRun<E extends LogEvent = LogEvent> = { id: string; events: E[]; lines: (RunOutputLine & { runId: string })[]; logs: E[]; failed?: FollowedPart[] };
+
+/** A part of a run's follow read that failed, such as `output`, and why. */
+export type FollowedPart = { part: string; message: string };
+
+/** What the log says about its read: the run is starting and can't be read yet, or the parts that have failed for a while. */
+export type FollowNotice = { kind: 'starting' } | { kind: 'partial'; parts: { runId: string; part: string; message: string }[] };
 
 /**
  * A run page's state without the app's own parts: data, the node selection that filters the bottom pane, and actions.
@@ -36,7 +50,31 @@ export function runState<Rn extends Run, N extends RunNode, D extends RunPageDet
 	follow: (id: string, ended: boolean) => Promise<R>
 ) {
 	const app = host.app;
-	const createResource = host.resource;
+	// Every read of the page rides out a server that fails for a moment: it is tried again quietly, and the page is
+	// told only once failures have lasted a while. A run just launched from this page that the server can't find yet
+	// is starting, not missing. The retries stop when the page closes.
+	const reads: RetriedRead[] = [];
+	let early = $state(0);
+	const createResource = <T>(
+		load: (client: RunPageClient<D>, scope: { locationId: string }) => Promise<T>,
+		topics?: readonly string[] | (() => readonly string[]),
+		options?: { every?: number; raw?: boolean }
+	): Resource<T> => {
+		let resource: Resource<T> | null = null;
+		const read = retried(load, {
+			refresh: () => resource?.refresh(),
+			pending: (error) => isNotFound(error) && startingNow(runId),
+			onpending: (pending) => (early += pending ? 1 : -1)
+		});
+		reads.push(read);
+		resource = host.resource(read, topics, options);
+		return resource;
+	};
+	let partTimer: ReturnType<typeof setTimeout> | null = null;
+	$effect(() => () => {
+		reads.forEach((read) => read.stop());
+		if (partTimer) clearTimeout(partTimer);
+	});
 	// Back to this page restores it as it was.
 	const memory = pageMemory(runId);
 	const remembered = <T>(key: string, fallback: T): T => (key in memory ? (memory[key] as T) : fallback);
@@ -47,7 +85,12 @@ export function runState<Rn extends Run, N extends RunNode, D extends RunPageDet
 	// `runs` too: a job run or rerun of this run is queued as a run of its own.
 	// Raw: each reload replaces the detail whole, and a node unchanged since the last read keeps its object, so
 	// the work cached per node object is reused instead of every node coming back as a new proxy.
-	const detailRes = createResource((client, scope) => client.getRunDetail(scope, runId), (): string[] => ['runs', ...runTopics()], { every: 1000, raw: true });
+	// A host answers a run it can't find with none; one just launched from this page is starting, so it is read again.
+	const detailRes = createResource(async (client, scope) => {
+		const detail = await client.getRunDetail(scope, runId);
+		if (detail === null && startingNow(runId)) throw new ApiError('run not found', 404);
+		return detail;
+	}, (): string[] => ['runs', ...runTopics()], { every: 1000, raw: true });
 	// The page shows without the lineage, read once the nodes are and again when their count moves; skip causes and
 	// ready nodes wait for it. A signal asks again, which costs nothing while the count holds and retries a failed read.
 	const nodeCount = $derived(detailRes.data?.nodes.length ?? null);
@@ -98,9 +141,10 @@ export function runState<Rn extends Run, N extends RunNode, D extends RunPageDet
 		const held = new Map<string, { seen: string; rows: T[] }>();
 		/** The runs the last answer covered: before a group's detail loads, only the group run itself. */
 		let answered = $state<string | null>(null);
-		const readAll = async (): Promise<T[]> => {
+		const readAll = async (): Promise<{ rows: T[]; failed: { id: string; error: unknown }[] }> => {
 			const asked = runKey;
-			const parts = inOrder(asked).map(async (id) => {
+			const ids = inOrder(asked);
+			const parts = ids.map(async (id) => {
 				const seen = ['all', ...topics(id)].map((key) => signalled.get(key) ?? 0).join('/');
 				const key = `${app.scope?.locationId}|${id}`;
 				// Asked again once the page has painted: a read under way when this one began may have answered meanwhile.
@@ -111,10 +155,17 @@ export function runState<Rn extends Run, N extends RunNode, D extends RunPageDet
 				held.set(key, { seen, rows });
 				return rows;
 			});
-			const rows = (await Promise.all(parts)).flat();
+			// Each run is read on its own: a job run whose read failed keeps what it showed, and the others still show.
+			const settled = await Promise.allSettled(parts);
+			const failed = settled.flatMap((r, i) => (r.status === 'rejected' ? [{ id: ids[i], error: r.reason as unknown }] : []));
+			// Nothing read, or a refusal: the read as a whole fails, so it is retried or the refusal shows.
+			const refused = failed.find((f) => isAccessRefusal(f.error));
+			if (refused) throw refused.error;
+			if (failed.length && failed.length === settled.length) throw failed[0].error;
+			const rows = settled.flatMap((r, i) => (r.status === 'fulfilled' ? r.value : (held.get(`${app.scope?.locationId}|${ids[i]}`)?.rows ?? [])));
 			// Only an answer for the runs followed now can make the read whole; an older one finishing late cannot undo it.
-			if (asked === runKey) answered = asked;
-			return rows;
+			if (asked === runKey && !failed.length) answered = asked;
+			return { rows, failed };
 		};
 		return {
 			read: readAll,
@@ -131,7 +182,42 @@ export function runState<Rn extends Run, N extends RunNode, D extends RunPageDet
 	};
 	/** What each run's last read found; a run's lists change only with its own next read, so an unread run keeps its part. */
 	const followed = perRun(async (id) => [await follow(id, endedRuns().has(id))]);
-	const followRes = createResource((client) => (client.supports('followRun') ? followed.read() : Promise.resolve([])), runTopics, { ...BULKY, raw: true });
+	/** When each part of the follow read that is failing now first failed, by run and part. */
+	const failingParts = new Map<string, number>();
+	let partAttempts = 0;
+	/** The parts that have failed for a while, which the log names; a part that failed once and then came isn't. */
+	let failedParts = $state.raw<{ runId: string; part: string; message: string }[]>([]);
+	/** Notes the parts this read couldn't give, and reads again soon while any is missing: nothing else may ask on a quiet run. */
+	function noteParts(parts: { runId: string; part: string; message: string }[]) {
+		const now = Date.now();
+		const keys = new Set(parts.map((p) => `${p.runId} ${p.part}`));
+		for (const key of failingParts.keys()) if (!keys.has(key)) failingParts.delete(key);
+		for (const key of keys) if (!failingParts.has(key)) failingParts.set(key, now);
+		const shown = parts.filter((p) => now - failingParts.get(`${p.runId} ${p.part}`)! >= SHOW_FAILURE_AFTER_MS);
+		if (shown.length !== failedParts.length || shown.some((p, i) => p.message !== failedParts[i].message || p.runId !== failedParts[i].runId)) failedParts = shown;
+		if (partTimer) clearTimeout(partTimer);
+		partTimer = null;
+		if (!parts.length) {
+			partAttempts = 0;
+			return;
+		}
+		partTimer = setTimeout(() => followRes.refresh(), retryDelay(++partAttempts));
+	}
+	const followRes = createResource(
+		async (client) => {
+			if (!client.supports('followRun')) return [];
+			const { rows, failed } = await followed.read();
+			noteParts([
+				...failed.map((f) => ({ runId: f.id, part: 'log', message: message(f.error) })),
+				...rows.flatMap((r) => (r.failed ?? []).map((p) => ({ runId: r.id, part: p.part, message: p.message })))
+			]);
+			return rows;
+		},
+		runTopics,
+		{ ...BULKY, raw: true }
+	);
+	/** What the log says about its read, if anything. */
+	const followNotice = $derived<FollowNotice | null>(early > 0 && !followRes.data?.length ? { kind: 'starting' } : failedParts.length ? { kind: 'partial', parts: failedParts } : null);
 	// Each run's lists only grow between reads: the merged lists take in what was added, not sort everything again.
 	const eventsInTime = new TimeMerge<E>((e) => e.occurredAt);
 	const outputInTime = new TimeMerge<R['lines'][number]>((l) => l.at);
@@ -441,6 +527,7 @@ export function runState<Rn extends Run, N extends RunNode, D extends RunPageDet
 		actionError = null;
 		try {
 			const id = await app.client.rerunRun(scope, run.id, fromFailure);
+			noteLaunched(id);
 			// Busy until the new run's page opens, so a second click can't start a second run.
 			await host.open(`/runs/${id}`);
 		} catch (e) {
@@ -479,6 +566,14 @@ export function runState<Rn extends Run, N extends RunNode, D extends RunPageDet
 		detailRes,
 		edgesRes,
 		followRes,
+		/** The log's word on its read: starting, or which runs' parts have failed for a while. */
+		get followNotice() {
+			return followNotice;
+		},
+		/** Whether a read waits on a run just launched from this page that the server can't read yet. */
+		get starting() {
+			return early > 0;
+		},
 		get events() {
 			return events;
 		},

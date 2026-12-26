@@ -933,8 +933,14 @@ reason = "The scheduler cannot fail a row with no readable run ID, so it logs th
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
 path = "crates/dagnet-server/src/api/_helpers/transport/error_reply.rs"
-symbols = ["log_refusal"]
-reason = "A request the server refuses as invalid or conflicting gets its reason in the 400 or 409 response; the server log is where operators find which request was refused and why. The request has no caller to return it to beyond that response."
+symbols = ["error_reply"]
+reason = "A request the server refuses or fails gets its reason in the response; the server log is where operators find which request, and which run, was refused or failed and why. The request has no caller to return it to beyond that response."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH011"
+path = "crates/dagnet-server/src/run_output/main/follow_person_output.rs"
+symbols = ["follow_person_output"]
+reason = "A follow read whose output part failed still answers with its events, so the failure never reaches an error response; the server log is where operators find which run and request lost its output and why."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS130"

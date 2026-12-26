@@ -496,6 +496,14 @@ scheduler_event_days = 30
                 raise AssertionError("an unknown run must not be found")
         except HTTPError as error:
             assert error.code == 404
+            # A refused read of a run names its request and the run in its reply and in one server log line.
+            missing = json.loads(error.read().decode())
+            assert missing["request_id"] == error.headers["x-request-id"], missing
+            assert missing["run_id"] == str(UUID(int=1)), missing
+        wait_for(
+            lambda: f"with HTTP 404 (request {missing['request_id']}, run {UUID(int=1)})" in server.log.read_text(),
+            server,
+        )
         try:
             with urlopen(
                 Request(
@@ -522,6 +530,21 @@ scheduler_event_days = 30
         assert len(followed["events"]) == len(events)
         assert followed["output"]["state"] == "read", followed["output"]
         assert "verified 17 orders" in json.dumps(followed["output"]["page"])
+        # An output read that fails comes back as its own part: the events still come, and the server logs it.
+        chunks = sorted(path for path in root.rglob("*.zst") if run_id in path.parts)
+        assert chunks, "the run's output is stored"
+        for chunk in chunks:
+            chunk.rename(chunk.with_suffix(".aside"))
+        try:
+            partial = read(f"/runs/{run_id}/follow?output=true&output_from=1")
+        finally:
+            for chunk in chunks:
+                chunk.with_suffix(".aside").rename(chunk)
+        assert len(partial["events"]) == len(events), partial
+        assert partial["output"]["state"] == "failed", partial["output"]
+        assert partial["output"]["reason"], partial["output"]
+        wait_for(lambda: f"Follow of run {run_id} (request " in server.log.read_text(), server)
+        assert "came without its output" in server.log.read_text()
         assert read(f"/runs/{run_id}/nodes/asset:orders/error")["node_key"] == "asset:orders"
         assert read(f"/runs/{run_id}/nodes/check:counted/error")["node_key"] == "check:counted"
         asked = {

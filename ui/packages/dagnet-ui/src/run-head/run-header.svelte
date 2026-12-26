@@ -15,6 +15,8 @@
 		runId: string;
 		loadError: string | null;
 		missing: boolean;
+		/** The run was just launched from this page and the server can't read it yet. */
+		starting?: boolean;
 		/** An ad-hoc run's selection, which names it in the title. */
 		selection: readonly string[];
 		/** The facts beside the title that don't change as time passes (`runFacts`); the header adds when it started and how long it ran. */
@@ -37,7 +39,7 @@
 		/** What the run did, on its own line under the title. */
 		children: Snippet;
 	};
-	let { run, runId, loadError, missing, selection, facts, active, clock: appClock, to, caveat = null, cancel, details, actionError, note, actions, children }: Props = $props();
+	let { run, runId, loadError, missing, starting = false, selection, facts, active, clock: appClock, to, caveat = null, cancel, details, actionError, note, actions, children }: Props = $props();
 
 	// The app's clock, held once: the header reads its `now` on every tick, and reading it through the prop would add a call per read.
 	// svelte-ignore state_referenced_locally
@@ -98,6 +100,8 @@
 				</div>
 			</div>
 			<div class="figures">{@render children()}</div>
+		{:else if starting}
+			<p class="faint" data-testid="run-starting">Starting… the server hasn't recorded run {runId} yet.</p>
 		{:else if loadError}
 			<p class="err">Couldn't load this run: {loadError}</p>
 		{:else if missing}

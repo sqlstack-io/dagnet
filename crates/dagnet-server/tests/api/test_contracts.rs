@@ -4,6 +4,8 @@ pub(crate) mod helpers;
 mod test_compression;
 #[path = "test_development_hosts.rs"]
 mod test_development_hosts;
+#[path = "test_failure_logs.rs"]
+mod test_failure_logs;
 #[path = "test_server_errors.rs"]
 mod test_server_errors;
 #[path = "test_sources.rs"]

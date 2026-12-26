@@ -522,6 +522,8 @@ pub enum FollowedOutput {
         index: RunOutputIndex,
         page: OutputPage,
     },
+    /// Reading the output failed; the read's other parts still came. `reason` is what the page shows.
+    Failed { reason: String },
 }
 
 /// Where an artifact store is, as its configuration says.
