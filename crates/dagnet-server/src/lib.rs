@@ -28,3 +28,4 @@ pub mod location_health;
 pub mod lost_runs;
 pub mod node_states;
 pub mod problems;
+pub mod recall_delivery;

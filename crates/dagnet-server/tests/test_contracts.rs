@@ -46,5 +46,7 @@ mod fault_types;
 mod discovered_sets;
 #[path = "platform/test_contracts.rs"]
 mod platform;
+#[path = "recall_delivery/test_contracts.rs"]
+mod recall_delivery;
 #[path = "runs/test_contracts.rs"]
 mod runs;
