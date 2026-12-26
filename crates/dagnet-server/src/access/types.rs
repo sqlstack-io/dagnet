@@ -19,3 +19,8 @@ pub trait RoleDescriptions: dagnet_auth::access::types::AccessAction {
     > + Send;
 }
 pub(crate) type RoleGrant = dagnet_auth::access::models::RoleGrant<crate::access::models::Action>;
+/// A role's grants before and after a publish; none on the side where the role doesn't exist.
+pub type GrantChange<'a, A> = (
+    Option<&'a [dagnet_auth::access::models::RoleGrant<A>]>,
+    Option<&'a [dagnet_auth::access::models::RoleGrant<A>]>,
+);

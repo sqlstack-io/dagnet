@@ -184,6 +184,26 @@ reason = "Host extensions such as SQLBuild read a target's observations, with th
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
+path = "crates/dagnet-auth/src/credentials/main/locations/find_development_location.rs"
+reason = "Host extensions such as SQLBuild find a project's development location without creating one when they read development runs; those hosts live outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/access/main/decode_role_descriptions.rs"
+reason = "Host extensions such as SQLBuild describe their published custom roles from it over their own action vocabulary; those hosts live outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/access/main/record_role_change.rs"
+reason = "Host extensions such as SQLBuild record their custom roles' coverage changes in the change feed through it; those hosts live outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/snapshots/main/read_snapshots_documents.rs"
+reason = "Host extensions such as SQLBuild read several snapshots' documents in one transaction through it; those hosts live outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
 path = "crates/dagnet-server/src/runs/main/recall_delivery/listed_ranges.rs"
 reason = "Host extensions such as SQLBuild test their Recall delivery listings against the windows it places; those hosts live outside this workspace."
 

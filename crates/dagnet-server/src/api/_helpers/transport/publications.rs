@@ -403,7 +403,7 @@ fn prepare(
     let manifest_digest = sha256_hex(&bytes);
     let mut declarations =
         AssetDeclarations::deserialize(&graph).map_err(|e| ControlError::Invalid(e.to_string()))?;
-    declarations.roles = crate::access::_helpers::custom_roles::decode_roles(graph.get("roles"))?;
+    declarations.roles = crate::access::main::decode_roles::decode_roles(graph.get("roles"))?;
     for grant in declarations.roles.values().flatten() {
         if grant.resolved_nodes.keys().ne(grant.nodes.iter())
             || grant

@@ -69,6 +69,25 @@ pub trait Sensor: Clone + Eq + Serialize + DeserializeOwned + Send + Sync + 'sta
 }
 pub type AssetEvaluation = Evaluation<crate::sensors::models::AssetSensor>;
 
+/// How a host queues the runs a sensor's function asked for, inside the tick's transaction.
+pub trait SensorRuns: Sensor {
+    /// The first requested job or job group the evaluated target doesn't publish, so the tick queues nothing.
+    fn unknown_job(
+        transaction: ControlTransaction,
+        evaluation: &Evaluation<Self>,
+        runs: &[crate::sensors::models::RequestedRun],
+    ) -> impl Future<Output = Result<(ControlTransaction, Option<String>), ControlError>> + Send;
+    /// Queue one requested run unless its run key already queued one, noting the run or its skip in `requests`.
+    fn queue_run(
+        transaction: ControlTransaction,
+        evaluation: &Evaluation<Self>,
+        run: &crate::sensors::models::RequestedRun,
+        requests: crate::sensors::models::SensorRequests,
+    ) -> impl Future<
+        Output = Result<(ControlTransaction, crate::sensors::models::SensorRequests), ControlError>,
+    > + Send;
+}
+
 /// The actions a person's sensor reads check beyond view.
 pub trait SensorReadAccess: dagnet_auth::access::types::AccessAction {
     /// Shows what a sensor's function wrote and computed.

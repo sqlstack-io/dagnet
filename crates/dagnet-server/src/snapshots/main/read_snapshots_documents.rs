@@ -13,7 +13,7 @@ use dagnet_store::store::models::{ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
 
 /// Each snapshot's documents, all kinds or only `kinds`, 100 snapshots per statement; an empty `kinds` reads none.
-pub(crate) async fn read_snapshots_documents(
+pub async fn read_snapshots_documents(
     mut transaction: ControlTransaction,
     snapshot_ids: &BTreeSet<Uuid>,
     kinds: Option<&[&str]>,

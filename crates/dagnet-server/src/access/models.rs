@@ -168,7 +168,9 @@ impl crate::access::types::RoleDescriptions for Action {
             .unwrap_or_default();
         Ok((
             transaction,
-            crate::access::_helpers::custom_roles::decode_role_descriptions(manifest.get("roles"))?,
+            crate::access::main::decode_role_descriptions::decode_role_descriptions::<Action>(
+                manifest.get("roles"),
+            )?,
         ))
     }
 }
@@ -266,9 +268,11 @@ pub struct LocationAccess {
     pub actions: Vec<Action>,
 }
 
-#[derive(Debug, Deserialize)]
+/// One project role of a published `roles` document: what it is for, and its grants of node selectors.
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct RoleDefinition {
+#[serde(bound(deserialize = "A: Deserialize<'de> + Ord"))]
+pub struct RoleDefinition<A> {
     pub description: String,
-    pub grants: Vec<crate::access::types::RoleGrant>,
+    pub grants: Vec<dagnet_auth::access::models::RoleGrant<A>>,
 }

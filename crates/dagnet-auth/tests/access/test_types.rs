@@ -63,6 +63,6 @@ pub(crate) struct FindDevelopmentLocationTestCase {
     pub(crate) target: &'static str,
     /// The reader's test of a stored project path.
     pub(crate) same_project: fn(&str) -> bool,
-    /// The project whose location is found; none when no location answers.
-    pub(crate) expected_project: Option<&'static str>,
+    /// Whether the orders project's location answers; otherwise none does.
+    pub(crate) expected_found: bool,
 }

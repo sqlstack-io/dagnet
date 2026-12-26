@@ -16,6 +16,7 @@ pub mod process;
 pub mod run_output;
 pub mod runs;
 pub mod scheduler;
+pub mod sensor_results;
 pub mod sensors;
 pub mod snapshots;
 pub mod worker;

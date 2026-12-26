@@ -15,25 +15,26 @@ use uuid::Uuid;
 const PROJECT: &str = "/work/orders";
 
 #[test]
-fn given_development_locations_when_found_by_a_path_test_then_only_the_accepted_project_of_the_target_answers() {
+fn given_development_locations_when_found_by_a_path_test_then_only_the_accepted_project_of_the_target_answers()
+ {
     let test_cases = [
         FindDevelopmentLocationTestCase {
             description: "a path that resolves to the project's folder",
             target: "dev",
             same_project: |path| path.trim_end_matches('/') == PROJECT,
-            expected_project: Some(PROJECT),
+            expected_found: true,
         },
         FindDevelopmentLocationTestCase {
             description: "a path test no project passes",
             target: "dev",
             same_project: |path| path == "/work/customers",
-            expected_project: None,
+            expected_found: false,
         },
         FindDevelopmentLocationTestCase {
             description: "the same project on a target it has no location for",
             target: "prod",
             same_project: |path| path == PROJECT,
-            expected_project: None,
+            expected_found: false,
         },
     ];
     for backend in [Backend::Sqlite, Backend::Postgres] {
@@ -52,16 +53,21 @@ fn given_development_locations_when_found_by_a_path_test_then_only_the_accepted_
             let orders = development_location(store, (PROJECT, "orders"), "dev", &context)
                 .await
                 .expect("orders location");
-            let customers = development_location(store, ("/work/customers-old", "customers"), "dev", &context)
-                .await
-                .expect("customers location");
-            for test_case in &test_cases {
-                let found = find_development_location(store, test_case.target, test_case.same_project)
+            let customers =
+                development_location(store, ("/work/customers-old", "customers"), "dev", &context)
                     .await
-                    .expect("find");
-                let expected = test_case.expected_project.map(|_| orders);
-                assert_eq!(found, expected, "{backend:?}: {}", test_case.description);
-                assert_ne!(found, Some(customers), "{backend:?}: {}", test_case.description);
+                    .expect("customers location");
+            for test_case in &test_cases {
+                let found =
+                    find_development_location(store, test_case.target, test_case.same_project)
+                        .await
+                        .expect("find");
+                assert_eq!(
+                    (found, found == Some(customers)),
+                    (test_case.expected_found.then_some(orders), false),
+                    "{backend:?}: {}",
+                    test_case.description
+                );
             }
             let (transaction, rows) = query(
                 begin(store, TransactionMode::Read).await.expect("begin"),
@@ -71,7 +77,11 @@ fn given_development_locations_when_found_by_a_path_test_then_only_the_accepted_
             .await
             .expect("count");
             commit(transaction).await.expect("commit");
-            assert_eq!(rows[0]["n"].as_i64(), Some(2), "{backend:?}: finding makes no location");
+            assert_eq!(
+                rows[0]["n"].as_i64(),
+                Some(2),
+                "{backend:?}: finding makes no location"
+            );
             close_test_store(fixture).await;
         });
     }

@@ -8,8 +8,7 @@ use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
-/// The development location of `target` whose project path `same_project` accepts, such as a path that resolves to the
-/// same folder; none when no project of `target` has one yet.
+/// The development location of `target` whose project path `same_project` accepts; none when no project has one yet.
 pub async fn find_development_location(
     store: &ControlStore,
     target: &str,
