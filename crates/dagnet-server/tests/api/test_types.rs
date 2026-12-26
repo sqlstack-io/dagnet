@@ -56,3 +56,18 @@ pub(crate) struct SourcesTestCase {
     pub(crate) expected_last_lines: Option<serde_json::Value>,
     pub(crate) expected_error: Option<&'static str>,
 }
+
+pub(crate) struct FailureLineTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) status: u16,
+    pub(crate) read: &'static str,
+    /// The line expected, with `{request}` and `{run}` for the request's and the run's IDs; none when nothing is logged.
+    pub(crate) expected_line: Option<&'static str>,
+}
+
+pub(crate) struct FailedRunReadTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) status: u16,
+    /// Whether the reply names its request and the run, as a run page shows them.
+    pub(crate) expected_named: bool,
+}

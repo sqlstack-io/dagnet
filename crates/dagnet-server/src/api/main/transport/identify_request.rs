@@ -1,4 +1,4 @@
-//! Give every request an ID, log each refusal with its reason, and finish each error response with its ID and its control database cause.
+//! Give every request an ID, log each refusal and failure with its reason, and finish each error response with its ID and its control database cause.
 
 use axum::extract::{Request, State};
 use axum::http::{HeaderValue, StatusCode};
@@ -11,7 +11,7 @@ use crate::api::models::RequestId;
 use crate::health::models::ServerHealth;
 use dagnet_store::causes::main::log_read_timeout::log_read_timeout;
 
-/// Name every request in `x-request-id`; a request refused with a 4xx other than 401, 403 or 404 is logged with what it asked and why, and its body names its request and the run its path addresses; an error the control database's unavailability caused also names it, its cause and since when in the body, and is recorded and logged. A read stopped at the statement limit is logged by what it read.
+/// Name every request in `x-request-id`; a request refused with a 4xx other than 401, 403 or 404, refused with one of those while it addresses a run, or failed with a 5xx is logged with what it asked and why, and its body names its request and the run its path addresses; an error the control database's unavailability caused also names it, its cause and since when in the body, and is recorded and logged. A read stopped at the statement limit is logged by what it read.
 pub async fn identify_request(
     State((health, redact_text)): State<(ServerHealth, crate::api::types::RedactText)>,
     mut request: Request,

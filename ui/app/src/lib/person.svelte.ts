@@ -1,5 +1,5 @@
 import { bootFailure, type BootFailure } from '@sqlstack/dagnet-ui/shell/boot-failure';
-import { ApiError } from '@sqlstack/dagnet-ui/api-errors';
+import { responseError } from '@sqlstack/dagnet-ui/api-errors';
 import { csrfToken, personSession, signOutFor, type PersonBootstrap } from '@sqlstack/dagnet-ui/shell/session';
 import { PRODUCT } from '$lib/app';
 
@@ -33,7 +33,7 @@ class Person {
 			body: JSON.stringify({ value: on })
 		});
 		if (response.status === 401) return this.sessionEnded();
-		if (!response.ok) throw new ApiError((await response.text()) || response.statusText, response.status);
+		if (!response.ok) throw await responseError(response);
 		if (this.bootstrap) this.bootstrap.preferences.job_graph_folders = on;
 	}
 

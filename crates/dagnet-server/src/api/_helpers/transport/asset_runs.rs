@@ -3,8 +3,8 @@ use crate::access::models::Action;
 use crate::api::main::transport::not_found::not_found;
 use crate::api::main::transport::runs_listing::runs_listing;
 use crate::api::models::{
-    DefaultRole, ReadQuery, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery, RunNodePath,
-    RunsQuery, StandaloneRunFollowQuery,
+    DefaultRole, ReadQuery, RequestId, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery,
+    RunNodePath, RunsQuery, StandaloneRunFollowQuery,
 };
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::lost_runs::main::{
@@ -349,9 +349,10 @@ pub(crate) async fn run_node_errors(
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn follow_run(
     (State(store), Extension(context)): Person,
-    (Extension(default_role), Extension(output)): (
+    (Extension(default_role), Extension(output), Extension(RequestId(request))): (
         Extension<DefaultRole>,
         Extension<Option<OutputStore>>,
+        Extension<RequestId>,
     ),
     (Path((location_id, target, run_id)), Query(query)): (
         Path<(Uuid, String, Uuid)>,
@@ -374,7 +375,7 @@ pub(crate) async fn follow_run(
             .ok_or_else(missing)?;
     let output = follow_person_output::<Action>(
         &store,
-        output.as_ref(),
+        (output.as_ref(), request),
         (person, run, default_role),
         (query.output, query.output_from, query.output_limit),
     )

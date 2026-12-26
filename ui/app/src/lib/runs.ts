@@ -1,6 +1,6 @@
 // What the runs list reads of `dgn server`: its asset runs, a window at a time, and the change signals that say
 // when to read again.
-import { ApiError } from '@sqlstack/dagnet-ui/api-errors';
+import { ApiError, responseError } from '@sqlstack/dagnet-ui/api-errors';
 import { live } from '$lib/live.svelte';
 import { outputLive, pageQuery, SEARCH_PARTS, toNodeOutputIndex, toNodeOutputPage, type NodeOutputAt, type OutputWire as Wire } from '@sqlstack/dagnet-ui/output-wire';
 import type { NodeOutputMatches, NodeOutputSearch } from '@sqlstack/dagnet-ui/node-output';
@@ -24,7 +24,7 @@ export async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
 export async function readAt<T>(url: string, signal?: AbortSignal): Promise<T> {
 	const response = await fetch(url, { credentials: 'same-origin', headers: { accept: 'application/json' }, signal });
 	if (response.status === 401) person.sessionEnded();
-	if (!response.ok) throw new ApiError((await response.text()) || response.statusText, response.status);
+	if (!response.ok) throw await responseError(response);
 	return (await response.json()) as T;
 }
 

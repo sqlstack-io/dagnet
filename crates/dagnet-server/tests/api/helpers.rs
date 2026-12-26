@@ -60,3 +60,8 @@ pub(crate) fn many_in_one_file() -> (
         size,
     )
 }
+
+/// `text` as it came, for a redaction that changes nothing.
+pub(crate) fn unchanged(text: &str) -> String {
+    text.to_owned()
+}

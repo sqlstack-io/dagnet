@@ -1,7 +1,7 @@
 // The People pages' host: who is looking and what they may do, the roles' locations, and the admin routes of `dgn server`.
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
-import { ApiError } from "@sqlstack/dagnet-ui/api-errors";
+import { responseError } from "@sqlstack/dagnet-ui/api-errors";
 import {
   peopleClient,
   type AdminRequest,
@@ -33,11 +33,7 @@ const request: AdminRequest = async <T>(
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (response.status === 401) person.sessionEnded();
-  if (!response.ok)
-    throw new ApiError(
-      (await response.text()) || response.statusText,
-      response.status,
-    );
+  if (!response.ok) throw await responseError(response);
   const text = await response.text();
   return (text ? JSON.parse(text) : null) as T;
 };

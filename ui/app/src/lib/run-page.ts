@@ -1,12 +1,12 @@
 // What the shared run page (@sqlstack/dagnet-ui/run-page) reads of `dgn server`: a run with its job runs and nodes, its
 // lineage, its events and output as they arrive, and its nodes' errors; and its changes: cancel, rerun, and cancel or
 // retry a job of a group run.
-import { ApiError } from '@sqlstack/dagnet-ui/api-errors';
+import { responseError } from '@sqlstack/dagnet-ui/api-errors';
 import { csrfToken } from '@sqlstack/dagnet-ui/shell/session';
 import type { MemberRetryScope } from '@sqlstack/dagnet-ui/runs';
 import type { QueueEntry } from '@sqlstack/dagnet-ui/queue';
 import type { RunPageClient, RunPageDetail } from '@sqlstack/dagnet-ui/run-page/host';
-import type { FollowedRun } from '@sqlstack/dagnet-ui/run-page/state.svelte';
+import type { FollowedPart, FollowedRun } from '@sqlstack/dagnet-ui/run-page/state.svelte';
 import type { DetailsProvenance } from '@sqlstack/dagnet-ui/run-drawers/details-drawer';
 import type { LogEvent } from '@sqlstack/dagnet-ui/run-pane/log';
 import type { components } from '@sqlstack/dagnet-ui/schema';
@@ -55,7 +55,7 @@ export async function post<T>(path: string, body: unknown): Promise<T> {
 		body: JSON.stringify(body)
 	});
 	if (response.status === 401) person.sessionEnded();
-	if (!response.ok) throw new ApiError((await response.text()) || response.statusText, response.status);
+	if (!response.ok) throw await responseError(response);
 	return (await response.json()) as T;
 }
 
@@ -141,8 +141,8 @@ export function follower() {
 		// One read of a run at a time, each starting where the last stopped, so overlapping reads add nothing twice.
 		const read_ = h.reading.then(() => readOn(scope, id, ended, h));
 		h.reading = read_.catch(() => {});
-		await read_;
-		return { id, events: h.events, lines: h.lines, logs: [] };
+		const failed = await read_;
+		return { id, events: h.events, lines: h.lines, logs: [], failed };
 	};
 }
 
@@ -150,9 +150,14 @@ export function follower() {
 const EVENTS_LIMIT = 5000;
 const OUTPUT_LIMIT = 2000;
 
-/** Reads run `id` on from where `h` stopped, page after page until the server has nothing more, then holds it once the run had ended. */
-async function readOn(scope: Scope, id: string, ended: boolean, h: Held): Promise<void> {
-	if (h.ended) return;
+/**
+ * Reads run `id` on from where `h` stopped, page after page until the server has nothing more, then holds it once the
+ * run had ended. Returns the parts the server couldn't give, such as its output: the events still came, and the run is
+ * read again, from where its output stopped, until they do.
+ */
+async function readOn(scope: Scope, id: string, ended: boolean, h: Held): Promise<FollowedPart[]> {
+	if (h.ended) return [];
+	const failed: FollowedPart[] = [];
 	let more = true;
 	while (more) {
 		const query = new URLSearchParams({ events_after: String(h.eventsAfter), events_limit: String(EVENTS_LIMIT), output: 'true', output_from: String(h.outputFrom), output_limit: String(OUTPUT_LIMIT) });
@@ -178,12 +183,13 @@ async function readOn(scope: Scope, id: string, ended: boolean, h: Held): Promis
 			if (next != null && next > h.outputFrom) h.outputFrom = next;
 			// Only a page that moved the cursor on can have one after it.
 			more ||= next != null && h.outputFrom > outputBefore;
-		}
+		} else if (page.output.state === 'failed' && !failed.length) failed.push({ part: 'output', message: page.output.reason });
 	}
 	h.events = [...h.events];
 	h.lines = [...h.lines];
 	// A run that had ended when this read began can't change: once read to its end, it isn't read again.
-	h.ended = ended;
+	h.ended = ended && !failed.length;
+	return failed;
 }
 
 /** The run page's calls on `dgn server`. */
