@@ -19,3 +19,9 @@ pub(crate) struct DeliveryPassTestCase {
     pub(crate) expected_sinks: (usize, usize),
     pub(crate) expected_listings: usize,
 }
+
+/// A backlog read over seeded delivery reports on one store backend.
+pub(crate) struct RecallBacklogsTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+}

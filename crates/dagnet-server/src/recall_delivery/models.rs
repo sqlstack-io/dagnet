@@ -38,3 +38,55 @@ pub(crate) struct DeliveryTally {
     pub(crate) delivered: u64,
     pub(crate) incomplete: u64,
 }
+
+/// A target whose Recall delivery needs attention: runs that waited too long for its store, or passes that keep failing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RecallBacklog {
+    pub location_id: uuid::Uuid,
+    pub location_name: String,
+    pub target: String,
+    /// Finished-run invocations the store lacked at the newest pass that counted; absent when no pass counted.
+    pub missing: Option<u64>,
+    /// When the oldest of them ended.
+    pub oldest_missing_at: Option<DateTime<Utc>>,
+    /// Since when no pass has succeeded, while passes fail.
+    pub failing_since: Option<DateTime<Utc>>,
+    /// Why the newest pass stopped, when it did.
+    pub error: Option<String>,
+    /// When the newest report arrived.
+    pub reported_at: DateTime<Utc>,
+    /// When the server prunes the oldest waiting run.
+    pub prunes_at: Option<DateTime<Utc>>,
+    /// Whether that run has waited half its retention, so it is soon lost.
+    pub prune_soon: bool,
+}
+
+/// One target's delivery reports in the window: its newest, its newest that counted the store, when a pass last succeeded and when the first arrived.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RecallDeliveryTarget {
+    pub(crate) location_id: uuid::Uuid,
+    pub(crate) target: String,
+    pub(crate) latest_id: i64,
+    pub(crate) counted_id: Option<i64>,
+    pub(crate) succeeded_at: Option<DateTime<Utc>>,
+    pub(crate) first_at: DateTime<Utc>,
+}
+
+/// A stored delivery report and when it arrived.
+#[derive(Debug, Deserialize)]
+pub(crate) struct StoredRecallReport {
+    pub(crate) occurred_at: DateTime<Utc>,
+    pub(crate) payload: RecallReportPayload,
+}
+
+/// A stored location report's payload, of which a backlog read needs only the delivery report.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RecallReportPayload {
+    pub(crate) report: RecallReportBody,
+}
+
+/// A location report, of which a backlog read needs only its health.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RecallReportBody {
+    pub(crate) health: RecallDeliveryReport,
+}
