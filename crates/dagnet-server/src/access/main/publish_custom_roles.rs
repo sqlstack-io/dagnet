@@ -2,19 +2,21 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::access::_helpers::custom_roles::record_role_change;
-use crate::access::types::RoleGrant;
+use crate::access::main::record_role_change::record_role_change;
 use crate::platform::models::SnapshotRecord;
 use dagnet_auth::access::main::decisions::decode_grants::decode_grants;
+use dagnet_auth::access::models::RoleGrant;
+use dagnet_auth::access::types::AccessAction;
 use dagnet_auth::credentials::models::CredentialChange;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
-pub(crate) async fn publish_custom_roles(
+/// Replace the target's custom roles with `roles`, recording each role whose grants changed in the change feed.
+pub async fn publish_custom_roles<A: AccessAction>(
     mut transaction: ControlTransaction,
     record: &SnapshotRecord,
-    roles: BTreeMap<String, Vec<RoleGrant>>,
+    roles: BTreeMap<String, Vec<RoleGrant<A>>>,
 ) -> Result<ControlTransaction, ControlError> {
     let scope = vec![
         Parameter::Id(record.location_id),
@@ -27,7 +29,7 @@ pub(crate) async fn publish_custom_roles(
         scope.clone(),
     )
     .await?;
-    let mut previous: BTreeMap<String, Vec<RoleGrant>> = BTreeMap::new();
+    let mut previous: BTreeMap<String, Vec<RoleGrant<A>>> = BTreeMap::new();
     for row in &rows {
         previous.insert(
             row["role_key"].as_str().unwrap_or_default().into(),

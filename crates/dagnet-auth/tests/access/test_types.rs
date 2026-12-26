@@ -58,3 +58,11 @@ pub(crate) struct OidcLoginTestCase {
     pub(crate) backend: Backend,
     pub(crate) expected_allowed: usize,
 }
+pub(crate) struct FindDevelopmentLocationTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) target: &'static str,
+    /// The reader's test of a stored project path.
+    pub(crate) same_project: fn(&str) -> bool,
+    /// Whether the orders project's location answers; otherwise none does.
+    pub(crate) expected_found: bool,
+}

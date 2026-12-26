@@ -123,3 +123,21 @@ async fn published_job(
             .map_err(|e| ControlError::Invalid(e.to_string()))?,
     ))
 }
+
+impl crate::sensors::types::SensorRuns for crate::sensors::models::AssetSensor {
+    async fn unknown_job(
+        transaction: ControlTransaction,
+        evaluation: &AssetEvaluation,
+        runs: &[RequestedRun],
+    ) -> Result<(ControlTransaction, Option<String>), ControlError> {
+        unknown_job(transaction, evaluation, runs).await
+    }
+    async fn queue_run(
+        transaction: ControlTransaction,
+        evaluation: &AssetEvaluation,
+        run: &RequestedRun,
+        requests: SensorRequests,
+    ) -> Result<(ControlTransaction, SensorRequests), ControlError> {
+        queue_sensor_run(transaction, evaluation, run, requests).await
+    }
+}

@@ -31,6 +31,8 @@ mod test_cli_login;
 mod test_custom_roles;
 #[path = "test_decision_matrix.rs"]
 mod test_decision_matrix;
+#[path = "test_find_development_location.rs"]
+mod test_find_development_location;
 #[path = "test_recovery.rs"]
 mod test_recovery;
 #[path = "sessions/test_contract.rs"]

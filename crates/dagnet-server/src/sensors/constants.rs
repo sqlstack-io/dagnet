@@ -25,3 +25,7 @@ pub(crate) const FAILING_TICK_PHASES: &str = "(phase IN ('failed','timed_out') O
 pub(crate) const NEWEST_SENSOR_TICKS: &str = "SELECT t.trigger_id, (SELECT x.evaluation_id FROM {prefix}sensor_evaluation_events x \
      WHERE x.trigger_id=t.trigger_id AND x.phase='requested' ORDER BY x.occurred_at DESC LIMIT 1) AS evaluation_id \
      FROM {prefix}triggers t WHERE t.location_id=$1 AND t.target=$2 AND t.kind='sensor' AND t.removed_in_snapshot_id IS NULL";
+/// The failure code of a tick whose function raised.
+pub const FUNCTION_FAILED: &str = "sensor_function_failed";
+/// The failure code of a tick whose function asked for a job the target doesn't publish.
+pub const UNKNOWN_JOB: &str = "unknown_job";
