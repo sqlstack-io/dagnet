@@ -82,6 +82,8 @@ pub(crate) struct BuildingConcurrentIndexTestCase {
 
 pub(crate) struct InvalidLeftoverTestCase {
     pub(crate) description: &'static str,
+    /// The schema the store opens in, written as PostgreSQL needs it quoted.
+    pub(crate) own_schema: &'static str,
     /// Statements run outside a transaction after the store opens, leaving an invalid index of a name the schema creates in its migration transaction.
     pub(crate) leftover: &'static [&'static str],
     pub(crate) expected_failed_statements: Vec<usize>,
@@ -93,7 +95,11 @@ pub(crate) struct OtherSchemaIndexTestCase {
     pub(crate) description: &'static str,
     /// Statements that build a schema named `elsewhere`, listed after the store's own schema on its search path.
     pub(crate) elsewhere: &'static [&'static str],
+    /// Positions in `elsewhere` that fail, such as a unique build over duplicates that leaves an invalid index.
+    pub(crate) expected_failed: Vec<usize>,
     pub(crate) expected_valid: Vec<&'static str>,
+    /// The indexes `elsewhere` still has after the store opens, valid or not.
+    pub(crate) expected_elsewhere: Vec<&'static str>,
 }
 
 pub(crate) struct ConcurrentOpenersTestCase {
