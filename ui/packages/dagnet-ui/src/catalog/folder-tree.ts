@@ -124,8 +124,11 @@ export function visibleTreeRows(
 	return rows;
 }
 
-/** The directories among `dirs` holding a node that doesn't `belong` there, so `path:` would select more than it. */
-function inexactDirs(nodes: readonly CatalogNode[], dirs: ReadonlySet<string>, belongs: (n: CatalogNode, dir: string) => boolean): Set<string> {
+/**
+ * Of `dirs`, those a `path:` selector would over-select: a node sits somewhere under one but doesn't
+ * `belong` to it, such as another folder's node or a source declared in a file there.
+ */
+export function inexactDirs(nodes: readonly CatalogNode[], dirs: ReadonlySet<string>, belongs: (n: CatalogNode, dir: string) => boolean): Set<string> {
 	const inexact = new Set<string>();
 	for (const n of nodes) {
 		const parts = dirOf(n.path).split('/');

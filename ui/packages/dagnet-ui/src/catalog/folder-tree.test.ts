@@ -1,7 +1,7 @@
 import { withServerStatus, type TestNode } from '../lineage/fixtures/nodes';
 import { describe, expect, it } from 'vitest';
 import type { CatalogNode, StaleReason } from './types';
-import { folderPaths, folderTree, visibleTreeRows, type TreeRow } from './folder-tree';
+import { folderPaths, folderTree, inexactDirs, visibleTreeRows, type TreeRow } from './folder-tree';
 
 /** SQLBuild's layout: models below `sql/models/` and Python below `python/nodes/`, which `path:` selects, and other SQL below `sql/`. */
 const LAYOUT = {
@@ -96,5 +96,13 @@ describe('the catalog folder tree', () => {
 			'    card v',
 			'      · card_events'
 		]);
+	});
+});
+
+describe('inexactDirs', () => {
+	it('names each listed directory, at any depth above a node, that holds a node not belonging to it', () => {
+		const belongs = (n: CatalogNode, dir: string) => n.kind !== 'source' && !(n.key === 'bank_events' && dir === 'sql/models/payments/providers');
+		const dirs = new Set(['sql', 'sql/models/payments', 'sql/models/payments/providers', 'sql/models/orders', 'python']);
+		expect([...inexactDirs(nodes, dirs, belongs)].sort()).toEqual(['sql', 'sql/models/payments/providers']);
 	});
 });
