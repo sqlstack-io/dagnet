@@ -8,7 +8,7 @@ use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::TransactionMode;
 
 use crate::recall_delivery::backlogs_helpers::{SentReport, add_location, delivery, send_reports};
-use crate::recall_delivery::test_types::RecallBacklogsTestCase;
+use crate::recall_delivery::test_types::SeededStoreTestCase;
 use crate::store_helpers::{close_test_store, migrate_store, open_test_store, run};
 use crate::store_test_types::Backend;
 
@@ -27,11 +27,11 @@ type Shown = (
 fn given_targets_reporting_recall_delivery_when_backlogs_are_read_then_only_long_waits_and_long_failures_of_active_locations_are_listed()
  {
     let test_cases = [
-        RecallBacklogsTestCase {
+        SeededStoreTestCase {
             description: "SQLite",
             backend: Backend::Sqlite,
         },
-        RecallBacklogsTestCase {
+        SeededStoreTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
         },

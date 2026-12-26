@@ -1,0 +1,234 @@
+//! Runs that retention deletes before the target's Recall store holds them, so the host records each gap in the store once.
+
+use std::collections::BTreeMap;
+
+use chrono::{DateTime, TimeDelta, Utc};
+use uuid::Uuid;
+
+use crate::location_health::constants::LOCATION_HEALTH_EVENT;
+use crate::recall_delivery::constants::{
+    COUNTED, RECALL_DELIVERY_KIND, RECALL_DELIVERY_REPLY_SECONDS, SLICE_REPORT_SECONDS,
+    SLICE_REPORTS, SUCCEEDED,
+};
+use crate::recall_delivery::models::{ExpiredRun, StoredRecallReport};
+use crate::runs::constants::{
+    RECALL_DELIVERY_PRUNE_EDGE_HOURS, RECALL_DELIVERY_PRUNE_LAG_HOURS, RECALL_DELIVERY_RECENT_HOURS,
+};
+use crate::runs::main::recall_delivery::previous_slice::previous_slice;
+use crate::runs::main::recall_delivery::slice_listed_from::slice_listed_from;
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query_records::query_records;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+
+/// The expired runs no delivery report shows as held: neither the target's latest successful report nor its latest counting report, made after the run ended, nor the counting reports made while it was recent, while it was near its prune date, `kept` after it ended, or by a listing that read it in the daily slice. A pass reads every recent run and every run near its prune date oldest first, and a store only gains rows, so a report holds every run it read that ended before its oldest missing one; the latest successful report keeps a store that broke since from losing runs it held, the others keep a location that went quiet, retention that ran late or was shortened, or a server that was down from losing runs it copied, and with no report the run is lost. `expired` holds only runs of targets that copy Recall to their own store.
+pub async fn lost_runs(
+    mut transaction: ControlTransaction,
+    expired: &[ExpiredRun],
+    kept: TimeDelta,
+) -> Result<(ControlTransaction, Vec<ExpiredRun>), ControlError> {
+    let mut reports: BTreeMap<(Uuid, String), Vec<StoredRecallReport>> = BTreeMap::new();
+    let mut lost: Vec<ExpiredRun> = Vec::new();
+    for run in expired {
+        let key = (run.location_id, run.target.clone());
+        if !reports.contains_key(&key) {
+            let since = expired
+                .iter()
+                .filter(|other| other.location_id == run.location_id && other.target == run.target)
+                .map(|other| other.ended_at)
+                .min()
+                .unwrap_or(run.ended_at);
+            let mut latest: Vec<StoredRecallReport> = Vec::new();
+            for counted in [SUCCEEDED, COUNTED] {
+                let report;
+                (transaction, report) = latest_report(transaction, (&key, counted), since).await?;
+                latest.extend(report);
+            }
+            reports.insert(key.clone(), latest);
+        }
+        let latest: &[StoredRecallReport] = reports.get(&key).map_or(&[], Vec::as_slice);
+        if latest.iter().any(|report| held(report, run.ended_at)) {
+            continue;
+        }
+        let shown: bool;
+        (transaction, shown) =
+            shown_by_lookups(transaction, (&key, run.ended_at), (kept, latest)).await?;
+        if !shown {
+            lost.push(run.clone());
+        }
+    }
+    Ok((transaction, lost))
+}
+
+/// When the report's pass listed its runs at the latest: its reply bound before the report arrived, so a run that ended after that may have been missing from its listing.
+fn listed_by(report: &StoredRecallReport) -> DateTime<Utc> {
+    report.occurred_at - TimeDelta::seconds(i64::from(RECALL_DELIVERY_REPLY_SECONDS))
+}
+
+/// Whether the report's pass listed the run near its prune date and counted no missing run that ended as early as it did. A pass that names the server's `run_log_days` it listed with read the runs near their prune date only from just before that cutoff up to the edge past it; one that names none listed every run.
+fn held(report: &StoredRecallReport, ended_at: DateTime<Utc>) -> bool {
+    let listed_by: DateTime<Utc> = listed_by(report);
+    if listed_by <= ended_at {
+        return false;
+    }
+    report
+        .payload
+        .report
+        .health
+        .run_log_days
+        .is_none_or(|days| {
+            let kept = TimeDelta::days(i64::from(days));
+            ended_at
+                >= report.occurred_at - kept - TimeDelta::hours(RECALL_DELIVERY_PRUNE_LAG_HOURS)
+                && ended_at < listed_by - kept + TimeDelta::hours(RECALL_DELIVERY_PRUNE_EDGE_HOURS)
+        })
+        && had(report, ended_at)
+}
+
+/// Whether the report's pass, having listed the run, counted no missing run that ended as early as it did.
+fn had(report: &StoredRecallReport, ended_at: DateTime<Utc>) -> bool {
+    report
+        .payload
+        .report
+        .health
+        .oldest_missing_at
+        .is_none_or(|oldest| oldest > ended_at)
+}
+
+/// Whether a report other than the latest ones shows the store had the run that ended at `ended_at`: the counting report made while it was recent, the one made near its prune date, `kept` after it ended, or one whose listing read it in the daily slice, found from the retention start the latest report names.
+async fn shown_by_lookups(
+    transaction: ControlTransaction,
+    (key, ended_at): (&(Uuid, String), DateTime<Utc>),
+    (kept, latest): (TimeDelta, &[StoredRecallReport]),
+) -> Result<(ControlTransaction, bool), ControlError> {
+    let reply = TimeDelta::seconds(i64::from(RECALL_DELIVERY_REPLY_SECONDS));
+    let (transaction, recent) = reports_between(
+        transaction,
+        (key, ended_at + reply),
+        (ended_at + TimeDelta::hours(RECALL_DELIVERY_RECENT_HOURS), 1),
+    )
+    .await?;
+    if recent.iter().any(|report| had(report, ended_at)) {
+        return Ok((transaction, true));
+    }
+    let (transaction, pruning) = reports_between(
+        transaction,
+        (
+            key,
+            ended_at + kept - TimeDelta::hours(RECALL_DELIVERY_PRUNE_EDGE_HOURS) + reply,
+        ),
+        (
+            ended_at + kept + TimeDelta::hours(RECALL_DELIVERY_PRUNE_LAG_HOURS),
+            1,
+        ),
+    )
+    .await?;
+    if pruning.iter().any(|report| held(report, ended_at)) {
+        return Ok((transaction, true));
+    }
+    let (transaction, sliced) = slice_reports(transaction, (key, ended_at), latest).await?;
+    let shown = sliced.iter().any(|report| read_in_slice(report, ended_at));
+    Ok((transaction, shown))
+}
+
+/// The counting reports that arrived while the listings reading the run's slice as the one before their own ran, on the day of the latest report that names its retention start and the day before; none when no latest report names it.
+async fn slice_reports(
+    mut transaction: ControlTransaction,
+    (key, ended_at): (&(Uuid, String), DateTime<Utc>),
+    latest: &[StoredRecallReport],
+) -> Result<(ControlTransaction, Vec<StoredRecallReport>), ControlError> {
+    let Some((reported_at, since)) = latest
+        .iter()
+        .find_map(|report| Some((report.occurred_at, report.payload.report.health.since?)))
+    else {
+        return Ok((transaction, Vec::new()));
+    };
+    let today: DateTime<Utc> = reported_at
+        .date_naive()
+        .and_time(chrono::NaiveTime::MIN)
+        .and_utc();
+    let slice = TimeDelta::seconds(SLICE_REPORT_SECONDS);
+    let mut found: Vec<StoredRecallReport> = Vec::new();
+    for day in [today, today - TimeDelta::days(1)] {
+        let Some(from) = slice_listed_from(ended_at, reported_at - since, day) else {
+            continue;
+        };
+        let rows: Vec<StoredRecallReport>;
+        (transaction, rows) = reports_between(
+            transaction,
+            (key, from - slice),
+            (from + slice * 3, SLICE_REPORTS),
+        )
+        .await?;
+        found.extend(rows);
+    }
+    Ok((transaction, found))
+}
+
+/// Whether the report's rolling listing read the run in the slice before its own and counted no missing run that ended as early as it did.
+fn read_in_slice(report: &StoredRecallReport, ended_at: DateTime<Utc>) -> bool {
+    let health = &report.payload.report.health;
+    let (Some(since), Some(_)) = (health.since, health.run_log_days) else {
+        return false;
+    };
+    since <= ended_at
+        && ended_at < listed_by(report)
+        && previous_slice(report.occurred_at, since)
+            .is_some_and(|(start, end)| start <= ended_at && ended_at < end)
+        && had(report, ended_at)
+}
+
+/// The target's newest counting reports, at most `limit`, that arrived after `after` and by `until`, read from the location's invocations of the days between, whose names sort by day.
+async fn reports_between(
+    transaction: ControlTransaction,
+    ((location_id, target), after): (&(Uuid, String), DateTime<Utc>),
+    (until, limit): (DateTime<Utc>, i64),
+) -> Result<(ControlTransaction, Vec<StoredRecallReport>), ControlError> {
+    let day =
+        |at: DateTime<Utc>| Parameter::Text(format!("location/{location_id}/{}", at.date_naive()));
+    query_records(
+        transaction,
+        &format!(
+            "SELECT occurred_at, payload FROM {{events}} WHERE invocation_id>=$1 AND invocation_id<=$2 \
+             AND event_type='{LOCATION_HEALTH_EVENT}' AND occurred_at>$3 AND occurred_at<=$4 \
+             AND payload->>'location_id'=$5 AND payload->'report'->>'target'=$6 \
+             AND payload->'report'->'health'->>'kind'=$7 AND {COUNTED} \
+             ORDER BY occurred_at DESC LIMIT $8"
+        ),
+        vec![
+            day(after),
+            day(until),
+            Parameter::Time(after),
+            Parameter::Time(until),
+            Parameter::Text(location_id.to_string()),
+            Parameter::Text(target.clone()),
+            Parameter::Text(RECALL_DELIVERY_KIND.to_owned()),
+            Parameter::Integer(limit),
+        ],
+    )
+    .await
+}
+
+/// The target's newest delivery report since `since` that matches `counted`.
+async fn latest_report(
+    transaction: ControlTransaction,
+    ((location_id, target), counted): (&(Uuid, String), &str),
+    since: DateTime<Utc>,
+) -> Result<(ControlTransaction, Option<StoredRecallReport>), ControlError> {
+    let (transaction, rows): (ControlTransaction, Vec<StoredRecallReport>) = query_records(
+        transaction,
+        &format!(
+            "SELECT occurred_at, payload FROM {{events}} WHERE event_type='{LOCATION_HEALTH_EVENT}' \
+             AND occurred_at>$1 AND payload->>'location_id'=$2 AND payload->'report'->>'target'=$3 \
+             AND payload->'report'->'health'->>'kind'=$4 AND {counted} \
+             ORDER BY storage_id DESC LIMIT 1"
+        ),
+        vec![
+            Parameter::Time(since),
+            Parameter::Text(location_id.to_string()),
+            Parameter::Text(target.clone()),
+            Parameter::Text(RECALL_DELIVERY_KIND.to_owned()),
+        ],
+    )
+    .await?;
+    Ok((transaction, rows.into_iter().next()))
+}

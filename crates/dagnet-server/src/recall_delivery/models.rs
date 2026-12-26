@@ -90,3 +90,44 @@ pub(crate) struct RecallReportPayload {
 pub(crate) struct RecallReportBody {
     pub(crate) health: RecallDeliveryReport,
 }
+
+/// A finished run of a target that copies Recall to its own store, which the server's retention is deleting.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExpiredRun {
+    pub location_id: uuid::Uuid,
+    pub target: String,
+    pub run_id: uuid::Uuid,
+    pub job_key: String,
+    pub ended_at: DateTime<Utc>,
+}
+
+/// A target's runs that retention deleted before its Recall store held them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct RecallLoss {
+    pub location_id: uuid::Uuid,
+    pub location_name: String,
+    pub target: String,
+    pub runs: u64,
+    /// When the newest of them ended.
+    pub latest_ended_at: DateTime<Utc>,
+}
+
+/// A stored lost-run event, of which a losses read needs the target and when the run ended.
+#[derive(Debug, Deserialize)]
+pub(crate) struct StoredRunLost {
+    pub(crate) payload: RunLostPayload,
+}
+
+/// A lost-run event's payload.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RunLostPayload {
+    pub(crate) platform: RunLostEvent,
+}
+
+/// The lost run's location, target and end.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RunLostEvent {
+    pub(crate) location_id: uuid::Uuid,
+    pub(crate) target: String,
+    pub(crate) ended_at: DateTime<Utc>,
+}

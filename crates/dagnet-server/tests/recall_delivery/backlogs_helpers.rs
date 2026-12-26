@@ -79,3 +79,35 @@ pub(crate) fn delivery(missing: u64, oldest: Option<DateTime<Utc>>, error: Optio
     }
     health
 }
+
+/// Store the platform event that retention lost a run of `target` that ended at `ended_at`.
+pub(crate) async fn record_lost(
+    store: &ControlStore,
+    (location_id, target): (Uuid, &str),
+    ended_at: DateTime<Utc>,
+) {
+    let run_id = Uuid::now_v7();
+    let payload = json!({"platform": {
+        "kind": "recall_run_lost",
+        "location_id": location_id,
+        "target": target,
+        "run_id": run_id,
+        "job_key": "orders",
+        "ended_at": ended_at,
+    }});
+    let transaction = begin(store, TransactionMode::Write).await.expect("begin");
+    let (transaction, _) = query(
+        transaction,
+        "INSERT INTO {prefix}lifecycle_event_log (event_id, schema_version, producer, event_type, \
+         occurred_at, received_at, invocation_id, payload_json, content_digest) \
+         VALUES ($1, 1, 'platform', 'platform_recall_run_lost', $2, $2, 'platform', $3, 'x')",
+        vec![
+            Parameter::Text(Uuid::now_v7().to_string()),
+            Parameter::Time(Utc::now()),
+            Parameter::Text(payload.to_string()),
+        ],
+    )
+    .await
+    .expect("lost run");
+    commit(transaction).await.expect("commit");
+}
