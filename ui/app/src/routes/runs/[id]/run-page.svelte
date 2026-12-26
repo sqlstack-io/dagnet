@@ -7,7 +7,7 @@
 	import RunHeader from '@sqlstack/dagnet-ui/run-head/run-header.svelte';
 	import RunCounts from '@sqlstack/dagnet-ui/run-head/run-counts.svelte';
 	import { nodeCounts } from '@sqlstack/dagnet-ui/run-head/node-counts';
-	import { runFacts } from '@sqlstack/dagnet-ui/run-head/facts';
+	import { narrowingFact, runFacts } from '@sqlstack/dagnet-ui/run-head/facts';
 	import NodeDrawer from '@sqlstack/dagnet-ui/run-drawers/node-drawer.svelte';
 	import { skipCauses } from '@sqlstack/dagnet-ui/run-drawers/skips';
 	import RunView from '@sqlstack/dagnet-ui/run-page/run-view.svelte';
@@ -152,7 +152,8 @@
 	const tree = $derived(!detail ? [] : isGroup ? runTree(detail.children, view.currentNodes, NO_CATALOG, TREE_HOST) : jobTree(runId, view.currentNodes, NO_CATALOG, TREE_HOST));
 	const terms = $derived(runTerms(view.currentNodes, view.countedNodes, tree, () => undefined, runId, view.active, () => ''));
 	const runSelectors = $derived(terms.filter((t) => t.kind === 'run').map((t) => ({ insert: t.value, type: null, label: t.value, hint: t.hint, count: t.count, complete: true })));
-	const facts = $derived(view.run ? runFacts(view.run, { work: null, selected: null, narrowed: [], retried: 0, versions: [], versionsTitle: '' }) : []);
+	const narrowed = $derived(view.run?.narrowing ? [narrowingFact(view.run.narrowing, { text: 'partial', title: `Ran part of ${view.run.jobKey ?? 'the job'}; the full selection is under Details` })] : []);
+	const facts = $derived(view.run ? runFacts(view.run, { work: null, selected: null, narrowed, retried: 0, versions: [], versionsTitle: '' }) : []);
 
 	// The Log tab: one part per run, every node's outcome line among its events and what it printed.
 	const held = new Map<string, LogPart<DagEvent, RunNode, DagLine>>();

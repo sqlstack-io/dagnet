@@ -130,6 +130,8 @@
 		const failed = c.nodes.length - c.succeeded;
 		return [failed && `${groupedCount(failed)} didn't succeed`, c.succeeded && `${groupedCount(c.succeeded)} built fine`].filter(Boolean).join(' · ');
 	};
+	/** The other jobs a choice reruns nodes in, once what depends on the picked nodes is counted. */
+	const reaches = (c: NodeRerunChoice) => (counted(c) && c.otherJobs.length ? ` It reaches ${c.otherJobs.length === 1 ? 'job' : 'jobs'} ${names(c.otherJobs)} too.` : '');
 	/** An ad-hoc build's own flags, which its rerun keeps; a job's run takes the job's settings. */
 	const carried = $derived(newBuild ? host.carriedFlags(view.run?.command ?? null) : []);
 	const owner = $derived(view.run?.jobKey ? `${group ? 'group' : 'job'} ${view.run.jobKey}` : 'an ad-hoc build');
@@ -139,8 +141,8 @@
 		ask = {
 			title: counted(c) ? `Rerun ${plural(c.nodes.length, 'node')}?` : `Rerun ${plural(c.from.length, 'node')} and what depends on them?`,
 			body: newBuild
-				? `${c.label}: starts a new ad-hoc build with ${what}.${carried.length ? ` Runs with: ${carried.map((w) => (/[\s'"]/.test(w) ? `'${w.replaceAll("'", `'\\''`)}'` : w)).join(' ')}.` : ''}`
-				: `${c.label}: starts a new run of ${owner} with ${what}. It is listed as a rerun of this run, which keeps its outcome.`,
+				? `${c.label}: starts a new ad-hoc build with ${what}.${reaches(c)}${carried.length ? ` Runs with: ${carried.map((w) => (/[\s'"]/.test(w) ? `'${w.replaceAll("'", `'\\''`)}'` : w)).join(' ')}.` : ''}`
+				: `${c.label}: starts a new run of ${owner} with ${what}.${reaches(c)} It is listed as a rerun of this run, which keeps its outcome.`,
 			confirm: 'Rerun',
 			go: () => view.rerunSelection(c.downstream, { select: c.from.map(nodeLabel).join(' '), exclude: '' })
 		};
@@ -193,7 +195,7 @@
 <svelte:window {oncontextmenu} />
 
 <DropdownMenu.Root open={!!menu} onOpenChange={(o) => !o && (menu = null)}>
-	<DropdownMenu.Content customAnchor={anchor} side="bottom" align="start" sideOffset={2} class="w-72 p-1.5" data-testid="node-menu">
+	<DropdownMenu.Content customAnchor={anchor} side="bottom" align="start" sideOffset={2} class="w-96 p-1.5" data-testid="node-menu">
 		{#if menu}
 			<DropdownMenu.Label class="text-muted-foreground truncate px-2.5 text-[11.5px] font-normal" title={menu.label}>{menu.label}</DropdownMenu.Label>
 			{#if choices.length}
@@ -201,7 +203,7 @@
 					<DropdownMenu.GroupHeading class="px-2.5 text-[11.5px]">Rerun</DropdownMenu.GroupHeading>
 					{#each choices as c (c.key)}
 						<DropdownMenu.Item class="gap-2.5 px-2.5" disabled={!canLaunch} title={canLaunch ? (counted(c) ? breakdown(c) : 'Counting what depends on them…') : `You don't have permission to rerun this (${rerunNeeds})`} onSelect={() => rerun(c)} data-testid="node-menu-{c.key}">
-							<RotateCcwIcon /><span class="flex-1">{c.label}</span><span class="text-muted-foreground text-[12px] tabular-nums">{counted(c) ? groupedCount(c.nodes.length) : '…'}</span>
+							<RotateCcwIcon class="mt-0.5 self-start" /><span class="flex min-w-0 flex-1 flex-col"><span>{c.label}</span><span class="text-muted-foreground text-[11.5px] leading-snug" data-testid="node-menu-{c.key}-detail">{#if counted(c)}{c.detail[0]}<br />{c.detail[1]}{:else}Counting what depends on them…{/if}</span></span><span class="text-muted-foreground self-start text-[12px] tabular-nums">{counted(c) ? plural(c.nodes.length, 'node') : '…'}</span>
 						</DropdownMenu.Item>
 					{/each}
 				</DropdownMenu.Group>

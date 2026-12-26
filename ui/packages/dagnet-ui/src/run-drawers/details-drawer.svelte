@@ -44,9 +44,15 @@
 		];
 	});
 	const selection = $derived(p?.selection.length ? p.selection : (d?.selection ?? []));
+	/** What the run was narrowed to at launch, such as a rerun of part of a job. */
+	const narrowing = $derived(d?.run.narrowing ?? null);
 	/** The settings the run applied, its job's included, in name order. */
 	const settings = $derived(Object.entries(d?.run.settings ?? {}).sort(([a], [b]) => a.localeCompare(b)));
 </script>
+
+{#snippet long(values: readonly string[], noun: string, label: string)}
+	<details><summary>{values.length} {noun}<CopyButton value={values.join(' ')} {label} showValue={false} /></summary><code>{values.join(' ')}</code></details>
+{/snippet}
 
 {#snippet copyable(value: string, label: string, shown: string = value)}
 	<span class="copyable"><code title={value}>{shown}</code><CopyButton {value} {label} showValue={false} /></span>
@@ -65,8 +71,15 @@
 				{#if selection.length}
 					<dt>Selection</dt>
 					<dd>
-						{#if selection.length > 12}<details><summary>{selection.length} nodes</summary><code>{selection.join(' ')}</code></details>{:else}{@render copyable(selection.join(' '), 'Copy selection')}{/if}
+						{#if selection.length > 12}{@render long(selection, 'nodes', 'Copy selection')}{:else}{@render copyable(selection.join(' '), 'Copy selection')}{/if}
 						{#if p?.exclude.length}<span class="muted"> excluding </span><code>{p.exclude.join(' ')}</code>{/if}
+					</dd>
+				{/if}
+				{#if narrowing?.select.length || narrowing?.exclude.length}
+					<dt>Narrowed to</dt>
+					<dd data-testid="run-narrowing">
+						{#if narrowing.select.length > 12}{@render long(narrowing.select, 'selectors', 'Copy narrowing')}{:else if narrowing.select.length}{@render copyable(narrowing.select.join(' '), 'Copy narrowing')}{/if}
+						{#if narrowing.exclude.length}<span class="muted">{narrowing.select.length ? ' excluding ' : 'excluding '}</span>{@render copyable(narrowing.exclude.join(' '), 'Copy exclusions')}{/if}
 					</dd>
 				{/if}
 				{#if settings.length}

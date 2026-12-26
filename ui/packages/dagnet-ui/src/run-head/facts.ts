@@ -1,7 +1,7 @@
 import { shortRunId } from '@sqlstack/dagnet-ui/run-id';
 import { plural } from '@sqlstack/ui-kit/counts';
 import { formatAgo, formatDuration, formatStamp } from '@sqlstack/ui-kit/time';
-import { runKindLabel, runOriginLabel } from '../run-labels';
+import { runKindLabel, runOriginLabel, selectionSummary } from '../run-labels';
 import type { Run } from '../runs';
 
 /**
@@ -36,9 +36,9 @@ export function runFacts(run: Run, own: OwnFacts): Fact[] {
 			: run.rerunOfRunId
 				? { text: `rerun of ${shortRunId(run.rerunOfRunId)}`, href: `/runs/${run.rerunOfRunId}` }
 				: { text: runOriginLabel[run.origin].toLowerCase() },
+		...own.narrowed,
 		// A rerun of a job runs part of it or all: how much, beside the job's name.
 		run.rerunOfRunId && run.jobKey && own.selected !== null ? { text: plural(own.selected, 'node'), title: 'The nodes this rerun selects' } : null,
-		...own.narrowed,
 		own.retried ? { text: `${own.retried} retried`, title: 'Member jobs the group retried inside this run' } : null,
 		// A version published while the run went: a chip, from the first version to the newest, as news to notice.
 		own.versions.length ? { text: `v${own.versions[0]} → v${own.versions.at(-1)}`, title: own.versionsTitle, chip: true } : null,
@@ -49,6 +49,16 @@ export function runFacts(run: Run, own: OwnFacts): Fact[] {
 		{ text: `by ${run.requestedBy.displayName}`, title: run.requestedBy.name }
 	];
 	return out.filter((f): f is Fact => !!f);
+}
+
+/**
+ * A run narrowed at launch, as a fact beside its title: the app's tag (such as `partial`), with the selectors after it
+ * only when they are one or two short ones. However many there are, the line stays short; the full narrowing is in the
+ * run's Details, to read and copy.
+ */
+export function narrowingFact(narrowing: { select: readonly string[]; exclude: readonly string[] }, tag: { text: string; title: string }): Fact {
+	const inline = !narrowing.exclude.length && narrowing.select.length && selectionSummary(narrowing.select).full === null;
+	return { text: inline ? `${tag.text}: ${narrowing.select.join(' ')}` : tag.text, title: tag.title };
 }
 
 /** When the run started, or was queued, and how long it has run or took: the facts that change as time passes. */

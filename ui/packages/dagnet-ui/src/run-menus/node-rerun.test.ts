@@ -38,3 +38,29 @@ describe('rerunning picked nodes of a run', () => {
 		expect(nodeRerunChoices(['a', 'b'], live, edges)).toMatchObject([{ key: 'from_selected', succeeded: 0 }, { key: 'selected_only', succeeded: 0 }]);
 	});
 });
+
+describe('what each rerun choice says it includes', () => {
+	// A job with 2 failed, 2 skipped and 2 built nodes, and one node downstream in another job.
+	const nodes = [
+		{ nodeKey: 'f1', status: 'failed' as const, jobKey: 'orders' },
+		{ nodeKey: 'f2', status: 'failed' as const, jobKey: 'orders' },
+		{ nodeKey: 's1', status: 'skipped' as const, jobKey: 'orders' },
+		{ nodeKey: 's2', status: 'skipped' as const, jobKey: 'orders' },
+		{ nodeKey: 'b1', status: 'success' as const, jobKey: 'orders' },
+		{ nodeKey: 'b2', status: 'success' as const, jobKey: 'orders' },
+		{ nodeKey: 'report', status: 'skipped' as const, jobKey: 'reports' }
+	];
+	const edges = [
+		{ from: 'f1', to: 's1' },
+		{ from: 'f2', to: 's2' },
+		{ from: 's2', to: 'report' }
+	];
+	const picked = ['f1', 'f2', 's1', 's2', 'b1', 'b2'];
+
+	it('counts skipped nodes as failure, names the other jobs reached, and says how many already succeeded', () => {
+		const [failure, selected, only] = nodeRerunChoices(picked, nodes, edges);
+		expect(failure).toMatchObject({ label: 'From failure', nodes: ['f1', 'f2', 'report', 's1', 's2'], otherJobs: ['reports'], detail: ["What didn't succeed, plus downstream", 'none already succeeded'] });
+		expect(selected).toMatchObject({ label: 'From selected', nodes: [...picked, 'report'].sort(), otherJobs: ['reports'], detail: ['All selected, plus downstream', '2 already succeeded'] });
+		expect(only).toMatchObject({ label: 'Selected only', nodes: [...picked].sort(), otherJobs: [], detail: ['Only the selected nodes', '2 already succeeded · downstream not updated'] });
+	});
+});
