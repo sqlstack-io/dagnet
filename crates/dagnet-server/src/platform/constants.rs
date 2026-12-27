@@ -61,11 +61,16 @@ pub(crate) const RETAINED_RUN_PAGE: i64 = 200;
 
 /// Scheduler events past the cutoff that name no run; a run's own go with it.
 pub(crate) const SCHEDULER_EVENTS: &str = "DELETE FROM {event_log} WHERE storage_id IN (SELECT storage_id FROM {event_log} \
-    WHERE producer='scheduler' AND run_id IS NULL AND occurred_at<$1 ORDER BY storage_id LIMIT $2) RETURNING storage_id";
+    WHERE producer='scheduler' AND run_id IS NULL AND occurred_at<$1 ORDER BY occurred_at, storage_id LIMIT $2) RETURNING storage_id";
 
 /// The servers' check-ins past the cutoff: one per server every 30 seconds.
 pub(crate) const SERVER_HEARTBEATS: &str = "DELETE FROM {event_log} WHERE storage_id IN (SELECT storage_id FROM {event_log} \
-    WHERE producer='platform' AND event_type='platform_heartbeat' AND run_id IS NULL AND occurred_at<$1 ORDER BY storage_id LIMIT $2) RETURNING storage_id";
+    WHERE producer='platform' AND event_type='platform_heartbeat' AND run_id IS NULL AND occurred_at<$1 ORDER BY occurred_at, storage_id LIMIT $2) RETURNING storage_id";
+
+/// Statements and page size for explaining the actual retention writes on both stores.
+#[cfg(feature = "test-support")]
+pub const EVENT_RETENTION_PAGES: ([&str; 2], usize) =
+    ([SERVER_HEARTBEATS, SCHEDULER_EVENTS], HEARTBEAT_PAGE);
 
 /// `[retention] heartbeat_days` when unset, as SQLBuild keeps check-ins.
 pub const DEFAULT_HEARTBEAT_DAYS: u16 = 2;

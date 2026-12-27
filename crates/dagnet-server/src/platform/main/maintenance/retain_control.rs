@@ -3,8 +3,8 @@
 use chrono::TimeDelta;
 
 use crate::platform::_helpers::retention::delete_expired_runs;
+use crate::platform::_helpers::retention::drain_step;
 use crate::platform::constants::{SCHEDULER_EVENTS, SERVER_HEARTBEATS};
-use crate::platform::main::maintenance::drain::drain;
 use crate::platform::models::ControlRetention;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::write::write;
@@ -28,17 +28,25 @@ pub async fn retain_control(
         deleted += page;
         tokio::task::yield_now().await;
     }
-    drain(store, SCHEDULER_EVENTS, |now| {
-        vec![Parameter::Time(
-            now - TimeDelta::days(i64::from(retention.scheduler_event_days)),
-        )]
-    })
+    drain_step(
+        store,
+        ("pruning scheduler events", SCHEDULER_EVENTS),
+        |now| {
+            vec![Parameter::Time(
+                now - TimeDelta::days(i64::from(retention.scheduler_event_days)),
+            )]
+        },
+    )
     .await?;
-    drain(store, SERVER_HEARTBEATS, |now| {
-        vec![Parameter::Time(
-            now - TimeDelta::days(i64::from(retention.heartbeat_days)),
-        )]
-    })
+    drain_step(
+        store,
+        ("pruning server heartbeats", SERVER_HEARTBEATS),
+        |now| {
+            vec![Parameter::Time(
+                now - TimeDelta::days(i64::from(retention.heartbeat_days)),
+            )]
+        },
+    )
     .await?;
     Ok(deleted)
 }

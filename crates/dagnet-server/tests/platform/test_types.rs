@@ -39,3 +39,9 @@ pub(crate) struct HeartbeatTestCase {
     /// Check-ins kept after one server checks in twice in a window, after another checks in, and after retention.
     pub(crate) expected_heartbeats: [i64; 3],
 }
+
+pub(crate) struct RetentionPageTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) page: &'static str,
+    pub(crate) expected_index: &'static str,
+}

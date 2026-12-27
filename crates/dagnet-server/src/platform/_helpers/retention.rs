@@ -1,12 +1,12 @@
 //! A finished run goes with every row that names it, once no other run names it as its parent or the run it retried, its output store files are gone, and no node's newest outcome on its target is its own.
 
-use chrono::TimeDelta;
+use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
-use crate::platform::constants::RETAINED_RUN_PAGE;
+use crate::platform::constants::{HEARTBEAT_PAGE, RETAINED_RUN_PAGE};
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::main::query::query;
-use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::main::{query::query, write::write};
+use dagnet_store::store::models::{ControlStore, ControlTransaction, LeaseStep, Parameter};
 
 /// Finished runs past the cutoff that are leaves of their family, oldest first. A group's root is the top of its members' `parent_run_id` chain, so it stays while any member does, and a member stays while its group runs. A run that holds a node's newest success or failure on its target stays, because node states and check results are read from it.
 const EXPIRED_RUNS: &str = "SELECT r.run_id FROM {prefix}runs r WHERE r.ended_at<$1 \
@@ -35,6 +35,7 @@ pub(crate) async fn delete_expired_runs(
     transaction: ControlTransaction,
     (days, host_tables): (u16, &[&str]),
 ) -> Result<(ControlTransaction, usize), ControlError> {
+    name_retention_step(&transaction, "pruning expired runs");
     let cutoff = transaction.now - TimeDelta::days(i64::from(days));
     let (mut transaction, rows) = query(
         transaction,
@@ -83,4 +84,33 @@ pub(crate) async fn delete_expired_runs(
     )
     .await?;
     Ok((transaction, runs.len()))
+}
+
+/// Attribute the writer hold to the retention pass that owns this page.
+fn name_retention_step(transaction: &ControlTransaction, name: &'static str) {
+    if let Some(writer) = transaction.writer() {
+        writer.step.get_or_init(|| LeaseStep { name, run_id: None });
+    }
+}
+
+/// Drain one retention policy in short transactions, each labeled for writer diagnostics.
+pub(crate) async fn drain_step(
+    store: &ControlStore,
+    (name, sql): (&'static str, &str),
+    cutoffs: impl Fn(DateTime<Utc>) -> Vec<Parameter>,
+) -> Result<(), ControlError> {
+    loop {
+        let deleted = write(store, |transaction| async {
+            name_retention_step(&transaction, name);
+            let mut parameters = cutoffs(transaction.now);
+            parameters.push(Parameter::Integer(HEARTBEAT_PAGE as i64));
+            let (transaction, rows) = query(transaction, sql, parameters).await?;
+            Ok((transaction, rows.len()))
+        })
+        .await?;
+        if deleted < HEARTBEAT_PAGE {
+            return Ok(());
+        }
+        tokio::task::yield_now().await;
+    }
 }
