@@ -31,6 +31,7 @@ use crate::runs::models::{FamilyPage, NodeRunRecord, RunEdgeRecord, RunListing, 
 use crate::runs::models::{
     RunNodeErrorKey, RunNodeErrorRead, RunNodeErrorsRequest, RunNodeFailure,
 };
+use crate::runs::types::RunReadHost;
 use crate::scheduler::models::{
     AssetNodeRecord, AssetRunEvent, AssetRunFollow, AssetRunHost, AssetRunNodes, AssetRunOutput,
     AssetRunRecord,
@@ -59,15 +60,18 @@ type Person = (State<ControlStore>, Extension<AuditContext>);
         (status = 400, description = "Only one of the before_* pair was given, or a cursor or node with queued"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn runs(
+pub(crate) async fn runs<A: PersonAction, H: RunReadHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     (Path((location_id, target)), Query(options)): (Path<(Uuid, String)>, Query<RunsQuery>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<RunListing<AssetRunRecord>>, ApiError> {
+) -> Result<Json<RunListing<H::Record>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     let listing = runs_listing(options)?;
     Ok(Json(
-        list_person_runs::<Action, AssetRunHost>(
+        list_person_runs::<A, H>(
             &store,
             (&context, principal),
             (location_id, &target, listing),
@@ -109,7 +113,7 @@ where
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_node_changes(
+pub(crate) async fn run_node_changes<A: PersonAction, H: RunReadHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     (Path((location_id, target, run_id)), Query(options)): (
@@ -117,9 +121,12 @@ pub(crate) async fn run_node_changes(
         Query<RunNodeChangesQuery>,
     ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<RunNodeChanges<AssetRunNodes>>, ApiError> {
+) -> Result<Json<RunNodeChanges<H::RunNodes>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     found(
-        list_person_node_changes::<Action, AssetRunHost>(
+        list_person_node_changes::<A, H>(
             &store,
             (&context, principal),
             ((location_id, &target, run_id), options.since),
@@ -135,7 +142,7 @@ pub(crate) async fn run_node_changes(
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found in this location and target")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_family(
+pub(crate) async fn run_family<A: PersonAction, H: RunReadHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     (Path((location_id, target, run_id)), Query(options)): (
@@ -143,9 +150,12 @@ pub(crate) async fn run_family(
         Query<RunFamilyQuery>,
     ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<FamilyPage<AssetRunRecord>>, ApiError> {
+) -> Result<Json<FamilyPage<H::Record>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     found(
-        list_person_run_family::<Action, AssetRunHost>(
+        list_person_run_family::<A, H>(
             &store,
             (&context, principal),
             ((location_id, &target, run_id), options.since),

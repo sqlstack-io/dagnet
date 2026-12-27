@@ -3,8 +3,8 @@ use crate::api::_helpers::transport::asset_run_changes::{
     cancel_member, cancel_run, rerun, retry_member,
 };
 use crate::api::_helpers::transport::asset_runs::{
-    confirm_stopped, follow_run, plan_job, request_job, run_change_refused, run_family,
-    run_lost_run_blocks, run_node_changes, runs, target_lost_run_blocks,
+    confirm_stopped, follow_run, plan_job, request_job, run_change_refused, run_lost_run_blocks,
+    target_lost_run_blocks,
 };
 use axum::{
     Router,
@@ -14,18 +14,6 @@ use dagnet_store::store::models::ControlStore;
 
 pub fn standalone_run_routes() -> Router<ControlStore> {
     let reads = Router::new()
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs",
-            get(runs),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/node-changes",
-            get(run_node_changes),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/family",
-            get(run_family),
-        )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/follow",
             get(follow_run),

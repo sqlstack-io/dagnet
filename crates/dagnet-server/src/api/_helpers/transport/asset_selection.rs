@@ -1,8 +1,8 @@
 //! `dgn server`'s selection reads for a signed-in person: evaluate selectors, list what they can name, the project's variables and past runs.
 use std::collections::BTreeSet;
 
-use crate::access::models::Action;
 use crate::api::models::DefaultRole;
+use crate::api::types::PersonAction;
 use crate::runs::main::requests::evaluate_selection::evaluate_selection;
 use crate::runs::main::requests::read_person_past_runs::read_person_past_runs;
 use crate::runs::main::requests::read_selection_variables::read_selection_variables;
@@ -10,14 +10,17 @@ use crate::runs::main::requests::read_selection_vocabulary::read_selection_vocab
 use crate::runs::models::{
     PastRunsQuery, PastRunsRead, SelectionEvaluation, SelectionQuery, SelectionVariables,
 };
-use crate::scheduler::models::{AssetRunHost, AssetVocabulary};
+use crate::runs::types::SelectionHost;
+use crate::scheduler::models::AssetVocabulary;
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
 };
 use dagnet_api::api::errors::ApiError;
+use dagnet_auth::access::types::AmbientGrant;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_store::store::models::ControlStore;
+use std::sync::Arc;
 use uuid::Uuid;
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/selection", operation_id = "evaluateSelection",
@@ -30,16 +33,23 @@ use uuid::Uuid;
         (status = 400, body = dagnet_api::api::models::ApiErrorBody),
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn evaluate(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+pub(crate) async fn evaluate<A: PersonAction, H: SelectionHost>(
+    (State(store), Extension(context), Extension(host)): (
+        State<ControlStore>,
+        Extension<AuditContext>,
+        Extension<Arc<H>>,
+    ),
     (Path((location_id, target)), Query(query)): (Path<(Uuid, String)>, Query<SelectionQuery>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
     Extension(default_role): Extension<DefaultRole>,
-) -> Result<Json<SelectionEvaluation>, ApiError> {
+) -> Result<Json<SelectionEvaluation>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     Ok(Json(
-        evaluate_selection::<Action, _>(
+        evaluate_selection::<A, H>(
             &store,
-            (&AssetRunHost, (&context, principal)),
+            (host.as_ref(), (&context, principal)),
             ((location_id, &target), &query),
             default_role,
         )
@@ -52,16 +62,23 @@ pub(crate) async fn evaluate(
     responses((status = 200, body = AssetVocabulary),
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn vocabulary(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+pub(crate) async fn vocabulary<A: PersonAction, H: SelectionHost>(
+    (State(store), Extension(context), Extension(host)): (
+        State<ControlStore>,
+        Extension<AuditContext>,
+        Extension<Arc<H>>,
+    ),
     Path((location_id, target)): Path<(Uuid, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
     Extension(default_role): Extension<DefaultRole>,
-) -> Result<Json<AssetVocabulary>, ApiError> {
+) -> Result<Json<H::Vocabulary>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     Ok(Json(
-        read_selection_vocabulary::<Action, _>(
+        read_selection_vocabulary::<A, H>(
             &store,
-            (&AssetRunHost, (&context, principal)),
+            (host.as_ref(), (&context, principal)),
             (location_id, &target),
             default_role,
         )
@@ -74,16 +91,23 @@ pub(crate) async fn vocabulary(
     responses((status = 200, body = SelectionVariables, description = "Empty: asset projects declare no variables"),
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn variables(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+pub(crate) async fn variables<A: PersonAction, H: SelectionHost>(
+    (State(store), Extension(context), Extension(host)): (
+        State<ControlStore>,
+        Extension<AuditContext>,
+        Extension<Arc<H>>,
+    ),
     Path((location_id, target)): Path<(Uuid, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
     Extension(default_role): Extension<DefaultRole>,
-) -> Result<Json<SelectionVariables>, ApiError> {
+) -> Result<Json<SelectionVariables>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     Ok(Json(
-        read_selection_variables::<Action, _>(
+        read_selection_variables::<A, H>(
             &store,
-            (&AssetRunHost, (&context, principal)),
+            (host.as_ref(), (&context, principal)),
             (location_id, &target),
             default_role,
         )
@@ -97,12 +121,19 @@ pub(crate) async fn variables(
     responses((status = 200, body = PastRunsRead<serde_json::Value>, description = "Asset selectors name no past runs: empty for no IDs, otherwise an error"),
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody)),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn past_runs(
-    (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
+pub(crate) async fn past_runs<A: PersonAction, H: SelectionHost>(
+    (State(store), Extension(context), Extension(host)): (
+        State<ControlStore>,
+        Extension<AuditContext>,
+        Extension<Arc<H>>,
+    ),
     (Path((location_id, target)), Query(query)): (Path<(Uuid, String)>, Query<PastRunsQuery>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
     Extension(default_role): Extension<DefaultRole>,
-) -> Result<Json<PastRunsRead<serde_json::Value>>, ApiError> {
+) -> Result<Json<PastRunsRead<H::PastRun>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     let ids: BTreeSet<String> = query
         .ids
         .split(',')
@@ -111,9 +142,9 @@ pub(crate) async fn past_runs(
         .map(str::to_owned)
         .collect();
     Ok(Json(
-        read_person_past_runs::<Action, _>(
+        read_person_past_runs::<A, H>(
             &store,
-            (&AssetRunHost, (&context, principal)),
+            (host.as_ref(), (&context, principal)),
             ((location_id, &target), &ids),
             default_role,
         )
