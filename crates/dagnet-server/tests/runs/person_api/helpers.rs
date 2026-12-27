@@ -196,6 +196,24 @@ pub(crate) async fn read(
     (principal, default_role): (Uuid, DefaultRole),
     path: &str,
 ) -> (u16, serde_json::Value) {
+    let request = Request::get(path).body(Body::empty()).expect("request");
+    let response = respond(store, (principal, default_role), request).await;
+    let status = response.status().as_u16();
+    let body = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .expect("body");
+    (
+        status,
+        serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null),
+    )
+}
+
+/// The response of the person read routes mounted with the fake host to `request`, sent by `principal` under `default_role`.
+pub(crate) async fn respond(
+    store: &ControlStore,
+    (principal, default_role): (Uuid, DefaultRole),
+    request: Request<Body>,
+) -> axum::response::Response {
     let context = AuditContext {
         actor: "reader".into(),
         granting_role: "viewer".into(),
@@ -221,21 +239,12 @@ pub(crate) async fn read(
             .layer(Extension(AuthenticatedPerson(principal, None)))
             .layer(Extension(default_role))
             .layer(Extension(context));
-    let response = routes
-        .oneshot(Request::get(path).body(Body::empty()).expect("request"))
-        .await
-        .expect("response");
-    let status = response.status().as_u16();
-    let body = axum::body::to_bytes(response.into_body(), 1 << 20)
-        .await
-        .expect("body");
-    (
-        status,
-        serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null),
-    )
+    routes.oneshot(request).await.expect("response")
 }
 
-impl dagnet_server::api::types::PersonApiHost for FakeHost {}
+impl dagnet_server::api::types::PersonApiHost for FakeHost {
+    const TARGET_DOCUMENTS: &'static [&'static str] = &["discovered"];
+}
 
 impl dagnet_server::api::types::RunPageHost for FakeHost {
     type Block = dagnet_server::lost_runs::models::LostRunBlock;
