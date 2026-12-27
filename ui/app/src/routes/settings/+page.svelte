@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PermissionTable from '@sqlstack/dagnet-ui/permission-table.svelte';
 	import Settings from '@sqlstack/dagnet-ui/settings.svelte';
 	import { toServerSettings, type RetentionKey, type ServerSettingsWire } from '@sqlstack/dagnet-ui/settings';
 	import Topbar from '$lib/components/app-topbar.svelte';
@@ -34,49 +35,16 @@
 
 <Settings settings={admin ? settings : null} {user} now={now.value}>
 	{#snippet permissions()}
-		<!-- raw-table: a permission matrix grouped by risk, with one group label per block of rows -->
-		<table class="caps">
-			<tbody>
-				{#each groups as group (group.label)}
-					{#each group.actions as c, i (c)}
-						<tr class:off={!place.can(c)}>
-							<td class="risk">{i === 0 ? group.label : ''}</td>
-							<td class="mark" title={place.can(c) ? 'You can' : 'You can’t'}>{place.can(c) ? '✓' : '—'}</td>
-							<td title={PERMISSIONS[c].description}>{PERMISSIONS[c].label} <code>{c}</code></td>
-						</tr>
-					{/each}
-				{/each}
-			</tbody>
-		</table>
+		<PermissionTable {groups} can={(action) => place.can(action)}>
+			{#snippet name(action)}<span title={PERMISSIONS[action].description}>{PERMISSIONS[action].label} <code>{action}</code></span>{/snippet}
+		</PermissionTable>
 	{/snippet}
 </Settings>
 
 <style>
-	.caps {
-		width: 100%;
-		margin-top: 12px;
-		border-collapse: collapse;
-		font-size: 12.5px;
-	}
-	.caps td {
-		padding: 3px 8px 3px 0;
-		vertical-align: baseline;
-	}
-	.caps .risk {
-		width: 100px;
-		color: var(--sb-text-faint);
-		font-size: 11.5px;
-	}
-	.caps .mark {
-		width: 18px;
-		color: var(--sb-success);
-	}
-	.caps code {
+	code {
 		color: var(--sb-text-faint);
 		font-family: var(--font-mono);
 		font-size: 11px;
-	}
-	.caps tr.off td {
-		color: var(--sb-text-faint);
 	}
 </style>

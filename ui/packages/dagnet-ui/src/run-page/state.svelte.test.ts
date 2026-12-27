@@ -2,7 +2,7 @@ import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Resource } from '@sqlstack/ui-kit/list/resource';
 import { ApiError, isRefusal } from '../api-errors';
-import { noteLaunched, trackLaunch } from '../launches.svelte';
+import { launches, noteLaunched, trackLaunch } from '../launches.svelte';
 import type { Run, RunNode } from '../runs';
 import type { RunPageClient, RunPageDetail, RunPageHost } from './host';
 import { runState, type FollowedRun } from './state.svelte';
@@ -162,6 +162,22 @@ describe('the run page riding out failed follow reads', () => {
 			cleared: null,
 			lines: 1
 		});
+		stop();
+	});
+
+	it('reads an accepted launch without a feed signal and retires its card', async () => {
+		let accept!: () => void;
+		const start = new Promise<void>((resolve) => { accept = resolve; });
+		trackLaunch(RUN, { what: 'run', at: Date.now(), back: '/plan' }, start);
+		let found = false;
+		const { view, stop } = page(async (id) => lines(id), () => found ? detailOf() : null);
+		await pass(10);
+		expect(launches.get(RUN)?.started).toBe(false);
+		found = true;
+		accept();
+		await pass(10);
+		expect(view.detail?.run.id).toBe(RUN);
+		expect(launches.has(RUN)).toBe(false);
 		stop();
 	});
 
