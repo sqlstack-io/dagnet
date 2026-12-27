@@ -172,7 +172,7 @@ impl crate::api::types::RunPageHost for AssetRunHost {
         _: (&dagnet_auth::credentials::models::AuditContext, Uuid),
         _: (Uuid, &str, Uuid),
         _: ((), crate::api::models::DefaultRole),
-    ) -> Result<Option<()>, ControlError> {
+    ) -> Result<Option<()>, dagnet_api::api::errors::ApiError> {
         Ok(Some(()))
     }
 

@@ -176,9 +176,7 @@ pub trait RunPageHost: crate::runs::types::RunReadHost {
         person: (&dagnet_auth::credentials::models::AuditContext, uuid::Uuid),
         run: (uuid::Uuid, &str, uuid::Uuid),
         options: (Self::Cursor, crate::api::models::DefaultRole),
-    ) -> impl Future<
-        Output = Result<Option<Self::Section>, dagnet_store::store::errors::ControlError>,
-    > + Send;
+    ) -> impl Future<Output = Result<Option<Self::Section>, dagnet_api::api::errors::ApiError>> + Send;
 
     fn page(
         events: Vec<Self::Event>,

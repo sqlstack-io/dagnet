@@ -260,7 +260,7 @@ impl dagnet_server::api::types::RunPageHost for FakeHost {
         _: (&AuditContext, Uuid),
         _: (Uuid, &str, Uuid),
         (after, _): (i64, DefaultRole),
-    ) -> Result<Option<i64>, ControlError> {
+    ) -> Result<Option<i64>, dagnet_api::api::errors::ApiError> {
         Ok(Some(after))
     }
 
