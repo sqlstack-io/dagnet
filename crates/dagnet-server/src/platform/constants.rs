@@ -60,12 +60,13 @@ pub(crate) const PUBLISH_TIMEOUT_SECONDS: u64 = 300;
 pub(crate) const RETAINED_RUN_PAGE: i64 = 200;
 
 /// Scheduler events past the cutoff that name no run; a run's own go with it.
-pub(crate) const SCHEDULER_EVENTS: &str = "DELETE FROM {event_log} WHERE storage_id IN (SELECT storage_id FROM {event_log} \
-    WHERE producer='scheduler' AND run_id IS NULL AND occurred_at<$1 ORDER BY storage_id LIMIT $2) RETURNING storage_id";
+pub(crate) const SCHEDULER_EVENTS: (&str, &str) = ("scheduler_retention", "producer='scheduler'");
 
 /// The servers' check-ins past the cutoff: one per server every 30 seconds.
-pub(crate) const SERVER_HEARTBEATS: &str = "DELETE FROM {event_log} WHERE storage_id IN (SELECT storage_id FROM {event_log} \
-    WHERE producer='platform' AND event_type='platform_heartbeat' AND run_id IS NULL AND occurred_at<$1 ORDER BY storage_id LIMIT $2) RETURNING storage_id";
+pub(crate) const SERVER_HEARTBEATS: (&str, &str) = (
+    "heartbeat_retention",
+    "producer='platform' AND event_type='platform_heartbeat'",
+);
 
 /// `[retention] heartbeat_days` when unset, as SQLBuild keeps check-ins.
 pub const DEFAULT_HEARTBEAT_DAYS: u16 = 2;

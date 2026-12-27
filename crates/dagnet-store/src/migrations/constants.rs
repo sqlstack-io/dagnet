@@ -81,14 +81,23 @@ const EVENTS: Component<'static> = Component {
     name: "events",
     schema: "",
     indexes: "",
-    concurrent_indexes: "",
-    migrations: &[Migration {
-        name: "events",
-        sqlite: "",
-        postgres: "",
-        step: Some(crate::migrations::_helpers::events::install),
-        rebuilds_views: false,
-    }],
+    concurrent_indexes: include_str!("event_retention_indexes.sql"),
+    migrations: &[
+        Migration {
+            name: "events",
+            sqlite: "",
+            postgres: "",
+            step: Some(crate::migrations::_helpers::events::install),
+            rebuilds_views: false,
+        },
+        Migration {
+            name: "event_retention_indexes",
+            sqlite: "",
+            postgres: "",
+            step: None,
+            rebuilds_views: false,
+        },
+    ],
     leading_statements: crate::migrations::_helpers::events::statements,
 };
 

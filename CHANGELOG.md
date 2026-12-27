@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.1](https://github.com/sqlstack-io/dagnet/compare/v0.25.0...v0.25.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* bound writer work for event retention ([#101](https://github.com/sqlstack-io/dagnet/issues/101)) ([71dc74f](https://github.com/sqlstack-io/dagnet/commit/71dc74fd4ebabf8b213f0eab75363a45082b85ec))
+
 ## [0.25.0](https://github.com/sqlstack-io/dagnet/compare/v0.24.0...v0.25.0) (2026-12-27)
 
 
