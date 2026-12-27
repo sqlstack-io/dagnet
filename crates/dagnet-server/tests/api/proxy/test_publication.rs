@@ -154,15 +154,16 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
             let result = format!("{request}/{}", id.as_str().expect("id"));
             let machine = |builder: axum::http::request::Builder| {
                 builder
-                    .header("authorization", format!("Bearer {}", token.bearer))
+                    .header("authorization", format!("bearer {}", token.bearer))
                     .header("x-dagnet-version", "test")
             };
-            let (_, pending) = send(
+            let (status, pending) = send(
                 machine(Request::get(format!("{base}/pending")))
                     .body(Body::empty())
                     .expect("request"),
             )
             .await;
+            assert_eq!(status, 200);
             assert_eq!(pending["snapshot_id"], id);
             assert_eq!(
                 pending["source"]["uri"],

@@ -70,7 +70,7 @@ pub(crate) struct ProxyKeyTestCase {
 }
 pub(crate) struct KeyOnlyTestCase {
     pub(crate) description: &'static str,
-    pub(crate) keyed: bool,
+    pub(crate) scheme: Option<&'static str>,
     pub(crate) expected_status: reqwest::StatusCode,
     pub(crate) expected_cache_control: &'static str,
 }
