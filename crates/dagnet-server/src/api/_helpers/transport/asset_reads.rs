@@ -154,7 +154,7 @@ where
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/snapshot-documents/{kind}", operation_id = "readPersonSnapshotDocument",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("kind" = String, Path, description = "A document kind the host serves at target level"),
         ("If-None-Match" = Option<String>, Header, description = "The ETag of a document already read")),
-    responses((status = 200, body = Object, description = "The current snapshot's document of this kind; its ETag is the snapshot id"),
+    responses((status = 200, body = serde_json::Value, description = "The current snapshot's document of this kind; its ETag is the snapshot id"),
         (status = 304, description = "The current snapshot is still the one If-None-Match names"),
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "No such target-level kind, no current snapshot, or no document of this kind in it")),
