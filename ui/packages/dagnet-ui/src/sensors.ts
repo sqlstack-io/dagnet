@@ -1,3 +1,4 @@
+import type { components } from './schema';
 import type { RunStatus } from './run-status';
 
 /** What one tick's function call did; `running` while it is in flight. */
@@ -85,3 +86,30 @@ export type SensorRunRequest = {
 
 /** Above this many, a condition counts what it selects instead of naming each; the sensor's page lists them. */
 export const NAMED_MAX = 3;
+
+type Wire = components['schemas'];
+
+export const shownCursor = (c: Wire['PersonSensorCursor'] | null | undefined) => (c ? (c.custom ?? (c.event_storage_id > 0 ? `event ${c.event_storage_id}` : null)) : null);
+
+/** One sensor tick as the views show it; a custom cursor shows as written, a built-in one by its event position. */
+export function toEvaluation(wire: Wire['PersonSensorEvaluation']): SensorEvaluation {
+	return {
+		id: wire.evaluation_id,
+		outcome: wire.outcome as SensorEvaluation['outcome'],
+		requestedAt: wire.requested_at,
+		finishedAt: wire.finished_at ?? null,
+		cursorBefore: shownCursor(wire.cursor_before),
+		cursorAfter: shownCursor(wire.cursor_after),
+		eventId: wire.event_id ?? null,
+		eventSummary: wire.event_summary ?? null,
+		runIds: wire.run_ids,
+		skipReason: wire.skip_reason ?? null,
+		skippedFor: wire.skipped_for,
+		failureCode: wire.failure_code ?? null,
+		error: wire.error ?? null,
+		abandonedBecause: wire.abandoned_because ?? null,
+		skippedBy: wire.skipped_by ?? null,
+		unreadable: wire.unreadable ?? null,
+		definitionFingerprint: wire.definition_fingerprint
+	};
+}

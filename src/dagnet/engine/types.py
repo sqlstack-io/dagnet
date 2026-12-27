@@ -7,6 +7,20 @@ from collections.abc import Callable, Iterable, Set
 from typing import Any, Protocol
 
 from dagnet.engine.models import NodeCompletion
+from dagnet.python_nodes.types import PythonCheckSeverity
+
+
+class CheckResult(Protocol):
+    """The constructor shared by hosts that keep their own result class."""
+
+    def __init__(
+        self,
+        *,
+        passed: bool,
+        message: str | None = None,
+        metadata: dict[str, object] = ...,
+        severity: PythonCheckSeverity | None = None,
+    ) -> None: ...
 
 
 class NodeRunner[KeyT, ResultT](Protocol):
@@ -94,6 +108,8 @@ class EngineHost[KeyT, ResultT](Protocol):
         """After an interrupt, let cancellable nodes end in their grace; whether any still runs."""
         ...
 
-    def completion_wait(self, *, in_flight: Set[KeyT], polling_claims: bool) -> float | None:
+    def completion_wait(
+        self, *, in_flight: Set[KeyT], polling_claims: bool
+    ) -> float | None:
         """How long to wait for the next completion before checking claims and deadlines again."""
         ...

@@ -48,6 +48,7 @@
 		"./copy-state.svelte": "./src/copy-state.svelte.ts",
 		"./group-plan": "./src/group-plan.ts",
 		"./group-waits": "./src/group-waits.ts",
+		"./job-graph.svelte": "./src/job-graph.svelte.ts",
 		"./job-detail": "./src/job-detail.ts",
 		"./location-detail": "./src/location-detail.ts",
 		"./locations": "./src/locations.ts",

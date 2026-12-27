@@ -8,8 +8,8 @@ from dagnet.python_nodes.models import DiscoverDefinition
 
 
 def apply_discover(
-    *,
     function: Callable[..., object] | None = None,
+    *,
     name: str | None = None,
     check_every: str | None = None,
     targets: Sequence[str] = (),

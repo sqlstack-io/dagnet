@@ -60,7 +60,7 @@ const RETENTION: { key: RetentionKey; name: string; value: (n: number | null | u
 ];
 
 /** The server's own facts, with each of the `kinds` of record the product keeps that the server reports, and how long. */
-export function toServerSettings(wire: ServerSettingsWire, kinds: readonly RetentionKey[] = RETENTION.map((row) => row.key)): ServerSettings {
+export function toServerSettings(wire: ServerSettingsWire, kinds: readonly RetentionKey[] = RETENTION.map((row) => row.key), descriptions: Partial<Record<RetentionKey, string>> = {}): ServerSettings {
 	const r = wire.retention;
 	return {
 		serverVersion: wire.version,
@@ -71,6 +71,6 @@ export function toServerSettings(wire: ServerSettingsWire, kinds: readonly Reten
 		storeBytes: wire.installation.store_bytes,
 		authMode: wire.login_mode,
 		schedulerEnabled: wire.scheduler,
-		retention: RETENTION.filter((row) => kinds.includes(row.key) && row.key in r).map((row) => ({ name: row.name, value: row.value(r[row.key]), description: row.description }))
+		retention: RETENTION.filter((row) => kinds.includes(row.key) && row.key in r).map((row) => ({ name: row.name, value: row.value(r[row.key]), description: descriptions[row.key] ?? row.description }))
 	};
 }
