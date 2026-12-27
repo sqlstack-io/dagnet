@@ -16,6 +16,20 @@ fn given_the_person_read_routes_mounted_with_another_host_when_a_person_reads_th
  {
     let test_cases = [
         PersonReadTestCase {
+            description: "the queue rejects a node filter before listing runs",
+            default_role: DefaultRole::Viewer,
+            path: "/runs?queued=true&node=orders",
+            expected_status: 400,
+            expected_body: json!({"error": "the queue is not filtered by node", "code": "invalid_request"}),
+        },
+        PersonReadTestCase {
+            description: "a run listing needs a grant even for an empty result",
+            default_role: DefaultRole::None,
+            path: "/runs?node=missing",
+            expected_status: 403,
+            expected_body: json!({"error": "<refusal>", "decision_id": "<decision>"}),
+        },
+        PersonReadTestCase {
             description: "a check's history is the host's own result type",
             default_role: DefaultRole::Viewer,
             path: "/checks/orders_not_null?limit=7",
@@ -25,9 +39,9 @@ fn given_the_person_read_routes_mounted_with_another_host_when_a_person_reads_th
         PersonReadTestCase {
             description: "a run's events are the host's own event type, read for that run",
             default_role: DefaultRole::Viewer,
-            path: "/runs/{run}/events?after=4&limit=2&types=node_finished",
+            path: "/runs/{run}/events?after=4&limit=2&types=node_finished,%20,%20node_started%20,",
             expected_status: 200,
-            expected_body: json!([{"run": "{run}", "after": 4, "limit": 2, "types": ["node_finished"]}]),
+            expected_body: json!([{"run": "{run}", "after": 4, "limit": 2, "types": ["node_finished", "node_started"]}]),
         },
         PersonReadTestCase {
             description: "a run that isn't there is not found",

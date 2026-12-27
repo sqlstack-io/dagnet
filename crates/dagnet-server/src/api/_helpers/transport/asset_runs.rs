@@ -1,5 +1,6 @@
 //! `dgn server`'s reads of its asset runs for a signed-in person; refusal precedes every lookup, so unknown runs look forbidden.
 use crate::access::models::Action;
+use crate::api::main::transport::event_types::event_types;
 use crate::api::main::transport::not_found::not_found;
 use crate::api::main::transport::runs_listing::runs_listing;
 use crate::api::models::{
@@ -31,6 +32,7 @@ use crate::runs::models::{FamilyPage, NodeRunRecord, RunEdgeRecord, RunListing, 
 use crate::runs::models::{
     RunNodeErrorKey, RunNodeErrorRead, RunNodeErrorsRequest, RunNodeFailure,
 };
+use crate::runs::types::RunReadHost;
 use crate::scheduler::models::{
     AssetNodeRecord, AssetRunEvent, AssetRunFollow, AssetRunHost, AssetRunNodes, AssetRunOutput,
     AssetRunRecord,
@@ -59,15 +61,18 @@ type Person = (State<ControlStore>, Extension<AuditContext>);
         (status = 400, description = "Only one of the before_* pair was given, or a cursor or node with queued"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn runs(
+pub(crate) async fn runs<A: PersonAction, H: RunReadHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     (Path((location_id, target)), Query(options)): (Path<(Uuid, String)>, Query<RunsQuery>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<RunListing<AssetRunRecord>>, ApiError> {
+) -> Result<Json<RunListing<H::Record>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     let listing = runs_listing(options)?;
     Ok(Json(
-        list_person_runs::<Action, AssetRunHost>(
+        list_person_runs::<A, H>(
             &store,
             (&context, principal),
             (location_id, &target, listing),
@@ -109,7 +114,7 @@ where
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_node_changes(
+pub(crate) async fn run_node_changes<A: PersonAction, H: RunReadHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     (Path((location_id, target, run_id)), Query(options)): (
@@ -117,9 +122,12 @@ pub(crate) async fn run_node_changes(
         Query<RunNodeChangesQuery>,
     ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<RunNodeChanges<AssetRunNodes>>, ApiError> {
+) -> Result<Json<RunNodeChanges<H::RunNodes>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     found(
-        list_person_node_changes::<Action, AssetRunHost>(
+        list_person_node_changes::<A, H>(
             &store,
             (&context, principal),
             ((location_id, &target, run_id), options.since),
@@ -135,7 +143,7 @@ pub(crate) async fn run_node_changes(
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found in this location and target")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_family(
+pub(crate) async fn run_family<A: PersonAction, H: RunReadHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     (Path((location_id, target, run_id)), Query(options)): (
@@ -143,9 +151,12 @@ pub(crate) async fn run_family(
         Query<RunFamilyQuery>,
     ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<FamilyPage<AssetRunRecord>>, ApiError> {
+) -> Result<Json<FamilyPage<H::Record>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     found(
-        list_person_run_family::<Action, AssetRunHost>(
+        list_person_run_family::<A, H>(
             &store,
             (&context, principal),
             ((location_id, &target, run_id), options.since),
@@ -408,15 +419,6 @@ pub(crate) async fn follow_run(
     .await?
     .ok_or_else(missing)?;
     Ok(Json(AssetRunFollow { events, output }))
-}
-
-/// The event types a comma-separated list names; none for every type.
-fn event_types(list: &str) -> Vec<String> {
-    list.split(',')
-        .map(str::trim)
-        .filter(|kind| !kind.is_empty())
-        .map(str::to_owned)
-        .collect()
 }
 
 /// Queues a run of a published job for a person who may run it, narrowed by the selectors they gave, or names the waiting run it joins.

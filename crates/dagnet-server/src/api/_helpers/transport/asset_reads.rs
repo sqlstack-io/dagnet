@@ -2,9 +2,11 @@
 use crate::access::main::list_role_definitions::list_role_definitions;
 use crate::access::models::Action;
 use crate::access::models::{RoleOverview, RoleOverviewGrant};
+use crate::access::types::RoleDescriptions;
 use crate::api::main::transport::not_found::not_found;
+use crate::api::models::Republisher;
 use crate::api::models::{BrowserOrigin, DefaultRole, ReadQuery};
-use crate::api::types::{PersonAction, PersonApiHost};
+use crate::api::types::{PersonAction, PersonApiHost, ProjectReadHost};
 use crate::declarations::main::list_person_jobs::list_person_jobs;
 use crate::declarations::main::list_person_triggers::list_person_triggers;
 use crate::declarations::main::read_person_job::read_person_job;
@@ -14,7 +16,7 @@ use crate::declarations::models::{
     JobDetailRecord, JobRecord, NodeCode, PersonTriggerRecord, ProvidersRead, ServerPoolCaps,
 };
 use crate::node_states::models::NodeStateCache;
-use crate::scheduler::models::{AssetDocument, AssetRunHost};
+use crate::scheduler::models::AssetDocument;
 use crate::scheduler::models::{SensorEventChoice, SensorEventsQuery};
 use crate::sensors::main::read_person_sensor::read_person_sensor;
 use crate::sensors::main::read_person_sensor_events::read_person_sensor_events;
@@ -38,14 +40,17 @@ type Person = (State<ControlStore>, Extension<AuditContext>);
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = [JobRecord<AssetDocument>]), (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn jobs(
+pub(crate) async fn jobs<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): Person,
     (Extension(default_role), Extension(caps)): (Extension<DefaultRole>, Extension<ServerPoolCaps>),
     Path((location_id, target)): Path<(Uuid, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<JobRecord<AssetDocument>>>, ApiError> {
+) -> Result<Json<Vec<JobRecord<H::ShownWork>>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     Ok(Json(
-        list_person_jobs::<Action, AssetRunHost>(
+        list_person_jobs::<A, H>(
             &store,
             (&context, principal),
             (location_id, &target),
@@ -60,14 +65,13 @@ pub(crate) async fn jobs(
     responses((status = 200, body = [RoleOverview<RoleOverviewGrant<Action>>], description = "Built-in roles, then the target's published custom roles"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn roles(
+pub(crate) async fn roles<A: RoleDescriptions>(
     (State(store), Extension(context)): Person,
     Path((location_id, target)): Path<(Uuid, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<RoleOverview<RoleOverviewGrant<Action>>>>, ApiError> {
+) -> Result<Json<Vec<RoleOverview<RoleOverviewGrant<A>>>>, ApiError> {
     Ok(Json(
-        list_role_definitions::<Action>(&store, (&context, principal), (location_id, &target))
-            .await?,
+        list_role_definitions::<A>(&store, (&context, principal), (location_id, &target)).await?,
     ))
 }
 
@@ -124,20 +128,26 @@ pub(crate) async fn node_code(
     responses((status = 200, body = [PublishedSnapshot<AssetDocument>], description = "Publications newest first, each with its changed nodes and roles"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn snapshots(
+pub(crate) async fn snapshots<A: PersonAction, H: ProjectReadHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     (Path((location_id, target)), Query(options)): (Path<(Uuid, String)>, Query<ReadQuery>),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<PublishedSnapshot<AssetDocument>>>, ApiError> {
+) -> Result<Json<Vec<H::Snapshot>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     Ok(Json(
-        list_person_snapshots::<Action, AssetRunHost>(
+        list_person_snapshots::<A, H>(
             &store,
             (&context, principal),
             ((location_id, &target), options.limit.unwrap_or(20)),
             default_role,
         )
-        .await?,
+        .await?
+        .into_iter()
+        .map(H::Snapshot::from)
+        .collect(),
     ))
 }
 
@@ -145,14 +155,17 @@ pub(crate) async fn snapshots(
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = [PersonTriggerRecord<AssetDocument>], description = "Published triggers with their newest tick"), (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn triggers(
+pub(crate) async fn triggers<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     Path((location_id, target)): Path<(Uuid, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<PersonTriggerRecord<AssetDocument>>>, ApiError> {
+) -> Result<Json<Vec<PersonTriggerRecord<H::Trigger>>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     Ok(Json(
-        list_person_triggers::<Action, AssetRunHost>(
+        list_person_triggers::<A, H>(
             &store,
             (&context, principal),
             (location_id, &target),
@@ -202,13 +215,16 @@ where
         (status = 403, body = dagnet_api::api::models::ApiErrorBody, description = "Needs view on every current node of the target"),
         (status = 404, description = "No published job by that name")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn job(
+pub(crate) async fn job<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): Person,
     (Extension(default_role), Extension(caps)): (Extension<DefaultRole>, Extension<ServerPoolCaps>),
     Path((location_id, target, job_key)): Path<(Uuid, String, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<JobDetailRecord<AssetDocument, Vec<AssetDocument>>>, ApiError> {
-    read_person_job::<Action, AssetRunHost>(
+) -> Result<Json<JobDetailRecord<H::ShownWork, H::Variables>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
+    read_person_job::<A, H>(
         &store,
         (&context, principal),
         (location_id, &target, &job_key),
@@ -227,7 +243,7 @@ pub(crate) async fn job(
         (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 409, body = dagnet_api::api::models::ApiErrorBody, description = "No such sensor, event or matching run, and why")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn sensor_events(
+pub(crate) async fn sensor_events<A: PersonAction, H: ProjectReadHost>(
     (State(store), Extension(context)): Person,
     (Extension(default_role), origin): (Extension<DefaultRole>, Option<Extension<BrowserOrigin>>),
     (Path((location_id, target, name)), Query(options)): (
@@ -235,7 +251,10 @@ pub(crate) async fn sensor_events(
         Query<SensorEventsQuery>,
     ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<AssetDocument>, ApiError> {
+) -> Result<Json<H::Trial>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     let choice = SensorEventChoice::try_from(options)?;
     let origin = origin.map(|Extension(BrowserOrigin(origin))| origin);
     let conflict = |message: String| ApiError {
@@ -246,7 +265,7 @@ pub(crate) async fn sensor_events(
         field: None,
         cause: None,
     };
-    match read_person_sensor_events::<Action, AssetRunHost>(
+    match read_person_sensor_events::<A, H>(
         &store,
         (&context, principal),
         ((location_id, &target), (&name, &choice)),
@@ -255,7 +274,7 @@ pub(crate) async fn sensor_events(
     .await
     {
         Ok(trial) => trial.map(Json).map_err(conflict),
-        Err(ControlError::Invalid(why)) => Err(conflict(why)),
+        Err(ControlError::Invalid(why)) if H::INVALID_TRIAL_IS_CONFLICT => Err(conflict(why)),
         Err(error) => Err(error.into()),
     }
 }
@@ -265,16 +284,19 @@ pub(crate) async fn sensor_events(
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = Option<crate::discovered_sets::models::DiscoveredReadback>), (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn discovered(
+pub(crate) async fn discovered<A: PersonAction>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     Path((location_id, target)): Path<(Uuid, String)>,
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Option<crate::discovered_sets::models::DiscoveredReadback>>, ApiError> {
+    Republisher(principal): Republisher,
+) -> Result<Json<Option<crate::discovered_sets::models::DiscoveredReadback>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     Ok(Json(
-        crate::discovered_sets::main::read_person_discovered::read_person_discovered::<Action>(
+        crate::discovered_sets::main::read_person_discovered::read_person_discovered::<A>(
             &store,
-            (&context, Some(principal)),
+            (&context, principal),
             (location_id, &target),
             default_role,
         )

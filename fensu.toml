@@ -214,6 +214,21 @@ reason = "Host extensions such as SQLBuild also serve a run's nodes, root failur
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
+path = "crates/dagnet-server/src/api/main/transport/project_read_routes.rs"
+reason = "External hosts such as SQLBuild mount project reads with their own run, health and selection hosts."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/api/main/transport/run_listing_routes.rs"
+reason = "External hosts such as SQLBuild mount run listings and families separately on shared run links."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/api/main/transport/discovered_route.rs"
+reason = "External hosts such as SQLBuild mount discovered sets separately for anonymous republish."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
 path = "crates/dagnet-server/src/runs/main/recall_delivery/listed_ranges.rs"
 reason = "Host extensions such as SQLBuild test their Recall delivery listings against the windows it places; those hosts live outside this workspace."
 
@@ -920,6 +935,7 @@ paths = [
 rules = ["FPRSL105"]
 reason = "SQLBuild's run host calls these generic run core entry points; the fake-host contract tests in dagnet-server cover them here."
 paths = [
+    "crates/dagnet-server/src/api/main/transport/event_types.rs",
     "crates/dagnet-server/src/api/main/transport/runs_listing.rs",
     "crates/dagnet-server/src/group_outcomes/main/held_back.rs",
     "crates/dagnet-server/src/group_outcomes/main/standing_seeds.rs",

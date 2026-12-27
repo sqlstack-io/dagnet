@@ -9,6 +9,7 @@ use axum::{Extension, Router};
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
 use dagnet_server::access::models::Action;
 use dagnet_server::api::main::transport::person_read_routes::person_read_routes;
+use dagnet_server::api::main::transport::run_listing_routes::run_listing_routes;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::declarations::models::{JobDefinition, PublishedDeclarations};
 use dagnet_server::declarations::types::{PublishedGroups, PublishedReadHost};
@@ -202,6 +203,7 @@ pub(crate) async fn read(
         ip_address: None,
     };
     let routes: Router = person_read_routes::<Action, FakeHost>()
+        .merge(run_listing_routes::<Action, FakeHost>())
         .with_state(store.clone())
         .layer(Extension(AuthenticatedPerson(principal, None)))
         .layer(Extension(default_role))

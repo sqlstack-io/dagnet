@@ -145,6 +145,14 @@ pub trait PersonApiHost:
 {
 }
 
+/// The host-specific parts of project reads, including how a snapshot names its publishing version.
+pub trait ProjectReadHost: PersonApiHost + crate::problems::types::ProblemHost {
+    type Snapshot: serde::Serialize
+        + From<crate::snapshots::models::PublishedSnapshot<Self::Connection>>;
+    /// Whether an invalid sensor trial reads as a conflict instead of a bad request.
+    const INVALID_TRIAL_IS_CONFLICT: bool;
+}
+
 /// An action vocabulary the person read routes authorize with: it names the evidence and sensor reads.
 pub trait PersonAction:
     crate::run_output::types::OutputAccess + crate::sensors::types::SensorReadAccess
