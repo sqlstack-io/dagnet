@@ -148,9 +148,7 @@ impl crate::api::types::RepublishHost for AssetRunHost {
     }
 }
 
-impl crate::api::types::PersonApiHost for AssetRunHost {
-    const TARGET_DOCUMENTS: &'static [&'static str] = &[];
-}
+impl crate::api::types::PersonApiHost for AssetRunHost {}
 
 impl crate::api::types::ProjectReadHost for AssetRunHost {
     type Snapshot = crate::snapshots::models::PublishedSnapshot<AssetDocument>;
