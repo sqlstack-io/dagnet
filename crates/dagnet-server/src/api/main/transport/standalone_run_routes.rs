@@ -1,39 +1,15 @@
 //! `dgn server`'s run routes; mount behind the person sign-in middleware, never on the public exchange router.
-use crate::api::_helpers::transport::asset_run_changes::{
-    cancel_member, cancel_run, rerun, retry_member,
-};
-use crate::api::_helpers::transport::asset_runs::{
-    confirm_stopped, follow_run, plan_job, request_job, run_change_refused, run_lost_run_blocks,
-    target_lost_run_blocks,
-};
-use axum::{
-    Router,
-    routing::{get, post},
-};
+use crate::access::models::Action;
+use crate::api::_helpers::transport::asset_run_changes::rerun;
+use crate::api::_helpers::transport::asset_runs::{plan_job, request_job, run_change_refused};
+use crate::api::main::transport::run_page_routes::run_page_routes;
+use crate::scheduler::models::AssetRunHost;
+use axum::{Router, routing::post};
 use dagnet_store::store::models::ControlStore;
 
 pub fn standalone_run_routes() -> Router<ControlStore> {
-    let reads = Router::new()
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/follow",
-            get(follow_run),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/lost-run-blocks",
-            get(run_lost_run_blocks),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/lost-run-blocks",
-            get(target_lost_run_blocks),
-        )
-        .route(
-            "/api/control/runs/{run_id}/confirm-stopped",
-            post(confirm_stopped),
-        )
-        .route("/api/control/runs/cancel", post(cancel_run))
+    let reads = run_page_routes::<Action, AssetRunHost>()
         .route("/api/control/runs/rerun", post(rerun))
-        .route("/api/control/runs/retry-member", post(retry_member))
-        .route("/api/control/runs/cancel-member", post(cancel_member))
         .route("/api/control/runs", post(request_job))
         .route("/api/control/runs/plan", post(plan_job));
     crate::api::constants::STANDALONE_RUN_CHANGES

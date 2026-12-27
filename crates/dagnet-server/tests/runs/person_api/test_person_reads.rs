@@ -16,6 +16,13 @@ fn given_the_person_read_routes_mounted_with_another_host_when_a_person_reads_th
  {
     let test_cases = [
         PersonReadTestCase {
+            description: "follow reads the host section from its own cursor",
+            default_role: DefaultRole::Viewer,
+            path: "/runs/{run}/follow?events_after=13&notes_after=7",
+            expected_status: 200,
+            expected_body: json!({"events": [{"run": "{run}", "after": 13, "limit": 1000, "types": []}], "notes": 7, "output": {"state":"not_asked"}}),
+        },
+        PersonReadTestCase {
             description: "the queue rejects a node filter before listing runs",
             default_role: DefaultRole::Viewer,
             path: "/runs?queued=true&node=orders",

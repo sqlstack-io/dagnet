@@ -1,6 +1,12 @@
 use serde::Serialize;
 use uuid::Uuid;
 
+#[derive(serde::Deserialize)]
+pub(crate) struct FakeFollow {
+    pub(crate) events_after: i64,
+    pub(crate) notes_after: i64,
+}
+
 /// One fake check result: which check was read and how many results were asked for.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct FakeCheck {

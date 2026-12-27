@@ -224,6 +224,11 @@ reason = "External hosts such as SQLBuild mount run listings and families separa
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
+path = "crates/dagnet-server/src/api/main/transport/run_page_routes.rs"
+reason = "SQLBuild mounts these routes with its statement cursor and lost-run labels outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
 path = "crates/dagnet-server/src/api/main/transport/discovered_route.rs"
 reason = "External hosts such as SQLBuild mount discovered sets separately for anonymous republish."
 
