@@ -57,7 +57,13 @@ pub async fn apply_sensor_result<D: SensorRuns>(
     }
     let mut requests = SensorRequests::default();
     for run in &runs {
-        (transaction, requests) = D::queue_run(transaction, evaluation, run, requests).await?;
+        let reused;
+        (transaction, reused) = requests
+            .reuse_existing(transaction, evaluation.trigger_id, run)
+            .await?;
+        if !reused {
+            (transaction, requests) = D::queue_run(transaction, evaluation, run, requests).await?;
+        }
     }
     Ok((
         transaction,
