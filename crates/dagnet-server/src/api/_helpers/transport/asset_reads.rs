@@ -151,6 +151,51 @@ where
     ))
 }
 
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/snapshot-documents/{kind}", operation_id = "readPersonSnapshotDocument",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("kind" = String, Path, description = "A document kind the host serves at target level"),
+        ("If-None-Match" = Option<String>, Header, description = "The ETag of a document already read")),
+    responses((status = 200, body = Object, description = "The current snapshot's document of this kind; its ETag is the snapshot id"),
+        (status = 304, description = "The current snapshot is still the one If-None-Match names"),
+        (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
+        (status = 404, description = "No such target-level kind, no current snapshot, or no document of this kind in it")),
+    security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn snapshot_document<A: PersonAction, H: PersonApiHost>(
+    (State(store), Extension(context)): Person,
+    Extension(default_role): Extension<DefaultRole>,
+    (Path((location_id, target, kind)), headers): (
+        Path<(Uuid, String, String)>,
+        axum::http::HeaderMap,
+    ),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<axum::response::Response, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
+    if !H::TARGET_DOCUMENTS.contains(&kind.as_str()) {
+        return Err(not_found("snapshot document"));
+    }
+    let Some((snapshot_id, document)) =
+        crate::snapshots::main::read_person_target_document::read_person_target_document::<A>(
+            &store,
+            (&context, principal),
+            (location_id, &target, &kind),
+            default_role,
+        )
+        .await?
+    else {
+        return Err(not_found("snapshot document"));
+    };
+    let body = serde_json::to_vec(&document)
+        .map_err(|error| ControlError::Invalid(format!("snapshot document: {error}")))?;
+    crate::api::main::transport::cached_json::cached_json(
+        crate::api::models::CachedJson {
+            etag: Some(format!("\"{snapshot_id}\"")),
+            body: body.into(),
+        },
+        &headers,
+    )
+}
+
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/triggers", operation_id = "listPersonTriggers",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = [PersonTriggerRecord<AssetDocument>], description = "Published triggers with their newest tick"), (status = 401, description = "Session rejected"),

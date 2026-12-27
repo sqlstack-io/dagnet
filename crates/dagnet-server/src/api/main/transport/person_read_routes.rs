@@ -2,7 +2,9 @@
 use crate::api::_helpers::transport::asset_checks::{
     check_evidence, check_history, checks, run_check_evidence,
 };
-use crate::api::_helpers::transport::asset_reads::{node_states, nodes, providers, sensor_state};
+use crate::api::_helpers::transport::asset_reads::{
+    node_states, nodes, providers, sensor_state, snapshot_document,
+};
 use crate::api::_helpers::transport::asset_runs::{
     node_runs, run_edges, run_events, run_node_errors, run_output,
 };
@@ -56,6 +58,10 @@ where
         .route(
             "/api/control/locations/{location_id}/targets/{target}/node-states",
             get(node_states::<A, H>),
+        )
+        .route(
+            "/api/control/locations/{location_id}/targets/{target}/snapshot-documents/{kind}",
+            get(snapshot_document::<A, H>),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/checks",

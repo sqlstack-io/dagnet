@@ -143,6 +143,8 @@ pub trait PersonApiHost:
     + crate::node_states::types::CheckHost
     + crate::declarations::types::PublishedReadHost
 {
+    /// The snapshot document kinds a person who may list a target may read whole; never a per-node document such as a node's source.
+    const TARGET_DOCUMENTS: &'static [&'static str];
 }
 
 /// The host-specific parts of project reads, including how a snapshot names its publishing version.

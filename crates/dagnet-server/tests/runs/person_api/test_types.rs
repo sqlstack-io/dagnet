@@ -30,3 +30,19 @@ pub(crate) struct PersonReadTestCase {
     pub(crate) expected_status: u16,
     pub(crate) expected_body: serde_json::Value,
 }
+
+/// One read of a target's snapshot document: who reads, which kind, the ETag they already hold, and what they get back.
+pub(crate) struct SnapshotDocumentTestCase {
+    pub(crate) description: &'static str,
+    /// The reader's name, and the name of the custom role it holds.
+    pub(crate) reader: &'static str,
+    /// A custom role the location publishes with view on these nodes, assigned to the reader.
+    pub(crate) viewed_nodes: &'static [&'static str],
+    pub(crate) kind: &'static str,
+    /// The If-None-Match the request sends; `{etag}` stands for the ETag a reader of every node got.
+    pub(crate) if_none_match: &'static str,
+    pub(crate) expected_status: u16,
+    /// Whether the response names the current snapshot as its ETag.
+    pub(crate) answers: bool,
+    pub(crate) expected_body: serde_json::Value,
+}
