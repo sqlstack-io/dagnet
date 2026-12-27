@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.25.0](https://github.com/sqlstack-io/dagnet/compare/v0.24.0...v0.25.0) (2026-12-27)
+
+
+### Features
+
+* serve a target's snapshot documents to people who may list it ([#98](https://github.com/sqlstack-io/dagnet/issues/98)) ([f6c4c8f](https://github.com/sqlstack-io/dagnet/commit/f6c4c8f742753e4c21186c5d2d6c4d8e7b8d95ad))
+* share launch handling and the settings permission table ([#99](https://github.com/sqlstack-io/dagnet/issues/99)) ([53ca647](https://github.com/sqlstack-io/dagnet/commit/53ca647e781b1e82d4f364497b610e23c59db477))
+
 ## [0.24.0](https://github.com/sqlstack-io/dagnet/compare/v0.23.0...v0.24.0) (2026-12-27)
 
 
