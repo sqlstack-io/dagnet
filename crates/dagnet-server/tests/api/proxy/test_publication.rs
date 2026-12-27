@@ -1,4 +1,7 @@
-use crate::proxy::{helpers::owner, test_types::PublicationTestCase};
+use crate::proxy::{
+    helpers::{PAGE, owner, service_account},
+    test_types::PublicationTestCase,
+};
 use crate::{
     location_helpers::create_location,
     store_helpers::{close_test_store, migrate_store, open_test_store, run},
@@ -92,7 +95,68 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
             };
             let digest = sha256_hex(b"orders");
             let key = format!("bundles/{digest}/6");
+            let host = dagnet_server::api::main::transport::host_publication_routes::host_publication_routes(
+                store,
+                (MachineRelease { product: "SQLBuild", header: "x-sqlbuild-version", version: || Some("test") }, PAGE.browser.key_prefix),
+                std::sync::Arc::new([("dev".into(), PublicationStore {
+                    objects: open_output_store(uri.clone(), None).expect("objects"),
+                    allow_named_snapshots: false,
+                })].into()),
+                axum::Router::new(),
+            ).with_state(store.clone());
+            let scoped =
+                dagnet_auth::access::main::service_accounts::create_publisher::create_publisher::<
+                    crate::actions::Action,
+                >(
+                    store,
+                    &owner(),
+                    ("orders-publish", None, None),
+                    (PAGE.browser.key_prefix, location_id, "dev"),
+                )
+                .await
+                .expect("publisher");
+            let ordinary = service_account(
+                store,
+                "orders-reader",
+                dagnet_auth::access::models::BuiltinRole::Developer,
+            )
+            .await;
+            for (name, target, credential, expected) in [
+                ("default", "dev", &scoped.key.0, 200),
+                ("default", "other", &scoped.key.0, 403),
+                ("review", "dev", &scoped.key.0, 403),
+                ("default", "dev", &ordinary.key.0, 403),
+            ] {
+                let request = Request::get(format!(
+                    "/api/v1/locations/{location_id}/targets/{target}/snapshots/{name}/{key}"
+                ))
+                .header("authorization", format!("Bearer {credential}"))
+                .body(Body::empty())
+                .expect("request");
+                assert_eq!(
+                    host.clone()
+                        .oneshot(request)
+                        .await
+                        .expect("response")
+                        .status()
+                        .as_u16(),
+                    expected
+                );
+            }
             let upload = format!("{base}/review/{key}");
+            assert_eq!(
+                host.oneshot(
+                    Request::get(&upload)
+                        .extension(publisher.clone())
+                        .body(Body::empty())
+                        .expect("request")
+                )
+                .await
+                .expect("named disabled")
+                .status()
+                .as_u16(),
+                400
+            );
             assert_eq!(
                 send(Request::get(&upload).body(Body::empty()).expect("request"))
                     .await

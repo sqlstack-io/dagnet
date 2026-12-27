@@ -160,6 +160,16 @@ reason = "A writer that held the control database's writer lock long has already
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
+path = "crates/dagnet-server/src/api/main/transport/host_publication_routes.rs"
+reason = "SQLBuild mounts the shared publisher routes with its own location completion handler outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-store/src/snapshots/main/record_publication.rs"
+reason = "SQLBuild records the outcome in its own snapshot transaction outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
 path = "crates/dagnet-selector-syntax/src/selector/main/selection_json.rs"
 reason = "The web UI's WebAssembly build of the selector parser (ui/wasm/selector-syntax) imports it; that build is its own Cargo workspace, outside the crates this policy reads."
 

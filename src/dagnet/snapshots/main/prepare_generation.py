@@ -9,13 +9,19 @@ from filelock import FileLock
 
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.models import Payload
-from dagnet.snapshots.main.install_bundle import install_bundle
+from dagnet.snapshots.constants import LAYOUT
 from dagnet.snapshots.main._run_isolated import run_isolated
-from dagnet.snapshots.models import Bundle
+from dagnet.snapshots.main.install_bundle import install_bundle
+from dagnet.snapshots.models import Bundle, ProjectLayout
 
 
 def prepare_generation(
-    *, store: BlobStore, location: UUID, snapshot: UUID, bundle: Bundle
+    *,
+    store: BlobStore,
+    location: UUID,
+    snapshot: UUID,
+    bundle: Bundle,
+    layout: ProjectLayout = LAYOUT,
 ) -> tuple[Path, Path, dict[str, str]]:
     cache: Path = store.cache
     project: Path = install_bundle(
@@ -29,6 +35,7 @@ def prepare_generation(
         store=cache / "snapshots",
         location=location,
         snapshot=snapshot,
+        layout=layout,
     )
     env: dict[str, str] = {
         key: os.environ[key]

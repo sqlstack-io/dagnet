@@ -66,8 +66,8 @@ pub(crate) async fn resolve_location(
 }
 
 pub(crate) async fn authorize(
-    (State(store), Path(path)): (State<ControlStore>, Path<PublicationPath>),
-    Extension(targets): Extension<PublicationTargets>,
+    State((store, key_prefix)): State<(ControlStore, &'static str)>,
+    (Path(path), Extension(targets)): (Path<PublicationPath>, Extension<PublicationTargets>),
     mut request: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
@@ -111,7 +111,7 @@ pub(crate) async fn authorize(
         };
         let now = chrono::Utc::now();
         if path.name == DEFAULT
-            && let Some(key) = super::presented_key::presented_key(request.headers(), "dgnk_")
+            && let Some(key) = super::presented_key::presented_key(request.headers(), key_prefix)
             && let ServiceKeyCheck::Accepted(identity) =
                 check_key(&store, key, now, Some((location_id, &path.target))).await?
         {

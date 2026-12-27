@@ -7,11 +7,10 @@ from pathlib import Path
 from pathspec import GitIgnoreSpec
 from pathspec.util import CheckResult
 
-from dagnet.snapshots.constants import EXCLUDED
 from dagnet.snapshots.exceptions import SnapshotError
 
 
-def project_files(root: Path) -> list[Path]:
+def project_files(*, root: Path, excluded: frozenset[str]) -> list[Path]:
     if any((path / ".git").exists() for path in (root, *root.parents)):
         result: subprocess.CompletedProcess = subprocess.run(
             [
@@ -36,10 +35,10 @@ def project_files(root: Path) -> list[Path]:
             Path(name.decode()) for name in result.stdout.split(b"\0") if name
         }
     else:
-        paths = set(_walk(root=root, rules=[]))
+        paths = set(_walk(root=root, rules=[], excluded=excluded))
     files: list[Path] = []
     for relative in sorted(paths, key=Path.as_posix):
-        if EXCLUDED.intersection(relative.parts):
+        if excluded.intersection(relative.parts):
             continue
         path: Path = root / relative
         if path.resolve() != path or path.is_symlink():
@@ -53,7 +52,9 @@ def project_files(root: Path) -> list[Path]:
     return files
 
 
-def _walk(*, root: Path, rules: list[tuple[Path, GitIgnoreSpec]]) -> Iterator[Path]:
+def _walk(
+    *, root: Path, rules: list[tuple[Path, GitIgnoreSpec]], excluded: frozenset[str]
+) -> Iterator[Path]:
     ignore: Path = root / ".gitignore"
     if ignore.is_file() and not ignore.is_symlink():
         patterns: GitIgnoreSpec = GitIgnoreSpec.from_lines(
@@ -62,7 +63,7 @@ def _walk(*, root: Path, rules: list[tuple[Path, GitIgnoreSpec]]) -> Iterator[Pa
         )
         rules = [*rules, (root, patterns)]
     for path in root.iterdir():
-        if path.name in EXCLUDED:
+        if path.name in excluded:
             continue
         directory: bool = path.is_dir() and not path.is_symlink()
         for base, rule in reversed(rules):
@@ -76,7 +77,7 @@ def _walk(*, root: Path, rules: list[tuple[Path, GitIgnoreSpec]]) -> Iterator[Pa
         if match and match.include:
             continue
         if directory:
-            for child in _walk(root=path, rules=rules):
+            for child in _walk(root=path, rules=rules, excluded=excluded):
                 yield Path(path.name) / child
         else:
             yield Path(path.name)

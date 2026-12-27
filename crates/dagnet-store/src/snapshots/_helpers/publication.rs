@@ -5,11 +5,16 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::snapshots::models::Generation;
+use crate::snapshots::models::{Generation, Source};
 use crate::store::errors::ControlError;
 use crate::store::main::query::query;
 use crate::store::models::{ControlTransaction, Parameter};
 use dagnet_core::snapshot::models::{PreparedNode, PreparedSnapshot};
+
+pub(crate) fn checkout_source(mut row: crate::store::types::Row) -> Result<Source, ControlError> {
+    serde_json::from_value(row.remove("source").unwrap_or_default())
+        .map_err(|e| ControlError::Invalid(e.to_string()))
+}
 
 /// Node and source membership depends only on the input, so encode it before taking the writer.
 #[derive(Debug)]

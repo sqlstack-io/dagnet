@@ -129,7 +129,7 @@ def test_given_a_dirty_checkout_when_packaged_then_hash_only_published_files(
             )
         ]
         patch.setattr(
-            "dagnet.snapshots.main.pack_bundle.project_files", lambda root: selected
+            "dagnet.snapshots.main.pack_bundle.project_files", lambda **kwargs: selected
         )
         (root / "orders").symlink_to(tmp_path, target_is_directory=True)
         with pytest.raises(SnapshotError, match="orders"):

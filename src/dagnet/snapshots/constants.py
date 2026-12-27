@@ -1,13 +1,13 @@
 """Snapshot names and paths owned by the runtime."""
 
+from dagnet.snapshots.models import ProjectLayout
+
 DEFAULT: str = "default"
 ROLES: str = "roles"
-PROJECT: str = "dagnet_project.toml"
-LOCAL: str = "dagnet_local.toml"
-REQUIRED: tuple[str, ...] = (PROJECT, "pyproject.toml", "uv.lock")
+LAYOUT: ProjectLayout = ProjectLayout("dagnet_project.toml", "dagnet_local.toml")
 EXCLUDED: frozenset[str] = frozenset(
     {
-        LOCAL,
+        LAYOUT.local,
         ".git",
         ".dagnet",
         ".venv",

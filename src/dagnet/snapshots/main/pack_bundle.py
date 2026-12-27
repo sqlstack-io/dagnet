@@ -8,16 +8,16 @@ from pathlib import Path
 
 import zstandard
 
-from dagnet.snapshots.constants import LOCAL, PROJECT, REQUIRED
+from dagnet.snapshots.constants import EXCLUDED, LAYOUT
 from dagnet.snapshots.exceptions import SnapshotError
 from dagnet.snapshots.main._open_source import open_source
 from dagnet.snapshots.main._project_files import project_files
-from dagnet.snapshots.models import Bundle
+from dagnet.snapshots.models import Bundle, ProjectLayout
 
 
-def pack_bundle(*, root: Path, output: Path) -> Bundle:
+def pack_bundle(*, root: Path, output: Path, layout: ProjectLayout = LAYOUT) -> Bundle:
     root = root.resolve()
-    files: list[Path] = _published_files(root)
+    files: list[Path] = _published_files(root=root, layout=layout)
     with open_source(root=root, path=Path("uv.lock")) as reader:
         lock: bytes = reader.read()
     with (
@@ -43,10 +43,12 @@ def pack_bundle(*, root: Path, output: Path) -> Bundle:
         )
 
 
-def _published_files(root: Path) -> list[Path]:
-    files: list[Path] = project_files(root)
+def _published_files(*, root: Path, layout: ProjectLayout) -> list[Path]:
+    files: list[Path] = project_files(
+        root=root, excluded=EXCLUDED | layout.private | {layout.local}
+    )
     private: set[Path] = set()
-    for name in (PROJECT, LOCAL):
+    for name in (layout.project, layout.local):
         if not (root / name).exists():
             continue
         with open_source(root=root, path=Path(name)) as reader:
@@ -55,7 +57,7 @@ def _published_files(root: Path) -> list[Path]:
             if value := layer.get("env_file"):
                 private.add((root / value).resolve())
     files = [path for path in files if root / path not in private]
-    for required in REQUIRED:
+    for required in layout.required:
         if Path(required) not in files:
             raise SnapshotError(f"Missing {required} in published project")
     return files

@@ -13,8 +13,41 @@ from dagnet.cli.main._publication import publish_checkout
 from dagnet.snapshots.exceptions import SnapshotError
 from tests.integration.src.dagnet.runtime.snapshots.main._test_types import (
     PublicationCase,
+    PublisherCase,
 )
 from tests.integration.src.dagnet.runtime.snapshots.main.helpers import replies
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PublisherCase("host environment", None, "example"),
+        PublisherCase("explicit key", "explicit", "explicit"),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_host_publisher_when_named_then_refuse_before_upload(
+    monkeypatch: pytest.MonkeyPatch, test_case: PublisherCase
+) -> None:
+    monkeypatch.setenv("DAGNET_API_KEY", "other")
+    monkeypatch.setenv("HOST_API_KEY", "example")
+    received: list = []
+    with replies([True], receive=received.append) as (origin, requests):
+        client: PublicationClient = PublicationClient.for_default(
+            (origin, test_case.credential),
+            ("orders", "dev"),
+            False,
+            ("host", "HOST_API_KEY"),
+        )
+        with pytest.raises(ValueError, match="only the default"):
+            client.prepare("review", (True, "{}"))
+        with pytest.raises(ValueError, match="only the default"):
+            client.request(["review", "requests"])
+        client.prepare("default", (True, "{}"))
+        assert json.loads(client.request(["default", "requests"])) is True
+        assert len(requests) == 1
+        assert received[0]["Authorization"] == f"Bearer {test_case.expected_key}"
+        assert "x-dagnet-version" not in received[0]
 
 
 @pytest.mark.parametrize(

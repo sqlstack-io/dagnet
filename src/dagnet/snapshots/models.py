@@ -4,6 +4,17 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
+class ProjectLayout:
+    project: str
+    local: str
+    private: frozenset[str] = frozenset()
+
+    @property
+    def required(self) -> tuple[str, ...]:
+        return (self.project, "pyproject.toml", "uv.lock")
+
+
+@dataclass(frozen=True)
 class Checkout:
     name: str
     branch: str | None

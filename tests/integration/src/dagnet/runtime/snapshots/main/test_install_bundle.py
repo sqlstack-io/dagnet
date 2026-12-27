@@ -1,6 +1,7 @@
 """Downloaded files reach the shared snapshot cache only after verification."""
 
 import hashlib
+import subprocess
 import tarfile
 from dataclasses import replace
 from pathlib import Path
@@ -12,8 +13,53 @@ import zstandard
 from dagnet.snapshots.exceptions import SnapshotError
 from dagnet.snapshots.main.install_bundle import install_bundle
 from dagnet.snapshots.main.pack_bundle import pack_bundle
-from dagnet.snapshots.models import Bundle
-from tests.integration.src.dagnet.runtime.snapshots.main._test_types import BundleCase
+from dagnet.snapshots.models import Bundle, ProjectLayout
+from tests.integration.src.dagnet.runtime.snapshots.main._test_types import (
+    BundleCase,
+    IgnoreCase,
+)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        IgnoreCase(
+            "custom layout",
+            "ignored.txt",
+            [".gitignore", "orders.sql", "orders.toml", "pyproject.toml", "uv.lock"],
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_host_layout_when_installed_then_only_project_sources_arrive(
+    tmp_path: Path, test_case: IgnoreCase
+) -> None:
+
+    layout: ProjectLayout = ProjectLayout(
+        "orders.toml", "local.toml", frozenset({".state"})
+    )
+    root: Path = tmp_path / "orders"
+    root.mkdir()
+    (root / layout.project).write_text('[targets.dev]\nenv_file = "orders.env"')
+    (root / layout.local).write_text('env_file = "local.env"')
+    (root / ".gitignore").write_text(test_case.pattern)
+    for name in ("orders.env", "local.env", ".state", "ignored.txt", ".env"):
+        (root / name).write_text("private")
+    for name in ("pyproject.toml", "uv.lock", "orders.sql"):
+        (root / name).write_text(name)
+    archive: Path = tmp_path / "bundle"
+    bundle: Bundle = pack_bundle(root=root, output=archive, layout=layout)
+    project: Path = install_bundle(
+        source=archive,
+        expected=bundle,
+        store=tmp_path / "copies",
+        location=uuid4(),
+        snapshot=uuid4(),
+        layout=layout,
+    )
+    assert sorted(p.name for p in project.iterdir()) == test_case.expected_files
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    assert pack_bundle(root=root, output=tmp_path / "second", layout=layout) == bundle
 
 
 @pytest.mark.parametrize(

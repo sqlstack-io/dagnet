@@ -11,6 +11,13 @@ class CheckoutCase:
 
 
 @dataclass(frozen=True)
+class PublisherCase:
+    description: str
+    credential: str | None
+    expected_key: str
+
+
+@dataclass(frozen=True)
 class PublicationCase:
     description: str
     status: dict | None

@@ -12,13 +12,19 @@ from uuid import UUID
 import zstandard
 
 from dagnet._native import save_snapshot
-from dagnet.snapshots.constants import EXCLUDED, REQUIRED
+from dagnet.snapshots.constants import EXCLUDED, LAYOUT
 from dagnet.snapshots.exceptions import SnapshotError
-from dagnet.snapshots.models import Bundle
+from dagnet.snapshots.models import Bundle, ProjectLayout
 
 
 def install_bundle(
-    *, source: Path, expected: Bundle, store: Path, location: UUID, snapshot: UUID
+    *,
+    source: Path,
+    expected: Bundle,
+    store: Path,
+    location: UUID,
+    snapshot: UUID,
+    layout: ProjectLayout = LAYOUT,
 ) -> Path:
     with TemporaryDirectory() as scratch, source.open("rb") as stream:
         if (
@@ -31,7 +37,7 @@ def install_bundle(
         stream.seek(0)
         project: Path = Path(scratch)
         try:
-            files: list[Path] = _extract(stream=stream, project=project)
+            files: list[Path] = _extract(stream=stream, project=project, layout=layout)
         except (tarfile.TarError, zstandard.ZstdError, EOFError) as error:
             raise SnapshotError("Invalid project archive") from error
         with (project / "uv.lock").open("rb") as lock:
@@ -44,26 +50,27 @@ def install_bundle(
         )
 
 
-def _member_path(member: tarfile.TarInfo) -> Path:
+def _member_path(*, member: tarfile.TarInfo, excluded: frozenset[str]) -> Path:
     path: Path = Path(member.name)
     if (
         not member.isfile()
         or not path.parts
         or re.search(r"^/|[\\:]|(?:^|/)\.\.(?:/|$)", member.name)
-        or EXCLUDED.intersection(path.parts)
+        or excluded.intersection(path.parts)
     ):
         raise SnapshotError(f"Unsafe bundle member: {member.name}")
     return path
 
 
-def _extract(*, stream: BinaryIO, project: Path) -> list[Path]:
+def _extract(*, stream: BinaryIO, project: Path, layout: ProjectLayout) -> list[Path]:
+    excluded: frozenset[str] = EXCLUDED | layout.private | {layout.local}
     files: list[Path] = []
     with (
         zstandard.ZstdDecompressor().stream_reader(stream) as reader,
         tarfile.open(fileobj=reader, mode="r|") as archive,
     ):
         for member in archive:
-            path: Path = _member_path(member)
+            path: Path = _member_path(member=member, excluded=excluded)
             destination: Path = project / path
             destination.parent.mkdir(parents=True, exist_ok=True)
             with (
@@ -73,6 +80,6 @@ def _extract(*, stream: BinaryIO, project: Path) -> list[Path]:
                 shutil.copyfileobj(content, output)
             destination.chmod(0o555 if member.mode & 0o111 else 0o444)
             files.append(path)
-    if any(Path(name) not in files for name in REQUIRED):
+    if any(Path(name) not in files for name in layout.required):
         raise SnapshotError("Incomplete project bundle")
     return files
