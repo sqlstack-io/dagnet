@@ -3,9 +3,8 @@ use crate::api::_helpers::transport::asset_run_changes::{
     cancel_member, cancel_run, rerun, retry_member,
 };
 use crate::api::_helpers::transport::asset_runs::{
-    confirm_stopped, follow_run, node_runs, plan_job, request_job, run_change_refused, run_edges,
-    run_events, run_family, run_lost_run_blocks, run_node_changes, run_node_error, run_node_errors,
-    run_nodes, run_output, run_root_failures, runs, target_lost_run_blocks,
+    confirm_stopped, follow_run, plan_job, request_job, run_change_refused, run_family,
+    run_lost_run_blocks, run_node_changes, runs, target_lost_run_blocks,
 };
 use axum::{
     Router,
@@ -20,44 +19,12 @@ pub fn standalone_run_routes() -> Router<ControlStore> {
             get(runs),
         )
         .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes",
-            get(run_nodes),
-        )
-        .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/node-changes",
             get(run_node_changes),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/family",
             get(run_family),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/root-failures",
-            get(run_root_failures),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/edges",
-            get(run_edges),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/runs",
-            get(node_runs),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/events",
-            get(run_events),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/output",
-            get(run_output),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes/{node_key}/error",
-            get(run_node_error),
-        )
-        .route(
-            "/api/control/locations/{location_id}/targets/{target}/node-errors",
-            post(run_node_errors),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/follow",

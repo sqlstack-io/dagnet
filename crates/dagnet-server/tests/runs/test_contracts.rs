@@ -8,6 +8,8 @@ pub(crate) mod groups_helpers;
 pub(crate) mod helpers;
 #[path = "monitor/helpers.rs"]
 pub(crate) mod monitor_helpers;
+#[path = "person_api/test_contracts.rs"]
+pub(crate) mod person_api;
 #[path = "recall_windows/helpers.rs"]
 pub(crate) mod recall_windows_helpers;
 #[path = "takeovers/helpers.rs"]

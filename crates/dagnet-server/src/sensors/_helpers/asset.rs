@@ -24,6 +24,9 @@ impl Sensor for AssetSensor {
     fn on_resume(&self) -> Option<crate::scheduler::models::SensorResume> {
         self.on_resume
     }
+    fn default_status(&self) -> crate::scheduler::models::TriggerStatus {
+        self.default_status
+    }
     async fn backlog(
         &self,
         transaction: ControlTransaction,
@@ -50,6 +53,9 @@ impl Sensor for AssetSensor {
     }
     fn subject(event: &Value) -> &str {
         event["id"].as_str().unwrap_or_default()
+    }
+    fn abandoned_subject(event: &Value) -> Option<&str> {
+        event["id"].as_str()
     }
     fn timeout_seconds(&self) -> u32 {
         self.timeout_seconds.get()

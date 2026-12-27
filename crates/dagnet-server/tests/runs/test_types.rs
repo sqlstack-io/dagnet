@@ -192,7 +192,7 @@ pub(crate) struct FakeRecord {
     pub(crate) not_waited_for: Vec<dagnet_server::group_outcomes::models::NotWaitedFor>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
 pub(crate) struct FakeNode {
     pub(crate) node_key: String,
     pub(crate) status: String,

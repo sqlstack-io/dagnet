@@ -13,6 +13,6 @@
 
 <Login brand={{ name: PRODUCT, logos: { light, dark } }} {keysOnly} {loginWithPassword} {onSignedIn}>
 	{#snippet after()}
-		<p class="text-muted-foreground mt-2 text-[12.5px]">Anyone can read the server's <a class="text-[var(--primary)]" href={to('/status')} data-testid="status-link">Status</a> without signing in.</p>
+		<p class="mt-2 text-[12.5px]"><a class="text-[var(--primary)]" href={to('/status')} data-testid="status-link">Status</a></p>
 	{/snippet}
 </Login>

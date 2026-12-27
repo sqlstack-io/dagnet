@@ -204,6 +204,16 @@ reason = "Host extensions such as SQLBuild read several snapshots' documents in 
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
+path = "crates/dagnet-server/src/api/main/transport/person_read_routes.rs"
+reason = "Host extensions such as SQLBuild mount a person's reads of their runs, checks, nodes, providers and sensors through it with their own host; those hosts live outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/api/main/transport/run_detail_routes.rs"
+reason = "Host extensions such as SQLBuild also serve a run's nodes, root failures and node errors on a shared run link through it; those hosts live outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
 path = "crates/dagnet-server/src/runs/main/recall_delivery/listed_ranges.rs"
 reason = "Host extensions such as SQLBuild test their Recall delivery listings against the windows it places; those hosts live outside this workspace."
 
