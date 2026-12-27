@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.25.2](https://github.com/sqlstack-io/dagnet/compare/v0.25.1...v0.25.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* accept case-insensitive bearer authentication schemes ([#103](https://github.com/sqlstack-io/dagnet/issues/103)) ([5ecc2ee](https://github.com/sqlstack-io/dagnet/commit/5ecc2eeba91e46515ebc485625ee796aa1f52fc6))
+* index expired location work including completed requests ([#105](https://github.com/sqlstack-io/dagnet/issues/105)) ([983bb3a](https://github.com/sqlstack-io/dagnet/commit/983bb3a9b865b791da306091fc047f0b6893c650))
+
 ## [0.25.1](https://github.com/sqlstack-io/dagnet/compare/v0.25.0...v0.25.1) (2026-12-27)
 
 
