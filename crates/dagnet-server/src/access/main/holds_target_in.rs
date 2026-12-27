@@ -3,7 +3,7 @@
 use uuid::Uuid;
 
 use crate::api::models::DefaultRole;
-use crate::snapshots::main::snapshot_node_keys::snapshot_node_keys;
+use crate::snapshots::main::read_snapshot_keys::read_snapshot_keys;
 use dagnet_auth::access::main::decisions::decide_grant::decide_grant;
 use dagnet_auth::access::main::decisions::person_role_rows::person_role_rows;
 use dagnet_auth::access::models::{GrantDecision, PermissionScope};
@@ -33,7 +33,7 @@ where
     };
     let snapshot_id: Uuid = serde_json::from_value(current["snapshot_id"].clone())
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
-    let (transaction, nodes) = snapshot_node_keys(transaction, snapshot_id).await?;
+    let (transaction, nodes) = read_snapshot_keys(transaction, snapshot_id).await?;
     let (transaction, rows) =
         person_role_rows(transaction, principal_id, Some(target.into())).await?;
     let Some(rows) = rows else {

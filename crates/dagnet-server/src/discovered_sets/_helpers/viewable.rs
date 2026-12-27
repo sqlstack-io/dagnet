@@ -6,13 +6,13 @@ use uuid::Uuid;
 
 use crate::api::models::DefaultRole;
 use crate::discovered_sets::models::{DiscoveredNodeReadback, DiscoveredSetReadback};
+use crate::snapshots::main::read_snapshot_keys::read_snapshot_keys;
 use dagnet_auth::access::main::decisions::decide_grant::decide_grant;
 use dagnet_auth::access::main::decisions::person_role_rows::person_role_rows;
 use dagnet_auth::access::models::{GrantDecision, PermissionScope};
 use dagnet_auth::access::types::{AccessAction, AmbientGrant};
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::main::query::query;
-use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::models::ControlTransaction;
 
 /// The snapshot's nodes the person may view; `None` when they may view every one of them.
 pub(crate) async fn viewable_nodes<A: AccessAction>(
@@ -23,16 +23,7 @@ pub(crate) async fn viewable_nodes<A: AccessAction>(
 where
     DefaultRole: AmbientGrant<A>,
 {
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT node_key FROM {prefix}snapshot_nodes WHERE snapshot_id=$1",
-        vec![Parameter::Id(snapshot_id)],
-    )
-    .await?;
-    let nodes: BTreeSet<String> = rows
-        .iter()
-        .filter_map(|row| row["node_key"].as_str().map(str::to_owned))
-        .collect();
+    let (transaction, nodes) = read_snapshot_keys(transaction, snapshot_id).await?;
     let (transaction, roles) =
         person_role_rows(transaction, principal_id, Some(target.into())).await?;
     let scope = PermissionScope {
