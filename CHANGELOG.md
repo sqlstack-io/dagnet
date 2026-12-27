@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/sqlstack-io/dagnet/compare/v0.23.0...v0.24.0) (2026-12-27)
+
+
+### Features
+
+* share Python checks, discovery and job graph state ([#95](https://github.com/sqlstack-io/dagnet/issues/95)) ([520039b](https://github.com/sqlstack-io/dagnet/commit/520039b3290c4cb2a34494b51b492f3f68c1850c))
+
 ## [0.23.0](https://github.com/sqlstack-io/dagnet/compare/v0.22.0...v0.23.0) (2026-12-27)
 
 
