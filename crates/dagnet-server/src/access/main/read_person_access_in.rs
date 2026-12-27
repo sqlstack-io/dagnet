@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::access::models::{PersonGrants, TargetGrants};
 use crate::api::models::DefaultRole;
-use crate::snapshots::main::snapshot_node_keys::snapshot_node_keys;
+use crate::snapshots::main::read_snapshot_keys::read_snapshot_keys;
 use dagnet_auth::access::main::decisions::allowed::allowed;
 use dagnet_auth::access::main::decisions::person_role_rows::person_role_rows;
 use dagnet_auth::access::types::{AccessAction, AmbientGrant};
@@ -57,7 +57,7 @@ where
         let target = current["target"].as_str().unwrap_or_default().to_owned();
         let snapshot_id: Uuid = serde_json::from_value(current["snapshot_id"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        let (next, nodes) = snapshot_node_keys(transaction, snapshot_id).await?;
+        let (next, nodes) = read_snapshot_keys(transaction, snapshot_id).await?;
         let (next, rows) = person_role_rows(next, principal_id, Some(target.clone())).await?;
         transaction = next;
         let actions: Vec<A> = allowed(
