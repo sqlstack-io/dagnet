@@ -65,7 +65,7 @@ fn given_a_trusted_proxy_when_a_request_carries_the_identity_header_then_only_pr
             let request = bootstrap(
                 crate::proxy::helpers::PUBLIC_HOST,
                 Some("ada"),
-                test_case.keyed.then_some(deploy.key.0.as_str()),
+                test_case.keyed.then_some(("Bearer", deploy.key.0.as_str())),
             );
             let response = send_from_peer(store, login, ("127.0.0.1", request)).await;
             let status = response.status();
@@ -91,14 +91,20 @@ fn given_a_trusted_proxy_when_a_request_carries_the_identity_header_then_only_pr
 fn given_a_server_without_sign_in_when_person_routes_are_called_then_only_service_keys_get_in() {
     let test_cases = [
         KeyOnlyTestCase {
-            description: "a keyed request is its service account",
-            keyed: true,
+            description: "a mixed-case bearer scheme authenticates the service account",
+            scheme: Some("bEaReR"),
             expected_status: StatusCode::OK,
             expected_cache_control: "no-store",
         },
         KeyOnlyTestCase {
+            description: "a valid key under another scheme is refused",
+            scheme: Some("Basic"),
+            expected_status: StatusCode::UNAUTHORIZED,
+            expected_cache_control: "no-store",
+        },
+        KeyOnlyTestCase {
             description: "a request without a key is refused",
-            keyed: false,
+            scheme: None,
             expected_status: StatusCode::UNAUTHORIZED,
             expected_cache_control: "no-store",
         },
@@ -114,7 +120,9 @@ fn given_a_server_without_sign_in_when_person_routes_are_called_then_only_servic
             let request = bootstrap(
                 "10.20.30.40:8000",
                 None,
-                test_case.keyed.then_some(deploy.key.0.as_str()),
+                test_case
+                    .scheme
+                    .map(|scheme| (scheme, deploy.key.0.as_str())),
             );
             let response = send_from_peer(store, HumanLogin::None, ("127.0.0.1", request)).await;
             assert_eq!(

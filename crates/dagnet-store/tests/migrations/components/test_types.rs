@@ -13,7 +13,7 @@ pub(crate) struct ForeignKeyIndexTestCase {
 }
 pub(crate) struct CoreTestCase {
     pub(crate) description: &'static str,
-    pub(crate) tables: &'static str,
+    pub(crate) catalog_query: &'static str,
     pub(crate) backend: Backend,
     pub(crate) expected_version: i64,
 }
