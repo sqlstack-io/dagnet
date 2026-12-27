@@ -2,8 +2,8 @@
 
 use uuid::Uuid;
 
-use crate::access::_helpers::snapshot_node_keys::snapshot_node_keys;
 use crate::api::models::DefaultRole;
+use crate::snapshots::main::snapshot_node_keys::snapshot_node_keys;
 use dagnet_auth::access::main::decisions::decide_grant::decide_grant;
 use dagnet_auth::access::main::decisions::person_role_rows::person_role_rows;
 use dagnet_auth::access::models::{GrantDecision, PermissionScope};

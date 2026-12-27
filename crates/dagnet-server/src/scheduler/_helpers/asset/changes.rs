@@ -45,26 +45,6 @@ pub(crate) async fn authorize_asset_run(
     .await
 }
 
-/// Authorize a cancel of run `run_id`; one that doesn't exist is refused once the person may cancel some run.
-pub(crate) async fn authorize_asset_cancel(
-    transaction: ControlTransaction,
-    credentials: (&AuditContext, Uuid),
-    run_id: Uuid,
-) -> Result<(ControlTransaction, AuditContext), ControlError> {
-    let (transaction, source) = stored_run(transaction, run_id).await?;
-    let Some((run, _)) = source else {
-        authorize_person(
-            transaction,
-            credentials,
-            &PermissionScope::action(Action::RunCancel, None),
-            DefaultRole::None,
-        )
-        .await?;
-        return Err(ControlError::Invalid("run does not exist".into()));
-    };
-    authorize_asset_run(transaction, credentials, (&run, Action::RunCancel)).await
-}
-
 /// The source run's request as its rerun: whole, of named nodes, or from failure; authorized when `credentials` name a person.
 pub(crate) async fn freeze_rerun(
     transaction: ControlTransaction,

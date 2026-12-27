@@ -469,3 +469,34 @@ pub(crate) struct StoredRunRequest {
     pub(crate) queued_at: DateTime<Utc>,
     pub(crate) status: crate::groups::models::RunStatus,
 }
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+impl SensorRequests {
+    /// Append the existing ID to the evaluation's results if this request was already queued.
+    pub async fn reuse_existing(
+        &mut self,
+        transaction: ControlTransaction,
+        trigger_id: Uuid,
+        run: &RequestedRun,
+    ) -> Result<(ControlTransaction, bool), ControlError> {
+        let (transaction, rows) = query(
+        transaction,
+        "SELECT run_id FROM {prefix}run_requests WHERE trigger_id=$1 AND job_key=$2 AND run_key=$3",
+        vec![
+            Parameter::Id(trigger_id),
+            Parameter::Text(run.job.clone()),
+            Parameter::Text(run.run_key.clone()),
+        ],
+    )
+    .await?;
+        let Some(row) = rows.into_iter().next() else {
+            return Ok((transaction, false));
+        };
+        self.run_ids.push(
+            serde_json::from_value(row["run_id"].clone())
+                .map_err(|error| ControlError::Invalid(error.to_string()))?,
+        );
+        Ok((transaction, true))
+    }
+}

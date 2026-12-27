@@ -9,4 +9,5 @@ pub mod read_person_job;
 pub mod read_person_node_code;
 pub mod read_person_providers;
 pub mod trigger_timing;
+pub mod triggers_in;
 pub mod validate_triggers;

@@ -8,7 +8,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
-pub(crate) async fn snapshot_node_keys(
+pub async fn snapshot_node_keys(
     transaction: ControlTransaction,
     snapshot_id: Uuid,
 ) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {

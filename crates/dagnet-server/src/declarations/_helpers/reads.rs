@@ -6,7 +6,7 @@ use crate::declarations::_helpers::job_detail::{
     Caps, DeclaredPools, ignores_audit_failures, pool_uses, run_concurrency,
 };
 use crate::declarations::constants::UPCOMING_TIMES;
-use crate::declarations::models::{JobRecord, PoolUse, ProviderRecord, StoredJob, TriggerRecord};
+use crate::declarations::models::{JobRecord, PoolUse, ProviderRecord, StoredJob};
 use crate::declarations::types::PublishedReadHost;
 use chrono::{DateTime, Utc};
 use dagnet_control::scheduler::main::next_schedule_time::next_schedule_time;
@@ -81,18 +81,6 @@ pub(crate) fn with_provider_jobs<S>(
         }
     }
     provider
-}
-
-/// The target's current triggers with their state, by name.
-pub(crate) async fn triggers_in<T: serde::de::DeserializeOwned>(
-    transaction: ControlTransaction,
-    (location_id, target): (Uuid, &str),
-) -> Result<(ControlTransaction, Vec<TriggerRecord<T>>), ControlError> {
-    query_records(transaction,
-        "SELECT t.trigger_id, t.name, t.job_key, t.definition_json, s.status, s.last_tick_for, s.next_due_at \
-         FROM {prefix}triggers t JOIN {prefix}trigger_state s ON s.trigger_id=t.trigger_id \
-         WHERE t.location_id=$1 AND t.target=$2 AND t.removed_in_snapshot_id IS NULL ORDER BY t.name",
-        vec![Parameter::Id(location_id), Parameter::Text(target.into())]).await
 }
 
 /// The newest tick of every published trigger in the target, each found through the trigger-time index.

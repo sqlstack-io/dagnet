@@ -204,6 +204,26 @@ reason = "Host extensions such as SQLBuild read several snapshots' documents in 
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
+path = "crates/dagnet-server/src/snapshots/main/read_bodies.rs"
+reason = "SQLBuild decodes snapshot nodes and documents with this reader outside the workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/declarations/main/triggers_in.rs"
+reason = "SQLBuild reads its trigger record type in the same order as DagNet outside the workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/access/main/read_person_access_in.rs"
+reason = "SQLBuild adds adapter names to the visible targets in the same transaction outside the workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-python/src/bindings/main/utf16_units.rs"
+reason = "SQLBuild uses this conversion for Python strings with lone surrogates outside the workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
 path = "crates/dagnet-server/src/api/main/transport/person_read_routes.rs"
 reason = "Host extensions such as SQLBuild mount a person's reads of their runs, checks, nodes, providers and sensors through it with their own host; those hosts live outside this workspace."
 

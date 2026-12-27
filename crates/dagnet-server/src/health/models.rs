@@ -592,6 +592,34 @@ impl Liveness {
         }
     }
 
+    pub async fn started<H: crate::health::types::RunStart>(
+        &self,
+        claim: (Uuid, Uuid),
+        event_id: Uuid,
+    ) -> Result<bool, ControlError> {
+        ControlStore::answered_within(
+            crate::health::constants::HEALTH_PROBE_ANSWER_LIMIT,
+            H::record_start(self.reads(), claim, event_id),
+        )
+        .await
+    }
+
+    pub async fn heartbeat<H: crate::runs::types::RunHost>(
+        &self,
+        claim: (Uuid, Uuid),
+        limit: crate::lost_runs::models::StaleClaimTimeout,
+    ) -> Result<crate::runs::models::HeartbeatResponse, ControlError> {
+        ControlStore::answered_within(
+            crate::health::constants::HEALTH_PROBE_ANSWER_LIMIT,
+            crate::runs::main::execution::refresh_claim::refresh_claim::<H>(
+                (&self.store, self.reads()),
+                claim,
+                limit,
+            ),
+        )
+        .await
+    }
+
     /// Follow the server's current login options when reconnecting after a URL rotation.
     fn reads(&self) -> &ControlStore {
         if let (ControlStore::Postgres(pool), ControlStore::Postgres(reads)) =

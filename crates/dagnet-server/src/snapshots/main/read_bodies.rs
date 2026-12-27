@@ -13,7 +13,7 @@ fn decode_body<T: DeserializeOwned>(value: &Value) -> Result<T, ControlError> {
         .map_err(|error| ControlError::Invalid(error.to_string()))
 }
 
-pub(crate) fn read_bodies<T: DeserializeOwned>(
+pub fn read_bodies<T: DeserializeOwned>(
     rows: Vec<Row>,
     key: &str,
 ) -> Result<BTreeMap<String, T>, ControlError> {

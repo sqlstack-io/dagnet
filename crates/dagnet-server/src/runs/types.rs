@@ -406,7 +406,7 @@ pub trait RunHost: Send + Sync + 'static {
         credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),
         runs: (&[Self::Request], crate::runs::models::RunAction),
     ) -> impl Future<Output = Result<ControlTransaction, ControlError>> + Send;
-    /// Authorize the person in `credentials` to cancel run `run_id`: the context their audit records.
+    /// Authorize cancellation against the frozen run, checking general cancel authority before disclosing a missing run.
     fn authorize_run_cancel(
         transaction: ControlTransaction,
         credentials: (&dagnet_auth::credentials::models::AuditContext, Uuid),
@@ -419,7 +419,26 @@ pub trait RunHost: Send + Sync + 'static {
             ),
             ControlError,
         >,
-    > + Send;
+    > + Send {
+        async move {
+            use crate::runs::models::RunAction;
+            use dagnet_store::store::main::query::query;
+            use dagnet_store::store::models::Parameter;
+            let (transaction, rows) = query(
+                transaction,
+                "SELECT request_json FROM {prefix}runs WHERE run_id=$1",
+                vec![Parameter::Id(run_id)],
+            )
+            .await?;
+            let Some(row) = rows.into_iter().next() else {
+                Self::authorize_action(transaction, credentials, RunAction::Cancel).await?;
+                return Err(ControlError::Invalid("run does not exist".into()));
+            };
+            let frozen: Self::Request = serde_json::from_value(row["request_json"].clone())
+                .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            Self::authorize_run(transaction, credentials, (&frozen, RunAction::Cancel)).await
+        }
+    }
     /// Authorize the person in `credentials` to take `action` on some run, for a request whose run doesn't exist.
     fn authorize_action(
         transaction: ControlTransaction,
