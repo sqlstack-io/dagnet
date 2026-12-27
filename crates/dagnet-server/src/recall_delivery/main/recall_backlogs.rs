@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
-use crate::acknowledgements::models::ActiveLocation;
+use crate::acknowledgements::main::active_location_names::active_location_names;
 use crate::location_health::constants::LOCATION_HEALTH_EVENT;
 use crate::recall_delivery::constants::{
     RECALL_BACKLOG_GRACE_MINUTES, RECALL_DELIVERY_KIND, RECALL_REPORT_WINDOW_HOURS,
@@ -51,17 +51,7 @@ pub async fn recall_backlogs(
         .flatten()
         .collect();
     let (transaction, reports) = stored_reports(transaction, window_start, &wanted).await?;
-    let (transaction, locations) = query(
-        transaction,
-        "SELECT location_id, name FROM {prefix}locations WHERE archived_at IS NULL",
-        vec![],
-    )
-    .await?;
-    let mut names: BTreeMap<Uuid, String> = BTreeMap::new();
-    for location in locations {
-        let location: ActiveLocation = decode_row(location)?;
-        names.insert(location.location_id, location.name);
-    }
+    let (transaction, names) = active_location_names(transaction).await?;
     let waited_since = now - TimeDelta::minutes(RECALL_BACKLOG_GRACE_MINUTES);
     let mut backlogs: Vec<RecallBacklog> = targets
         .iter()

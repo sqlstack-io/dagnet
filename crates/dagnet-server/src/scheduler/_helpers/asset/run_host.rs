@@ -1,4 +1,5 @@
 //! Asset runs go through the run core: a person reads, cancels and reruns them there, and the asset scheduler queues, claims and ends them itself.
+use crate::access::models::Action;
 use crate::api::models::DefaultRole;
 use crate::declarations::models::{AssetDefinitions, JobDefinition};
 use crate::groups::models::{JobGroupDefinition, RunStatus, VersionPolicy};
@@ -7,14 +8,13 @@ use crate::runs::models::{
     RerunRequest, RunAction, RunKind, RunOrigin, RunOutcome, RunReasonCode, RunRetry,
     SkippedVersion, StaleRead, VersionFit,
 };
+use crate::runs::types::RunPermission;
 use crate::runs::types::{
     ChangeRequestFields, FailurePolicy, FamilyMember, HookFuture, ListedNodeFields,
     ListedRunNodesFields, NodeFailure, NodeMaterializations, NodeReport, NodeScope, RunChangeKind,
     RunHost, RunRecordFields, RunRequestFields, SchedulerEvent,
 };
-use crate::scheduler::_helpers::asset::changes::{
-    authorize_asset_run, freeze_rerun, rerun_writes, run_action,
-};
+use crate::scheduler::_helpers::asset::changes::{authorize_asset_run, freeze_rerun, rerun_writes};
 use crate::scheduler::_helpers::asset::events::append;
 use crate::scheduler::_helpers::asset::generations::with_generations;
 use crate::scheduler::models::{
@@ -704,7 +704,7 @@ impl RunHost for AssetRunHost {
         credentials: (&AuditContext, Uuid),
         (run, action): (&AssetRun, RunAction),
     ) -> Result<(ControlTransaction, AuditContext), ControlError> {
-        authorize_asset_run(transaction, credentials, (run, run_action(action))).await
+        authorize_asset_run(transaction, credentials, (run, Action::for_run(action))).await
     }
     async fn authorize_runs(
         mut transaction: ControlTransaction,
@@ -713,7 +713,8 @@ impl RunHost for AssetRunHost {
     ) -> Result<ControlTransaction, ControlError> {
         for run in runs {
             (transaction, _) =
-                authorize_asset_run(transaction, credentials, (run, run_action(action))).await?;
+                authorize_asset_run(transaction, credentials, (run, Action::for_run(action)))
+                    .await?;
         }
         Ok(transaction)
     }
@@ -725,7 +726,7 @@ impl RunHost for AssetRunHost {
         let (transaction, _) = authorize_person(
             transaction,
             credentials,
-            &PermissionScope::action(run_action(action), None),
+            &PermissionScope::action(Action::for_run(action), None),
             DefaultRole::None,
         )
         .await?;
@@ -1088,4 +1089,9 @@ async fn node_definitions(
         definitions.insert(key, body["definition"].clone());
     }
     Ok((transaction, definitions))
+}
+
+impl RunPermission for Action {
+    const RERUN: Self = Self::RunRerun;
+    const CANCEL: Self = Self::RunCancel;
 }

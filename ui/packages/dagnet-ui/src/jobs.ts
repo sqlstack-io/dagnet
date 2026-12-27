@@ -1,3 +1,4 @@
+import type { components } from './schema';
 import type { RunRef } from './run-status';
 
 /** What a schedule tick or sensor request does while a run of the job is active; people's runs always queue. */
@@ -110,3 +111,30 @@ export function ownerChip(owner: string | null | undefined): OwnerChip | null {
 	for (const ch of local.toLowerCase()) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
 	return { kind: 'person', initials: letters.toUpperCase(), name, colour: OWNER_COLOURS[hash % OWNER_COLOURS.length], full };
 }
+
+type Wire = components['schemas'];
+type JobWire = Omit<Wire['JobRecord_AssetDocument'], 'work' | 'snapshot_id'>;
+
+export const refOf = (run: RunRef): RunRef => ({ id: run.id, status: run.status, startedAt: run.startedAt, endedAt: run.endedAt });
+
+/** Group children copy the group's trigger. Only top-level runs are the trigger's own. */
+export function triggerRuns(runs: (RunRef & { triggerId: string | null; parentRunId: string | null })[], triggerId: string): RunRef[] {
+	return runs.filter((r) => r.triggerId === triggerId && !r.parentRunId).slice(0, 5).map(refOf);
+}
+
+export function jobFields(job: JobWire, triggers: { jobKey: string | null; id: string }[]) {
+	return {
+		key: job.job_key,
+		kind: job.kind === 'job_group' ? 'job_group' as const : 'job' as const,
+		description: job.description,
+		select: job.select ?? null,
+		nodeCount: job.selection.length,
+		nodes: job.selection,
+		overlap: job.overlap,
+		onFailure: job.on_failure ? { retries: job.on_failure.retries, retryDelaySeconds: job.on_failure.retry_delay_seconds } : null,
+		sourceFile: job.declared_at ? `${job.declared_at.path}:${job.declared_at.line}` : null,
+		triggerIds: triggers.filter((t) => t.jobKey === job.job_key).map((t) => t.id)
+	};
+}
+
+export const jobPools = (pools: Wire['PoolUse'][]) => pools.map((p) => ({ pool: p.pool, amount: p.amount, limit: p.limit, cap: p.cap ?? null, serverLimit: p.server_limit, clamped: p.clamped, sharedWith: p.shared_with }));

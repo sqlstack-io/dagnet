@@ -216,6 +216,11 @@ reason = "SQLBuild decodes snapshot nodes and documents with this reader outside
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
 path = "crates/dagnet-server/src/declarations/main/triggers_in.rs"
+reason = "Hosts can read triggers inside an existing transaction as well as through list_triggers."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/declarations/main/list_triggers.rs"
 reason = "SQLBuild reads its trigger record type in the same order as DagNet outside the workspace."
 
 [[targets.rust.rule_exceptions]]
@@ -476,6 +481,7 @@ paths = [
     "src/dagnet/python_nodes/main/calculate_retry_delay.py",
     "src/dagnet/python_nodes/main/cancel_grace_seconds.py",
     "src/dagnet/python_nodes/main/discovered_result_json.py",
+    "src/dagnet/python_nodes/main/node_project_dir.py",
     "src/dagnet/python_nodes/main/normalize_columns.py",
     "src/dagnet/python_nodes/main/read_asset_definition.py",
     "src/dagnet/python_nodes/main/read_attached_definition.py",
@@ -963,6 +969,16 @@ paths = [
     "crates/dagnet-worker/src/worker/main/spoken.rs",
 ]
 
+[[targets.rust.rule_ignores]]
+rules = ["FPRSL105"]
+reason = "SQLBuild imports the transaction-owning target, node, delivery and snapshot reads from outside this workspace."
+paths = [
+    "crates/dagnet-server/src/access/main/person_holds_target.rs",
+    "crates/dagnet-server/src/runs/main/lifecycle/list_run_nodes.rs",
+    "crates/dagnet-server/src/runs/main/recall_delivery/recall_deliveries.rs",
+    "crates/dagnet-server/src/snapshots/main/current_snapshot_record.rs",
+]
+
 # The generic run core's entry points; SQLBuild's run host calls them, outside this workspace.
 [[targets.rust.rule_ignores]]
 rules = ["FPRSL105"]
@@ -973,6 +989,7 @@ paths = [
     "crates/dagnet-server/src/group_outcomes/main/held_back.rs",
     "crates/dagnet-server/src/group_outcomes/main/standing_seeds.rs",
     "crates/dagnet-server/src/runs/main/execution/advance_groups.rs",
+    "crates/dagnet-server/src/runs/main/execution/change_run.rs",
     "crates/dagnet-server/src/runs/main/execution/change_run_batch.rs",
     "crates/dagnet-server/src/runs/main/execution/change_run_linked.rs",
     "crates/dagnet-server/src/runs/main/execution/claim_next_run.rs",

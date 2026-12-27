@@ -799,6 +799,41 @@ pub enum RunAction {
     Cancel,
 }
 
+/// Facts from before the host added any required dependencies.
+#[derive(Debug)]
+#[must_use]
+pub struct RerunSelection {
+    pub(crate) from_failure: bool,
+    pub(crate) missing_named: bool,
+}
+
+impl RerunSelection {
+    /// Check after authorizing the resulting execution, including its writes.
+    pub fn validate(
+        self,
+        terminal_or_retry: bool,
+        empty: bool,
+    ) -> Result<(), dagnet_store::store::errors::ControlError> {
+        use dagnet_store::store::errors::ControlError;
+        if !terminal_or_retry {
+            return Err(ControlError::Invalid(
+                "rerun requires a terminal source run".into(),
+            ));
+        }
+        if self.from_failure && empty {
+            return Err(ControlError::Invalid(
+                "source run has no failed, cancelled, skipped or unreached nodes".into(),
+            ));
+        }
+        if self.missing_named {
+            return Err(ControlError::Invalid(
+                "rerun nodes must be in the source run's selection".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// A finished run's worker invocation the server still holds, for its location to copy into the target's own Recall store.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]

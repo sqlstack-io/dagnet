@@ -4,7 +4,7 @@ import inspect
 from collections.abc import Callable
 from pathlib import Path
 
-from dagnet.python_nodes._helpers.identity_closure import node_project_dir
+from dagnet.python_nodes.main.node_project_dir import node_project_dir
 from dagnet.python_nodes.exceptions import PythonNodeDiscoveryError
 from dagnet.python_nodes.main.python_identity import python_identity
 

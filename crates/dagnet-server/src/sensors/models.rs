@@ -151,6 +151,14 @@ impl<D, E> SensorEvaluationRequest<D, E> {
 }
 
 impl SensorEvaluationOutcome {
+    /// An unanswered call stays pending until the database clock reaches its deadline.
+    #[must_use]
+    pub fn unanswered(expires_at: DateTime<Utc>, now: DateTime<Utc>) -> Option<Self> {
+        (expires_at <= now).then_some(Self::Abandoned {
+            reason: AbandonReason::Unanswered,
+        })
+    }
+
     pub const COMPLETED: &'static str = "completed";
     pub const ABANDONED: &'static str = "abandoned";
 

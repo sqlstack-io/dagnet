@@ -677,3 +677,16 @@ pub trait SelectionHost: Send + Sync + 'static {
         Output = Result<(ControlTransaction, PastRunsFound<Self::PastRun>), ControlError>,
     > + Send;
 }
+
+/// The host supplies permission names and keeps its own execution scopes.
+pub trait RunPermission: Sized {
+    const RERUN: Self;
+    const CANCEL: Self;
+    fn for_run(action: crate::runs::models::RunAction) -> Self {
+        use crate::runs::models::RunAction;
+        match action {
+            RunAction::Rerun => Self::RERUN,
+            RunAction::Cancel => Self::CANCEL,
+        }
+    }
+}

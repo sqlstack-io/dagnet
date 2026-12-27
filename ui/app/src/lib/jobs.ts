@@ -1,13 +1,13 @@
+import { jobFields, jobPools, refOf, triggerRuns } from '@sqlstack/dagnet-ui/jobs';
 // What the jobs, triggers and providers pages read of `dgn server`: its published declarations, shaped for the shared views.
 import type { components } from '@sqlstack/dagnet-ui/schema';
 import type { JobFacts } from '@sqlstack/dagnet-ui/job-detail';
 import type { JobRow } from '@sqlstack/dagnet-ui/jobs';
-import type { ProviderUsage } from '@sqlstack/dagnet-ui/provider-usage';
+import { providerFields, type ProviderUsage } from '@sqlstack/dagnet-ui/provider-usage';
 import { toRun, type RunListingWire } from '@sqlstack/dagnet-ui/run-wire';
-import type { RunRef } from '@sqlstack/dagnet-ui/run-status';
 import type { Run, RunVariable } from '@sqlstack/dagnet-ui/runs';
 import { toEvaluation, shownCursor } from '@sqlstack/dagnet-ui/sensors';
-import type { Tick } from '@sqlstack/dagnet-ui/ticks';
+import { toTick } from '@sqlstack/dagnet-ui/ticks';
 import type { Trigger, TriggerDetail, TriggerKind } from '@sqlstack/dagnet-ui/triggers';
 import { ApiError } from '@sqlstack/dagnet-ui/api-errors';
 import { groupMembersOf, type JobGroupMember } from '@sqlstack/dagnet-ui/group-waits';
@@ -32,7 +32,6 @@ type Declared = {
 };
 
 const base = (scope: Scope) => `/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}`;
-const refOf = (run: Run): RunRef => ({ id: run.id, status: run.status, startedAt: run.startedAt, endedAt: run.endedAt });
 
 async function recentRuns(scope: Scope): Promise<Run[]> {
 	const listed = await read<RunListingWire>(`${base(scope)}/runs?limit=100`);
@@ -51,26 +50,10 @@ function cadenceOf(d: Declared): string {
 	return `when ${d.when.job_key ?? 'a job'} ${(d.when.kinds ?? []).join(' or ')}`;
 }
 
-function toTick(wire: Wire['TickRecord']): Tick {
-	return {
-		id: wire.tick_id,
-		scheduledFor: wire.scheduled_for,
-		evaluatedAt: wire.evaluated_at,
-		outcome: wire.outcome,
-		runId: wire.run_id ?? null,
-		coveredByRunId: wire.covered_by_run_id ?? null,
-		activeRunId: wire.active_run_id ?? null,
-		lateBySeconds: Math.max(0, Math.round((Date.parse(wire.evaluated_at) - Date.parse(wire.scheduled_for)) / 1000)),
-		catchUp: wire.missed_count != null,
-		missed: wire.missed_count != null && wire.first_missed_at && wire.last_missed_at ? { count: wire.missed_count, firstAt: wire.first_missed_at, lastAt: wire.last_missed_at } : null
-	};
-}
-
 function toTrigger(wire: Wire['PersonTriggerRecord_AssetDocument'], runs: Run[]): Trigger {
 	const d = wire.definition_json as Declared;
 	const cron = d.schedule && 'expression' in d.schedule ? d.schedule : null;
-	// Group children copy the group's trigger, so only top-level runs are the trigger's own.
-	const recent = runs.filter((r) => r.triggerId === wire.trigger_id && !r.parentRunId).slice(0, 5).map(refOf);
+	const recent = triggerRuns(runs, wire.trigger_id);
 	return {
 		id: wire.trigger_id,
 		name: wire.name,
@@ -104,17 +87,8 @@ export async function listJobs(scope: Scope): Promise<(JobRow & { nodes: string[
 	return jobs.map((job) => {
 		const last = runs.find((r) => r.jobKey === job.job_key && !r.parentRunId);
 		return {
-			key: job.job_key,
-			kind: job.kind === 'job_group' ? 'job_group' : 'job',
-			description: job.description,
-			select: job.select ?? null,
-			nodeCount: job.selection.length,
-			nodes: job.selection,
-			overlap: job.overlap,
-			onFailure: job.on_failure ? { retries: job.on_failure.retries, retryDelaySeconds: job.on_failure.retry_delay_seconds } : null,
+			...jobFields(job, triggers),
 			owner: job.owner ?? null,
-			sourceFile: job.declared_at ? `${job.declared_at.path}:${job.declared_at.line}` : null,
-			triggerIds: triggers.filter((t) => t.jobKey === job.job_key).map((t) => t.id),
 			lastRun: last ? refOf(last) : null
 		};
 	});
@@ -123,15 +97,8 @@ export async function listJobs(scope: Scope): Promise<(JobRow & { nodes: string[
 export async function listProviders(scope: Scope): Promise<Provider[]> {
 	const read_ = await read<Wire['ProvidersRead']>(`${base(scope)}/providers`);
 	return read_.providers.map((p) => ({
-		name: p.name,
-		className: p.class,
-		description: p.description,
-		sourceFile: p.path,
-		settings: p.settings.map((s) => ({ name: s.name, type: s.type, required: s.required, secret: s.secret, env: s.env, description: s.description ?? null, missing: s.missing ?? false })),
-		usedBy: p.used_by,
-		nodes: p.nodes ?? [],
-		jobs: p.jobs ?? [],
-		jobNodes: p.job_nodes ?? {}
+		...providerFields(p),
+		usedBy: p.used_by
 	}));
 }
 
@@ -149,18 +116,11 @@ export async function readJob(scope: Scope, name: string): Promise<DagJob | null
 	}
 	const triggers = await listTriggers(scope);
 	return {
-		key: job.job_key,
-		kind: job.kind === 'job_group' ? 'job_group' : 'job',
-		description: job.description,
-		select: job.select ?? null,
-		nodeCount: job.selection.length,
-		overlap: job.overlap,
-		onFailure: job.on_failure ? { retries: job.on_failure.retries, retryDelaySeconds: job.on_failure.retry_delay_seconds } : null,
+		...jobFields(job, triggers),
 		owner: job.owner ?? null,
 		sourceFile: job.declared_at ? `${job.declared_at.path}:${job.declared_at.line}` : job.declaration ? `${job.declaration.source_file}:${job.declaration.line}` : null,
-		triggerIds: triggers.filter((t) => t.jobKey === job.job_key).map((t) => t.id),
 		lastRun: null,
-		pools: job.pools.map((p) => ({ pool: p.pool, amount: p.amount, limit: p.limit, cap: p.cap ?? null, serverLimit: p.server_limit, clamped: p.clamped, sharedWith: p.shared_with })),
+		pools: jobPools(job.pools),
 		resolvedConcurrency: job.resolved_concurrency ?? null,
 		members: job.kind === 'job_group' ? job.members.map((m) => m.job_key) : null,
 		declaration: job.declaration ? { sourceFile: job.declaration.source_file, line: job.declaration.line, code: job.declaration.code } : null,
@@ -169,7 +129,6 @@ export async function readJob(scope: Scope, name: string): Promise<DagJob | null
 		// The asset host publishes each variable as a { name, value } document.
 		variables: job.variables as unknown as RunVariable[],
 		targets: job.targets.length ? job.targets : null,
-		nodes: job.selection,
 		groupMembers: job.kind === 'job_group' ? groupMembersOf(job.members) : null,
 		memberOf: job.member_of
 	};

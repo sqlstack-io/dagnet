@@ -14,8 +14,23 @@
 		to: (path: string) => string;
 		openRow: (event: MouseEvent, path: string) => void;
 		runKindOriginLabel: (run: Run) => string;
-		cancelButton: Snippet<[string]>;
+		cancelButton: Snippet<[string, boolean, (request: () => Promise<unknown>) => Promise<void>]>;
 	} = $props();
+
+	let error = $state<string | null>(null);
+	let cancelling = $state<Set<string>>(new Set());
+
+	async function cancel(runId: string, request: () => Promise<unknown>) {
+		error = null;
+		cancelling = new Set([...cancelling, runId]);
+		try {
+			await request();
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
+		} finally {
+			cancelling = new Set([...cancelling].filter((id) => id !== runId));
+		}
+	}
 
 	const tableColumns: TableColumn[] = [
 		{ id: 'pos', label: '#', width: '50px', align: 'right' },
@@ -28,6 +43,7 @@
 	];
 </script>
 
+{#if error}<div class="queue-error">{error}</div>{/if}
 <DataTable columns={tableColumns} rows={entries} key={(q) => q.run.id} {resource} empty="Nothing queued.">
 	{#snippet row(q)}
 				<tr onclick={(e) => openRow(e, `/runs/${q.run.id}`)}>
@@ -55,7 +71,7 @@
 						<!-- svelte-ignore a11y_click_events_have_key_events -->
 						<!-- svelte-ignore a11y_no_static_element_interactions -->
 						<span onclick={(e) => e.stopPropagation()}>
-							{@render cancelButton(q.run.id)}
+							{@render cancelButton(q.run.id, cancelling.has(q.run.id), (request) => cancel(q.run.id, request))}
 						</span>
 					</td>
 				</tr>
@@ -63,6 +79,12 @@
 </DataTable>
 
 <style>
+	.queue-error {
+		padding: 8px 20px;
+		color: var(--sb-error);
+		font-size: 12.5px;
+	}
+
 	.wait + .wait {
 		margin-top: 3px;
 	}

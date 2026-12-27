@@ -5,15 +5,14 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::acknowledgements::_helpers::skips::skips_with_dismissals;
-use crate::acknowledgements::models::{ActiveLocation, SkippedEvent};
+use crate::acknowledgements::main::active_location_names::active_location_names;
+use crate::acknowledgements::models::SkippedEvent;
 use crate::acknowledgements::types::AcknowledgementHost;
 use crate::events::models::PlatformEvent;
 
 use crate::events::main::read_stored_event::read_stored_event;
 use crate::events::models::StoredPlatformEvent;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::main::decode_row::decode_row;
-use dagnet_store::store::main::query::query;
 use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
@@ -57,17 +56,7 @@ async fn open_skips<A: AcknowledgementHost>(
         })
         .map(|row| (row.event.storage_id, row.event.event_id))
         .collect();
-    let (transaction, locations) = query(
-        transaction,
-        "SELECT location_id, name FROM {prefix}locations WHERE archived_at IS NULL",
-        vec![],
-    )
-    .await?;
-    let mut names: BTreeMap<Uuid, String> = BTreeMap::new();
-    for location in locations {
-        let location: ActiveLocation = decode_row(location)?;
-        names.insert(location.location_id, location.name);
-    }
+    let (transaction, names) = active_location_names(transaction).await?;
     let open: Vec<SkippedEvent> = skipped
         .into_iter()
         .filter(|event| unreadable.get(&event.storage_id) == Some(&event.event_id))
