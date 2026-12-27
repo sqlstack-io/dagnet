@@ -8,6 +8,7 @@ pub(in crate::api) mod _ui_response;
 pub mod cached_json;
 pub mod compress_reads_only;
 pub mod discovered_route;
+pub mod event_types;
 pub mod generic_server_errors;
 pub mod guard_listener;
 pub mod health_routes;
