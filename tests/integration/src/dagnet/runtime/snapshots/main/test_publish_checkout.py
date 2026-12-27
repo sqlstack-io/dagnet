@@ -12,6 +12,7 @@ from dagnet._native import PublicationClient
 from dagnet.cli.main._publication import publish_checkout
 from dagnet.snapshots.exceptions import SnapshotError
 from tests.integration.src.dagnet.runtime.snapshots.main._test_types import (
+    API_KEY_ENV,
     PublicationCase,
     PublisherCase,
 )
@@ -29,15 +30,15 @@ from tests.integration.src.dagnet.runtime.snapshots.main.helpers import replies
 def test_given_host_publisher_when_named_then_refuse_before_upload(
     monkeypatch: pytest.MonkeyPatch, test_case: PublisherCase
 ) -> None:
-    monkeypatch.setenv("DAGNET_API_KEY", "other")
-    monkeypatch.setenv("HOST_API_KEY", "example")
+    monkeypatch.setenv(API_KEY_ENV, "other")
+    monkeypatch.setenv("EXAMPLE_PUBLISHER", "example")
     received: list = []
     with replies([True], receive=received.append) as (origin, requests):
         client: PublicationClient = PublicationClient.for_default(
             (origin, test_case.credential),
             ("orders", "dev"),
             False,
-            ("host", "HOST_API_KEY"),
+            ("host", "EXAMPLE_PUBLISHER"),
         )
         with pytest.raises(ValueError, match="only the default"):
             client.prepare("review", (True, "{}"))
