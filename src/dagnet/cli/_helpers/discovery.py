@@ -7,10 +7,9 @@ import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from types import ModuleType, UnionType
-from typing import Annotated, Literal, Union, get_args, get_origin
+from types import ModuleType
 
-from pydantic import AliasChoices, AliasPath, ValidationError
+from pydantic import ValidationError
 from pydantic.fields import FieldInfo
 
 from dagnet._native import provider_variables
@@ -18,11 +17,12 @@ from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.cli.constants import MISSING, PACKAGE_INIT, SECRET_TYPE_MARKER
 from dagnet.engine.classes.asset_plan import AssetPlan
 from dagnet.provider.classes.provider import Provider
+from dagnet.provider.main.annotation_text import annotation_text
+from dagnet.provider.main.environment_alias import environment_alias
 from dagnet.provider.models import DiscoveredProvider
 from dagnet.runtime.user_code.main.register_user_code_root import (
     register_user_code_root,
 )
-
 
 _CONTEXT_PARAMETERS: frozenset[str] = frozenset({"ctx", "context", "_ctx"})
 
@@ -129,7 +129,7 @@ def provider_settings(cls: type[Provider]) -> list[dict]:
     """Each declared field with the variable it is read from, read from the class alone."""
 
     fields: list[dict] = [
-        {"name": name, "alias": _alias(info.validation_alias or info.alias)}
+        {"name": name, "alias": environment_alias(info.validation_alias or info.alias)}
         for name, info in cls.model_fields.items()
     ]
     declaration: dict = {
@@ -140,7 +140,7 @@ def provider_settings(cls: type[Provider]) -> list[dict]:
     rows: list[dict] = []
     for env, field in zip(names, fields, strict=True):
         info: FieldInfo = cls.model_fields[field["name"]]
-        type_name: str = _annotation_text(info.annotation)
+        type_name: str = annotation_text(info.annotation)
         rows.append(
             {
                 "name": field["name"],
@@ -170,46 +170,10 @@ def unset_settings(provider: DiscoveredProvider) -> set[str]:
     unset_envs: set[str] = set()
     cls: type[Provider] = provider.provider_class
     for row in provider_settings(cls):
-        alias: str | None = _alias(
+        alias: str | None = environment_alias(
             cls.model_fields[row["name"]].validation_alias
             or cls.model_fields[row["name"]].alias
         )
         if row["required"] and unset.intersection((row["name"], alias, row["env"])):
             unset_envs.add(row["env"])
     return unset_envs
-
-
-def _alias(alias: object) -> str | None:
-    """The first environment variable an alias names: an `AliasChoices` choice or path head."""
-
-    if isinstance(alias, AliasChoices | AliasPath):
-        alias = next(iter(alias.convert_to_aliases()), None)
-        if isinstance(alias, list):
-            alias = next(iter(alias), None)
-    return alias if isinstance(alias, str) else None
-
-
-def _annotation_text(annotation: object) -> str:
-    """An annotation as a reader writes it: `SecretStr | None`, `list[str]` or `Literal['gzip']`."""
-
-    if annotation is None or annotation is type(None):
-        return "None"
-    origin: object = get_origin(annotation)
-    arguments: tuple[object, ...] = get_args(annotation)
-    if origin is None or not arguments:
-        if isinstance(annotation, type):
-            return annotation.__name__
-        return str(annotation).replace("typing.", "")
-    if origin is Annotated:
-        return _annotation_text(arguments[0])
-    if origin is Literal:
-        return f"Literal[{', '.join(repr(argument) for argument in arguments)}]"
-    parts: list[str] = [_annotation_text(argument) for argument in arguments]
-    if origin is Union or origin is UnionType:
-        return " | ".join(parts)
-    name: str = (
-        origin.__name__
-        if isinstance(origin, type)
-        else str(origin).replace("typing.", "")
-    )
-    return f"{name}[{', '.join(parts)}]"

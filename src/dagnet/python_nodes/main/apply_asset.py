@@ -6,23 +6,23 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any, cast
 
 from dagnet.python_nodes._helpers.attachment import attach_definition
-from dagnet.python_nodes._helpers.cancel_grace import cancel_grace_seconds
-from dagnet.python_nodes.main.normalize_columns import normalize_columns
 from dagnet.python_nodes._helpers.dependency_normalization import (
     normalize_python_node_dependencies,
 )
 from dagnet.python_nodes._helpers.description_resolution import resolve_description
 from dagnet.python_nodes._helpers.lineage_normalization import normalize_column_lineage
 from dagnet.python_nodes.exceptions import PythonNodeDiscoveryError
-from dagnet.python_nodes.models import SourceColumnEntry
+from dagnet.python_nodes.main.cancel_grace_seconds import cancel_grace_seconds
+from dagnet.python_nodes.main.normalize_columns import normalize_columns
 from dagnet.python_nodes.main.read_discover_definition import read_discover_definition
 from dagnet.python_nodes.models import (
     AssetDefinition,
     ColumnLineageRef,
     DiscoverDefinition,
     NodeSetRef,
-    RetryPolicy,
     ResourceRef,
+    RetryPolicy,
+    SourceColumnEntry,
 )
 from dagnet.python_nodes.types import ColumnLineageRefSpec, PythonNodeColumnSpec
 
@@ -41,7 +41,8 @@ def apply_asset(  # noqa: PLR0913
     description: str | None = None,
     meta: dict[str, object] | None = None,
     columns: Sequence[PythonNodeColumnSpec | SourceColumnEntry] = (),
-    column_lineage: Mapping[str, Sequence[ColumnLineageRefSpec | ColumnLineageRef]] | None = None,
+    column_lineage: Mapping[str, Sequence[ColumnLineageRefSpec | ColumnLineageRef]]
+    | None = None,
     retry: RetryPolicy | None = None,
     for_each: Callable[..., object] | None = None,
     targets: Sequence[str] = (),
@@ -54,9 +55,11 @@ def apply_asset(  # noqa: PLR0913
 
     if not isinstance(cache, bool):
         raise PythonNodeDiscoveryError("cache must be a boolean")
-    grace_seconds: int | None = cancel_grace_seconds(cancel_grace)
+    grace_seconds: int | None = cancel_grace_seconds(cancel_grace=cancel_grace)
     discovered_by: str | None = _discover_name(for_each)
-    declared: tuple[str, ...] = _declared_targets(for_each=for_each, targets=tuple(targets))
+    declared: tuple[str, ...] = _declared_targets(
+        for_each=for_each, targets=tuple(targets)
+    )
     normalized_deps: tuple[Callable[..., object] | ResourceRef | NodeSetRef, ...] = (
         normalize_python_node_dependencies(depends_on)
     )
@@ -96,7 +99,9 @@ def _discover_name(for_each: Callable[..., object] | None) -> str | None:
         return None
     definition: DiscoverDefinition | None = read_discover_definition(for_each)
     if definition is None:
-        raise PythonNodeDiscoveryError("for_each takes a function decorated with @discover")
+        raise PythonNodeDiscoveryError(
+            "for_each takes a function decorated with @discover"
+        )
     return definition.name
 
 

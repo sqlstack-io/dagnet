@@ -27,6 +27,12 @@ reason = "Asset authors import ArtifactDir and ArtifactFile from dagnet.artifact
 
 [[targets.python.rule_exceptions]]
 rule = "FFS120"
+path = "src/dagnet/python_nodes/main/apply_discover.py"
+symbols = ["apply_discover"]
+reason = "Bare @discover passes the function positionally, while @discover(name=...) uses keywords."
+
+[[targets.python.rule_exceptions]]
+rule = "FFS120"
 path = "src/dagnet/engine/classes/base_python_node_context.py"
 symbols = ["BasePythonNodeContext.results_of"]
 reason = "The asset API takes the upstream function positionally in both result_of(fn) and results_of(fn, limit=N)."
@@ -458,6 +464,7 @@ paths = [
     "src/dagnet/diagnostics/main/log_debug_event.py",
     "src/dagnet/diagnostics/main/log_sql.py",
     "src/dagnet/diagnostics/main/process_resource_reporting.py",
+    "src/dagnet/engine/main/normalize_python_check_return.py",
     "src/dagnet/engine/main/stops_build.py",
     "src/dagnet/provider/main/runtime.py",
     "src/dagnet/provider/main/session.py",
@@ -467,6 +474,7 @@ paths = [
     "src/dagnet/python_nodes/main/apply_factory.py",
     "src/dagnet/python_nodes/main/attach_definition.py",
     "src/dagnet/python_nodes/main/calculate_retry_delay.py",
+    "src/dagnet/python_nodes/main/cancel_grace_seconds.py",
     "src/dagnet/python_nodes/main/discovered_result_json.py",
     "src/dagnet/python_nodes/main/normalize_columns.py",
     "src/dagnet/python_nodes/main/read_asset_definition.py",

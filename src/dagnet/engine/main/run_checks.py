@@ -4,13 +4,14 @@ from contextlib import ExitStack
 from copy import deepcopy
 
 from dagnet._native import redact_diagnostic_text
+from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.engine.classes.asset_build import AssetBuild
 from dagnet.engine.classes.check_context import CheckContext
+from dagnet.engine.classes.node_output import NodeOutput
 from dagnet.engine.constants import CHECK_FAILURE, CHECK_STATUSES, FAILED_VERDICT
-from dagnet.engine.main._normalize_python_check_return import (
+from dagnet.engine.main.normalize_python_check_return import (
     normalize_python_check_return,
 )
-from dagnet.engine.classes.node_output import NodeOutput
 from dagnet.engine.main.stops_build import stops_build
 from dagnet.engine.models import PythonCheckResult
 from dagnet.provider.main.runtime import invoke_with_providers
@@ -28,7 +29,8 @@ def run_checks(build: AssetBuild) -> dict[str, dict[str, object]]:
             reason, mode, source = skip
             status: str = (
                 CHECK_FAILURE
-                if source in build.failures or build.upstream.get(source) == FAILED_VERDICT
+                if source in build.failures
+                or build.upstream.get(source) == FAILED_VERDICT
                 else "warn"
                 if mode == SkipMode.HARD
                 else "skipped"
@@ -52,6 +54,8 @@ def run_checks(build: AssetBuild) -> dict[str, dict[str, object]]:
                     downloads=downloads,
                 )
                 result: PythonCheckResult = normalize_python_check_return(
+                    result_type=PythonCheckResult,
+                    error=ArtifactError,
                     returned=invoke_with_providers(
                         function=build.plan.functions[key],
                         context=context,
@@ -77,5 +81,7 @@ def run_checks(build: AssetBuild) -> dict[str, dict[str, object]]:
             "message": result.message,
             "metadata": result.metadata,
         }
-        build.on_node(key=f"check:{key}", status=CHECK_STATUSES[str(results[key]["status"])])
+        build.on_node(
+            key=f"check:{key}", status=CHECK_STATUSES[str(results[key]["status"])]
+        )
     return results

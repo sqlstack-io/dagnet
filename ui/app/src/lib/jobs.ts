@@ -6,7 +6,7 @@ import type { ProviderUsage } from '@sqlstack/dagnet-ui/provider-usage';
 import { toRun, type RunListingWire } from '@sqlstack/dagnet-ui/run-wire';
 import type { RunRef } from '@sqlstack/dagnet-ui/run-status';
 import type { Run, RunVariable } from '@sqlstack/dagnet-ui/runs';
-import type { SensorEvaluation } from '@sqlstack/dagnet-ui/sensors';
+import { toEvaluation, shownCursor } from '@sqlstack/dagnet-ui/sensors';
 import type { Tick } from '@sqlstack/dagnet-ui/ticks';
 import type { Trigger, TriggerDetail, TriggerKind } from '@sqlstack/dagnet-ui/triggers';
 import { ApiError } from '@sqlstack/dagnet-ui/api-errors';
@@ -63,30 +63,6 @@ function toTick(wire: Wire['TickRecord']): Tick {
 		lateBySeconds: Math.max(0, Math.round((Date.parse(wire.evaluated_at) - Date.parse(wire.scheduled_for)) / 1000)),
 		catchUp: wire.missed_count != null,
 		missed: wire.missed_count != null && wire.first_missed_at && wire.last_missed_at ? { count: wire.missed_count, firstAt: wire.first_missed_at, lastAt: wire.last_missed_at } : null
-	};
-}
-
-/** One sensor tick as the views show it; a custom cursor shows as written, a built-in one by its event position. */
-export function toEvaluation(wire: Wire['PersonSensorEvaluation']): SensorEvaluation {
-	const cursor = (c: Wire['PersonSensorCursor'] | null | undefined) => (c ? (c.custom ?? (c.event_storage_id > 0 ? `event ${c.event_storage_id}` : null)) : null);
-	return {
-		id: wire.evaluation_id,
-		outcome: wire.outcome as SensorEvaluation['outcome'],
-		requestedAt: wire.requested_at,
-		finishedAt: wire.finished_at ?? null,
-		cursorBefore: cursor(wire.cursor_before),
-		cursorAfter: cursor(wire.cursor_after),
-		eventId: wire.event_id ?? null,
-		eventSummary: wire.event_summary ?? null,
-		runIds: wire.run_ids,
-		skipReason: wire.skip_reason ?? null,
-		skippedFor: wire.skipped_for,
-		failureCode: wire.failure_code ?? null,
-		error: wire.error ?? null,
-		abandonedBecause: wire.abandoned_because ?? null,
-		skippedBy: wire.skipped_by ?? null,
-		unreadable: wire.unreadable ?? null,
-		definitionFingerprint: wire.definition_fingerprint
 	};
 }
 
@@ -223,7 +199,7 @@ export async function readTrigger(scope: Scope, id: string): Promise<TriggerDeta
 		read<Wire['TickRecord'][]>(`${path}/ticks`),
 		trigger.type === 'sensor' ? read<Wire['PersonSensorState']>(`${path}/sensor`) : Promise.resolve(null)
 	]);
-	const cursor = state?.cursor ? (state.cursor.custom ?? (state.cursor.event_storage_id > 0 ? `event ${state.cursor.event_storage_id}` : null)) : null;
+	const cursor = shownCursor(state?.cursor);
 	const last = state?.evaluations[0];
 	return {
 		...trigger,
