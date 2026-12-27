@@ -42,6 +42,6 @@ pub(crate) struct HeartbeatTestCase {
 
 pub(crate) struct RetentionPageTestCase {
     pub(crate) description: &'static str,
-    pub(crate) page: &'static str,
+    pub(crate) page: usize,
     pub(crate) expected_index: &'static str,
 }

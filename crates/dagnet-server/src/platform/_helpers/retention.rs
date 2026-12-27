@@ -86,6 +86,22 @@ pub(crate) async fn delete_expired_runs(
     Ok((transaction, runs.len()))
 }
 
+/// Select the standalone SQLite index explicitly: without statistics SQLite searches by run or type and sorts the entire history.
+pub(crate) fn event_page(store: &ControlStore, (index, predicate): (&str, &str)) -> String {
+    let hint = match store {
+        ControlStore::Sqlite(sqlite)
+            if sqlite.host.prefix == dagnet_store::migrations::constants::DAGNET_SCHEMA.prefix =>
+        {
+            format!(" INDEXED BY {{prefix}}{index}")
+        }
+        _ => String::new(),
+    };
+    format!(
+        "DELETE FROM {{event_log}} WHERE storage_id IN (SELECT storage_id FROM {{event_log}}{hint} \
+        WHERE {predicate} AND run_id IS NULL AND occurred_at<$1 ORDER BY occurred_at, storage_id LIMIT $2) RETURNING storage_id"
+    )
+}
+
 /// Attribute the writer hold to the retention pass that owns this page.
 fn name_retention_step(transaction: &ControlTransaction, name: &'static str) {
     if let Some(writer) = transaction.writer() {

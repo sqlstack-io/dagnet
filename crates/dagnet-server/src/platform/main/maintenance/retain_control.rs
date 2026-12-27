@@ -2,8 +2,7 @@
 
 use chrono::TimeDelta;
 
-use crate::platform::_helpers::retention::delete_expired_runs;
-use crate::platform::_helpers::retention::drain_step;
+use crate::platform::_helpers::retention::{delete_expired_runs, drain_step, event_page};
 use crate::platform::constants::{SCHEDULER_EVENTS, SERVER_HEARTBEATS};
 use crate::platform::models::ControlRetention;
 use dagnet_store::store::errors::ControlError;
@@ -30,7 +29,10 @@ pub async fn retain_control(
     }
     drain_step(
         store,
-        ("pruning scheduler events", SCHEDULER_EVENTS),
+        (
+            "pruning scheduler events",
+            &event_page(store, SCHEDULER_EVENTS),
+        ),
         |now| {
             vec![Parameter::Time(
                 now - TimeDelta::days(i64::from(retention.scheduler_event_days)),
@@ -40,7 +42,10 @@ pub async fn retain_control(
     .await?;
     drain_step(
         store,
-        ("pruning server heartbeats", SERVER_HEARTBEATS),
+        (
+            "pruning server heartbeats",
+            &event_page(store, SERVER_HEARTBEATS),
+        ),
         |now| {
             vec![Parameter::Time(
                 now - TimeDelta::days(i64::from(retention.heartbeat_days)),

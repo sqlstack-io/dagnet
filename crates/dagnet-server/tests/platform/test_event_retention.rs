@@ -4,7 +4,7 @@ use crate::platform::helpers::seed_events;
 use crate::platform::test_types::RetentionPageTestCase;
 use crate::store_helpers::{close_test_store, migrate_store, open_test_store, run};
 use crate::store_test_types::Backend;
-use dagnet_server::platform::constants::EVENT_RETENTION_PAGES;
+use dagnet_server::platform::testing::retention_pages;
 use dagnet_store::store::main::{query::query, write::write};
 use dagnet_store::store::models::Parameter;
 use dagnet_store::store::testing::WRITER_TURN;
@@ -18,12 +18,12 @@ fn given_unrelated_sqlite_events_when_retaining_ten_events_then_each_writer_turn
     let test_cases = [
         RetentionPageTestCase {
             description: "heartbeats",
-            page: EVENT_RETENTION_PAGES.0[0],
+            page: 0,
             expected_index: "dgn_heartbeat_retention (occurred_at<?)",
         },
         RetentionPageTestCase {
             description: "scheduler events",
-            page: EVENT_RETENTION_PAGES.0[1],
+            page: 1,
             expected_index: "dgn_scheduler_retention (occurred_at<?)",
         },
     ];
@@ -33,28 +33,20 @@ fn given_unrelated_sqlite_events_when_retaining_ten_events_then_each_writer_turn
             .expect("SQLite store");
         let store = &fixture.store;
         migrate_store(store).await.expect("migrate");
+        let (pages, limit) = retention_pages(store);
         for (first, last) in HISTORY {
             seed_events(store, first, last).await;
-            rusqlite::Connection::open(&fixture.address)
-                .expect("open fixture")
-                .execute_batch("ANALYZE dgn_lifecycle_event_log")
-                .expect("collect statistics");
             for test_case in &test_cases {
+                let page = &pages[test_case.page];
                 let (plan, deleted, cost) = WRITER_TURN
                     .scope(
                         Cell::default(),
                         write(store, |tx| async move {
-                            let params = vec![
-                                Parameter::Time(tx.now),
-                                Parameter::Integer(EVENT_RETENTION_PAGES.1 as i64),
-                            ];
-                            let (tx, plan) = query(
-                                tx,
-                                &format!("EXPLAIN QUERY PLAN {}", test_case.page),
-                                params.clone(),
-                            )
-                            .await?;
-                            let (tx, deleted) = query(tx, test_case.page, params).await?;
+                            let params = vec![Parameter::Time(tx.now), Parameter::Integer(limit)];
+                            let (tx, plan) =
+                                query(tx, &format!("EXPLAIN QUERY PLAN {page}"), params.clone())
+                                    .await?;
+                            let (tx, deleted) = query(tx, page, params).await?;
                             Ok((
                                 tx,
                                 (
@@ -70,7 +62,9 @@ fn given_unrelated_sqlite_events_when_retaining_ten_events_then_each_writer_turn
                 eprintln!("SQLite {} {last}: {cost} VM steps", test_case.description);
                 assert_eq!(deleted, 10, "{}", test_case.description);
                 assert!(
-                    plan.contains(test_case.expected_index) && !plan.contains("SCAN "),
+                    plan.contains(test_case.expected_index)
+                        && !plan.contains("SCAN ")
+                        && !plan.contains("TEMP B-TREE"),
                     "{}: {plan}",
                     test_case.description
                 );
@@ -91,12 +85,12 @@ fn given_unrelated_postgres_events_when_retaining_ten_events_then_each_writer_tu
     let test_cases = [
         RetentionPageTestCase {
             description: "heartbeats",
-            page: EVENT_RETENTION_PAGES.0[0],
+            page: 0,
             expected_index: "dgn_heartbeat_retention",
         },
         RetentionPageTestCase {
             description: "scheduler events",
-            page: EVENT_RETENTION_PAGES.0[1],
+            page: 1,
             expected_index: "dgn_scheduler_retention",
         },
     ];
@@ -106,24 +100,16 @@ fn given_unrelated_postgres_events_when_retaining_ten_events_then_each_writer_tu
         };
         let store = &fixture.store;
         migrate_store(store).await.expect("migrate");
-        let pool = sqlx_postgres::PgPool::connect(&fixture.address)
-            .await
-            .expect("open fixture");
+        let (pages, limit) = retention_pages(store);
         for (first, last) in HISTORY {
             seed_events(store, first, last).await;
-            sqlx_core::query::query("ANALYZE dgn_lifecycle_event_log")
-                .execute(&pool)
-                .await
-                .expect("collect statistics");
             for test_case in &test_cases {
+                let page = &pages[test_case.page];
                 let plan = write(store, |tx| async move {
-                    let params = vec![
-                        Parameter::Time(tx.now),
-                        Parameter::Integer(EVENT_RETENTION_PAGES.1 as i64),
-                    ];
+                    let params = vec![Parameter::Time(tx.now), Parameter::Integer(limit)];
                     query(
                         tx,
-                        &format!("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {}", test_case.page),
+                        &format!("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {page}"),
                         params,
                     )
                     .await
@@ -150,7 +136,6 @@ fn given_unrelated_postgres_events_when_retaining_ten_events_then_each_writer_tu
                 );
             }
         }
-        pool.close().await;
         close_test_store(fixture).await;
     });
 }
