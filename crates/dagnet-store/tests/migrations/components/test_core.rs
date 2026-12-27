@@ -89,8 +89,11 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
                         "events",
                         MigrationPlan::Upgrade {
                             from: 34,
-                            to: 35,
-                            names: vec!["0035_events".into()]
+                            to: 36,
+                            names: vec![
+                                "0035_events".into(),
+                                "0036_event_retention_indexes".into()
+                            ]
                         }
                     )
                 ]
@@ -156,7 +159,7 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
                         }
                     ),
                     ("publications", MigrationPlan::Create { version: 36 }),
-                    ("events", MigrationPlan::Create { version: 35 })
+                    ("events", MigrationPlan::Create { version: 36 })
                 ]
             );
             migrate_store(store).await.expect("create");
@@ -171,7 +174,7 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
                         }
                     ),
                     ("publications", MigrationPlan::Current { version: 36 }),
-                    ("events", MigrationPlan::Current { version: 35 })
+                    ("events", MigrationPlan::Current { version: 36 })
                 ]
             );
             let tx = begin(store, TransactionMode::Read).await.expect("read");

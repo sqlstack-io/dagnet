@@ -259,3 +259,29 @@ pub(crate) async fn listed(store: &ControlStore) -> Vec<(Uuid, Option<bool>, Opt
         .map(|s| (s.server_id, s.scheduler, s.version))
         .collect()
 }
+
+/// Add unrelated history, including recent events of both retained types, ahead of ten expired rows per type.
+pub(crate) async fn seed_events(store: &ControlStore, first: i64, last: i64) {
+    for (first, last) in [(first, last), (1, 10), (-10, -1)] {
+        for start in (first..=last).step_by(10_000) {
+            let end = (start + 9_999).min(last);
+            let sql = format!(
+                "WITH RECURSIVE n(i) AS (SELECT {start} UNION ALL SELECT i+1 FROM n WHERE i<{end}) \
+                INSERT INTO {{event_log}} (event_id,schema_version,producer,event_type,occurred_at,received_at,payload_json,content_digest) \
+                SELECT CAST(i AS TEXT),1,CASE WHEN i<0 OR (i>10 AND i%10=1) THEN 'scheduler' ELSE 'platform' END, \
+                CASE WHEN i BETWEEN 1 AND 10 OR (i>10 AND i%10=0) THEN 'platform_heartbeat' ELSE 'notice' END, \
+                CASE WHEN i<=10 THEN $1 ELSE $2 END,'2000-01-01','{{}}','x' FROM n"
+            );
+            write(store, |tx| async move {
+                let times = vec![
+                    Parameter::Time(tx.now - TimeDelta::days(100)),
+                    Parameter::Time(tx.now + TimeDelta::days(1)),
+                ];
+                let (tx, _) = query(tx, &sql, times).await?;
+                Ok((tx, ()))
+            })
+            .await
+            .expect("seed events");
+        }
+    }
+}
