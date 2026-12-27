@@ -13,7 +13,7 @@ pub const CORE: Component<'static> = Component {
     name: "core",
     schema: include_str!("core.sql"),
     indexes: include_str!("core_indexes.sql"),
-    concurrent_indexes: "",
+    concurrent_indexes: include_str!("core_concurrent_indexes.sql"),
     migrations: &[
         Migration {
             name: "rewrite_history_in_request",
@@ -40,6 +40,13 @@ pub const CORE: Component<'static> = Component {
             name: "publisher_scope",
             sqlite: include_str!("sql/0038_publisher_scope.sqlite.sql"),
             postgres: include_str!("sql/0038_publisher_scope.postgres.sql"),
+            step: None,
+            rebuilds_views: false,
+        },
+        Migration {
+            name: "location_work_expiry",
+            sqlite: include_str!("sql/0039_location_work_expiry.sqlite.sql"),
+            postgres: include_str!("sql/0039_location_work_expiry.postgres.sql"),
             step: None,
             rebuilds_views: false,
         },
