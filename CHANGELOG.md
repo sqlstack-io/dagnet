@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/sqlstack-io/dagnet/compare/v0.21.0...v0.22.0) (2026-12-27)
+
+
+### Features
+
+* serve project reads with host-specific selections, health and snapshots ([#92](https://github.com/sqlstack-io/dagnet/issues/92)) ([2b9fd8c](https://github.com/sqlstack-io/dagnet/commit/2b9fd8cbe647cec2f07fae6e8a71ec866c2dea6b))
+
 ## [0.21.0](https://github.com/sqlstack-io/dagnet/compare/v0.20.0...v0.21.0) (2026-12-27)
 
 
