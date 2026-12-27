@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/sqlstack-io/dagnet/compare/v0.20.0...v0.21.0) (2026-12-27)
+
+
+### Features
+
+* serve person reads and publish sensors for any host ([#89](https://github.com/sqlstack-io/dagnet/issues/89)) ([7165f3b](https://github.com/sqlstack-io/dagnet/commit/7165f3b8185f800177af17b70857e61166a7cdc8))
+
 ## [0.20.0](https://github.com/sqlstack-io/dagnet/compare/v0.19.0...v0.20.0) (2026-12-26)
 
 
