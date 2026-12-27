@@ -22,7 +22,6 @@
 	import { runTerms } from '@sqlstack/dagnet-ui/run-tree/run-terms';
 	import type { Run, RunNode } from '@sqlstack/dagnet-ui/runs';
 	import { launches, noteLaunched } from '@sqlstack/dagnet-ui/launches.svelte';
-	import { untrack } from 'svelte';
 	import { to } from '$lib/app';
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
@@ -134,20 +133,6 @@
 		launches.delete(runId);
 		void goto(to(plan ?? '/runs'), { replaceState: !!plan });
 	}
-	$effect(() => {
-		if (detail && launches.has(runId)) launches.delete(runId);
-	});
-	// The server's answer reads the run again, so a run that started shows even while the change feed is down. The
-	// launch goes once that read settles, so a later reload of a run it couldn't read doesn't bring the card back.
-	let readAfterStart = false;
-	$effect(() => {
-		const loading = view.detailRes.loading;
-		if (!launch?.started) return;
-		if (!readAfterStart) {
-			readAfterStart = true;
-			untrack(() => view.detailRes.refresh());
-		} else if (!loading) launches.delete(runId);
-	});
 	const cancelRequested = $derived(!!view.run?.cancelRequestedAt);
 	/** What a rerun of this ended run can build again: what didn't succeed, or everything it selected. */
 	const unfinished = $derived(view.countedNodes.filter((n) => !['success', 'warn'].includes(n.status)).length);

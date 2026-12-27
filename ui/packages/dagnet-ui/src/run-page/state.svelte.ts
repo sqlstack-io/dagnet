@@ -2,7 +2,7 @@ import { isActiveRun } from '@sqlstack/dagnet-ui/run-status';
 import { formatStamp } from '@sqlstack/ui-kit/time';
 import { untrack } from 'svelte';
 import { ApiError, isAccessRefusal, isNotFound } from '../api-errors';
-import { noteLaunched, startingNow } from '../launches.svelte';
+import { launches, noteLaunched, startingNow } from '../launches.svelte';
 import { afterPaint } from '../paint';
 import { retried, retryDelay, SHOW_FAILURE_AFTER_MS, type RetriedRead } from '../read-retries';
 import { bannersFor } from '../run-head/banners';
@@ -243,6 +243,20 @@ export function runState<Rn extends Run, N extends RunNode, D extends RunPageDet
 	const runLogs = $derived<RunLog<E, W>[]>((followRes.data ?? []).map((r) => ({ id: r.id, events: r.events, logs: r.logs, output: r.lines, work: r.id === runId ? work : jobWork, failure: failureById.get(r.id) ?? null })));
 
 	const detail = $derived(detailRes.data ?? null);
+	$effect(() => {
+		if (detail && launches.has(runId)) launches.delete(runId);
+	});
+	// Read once when the server accepts the launch, even if the change feed is down. Retire the card
+	// when that read settles so a later reload cannot bring it back.
+	let readAfterStart = false;
+	$effect(() => {
+		const loading = detailRes.loading;
+		if (!launches.get(runId)?.started) return;
+		if (!readAfterStart) {
+			readAfterStart = true;
+			untrack(() => detailRes.refresh());
+		} else if (!loading) launches.delete(runId);
+	});
 	const run = $derived<Rn | null>(detail?.run ?? null);
 	// The versions a group run has gone through, when more than one, and when each was published: read only for
 	// such a run, and again only when its versions change.
