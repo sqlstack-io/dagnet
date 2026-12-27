@@ -1,6 +1,6 @@
 //! A Python `str` as JSON text; one holding a lone surrogate as UTF-16 code units.
 
-use crate::bindings::_helpers::python::text_units::utf16_units;
+use crate::bindings::main::utf16_units::utf16_units;
 use dagnet_core::json::models::JsonValue;
 use pyo3::prelude::{Bound, PyResult};
 use pyo3::types::{PyString, PyStringMethods};

@@ -154,3 +154,33 @@ impl crate::api::types::ProjectReadHost for AssetRunHost {
     type Snapshot = crate::snapshots::models::PublishedSnapshot<AssetDocument>;
     const INVALID_TRIAL_IS_CONFLICT: bool = true;
 }
+
+impl crate::api::types::RunPageHost for AssetRunHost {
+    type Block = crate::lost_runs::models::LostRunBlock;
+    type Blocks = crate::lost_runs::models::LostRunBlocks;
+    type Query = crate::api::models::StandaloneRunFollowQuery;
+    type Cursor = ();
+    type Section = ();
+    type Page = crate::scheduler::models::AssetRunFollow;
+
+    fn cursors(query: Self::Query) -> (Self::Query, ()) {
+        (query, ())
+    }
+
+    async fn section(
+        _: &dagnet_store::store::models::ControlStore,
+        _: (&dagnet_auth::credentials::models::AuditContext, Uuid),
+        _: (Uuid, &str, Uuid),
+        _: ((), crate::api::models::DefaultRole),
+    ) -> Result<Option<()>, dagnet_api::api::errors::ApiError> {
+        Ok(Some(()))
+    }
+
+    fn page(
+        events: Vec<Self::Event>,
+        (): (),
+        output: crate::run_output::models::FollowedOutput,
+    ) -> Self::Page {
+        Self::Page { events, output }
+    }
+}

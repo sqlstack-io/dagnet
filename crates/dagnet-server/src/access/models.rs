@@ -1,5 +1,24 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+/// Visible targets and installation-wide actions, before the host adds display fields.
+#[derive(Debug)]
+pub struct PersonGrants<A> {
+    pub name: String,
+    pub actions: Vec<A>,
+    pub locations: Vec<TargetGrants<A>>,
+}
+
+/// The publication identifies which host metadata belongs to this target.
+#[derive(Debug)]
+pub struct TargetGrants<A> {
+    pub snapshot_id: Uuid,
+    pub location_id: Uuid,
+    pub name: String,
+    pub target: String,
+    pub actions: Vec<A>,
+}
+
 /// What a target's role overview is built from, read in one transaction.
 #[derive(Debug)]
 pub(crate) struct RoleFacts {

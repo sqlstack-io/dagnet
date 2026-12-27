@@ -158,3 +158,29 @@ pub trait PersonAction:
     crate::run_output::types::OutputAccess + crate::sensors::types::SensorReadAccess
 {
 }
+
+/// The extra section a host follows between events and output, and how it labels lost runs.
+pub trait RunPageHost: crate::runs::types::RunReadHost {
+    type Block: serde::Serialize + From<crate::lost_runs::models::LostRunBlock>;
+    type Blocks: serde::Serialize + From<crate::lost_runs::models::LostRunBlocks>;
+    type Query: serde::de::DeserializeOwned + Send;
+    type Cursor: Send;
+    type Section: Send;
+    type Page: serde::Serialize;
+
+    fn cursors(query: Self::Query) -> (crate::api::models::StandaloneRunFollowQuery, Self::Cursor);
+
+    /// Authorize and audit the extra read separately. None means the run was not found.
+    fn section(
+        store: &dagnet_store::store::models::ControlStore,
+        person: (&dagnet_auth::credentials::models::AuditContext, uuid::Uuid),
+        run: (uuid::Uuid, &str, uuid::Uuid),
+        options: (Self::Cursor, crate::api::models::DefaultRole),
+    ) -> impl Future<Output = Result<Option<Self::Section>, dagnet_api::api::errors::ApiError>> + Send;
+
+    fn page(
+        events: Vec<Self::Event>,
+        section: Self::Section,
+        output: crate::run_output::models::FollowedOutput,
+    ) -> Self::Page;
+}

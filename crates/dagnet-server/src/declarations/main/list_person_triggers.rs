@@ -6,8 +6,9 @@ use uuid::Uuid;
 
 use crate::access::main::authorize_listed_nodes::authorize_listed_nodes;
 use crate::api::models::DefaultRole;
-use crate::declarations::_helpers::reads::{latest_ticks_in, triggers_in, upcoming_times};
-use crate::declarations::models::{PersonTriggerRecord, PublishedDeclarations};
+use crate::declarations::_helpers::reads::{latest_ticks_in, upcoming_times};
+use crate::declarations::main::triggers_in::triggers_in;
+use crate::declarations::models::{PersonTriggerRecord, PublishedDeclarations, TriggerRecord};
 use crate::declarations::types::PublishedReadHost;
 use crate::sensors::main::newest_ticks_in::newest_ticks_in;
 use crate::sensors::main::sensor_failing::sensor_failing;
@@ -37,7 +38,7 @@ where
     )
     .await?;
     let (transaction, triggers) =
-        triggers_in::<H::Trigger>(transaction, (location_id, target)).await?;
+        triggers_in::<TriggerRecord<H::Trigger>>(transaction, (location_id, target)).await?;
     let (transaction, ticks) = latest_ticks_in(transaction, (location_id, target)).await?;
     let sensors = triggers.iter().any(|trigger| trigger.job_key.is_none());
     let (transaction, mut newest) = match sensors {

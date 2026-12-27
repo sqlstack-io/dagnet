@@ -202,12 +202,25 @@ pub(crate) async fn read(
         request_id: Uuid::now_v7(),
         ip_address: None,
     };
-    let routes: Router = person_read_routes::<Action, FakeHost>()
-        .merge(run_listing_routes::<Action, FakeHost>())
-        .with_state(store.clone())
-        .layer(Extension(AuthenticatedPerson(principal, None)))
-        .layer(Extension(default_role))
-        .layer(Extension(context));
+    let routes: Router =
+        person_read_routes::<Action, FakeHost>()
+            .merge(run_listing_routes::<Action, FakeHost>())
+            .merge(
+                dagnet_server::api::main::transport::run_page_routes::run_page_routes::<
+                    Action,
+                    FakeHost,
+                >(),
+            )
+            .layer(Extension(
+                None::<dagnet_server::run_output::models::OutputStore>,
+            ))
+            .layer(Extension(dagnet_server::api::models::RequestId(
+                context.request_id,
+            )))
+            .with_state(store.clone())
+            .layer(Extension(AuthenticatedPerson(principal, None)))
+            .layer(Extension(default_role))
+            .layer(Extension(context));
     let response = routes
         .oneshot(Request::get(path).body(Body::empty()).expect("request"))
         .await
@@ -223,6 +236,42 @@ pub(crate) async fn read(
 }
 
 impl dagnet_server::api::types::PersonApiHost for FakeHost {}
+
+impl dagnet_server::api::types::RunPageHost for FakeHost {
+    type Block = dagnet_server::lost_runs::models::LostRunBlock;
+    type Blocks = dagnet_server::lost_runs::models::LostRunBlocks;
+    type Query = crate::runs::person_api::test_types::FakeFollow;
+    type Cursor = i64;
+    type Section = i64;
+    type Page = serde_json::Value;
+
+    fn cursors(query: Self::Query) -> (dagnet_server::api::models::StandaloneRunFollowQuery, i64) {
+        (
+            dagnet_server::api::models::StandaloneRunFollowQuery {
+                events_after: Some(query.events_after),
+                ..Default::default()
+            },
+            query.notes_after,
+        )
+    }
+
+    async fn section(
+        _: &ControlStore,
+        _: (&AuditContext, Uuid),
+        _: (Uuid, &str, Uuid),
+        (after, _): (i64, DefaultRole),
+    ) -> Result<Option<i64>, dagnet_api::api::errors::ApiError> {
+        Ok(Some(after))
+    }
+
+    fn page(
+        events: Vec<FakeEventPage>,
+        notes: i64,
+        output: dagnet_server::run_output::models::FollowedOutput,
+    ) -> Self::Page {
+        serde_json::json!({"events": events, "notes": notes, "output": output})
+    }
+}
 
 /// `body` with a refusal's decision ID and wording masked, which change with each refusal and with the policy's words.
 pub(crate) fn masked_refusal(mut body: serde_json::Value) -> serde_json::Value {

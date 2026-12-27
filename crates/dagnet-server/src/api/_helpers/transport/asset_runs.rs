@@ -1,5 +1,4 @@
 //! `dgn server`'s reads of its asset runs for a signed-in person; refusal precedes every lookup, so unknown runs look forbidden.
-use crate::access::models::Action;
 use crate::api::main::transport::event_types::event_types;
 use crate::api::main::transport::not_found::not_found;
 use crate::api::main::transport::runs_listing::runs_listing;
@@ -7,7 +6,7 @@ use crate::api::models::{
     DefaultRole, ReadQuery, RequestId, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery,
     RunNodePath, RunsQuery, StandaloneRunFollowQuery,
 };
-use crate::api::types::{PersonAction, PersonApiHost};
+use crate::api::types::{PersonAction, PersonApiHost, RunPageHost};
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::lost_runs::main::{
     confirm_statements_stopped::confirm_statements_stopped,
@@ -34,8 +33,7 @@ use crate::runs::models::{
 };
 use crate::runs::types::RunReadHost;
 use crate::scheduler::models::{
-    AssetNodeRecord, AssetRunEvent, AssetRunFollow, AssetRunHost, AssetRunNodes, AssetRunOutput,
-    AssetRunRecord,
+    AssetNodeRecord, AssetRunEvent, AssetRunFollow, AssetRunNodes, AssetRunOutput, AssetRunRecord,
 };
 use axum::{
     Extension, Json,
@@ -49,6 +47,7 @@ use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;
 
 type Person = (State<ControlStore>, Extension<AuditContext>);
+type RunQuery<Q> = (Path<(Uuid, String, Uuid)>, Query<Q>);
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs", operation_id = "listPersonRuns",
     params(("location_id" = Uuid, Path), ("target" = String, Path),
@@ -117,10 +116,7 @@ where
 pub(crate) async fn run_node_changes<A: PersonAction, H: RunReadHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, run_id)), Query(options)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<RunNodeChangesQuery>,
-    ),
+    (Path((location_id, target, run_id)), Query(options)): RunQuery<RunNodeChangesQuery>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<RunNodeChanges<H::RunNodes>>, ApiError>
 where
@@ -146,10 +142,7 @@ where
 pub(crate) async fn run_family<A: PersonAction, H: RunReadHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, run_id)), Query(options)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<RunFamilyQuery>,
-    ),
+    (Path((location_id, target, run_id)), Query(options)): RunQuery<RunFamilyQuery>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<FamilyPage<H::Record>>, ApiError>
 where
@@ -259,10 +252,7 @@ where
 pub(crate) async fn run_events<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target, run_id)), Query(options)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<RunEventsQuery>,
-    ),
+    (Path((location_id, target, run_id)), Query(options)): RunQuery<RunEventsQuery>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<H::Event>>, ApiError>
 where
@@ -384,19 +374,20 @@ where
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn follow_run(
+pub(crate) async fn follow_run<A: PersonAction, H: RunPageHost>(
     (State(store), Extension(context)): Person,
     (Extension(default_role), Extension(output), Extension(RequestId(request))): (
         Extension<DefaultRole>,
         Extension<Option<OutputStore>>,
         Extension<RequestId>,
     ),
-    (Path((location_id, target, run_id)), Query(query)): (
-        Path<(Uuid, String, Uuid)>,
-        Query<StandaloneRunFollowQuery>,
-    ),
+    (Path((location_id, target, run_id)), Query(query)): RunQuery<H::Query>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<AssetRunFollow>, ApiError> {
+) -> Result<Json<H::Page>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
+    let (query, cursor) = H::cursors(query);
     let person = (&context, principal);
     let run = (location_id, target.as_str(), run_id);
     let types = event_types(&query.event_types);
@@ -406,11 +397,13 @@ pub(crate) async fn follow_run(
         query.events_limit.unwrap_or(1000),
         types.as_slice(),
     );
-    let events =
-        read_person_run_events::<Action, AssetRunHost>(&store, person, (run, page), default_role)
-            .await?
-            .ok_or_else(missing)?;
-    let output = follow_person_output::<Action>(
+    let events = read_person_run_events::<A, H>(&store, person, (run, page), default_role)
+        .await?
+        .ok_or_else(missing)?;
+    let section = H::section(&store, person, run, (cursor, default_role))
+        .await?
+        .ok_or_else(missing)?;
+    let output = follow_person_output::<A>(
         &store,
         (output.as_ref(), request),
         (person, run, default_role),
@@ -418,7 +411,7 @@ pub(crate) async fn follow_run(
     )
     .await?
     .ok_or_else(missing)?;
-    Ok(Json(AssetRunFollow { events, output }))
+    Ok(Json(H::page(events, section, output)))
 }
 
 /// Queues a run of a published job for a person who may run it, narrowed by the selectors they gave, or names the waiting run it joins.
@@ -492,7 +485,7 @@ pub(crate) async fn plan_job(
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn run_lost_run_blocks(
+pub(crate) async fn run_lost_run_blocks<A: PersonAction, H: RunPageHost>(
     (State(store), Extension(context)): Person,
     (Extension(default_role), Extension(limit)): (
         Extension<DefaultRole>,
@@ -500,15 +493,19 @@ pub(crate) async fn run_lost_run_blocks(
     ),
     Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<LostRunBlocks>, ApiError> {
+) -> Result<Json<H::Blocks>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     found(
-        read_person_lost_run_blocks::<Action, AssetRunHost>(
+        read_person_lost_run_blocks::<A, H>(
             &store,
             (&context, principal),
             (location_id, &target, run_id),
             (default_role, limit),
         )
-        .await,
+        .await
+        .map(|blocks| blocks.map(H::Blocks::from)),
     )
 }
 
@@ -517,7 +514,7 @@ pub(crate) async fn run_lost_run_blocks(
     responses((status = 200, body = Vec<LostRunBlock>, description = "Every lost run still blocking nodes on the target, the oldest loss first"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn target_lost_run_blocks(
+pub(crate) async fn target_lost_run_blocks<A: PersonAction, H: RunPageHost>(
     (State(store), Extension(context)): Person,
     (Extension(default_role), Extension(limit)): (
         Extension<DefaultRole>,
@@ -525,15 +522,21 @@ pub(crate) async fn target_lost_run_blocks(
     ),
     Path((location_id, target)): Path<(Uuid, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
-) -> Result<Json<Vec<LostRunBlock>>, ApiError> {
+) -> Result<Json<Vec<H::Block>>, ApiError>
+where
+    DefaultRole: AmbientGrant<A>,
+{
     Ok(Json(
-        read_person_target_lost_run_blocks::<Action, AssetRunHost>(
+        read_person_target_lost_run_blocks::<A, H>(
             &store,
             (&context, principal),
             (location_id, &target),
             (default_role, limit),
         )
-        .await?,
+        .await?
+        .into_iter()
+        .map(H::Block::from)
+        .collect(),
     ))
 }
 
@@ -543,19 +546,15 @@ pub(crate) async fn target_lost_run_blocks(
         (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "The run wasn't found, wasn't lost, no longer blocks a node, or the reason is empty"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn confirm_stopped(
+pub(crate) async fn confirm_stopped<H: crate::runs::types::RunHost>(
     (State(store), Extension(context)): Person,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
     Path(run_id): Path<Uuid>,
     Json(request): Json<ConfirmStoppedRequest>,
 ) -> Result<Json<ConfirmedStopped>, ApiError> {
     Ok(Json(
-        confirm_statements_stopped::<AssetRunHost>(
-            &store,
-            (&context, Some(principal)),
-            (run_id, &request),
-        )
-        .await?,
+        confirm_statements_stopped::<H>(&store, (&context, Some(principal)), (run_id, &request))
+            .await?,
     ))
 }
 

@@ -6,8 +6,8 @@ use crate::runs::main::requests::{
 use crate::runs::models::{
     CancelMemberRequest, CancelRunRequest, RerunRequest, RetryMemberRequest,
 };
+use crate::runs::types::RunHost;
 use crate::scheduler::main::rerun_person_run::rerun_person_run;
-use crate::scheduler::models::AssetRunHost;
 use axum::{Extension, Json, extract::State};
 use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::models::MutationResponse;
@@ -23,13 +23,13 @@ type Person = (State<ControlStore>, Extension<AuditContext>);
         (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "The run doesn't exist or already ended, the reason is empty, or a forced cancel of a run not being cancelled"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn cancel_run(
+pub(crate) async fn cancel_run<H: RunHost>(
     (State(store), Extension(context)): Person,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
     Json(request): Json<CancelRunRequest>,
 ) -> Result<Json<MutationResponse>, ApiError> {
     Ok(Json(MutationResponse {
-        applied: cancel_person_run::<AssetRunHost>(&store, (&context, principal), &request).await?,
+        applied: cancel_person_run::<H>(&store, (&context, principal), &request).await?,
     }))
 }
 
@@ -55,13 +55,13 @@ pub(crate) async fn rerun(
         (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "The group run has ended, the job hasn't started, is being cancelled or isn't a member, or it has no unfinished nodes"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn retry_member(
+pub(crate) async fn retry_member<H: RunHost>(
     (State(store), Extension(context)): Person,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
     Json(request): Json<RetryMemberRequest>,
 ) -> Result<Json<MutationResponse>, ApiError> {
     let (transaction, applied) =
-        member_retry_in::<AssetRunHost>(&store, (&context, principal), &request).await?;
+        member_retry_in::<H>(&store, (&context, principal), &request).await?;
     commit(transaction).await?;
     Ok(Json(MutationResponse { applied }))
 }
@@ -72,13 +72,13 @@ pub(crate) async fn retry_member(
         (status = 400, body = dagnet_api::api::models::ApiErrorBody, description = "The group run wasn't found, the job isn't a member, the member already ended, or the reason is empty"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
-pub(crate) async fn cancel_member(
+pub(crate) async fn cancel_member<H: RunHost>(
     (State(store), Extension(context)): Person,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
     Json(request): Json<CancelMemberRequest>,
 ) -> Result<Json<MutationResponse>, ApiError> {
     let applied = write(&store, |transaction| {
-        cancel_member_in::<AssetRunHost>(transaction, (&context, principal), &request)
+        cancel_member_in::<H>(transaction, (&context, principal), &request)
     })
     .await?;
     Ok(Json(MutationResponse { applied }))

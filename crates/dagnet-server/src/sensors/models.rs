@@ -469,3 +469,77 @@ pub(crate) struct StoredRunRequest {
     pub(crate) queued_at: DateTime<Utc>,
     pub(crate) status: crate::groups::models::RunStatus,
 }
+use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlTransaction, Parameter};
+impl SensorRequests {
+    /// Append the existing ID to the evaluation's results if this request was already queued.
+    pub(crate) async fn reuse_existing(
+        &mut self,
+        transaction: ControlTransaction,
+        trigger_id: Uuid,
+        run: &RequestedRun,
+    ) -> Result<(ControlTransaction, bool), ControlError> {
+        let (transaction, rows) = query(
+        transaction,
+        "SELECT run_id FROM {prefix}run_requests WHERE trigger_id=$1 AND job_key=$2 AND run_key=$3",
+        vec![
+            Parameter::Id(trigger_id),
+            Parameter::Text(run.job.clone()),
+            Parameter::Text(run.run_key.clone()),
+        ],
+    )
+    .await?;
+        let Some(row) = rows.into_iter().next() else {
+            return Ok((transaction, false));
+        };
+        self.run_ids.push(
+            serde_json::from_value(row["run_id"].clone())
+                .map_err(|error| ControlError::Invalid(error.to_string()))?,
+        );
+        Ok((transaction, true))
+    }
+
+    /// Apply overlap policy and record the key only after the host queues the run in this transaction.
+    pub async fn queue<D, E, F>(
+        mut self,
+        transaction: ControlTransaction,
+        (evaluation, run, overlap): (
+            &SensorEvaluationRequest<D, E>,
+            &RequestedRun,
+            crate::declarations::models::Overlap,
+        ),
+        enqueue: impl FnOnce(ControlTransaction, Uuid) -> F,
+    ) -> Result<(ControlTransaction, Self), ControlError>
+    where
+        F: Future<Output = Result<ControlTransaction, ControlError>>,
+    {
+        let (run_key, job_key) = (run.run_key.as_str(), run.job.as_str());
+        let (transaction, active) = if overlap.is_queue() {
+            (transaction, None)
+        } else {
+            crate::scheduler::main::active_job_run::active_job_run(
+                transaction,
+                (evaluation.location_id, &evaluation.target, job_key),
+            )
+            .await?
+        };
+        if let Some(active_run_id) = active {
+            self.skipped.push(SkippedRequest {
+                run_key: run_key.into(),
+                active_run_id,
+            });
+            return Ok((transaction, self));
+        }
+        let run_id = Uuid::new_v5(
+            &evaluation.trigger_id,
+            format!("{job_key}\u{0}{run_key}").as_bytes(),
+        );
+        let transaction = enqueue(transaction, run_id).await?;
+        let (transaction, _) = query(transaction,
+        "INSERT INTO {prefix}run_requests (trigger_id,job_key,run_key,evaluation_id,run_id) VALUES ($1,$2,$3,$4,$5)",
+        vec![Parameter::Id(evaluation.trigger_id), Parameter::Text(job_key.into()), Parameter::Text(run_key.into()), Parameter::Id(evaluation.evaluation_id), Parameter::Id(run_id)]).await?;
+        self.run_ids.push(run_id);
+        Ok((transaction, self))
+    }
+}

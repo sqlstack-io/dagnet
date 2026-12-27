@@ -13,7 +13,7 @@ use crate::runs::types::{
     RunHost, RunRecordFields, RunRequestFields, SchedulerEvent,
 };
 use crate::scheduler::_helpers::asset::changes::{
-    authorize_asset_cancel, authorize_asset_run, freeze_rerun, rerun_writes, run_action,
+    authorize_asset_run, freeze_rerun, rerun_writes, run_action,
 };
 use crate::scheduler::_helpers::asset::events::append;
 use crate::scheduler::_helpers::asset::generations::with_generations;
@@ -716,13 +716,6 @@ impl RunHost for AssetRunHost {
                 authorize_asset_run(transaction, credentials, (run, run_action(action))).await?;
         }
         Ok(transaction)
-    }
-    async fn authorize_run_cancel(
-        transaction: ControlTransaction,
-        credentials: (&AuditContext, Uuid),
-        run_id: Uuid,
-    ) -> Result<(ControlTransaction, AuditContext), ControlError> {
-        authorize_asset_cancel(transaction, credentials, run_id).await
     }
     async fn authorize_action(
         transaction: ControlTransaction,

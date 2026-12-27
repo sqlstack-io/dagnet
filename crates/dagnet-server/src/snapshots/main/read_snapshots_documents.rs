@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::snapshots::_helpers::reading::read_bodies;
 use crate::snapshots::constants::SNAPSHOTS_PER_STATEMENT;
+use crate::snapshots::main::read_bodies::read_bodies;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};

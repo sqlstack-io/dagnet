@@ -83,7 +83,7 @@ pub trait SensorRuns: Sensor {
         evaluation: &Evaluation<Self>,
         runs: &[crate::sensors::models::RequestedRun],
     ) -> impl Future<Output = Result<(ControlTransaction, Option<String>), ControlError>> + Send;
-    /// Queue one requested run unless its run key already queued one, noting the run or its skip in `requests`.
+    /// Queue a request with a new run key, noting the run or its skip in `requests`.
     fn queue_run(
         transaction: ControlTransaction,
         evaluation: &Evaluation<Self>,

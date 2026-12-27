@@ -27,6 +27,7 @@ pub mod publisher_routes;
 pub mod republish_routes;
 pub mod run_detail_routes;
 pub mod run_listing_routes;
+pub mod run_page_routes;
 pub mod runs_listing;
 pub mod serve_standby;
 pub mod serve_ui;
