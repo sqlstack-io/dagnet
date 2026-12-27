@@ -159,15 +159,16 @@ pub(crate) async fn service_account(
 pub(crate) fn bootstrap(
     host: &str,
     user: Option<&str>,
-    key: Option<&str>,
+    authorization: Option<(&str, &str)>,
 ) -> axum::extract::Request {
     let request = axum::http::Request::get("/api/control/bootstrap").header("host", host);
     let request = user
         .into_iter()
         .fold(request, |r, user| r.header("x-sqb-user", user));
-    key.into_iter()
-        .fold(request, |r, key| {
-            r.header("authorization", format!("Bearer {key}"))
+    authorization
+        .into_iter()
+        .fold(request, |r, (scheme, key)| {
+            r.header("authorization", format!("{scheme} {key}"))
         })
         .body(axum::body::Body::empty())
         .expect("request")

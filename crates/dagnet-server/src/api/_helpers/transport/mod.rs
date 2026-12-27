@@ -6,6 +6,7 @@ pub(crate) mod asset_run_changes;
 pub(crate) mod asset_runs;
 pub(crate) mod asset_selection;
 pub(crate) mod audit;
+pub(crate) mod bearer_token;
 pub(crate) mod bootstrap;
 pub(crate) mod changes;
 pub(crate) mod error_reply;
