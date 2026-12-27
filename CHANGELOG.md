@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/sqlstack-io/dagnet/compare/v0.22.0...v0.23.0) (2026-12-27)
+
+
+### Features
+
+* share run routes and host-independent server operations ([#93](https://github.com/sqlstack-io/dagnet/issues/93)) ([d1581eb](https://github.com/sqlstack-io/dagnet/commit/d1581eb239641e5ea94e8ce33d1d896c8ad7118b))
+
 ## [0.22.0](https://github.com/sqlstack-io/dagnet/compare/v0.21.0...v0.22.0) (2026-12-27)
 
 
