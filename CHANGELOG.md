@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/sqlstack-io/dagnet/compare/v0.25.2...v0.26.0) (2026-12-27)
+
+
+### Features
+
+* share run policies, asset results and queue actions across hosts ([#106](https://github.com/sqlstack-io/dagnet/issues/106)) ([9bd1b96](https://github.com/sqlstack-io/dagnet/commit/9bd1b9648dcb78eb2f834d6567791601951488d7))
+
 ## [0.25.2](https://github.com/sqlstack-io/dagnet/compare/v0.25.1...v0.25.2) (2026-12-27)
 
 
