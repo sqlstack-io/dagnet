@@ -1,6 +1,7 @@
+use crate::migration_helpers::listed_names;
 use crate::store_helpers::{close_test_store, migrate_store, open_test_store, run};
 use crate::store_test_types::Backend;
-use crate::test_types::{CoreTestCase, MigrationTestCase};
+use crate::test_types::CoreTestCase;
 use dagnet_store::migrations::constants::{CORE, DAGNET_SCHEMA};
 use dagnet_store::migrations::main::migrate::migrate;
 use dagnet_store::migrations::main::plan_migration::plan_migration;
@@ -9,20 +10,25 @@ use dagnet_store::migrations::testing::component_digest;
 use dagnet_store::store::main::{begin::begin, commit::commit, query::query};
 use dagnet_store::store::models::TransactionMode;
 
-const CHECKSUM: &str = "d57d78aa0a4f8aa8e8ca5aa7d3247cb2ca1e1477c56111f0fe13fdb012cf17f9";
+const CHECKSUM: &str = "7d8f63a63171ad88576f23a6a25b8ecea996bef7b8fa14b9a1b63cd67a5a1d88";
 
 #[test]
 fn given_a_run_before_component_migrations_when_upgraded_then_its_request_survives() {
     let test_cases = [
-        MigrationTestCase {
+        CoreTestCase {
             description: "SQLite",
             backend: Backend::Sqlite,
-            expected_version: 38,
+            catalog_query: "SELECT name FROM pragma_index_list('dgn_location_work') \
+                WHERE name='dgn_location_work_expiry' AND partial=0",
+            expected_version: 39,
         },
-        MigrationTestCase {
+        CoreTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
-            expected_version: 38,
+            catalog_query: "SELECT indexrelid::regclass::text AS name FROM pg_index \
+                WHERE indrelid='dgn_location_work'::regclass AND indexrelid='dgn_location_work_expiry'::regclass \
+                AND indisvalid AND indpred IS NULL",
+            expected_version: 39,
         },
     ];
     for test_case in test_cases {
@@ -42,6 +48,7 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
             let baseline = Schema {
                 components: &[Component {
                     schema: &old,
+                    concurrent_indexes: "",
                     migrations: &[],
                     ..CORE
                 }],
@@ -70,7 +77,8 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
                                 "0035_rewrite_history_in_request".into(),
                                 "0036_registered_kinds".into(),
                                 "0037_cli_session_idle".into(),
-                                "0038_publisher_scope".into()
+                                "0038_publisher_scope".into(),
+                                "0039_location_work_expiry".into()
                             ]
                         }
                     ),
@@ -100,6 +108,10 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
             );
             migrate_store(store).await.expect("upgrade");
             migrate_store(store).await.expect("reopen");
+            assert_eq!(
+                listed_names(store, test_case.catalog_query).await,
+                ["dgn_location_work_expiry"]
+            );
             let tx = begin(store, TransactionMode::Read).await.expect("read");
             let (tx, rows) = query(tx, "SELECT CAST(request_json AS TEXT) AS request FROM dgn_runs JOIN dgn_snapshots USING(snapshot_id)", vec![]).await.expect("read migrated request");
             commit(tx).await.expect("finish");
@@ -122,14 +134,14 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
         CoreTestCase {
             description: "SQLite",
             backend: Backend::Sqlite,
-            tables: "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
-            expected_version: 38,
+            catalog_query: "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+            expected_version: 39,
         },
         CoreTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
-            tables: "SELECT table_name AS name FROM information_schema.tables WHERE table_schema=current_schema() AND table_type='BASE TABLE'",
-            expected_version: 38,
+            catalog_query: "SELECT table_name AS name FROM information_schema.tables WHERE table_schema=current_schema() AND table_type='BASE TABLE'",
+            expected_version: 39,
         },
     ];
     for test_case in test_cases {
@@ -144,6 +156,7 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
                 let component = Component {
                     schema: &checkout(CORE.schema),
                     indexes: &checkout(CORE.indexes),
+                    concurrent_indexes: &checkout(CORE.concurrent_indexes),
                     ..CORE
                 };
                 assert_eq!(component_digest(&component, postgres), CHECKSUM);
@@ -178,7 +191,9 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
                 ]
             );
             let tx = begin(store, TransactionMode::Read).await.expect("read");
-            let (tx, rows) = query(tx, test_case.tables, vec![]).await.expect("catalog");
+            let (tx, rows) = query(tx, test_case.catalog_query, vec![])
+                .await
+                .expect("catalog");
             let (tx, components) = query(
                 tx,
                 "SELECT component, checksum FROM dgn_schema_components ORDER BY component",
