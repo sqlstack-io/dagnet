@@ -5,6 +5,7 @@ pub mod fail_unreadable_group_page;
 pub mod failure_phase;
 pub mod finished_failure;
 pub mod held_takeovers;
+pub mod list_run_nodes;
 pub mod list_runs_in;
 pub mod lost_run_blocks;
 pub mod node_changes_in;

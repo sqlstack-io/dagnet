@@ -10,22 +10,12 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 use uuid::Uuid;
 
-use crate::access::main::authorize_listing::authorize_listing;
 use crate::access::models::Action;
 use crate::api::models::DefaultRole;
 use crate::groups::models::RunStatus;
-use crate::runs::constants::UNFINISHED_NODE_STATUSES;
-use crate::runs::models::{RerunRequest, RunAction};
-use crate::runs::types::RunHost;
+use crate::runs::main::requests::narrow_rerun::narrow_rerun;
+use crate::runs::models::RerunRequest;
 use crate::scheduler::models::{AssetRun, AssetRunHost};
-
-/// The permission a person's `action` on a run needs.
-pub(crate) const fn run_action(action: RunAction) -> Action {
-    match action {
-        RunAction::Rerun => Action::RunRerun,
-        RunAction::Cancel => Action::RunCancel,
-    }
-}
 
 /// The person may take `action` on every node `run` builds or writes; execution is never a default role's.
 pub(crate) async fn authorize_asset_run(
@@ -64,42 +54,17 @@ pub(crate) async fn freeze_rerun(
         }
         return Err(ControlError::Invalid("source run was not found".into()));
     };
-    let named: BTreeSet<&str> = request.nodes.iter().map(String::as_str).collect();
-    if !named.is_empty() {
-        if request.from_failure {
-            return Err(ControlError::Invalid(
-                "rerun either named nodes or from failure".into(),
-            ));
-        }
-        if let Some(credentials) = credentials {
-            (transaction, _) = authorize_listing::<Action>(
-                transaction,
-                (context, credentials),
-                (frozen.location_id, &frozen.target),
-                DefaultRole::None,
-            )
-            .await?;
-        }
-        frozen.selection.retain(|key| named.contains(key.as_str()));
-    }
-    if request.from_failure {
-        let rows;
-        (transaction, rows) = query(
-            transaction,
-            &format!(
-                "SELECT node_key FROM {{prefix}}run_nodes WHERE run_id=$1 AND kind IN ({}) AND status IN ({UNFINISHED_NODE_STATUSES})",
-                AssetRunHost::LISTED_NODE_KINDS
-            ),
-            vec![Parameter::Id(request.source_run_id)],
-        )
-        .await?;
-        let failed: BTreeSet<&str> = rows
-            .iter()
-            .filter_map(|row| row["node_key"].as_str())
-            .collect();
-        frozen.selection.retain(|key| failed.contains(key.as_str()));
-    }
-    let narrowed = frozen.selection.len();
+    let narrowed;
+    (transaction, narrowed) = narrow_rerun::<AssetRunHost, Action>(
+        transaction,
+        (context, credentials),
+        (
+            request,
+            (frozen.location_id, &frozen.target),
+            &mut frozen.selection,
+        ),
+    )
+    .await?;
     frozen.write_set = rerun_writes(&frozen, &frozen.selection);
     frozen.chain_run_id = Some(frozen.chain_run_id.unwrap_or(request.source_run_id));
     frozen.rerun_of_run_id = Some(request.source_run_id);
@@ -120,21 +85,7 @@ pub(crate) async fn freeze_rerun(
         .await?;
         frozen.requested_by = Some(context.actor.clone());
     }
-    if !status.is_terminal() {
-        return Err(ControlError::Invalid(
-            "rerun requires a terminal source run".into(),
-        ));
-    }
-    if request.from_failure && frozen.selection.is_empty() {
-        return Err(ControlError::Invalid(
-            "source run has no failed, cancelled, skipped or unreached nodes".into(),
-        ));
-    }
-    if !named.is_empty() && narrowed != named.len() {
-        return Err(ControlError::Invalid(
-            "rerun nodes must be in the source run's selection".into(),
-        ));
-    }
+    narrowed.validate(status.is_terminal(), frozen.selection.is_empty())?;
     Ok((transaction, (context, frozen)))
 }
 

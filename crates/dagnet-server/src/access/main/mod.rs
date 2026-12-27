@@ -5,6 +5,7 @@ pub mod decode_roles;
 pub mod holds_target_in;
 pub mod list_role_definitions;
 pub mod listing_read;
+pub mod person_holds_target;
 pub mod person_holds_view;
 pub mod publish_custom_roles;
 pub mod read_person_access;

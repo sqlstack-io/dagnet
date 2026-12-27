@@ -4,12 +4,10 @@ use std::collections::BTreeMap;
 
 use uuid::Uuid;
 
-use crate::acknowledgements::models::ActiveLocation;
+use crate::acknowledgements::main::active_location_names::active_location_names;
 use crate::events::models::PlatformEventKind;
 use crate::recall_delivery::models::{RecallLoss, StoredRunLost};
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::main::decode_row::decode_row;
-use dagnet_store::store::main::query::query;
 use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
@@ -27,17 +25,7 @@ pub async fn recall_losses(
         ))],
     )
     .await?;
-    let (transaction, locations) = query(
-        transaction,
-        "SELECT location_id, name FROM {prefix}locations WHERE archived_at IS NULL",
-        vec![],
-    )
-    .await?;
-    let mut names: BTreeMap<Uuid, String> = BTreeMap::new();
-    for location in locations {
-        let location: ActiveLocation = decode_row(location)?;
-        names.insert(location.location_id, location.name);
-    }
+    let (transaction, names) = active_location_names(transaction).await?;
     let mut losses: BTreeMap<(Uuid, String), RecallLoss> = BTreeMap::new();
     for event in lost {
         let event = event.payload.platform;

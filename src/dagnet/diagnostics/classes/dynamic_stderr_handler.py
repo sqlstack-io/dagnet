@@ -22,12 +22,15 @@ class DynamicStderrHandler(logging.StreamHandler):
         self.stream = sys.stderr
         try:
             text: str = self.format(record) + self.terminator
-            self.stream.write(text)
-            self.stream.flush()
+            self._write(text)
         except RecursionError:
             raise
         except Exception:
             self.handleError(record)
+
+    def _write(self, text: str) -> None:
+        self.stream.write(text)
+        self.stream.flush()
 
     def handleError(self, record: logging.LogRecord) -> None:
         """Isolate console failures from the command and avoid recursive fallback logging."""

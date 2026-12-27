@@ -1,3 +1,4 @@
+import { toTick } from './ticks';
 import { describe, expect, it } from 'vitest';
 import { onFailureText, overlapPlain, ownerChip, selectionTokens } from './jobs';
 
@@ -62,5 +63,17 @@ describe('a job’s policies in words', () => {
 
 	it('names what a job triggered while it runs does', () => {
 		expect(overlapPlain).toEqual({ queue: 'Queue', skip: 'Skip' });
+	});
+});
+
+describe('toTick', () => {
+	it('reports lateness, catch-up windows and the run a skipped tick yielded to', () => {
+		const tick = toTick({ tick_id: 'k1', trigger_id: 't-daily', epoch: 1, scheduled_for: '2026-11-07T06:00:00Z', evaluated_at: '2026-11-07T06:02:30Z', outcome: 'requested', run_id: 'r-new' });
+		expect([tick.lateBySeconds, tick.activeRunId]).toEqual([150, null]);
+		expect([tick.catchUp, tick.missed]).toEqual([false, null]);
+		const caughtUp = toTick({ tick_id: 'k3', trigger_id: 't-daily', epoch: 2, scheduled_for: '2026-11-07T09:00:00Z', evaluated_at: '2026-11-07T09:00:40Z', outcome: 'requested', run_id: 'r-late', missed_count: 3, first_missed_at: '2026-11-07T07:00:00Z', last_missed_at: '2026-11-07T08:00:00Z' });
+		expect([caughtUp.catchUp, caughtUp.missed]).toEqual([true, { count: 3, firstAt: '2026-11-07T07:00:00Z', lastAt: '2026-11-07T08:00:00Z' }]);
+		const skipped = toTick({ tick_id: 'k2', trigger_id: 't-daily', epoch: 1, scheduled_for: '2026-11-07T07:00:00Z', evaluated_at: '2026-11-07T07:00:01Z', outcome: 'skipped', active_run_id: 'r-busy' });
+		expect([skipped.outcome, skipped.runId, skipped.activeRunId]).toEqual(['skipped', null, 'r-busy']);
 	});
 });

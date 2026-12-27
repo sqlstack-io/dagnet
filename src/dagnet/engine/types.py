@@ -10,6 +10,16 @@ from dagnet.engine.models import NodeCompletion
 from dagnet.python_nodes.types import PythonCheckSeverity
 
 
+class AssetResult(Protocol):
+    def __init__(
+        self, *, payload: object | None, metadata: dict[str, object], materialized: bool | None
+    ) -> None: ...
+
+
+class SkipResult[ModeT](Protocol):
+    def __init__(self, *, reason: str, mode: ModeT, metadata: dict[str, object]) -> None: ...
+
+
 class CheckResult(Protocol):
     """The constructor shared by hosts that keep their own result class."""
 

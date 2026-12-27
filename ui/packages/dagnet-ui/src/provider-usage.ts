@@ -1,3 +1,4 @@
+import type { components } from './schema';
 // What a provider's Used by tab and list say of it: the code that uses it grouped by kind, the jobs that run that code,
 // and the counts and sentences that summarise them. Pure; no side effects.
 import { plural } from '@sqlstack/ui-kit/counts';
@@ -139,4 +140,17 @@ export function usedBySentence(name: string, graph: UsedByGraph): string {
 /** A node's page: the Catalog's node page, or the Checks list searched for a check. */
 export function nodeHref(key: string, kind: string): string {
 	return kind === 'check' ? `/checks?q=${encodeURIComponent(nodeName(key))}` : `/catalog/${key}`;
+}
+
+export function providerFields(p: Omit<components['schemas']['ProviderRecord'], 'used_by'>) {
+	return {
+		name: p.name,
+		className: p.class,
+		description: p.description,
+		sourceFile: p.path,
+		settings: p.settings.map((s) => ({ name: s.name, type: s.type, required: s.required, secret: s.secret, env: s.env, description: s.description ?? null, missing: s.missing ?? false })),
+		nodes: p.nodes ?? [],
+		jobs: p.jobs ?? [],
+		jobNodes: p.job_nodes ?? {}
+	};
 }

@@ -46,19 +46,30 @@ function tierOf(tier: Wire['ProblemTier']): Pick<Problem, 'severity' | 'stopsRun
 }
 
 /** Items grouped by their location target, in the order each target first appears. */
-function byPlace<T extends { location_id: string; target: string }>(items: readonly T[] | undefined): [string, T[]][] {
+function grouped<T>(items: readonly T[] | undefined, keyFor: (item: T) => string) {
 	const groups = new Map<string, T[]>();
 	for (const item of items ?? []) {
-		const key = keyOf(item.location_id, item.target);
-		groups.set(key, [...(groups.get(key) ?? []), item]);
+		const key = keyFor(item);
+		const group = groups.get(key);
+		if (group) group.push(item);
+		else groups.set(key, [item]);
 	}
-	return [...groups];
+	return groups;
 }
 
-const earliest = <T>(items: T[], at: (item: T) => string) => items.reduce((a, b) => (at(a) <= at(b) ? a : b));
-const membersOf = (items: { trigger_id: string }[]) => [...new Set(items.map((i) => i.trigger_id))].sort();
+export function byPlace<T extends { location_id: string; target: string }>(items: readonly T[] | undefined) {
+	return grouped(items, (item) => keyOf(item.location_id, item.target));
+}
 
-function droppedTimes(times: string[]): string {
+export function skippedByPlace<T extends { location_id?: string | null; target?: string | null }>(items: readonly T[] | undefined) {
+	return grouped(items, (item) => item.location_id && item.target ? keyOf(item.location_id, item.target) : '');
+}
+
+export const calendarEnd = (c: Wire['LowCalendar']) => c.horizon_end ?? c.refresh_at;
+export const earliest = <T>(items: T[], at: (item: T) => string) => items.reduce((a, b) => (at(a) <= at(b) ? a : b));
+export const membersOf = (items: { trigger_id: string }[]) => [...new Set(items.map((i) => i.trigger_id))].sort();
+
+export function droppedTimes(times: string[]): string {
 	const named = times.slice(0, DROPPED_TIMES_NAMED).join(', ');
 	return times.length > DROPPED_TIMES_NAMED ? `${named} and ${times.length - DROPPED_TIMES_NAMED} more` : named;
 }
@@ -135,14 +146,13 @@ export function toProblems(problems: PlatformProblemsWire, now: number): Problem
 		});
 	}
 	for (const [key, calendars] of byPlace(problems.low_calendars)) {
-		const ends = (c: Wire['LowCalendar']) => c.horizon_end ?? c.refresh_at;
-		const soonest = earliest(calendars, ends);
+		const soonest = earliest(calendars, calendarEnd);
 		const place = placeOf(soonest.location_name, soonest.target);
 		rows.push({
 			id: `calendar:${key}`,
 			kind: 'calendar_horizon_low',
 			...tierOf(soonest.tier),
-			occurredAt: ends(soonest),
+			occurredAt: calendarEnd(soonest),
 			members: membersOf(calendars),
 			active: true,
 			locationKey: key,
@@ -203,12 +213,7 @@ export function toProblems(problems: PlatformProblemsWire, now: number): Problem
 					: `${calendars.length} calendars in ${place} dropped pending times, starting with ${first.name}, which won’t tick ${droppedTimes(first.times)}.`
 		});
 	}
-	const unread = new Map<string, Wire['SkippedEvent'][]>();
-	for (const event of problems.skipped_events ?? []) {
-		const key = event.location_id && event.target ? keyOf(event.location_id, event.target) : '';
-		unread.set(key, [...(unread.get(key) ?? []), event]);
-	}
-	for (const [key, items] of unread) {
+	for (const [key, items] of skippedByPlace(problems.skipped_events)) {
 		const first = earliest(items, (e) => e.skipped_at);
 		const place = first.location_name && first.target ? placeOf(first.location_name, first.target) : null;
 		const what = items.length === 1 ? `A stored ${first.event_type} event` : `${items.length} stored events, starting with a ${first.event_type} event,`;

@@ -1,6 +1,6 @@
 //! A sensor's function runs on its location; only this location-scoped work crosses to it, and only data comes back. Its calls expire at their deadline; only plans and republishes use progress stalls.
 
-use chrono::TimeDelta;
+use crate::sensor_results::main::insert_sensor_work::insert_sensor_work;
 use serde_json::json;
 
 use crate::changes::models::{Change, ChangeTopic};
@@ -9,13 +9,12 @@ use crate::platform::models::StoredLocationWork;
 use crate::platform::types::{HeartbeatReport, WorkCompletion, WorkRecord};
 use crate::sensor_results::main::apply_sensor_result::apply_sensor_result;
 use crate::sensors::constants::SENSOR_WORK_GRACE_SECONDS;
-use crate::sensors::models::{AbandonReason, SensorEvaluationOutcome, SensorFunctionOutcome};
 use crate::sensors::models::{SensorAnswer, SensorHeartbeat, SensorWork};
+use crate::sensors::models::{SensorEvaluationOutcome, SensorFunctionOutcome};
 use crate::sensors::types::AssetEvaluation;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::ChangeKey;
-use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::models::ControlTransaction;
 use uuid::Uuid;
 
 pub(crate) async fn request_evaluation_work(
@@ -23,18 +22,7 @@ pub(crate) async fn request_evaluation_work(
     evaluation: &AssetEvaluation,
 ) -> Result<ControlTransaction, ControlError> {
     let request = json!({"work":{"kind":"evaluate_sensor"},"evaluation":evaluation});
-    let expires_at = evaluation.requested_at
-        + TimeDelta::seconds(
-            i64::from(evaluation.definition.timeout_seconds.get()) + SENSOR_WORK_GRACE_SECONDS,
-        );
-    let (transaction, _) = query(transaction,
-        "INSERT INTO {prefix}location_work \
-         (request_id,location_id,target,snapshot_id,generation,request_json,requested_by,requested_at,expires_at) \
-         SELECT $1,$2,$3,snapshot_id,generation,$4,'system:sensor',$5,$6 FROM {prefix}snapshots WHERE snapshot_id=$7",
-        vec![Parameter::Id(evaluation.evaluation_id), Parameter::Id(evaluation.location_id), Parameter::Text(evaluation.target.clone()),
-            Parameter::Json(json!(request)), Parameter::Time(evaluation.requested_at),
-            Parameter::Time(expires_at), Parameter::Id(evaluation.snapshot_id)]).await?;
-    Ok(transaction)
+    insert_sensor_work(transaction, evaluation, request).await
 }
 
 pub(crate) async fn read_evaluation_result(
@@ -45,13 +33,8 @@ pub(crate) async fn read_evaluation_result(
         read_location_work::<SensorWork>(transaction, evaluation.evaluation_id).await?;
     let work = work.ok_or_else(|| ControlError::Invalid("sensor has no location work".into()))?;
     if work.result_json.is_none() {
-        let expired = work.expires_at <= transaction.now;
-        return Ok((
-            transaction,
-            expired.then_some(SensorEvaluationOutcome::Abandoned {
-                reason: AbandonReason::Unanswered,
-            }),
-        ));
+        let outcome = SensorEvaluationOutcome::unanswered(work.expires_at, transaction.now);
+        return Ok((transaction, outcome));
     }
     let result = work.result_json.ok_or(ControlError::Fenced(None))?;
     apply_sensor_result(transaction, evaluation, result.outcome).await

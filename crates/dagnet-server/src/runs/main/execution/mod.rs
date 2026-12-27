@@ -1,4 +1,5 @@
 pub mod advance_groups;
+pub mod change_run;
 pub mod change_run_batch;
 pub mod change_run_linked;
 pub mod claim_next_run;
