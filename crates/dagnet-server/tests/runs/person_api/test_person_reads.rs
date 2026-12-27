@@ -46,9 +46,9 @@ fn given_the_person_read_routes_mounted_with_another_host_when_a_person_reads_th
         PersonReadTestCase {
             description: "a run's events are the host's own event type, read for that run",
             default_role: DefaultRole::Viewer,
-            path: "/runs/{run}/events?after=4&limit=2&types=node_finished",
+            path: "/runs/{run}/events?after=4&limit=2&types=node_finished,%20,%20node_started%20,",
             expected_status: 200,
-            expected_body: json!([{"run": "{run}", "after": 4, "limit": 2, "types": ["node_finished"]}]),
+            expected_body: json!([{"run": "{run}", "after": 4, "limit": 2, "types": ["node_finished", "node_started"]}]),
         },
         PersonReadTestCase {
             description: "a run that isn't there is not found",

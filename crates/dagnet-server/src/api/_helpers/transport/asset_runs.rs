@@ -1,4 +1,5 @@
 //! `dgn server`'s reads of its asset runs for a signed-in person; refusal precedes every lookup, so unknown runs look forbidden.
+use crate::api::main::transport::event_types::event_types;
 use crate::api::main::transport::not_found::not_found;
 use crate::api::main::transport::runs_listing::runs_listing;
 use crate::api::models::{
@@ -411,15 +412,6 @@ where
     .await?
     .ok_or_else(missing)?;
     Ok(Json(H::page(events, section, output)))
-}
-
-/// The event types a comma-separated list names; none for every type.
-fn event_types(list: &str) -> Vec<String> {
-    list.split(',')
-        .map(str::trim)
-        .filter(|kind| !kind.is_empty())
-        .map(str::to_owned)
-        .collect()
 }
 
 /// Queues a run of a published job for a person who may run it, narrowed by the selectors they gave, or names the waiting run it joins.
