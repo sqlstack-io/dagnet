@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.1](https://github.com/sqlstack-io/dagnet/compare/v0.27.0...v0.27.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* honor plain HTTP consent on signed-in sensor reads ([#110](https://github.com/sqlstack-io/dagnet/issues/110)) ([b82f50f](https://github.com/sqlstack-io/dagnet/commit/b82f50f1df248e918b0337bea1b0aa11236b9bb9))
+
 ## [0.27.0](https://github.com/sqlstack-io/dagnet/compare/v0.26.0...v0.27.0) (2026-12-28)
 
 
