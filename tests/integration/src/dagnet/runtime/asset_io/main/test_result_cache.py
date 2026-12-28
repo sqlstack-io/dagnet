@@ -116,6 +116,20 @@ def summary(ctx):
         b"read 14" in changed.stderr
         and not json.loads(changed.stdout)["assets"]["orders"]["cached"]
     )
+    lock: Path = tmp_path / "uv.lock"
+    for revision in (1, 2):
+        lock.write_text(f"version = 1\nrevision = {revision}\n")
+        fresh: dict = json.loads(subprocess.check_output(command))["assets"]["orders"]
+        assert not fresh["cached"]
+        assert json.loads(subprocess.check_output(command))["assets"]["orders"] == {
+            "uri": fresh["uri"],
+            "cached": True,
+        }
+    lock.unlink()
+    assert json.loads(subprocess.check_output(command))["assets"]["orders"] == {
+        "uri": json.loads(changed.stdout)["assets"]["orders"]["uri"],
+        "cached": True,
+    }
 
 
 @pytest.mark.parametrize(

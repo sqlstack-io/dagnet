@@ -115,7 +115,9 @@ def _execute(
         snapshot=args.artifact_snapshot,
         upstream=args.upstream,
         on_node=node_reporter(report=args.report),
-        config_fingerprint=config_fingerprint(config=args.config, target=args.target),
+        config_fingerprint=config_fingerprint(
+            config=args.config, target=args.target, root=args.project.parent
+        ),
     )
     session: ProviderSession = build_provider_session(
         discovered_providers=providers,
