@@ -43,7 +43,10 @@ impl DockerWorker {
         &self,
         location: &DockerLauncher,
         mut command: Vec<String>,
-        (environment, excluded): ([(&'static str, String); 2], impl Fn(&str) -> bool),
+        (environment, excluded): (
+            impl IntoIterator<Item = (&'static str, String)>,
+            impl Fn(&str) -> bool,
+        ),
         resources: RunResources,
     ) -> Result<(), LaunchFailure> {
         let parent: Value = self
