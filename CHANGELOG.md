@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.1](https://github.com/sqlstack-io/dagnet/compare/v0.29.0...v0.29.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* include uv.lock in asset result keys ([#116](https://github.com/sqlstack-io/dagnet/issues/116)) ([e7a98a2](https://github.com/sqlstack-io/dagnet/commit/e7a98a22a49cfb195ebbac470107be20e87082a3))
+
 ## [0.29.0](https://github.com/sqlstack-io/dagnet/compare/v0.28.0...v0.29.0) (2026-12-28)
 
 
