@@ -108,6 +108,125 @@ def test_given_http_when_either_opt_in_is_missing_then_no_browser_code_is_shown(
     assert len(requests) == int(bool(test_case.item))
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="isolated Linux credential file")
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        InvalidCase(
+            "no consent",
+            "http",
+            "plain-HTTP sign-in requires allow_http_login = true in [targets.<name>.control]; outside a project it requires --allow-http-login",
+        ),
+        InvalidCase(
+            "project overrides flag",
+            "http --allow-http-login",
+            "plain-HTTP sign-in requires",
+        ),
+        InvalidCase("secure origin", "https", "not signed in; run dgn login"),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_no_target_consent_when_reading_sensor_events_then_only_https_checks_for_a_session(
+    tmp_path: Path, test_case: InvalidCase
+) -> None:
+    (tmp_path / "dagnet_project.toml").write_text(
+        'default_target = "dev"\n[targets.dev]\n'
+    )
+    scheme, *flags = test_case.item.split()
+    result: subprocess.CompletedProcess[str] = subprocess.run(
+        [
+            Path(sys.executable).with_name("dgn"),
+            "sensor",
+            "try",
+            "orders",
+            "--server",
+            f"{scheme}://127.0.0.1:1",
+            "--location-id",
+            str(uuid4()),
+            *flags,
+        ],
+        cwd=tmp_path,
+        env={"HOME": str(tmp_path)},
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode != 0
+    assert test_case.expected_error in result.stderr
+    assert "Warning: plain HTTP" not in result.stderr
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="isolated Linux credential file")
+@pytest.mark.parametrize(
+    "test_case", [PayloadCase("orders", 2)], ids=lambda case: case.description
+)
+def test_given_target_consent_when_reading_sensor_events_then_each_request_warns_and_signs_in(
+    tmp_path: Path, test_case: PayloadCase
+) -> None:
+    dgn: Path = Path(sys.executable).with_name("dgn")
+    expires = "2099-01-01T00:00:00Z"
+    flow: dict = {"browser_code": f"{uuid4()}.{'a' * 64}", "expires_at": expires}
+    identity: dict = {
+        "session_id": str(uuid4()),
+        "principal_id": str(uuid4()),
+        "expires_at": expires,
+    }
+    session: dict = {"identity": identity, "bearer": "example-session"}
+    events: dict = {
+        "events": [],
+        "function": test_case.description,
+        "timeout_seconds": 5,
+    }
+    sent: list = []
+    with replies(
+        [flow, session, identity, *([events] * test_case.expected_size)],
+        headers=(("dagnet-http-login", "allowed"),),
+        receive=lambda headers: sent.append(headers.get("Authorization")),
+    ) as (endpoint, requests):
+        origin: str = endpoint.removesuffix("/control")
+        (tmp_path / "dagnet_project.toml").write_text(
+            'default_target = "dev"\n[targets.dev]\n[targets.local.control]\nallow_http_login = true\n'
+        )
+        scope: list[str] = ["--server", origin, "--target", "local"]
+        subprocess.run(
+            [dgn, "login", "--no-browser", *scope],
+            cwd=tmp_path,
+            env={"HOME": str(tmp_path)},
+            check=True,
+            timeout=10,
+        )
+        location: str = str(uuid4())
+        for _ in range(test_case.expected_size):
+            result: subprocess.CompletedProcess[str] = subprocess.run(
+                [
+                    dgn,
+                    "sensor",
+                    "try",
+                    test_case.description,
+                    "--location-id",
+                    location,
+                    *scope,
+                ],
+                cwd=tmp_path,
+                env={"HOME": str(tmp_path)},
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            assert result.returncode == 0, result.stderr
+            assert (
+                result.stderr.count(
+                    "Warning: plain HTTP exposes your CLI session to anyone who can read network traffic."
+                )
+                == 1
+            )
+            assert "Warning" not in result.stdout
+        assert len(requests) == 3 + test_case.expected_size
+        assert sent[3:] == ["Session example-session"] * test_case.expected_size
+
+
 @pytest.mark.parametrize(
     "test_case", [PayloadCase("dev", 1)], ids=lambda case: case.description
 )

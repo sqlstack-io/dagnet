@@ -19,16 +19,11 @@ pub fn run_sensor_invocation<E>(
         (Uuid, Option<&E>, u32),
     ) -> Result<Option<SensorFunctionOutcome>, ControlError>,
 ) -> Option<i32> {
-    let SensorHost {
-        program,
-        store,
-        effective_target,
-        trial_events,
-    } = host;
+    let program = host.login.program;
     if text(namespace, "command").as_deref() != Some(SENSOR_COMMAND) {
         return None;
     }
-    let trial = match trial_arguments(namespace, store, effective_target) {
+    let trial = match trial_arguments(namespace, &host) {
         Ok(trial) => trial,
         Err(message) => {
             drop(write_output(&[(
@@ -42,7 +37,7 @@ pub fn run_sensor_invocation<E>(
         Stream::Stderr,
         &format!("Reading sensor {}'s events…\n", trial.sensor),
     )]));
-    let read = match trial_events(&trial) {
+    let read = match (host.trial_events)(&trial) {
         Ok(read) => read,
         Err(message) => {
             drop(write_output(&[(
