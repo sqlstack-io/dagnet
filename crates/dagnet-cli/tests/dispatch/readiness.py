@@ -386,6 +386,12 @@ scheduler_event_days = 30
             status = "failed" if group_case == "warm" else "success"
             assert rows == [("counted_job", status, generation), ("orders_only_job", "success", generation)], (group_case, rows)
             assert seen.read_text().strip() == ("99" if group_case == "intact" else "17")
+            if group_case == "intact":
+                for page in (read("/runs?limit=5"), read(f"/runs/{nightly['run_id']}/family")):
+                    parent = next(r for r in page["runs"] if r["run_id"] == nightly["run_id"])
+                    assert parent["name_generation"] == 1 and not parent.get("queued_generation"), parent
+                    children = [r["name_generation"] for r in page["runs"] if r.get("parent_run_id") == nightly["run_id"]]
+                    assert children == [2, 2], page
             print("PASS grouped checkout", group_case)
             return
         publish_default()
