@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import platform
-from importlib.metadata import version
-
-RESULT_RUNTIME: tuple[str, str, str] = (platform.python_implementation(), platform.python_version(), version("dagnet"))
 CANCEL_GRACE_SECONDS: float = 5.0
 WORKER_THREAD_PREFIX: str = "dagnet-build"
 ABANDONABLE_THREAD_PREFIX: str = "dagnet-item"

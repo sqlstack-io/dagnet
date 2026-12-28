@@ -6,11 +6,11 @@ import json
 from collections.abc import Callable, Mapping
 
 from dagnet.artifacts.classes.blob_store import BlobStore
+from dagnet.artifacts.constants import RESULT_RUNTIME
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.typed_settings import typed_settings
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion, Manifest
-from dagnet.engine.constants import RESULT_RUNTIME
 from dagnet.engine.main.stops_build import stops_build
 from dagnet.provider.classes.provider import Provider
 from dagnet.provider.classes.session import ProviderSession, shared_session
