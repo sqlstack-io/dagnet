@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/sqlstack-io/dagnet/compare/v0.27.1...v0.28.0) (2026-12-28)
+
+
+### Features
+
+* share rerun source access, cancellation fields and run views ([#112](https://github.com/sqlstack-io/dagnet/issues/112)) ([f911ce7](https://github.com/sqlstack-io/dagnet/commit/f911ce7b3531a7e1f834068c07ff96dfb3e37dc5))
+
 ## [0.27.1](https://github.com/sqlstack-io/dagnet/compare/v0.27.0...v0.27.1) (2026-12-28)
 
 
