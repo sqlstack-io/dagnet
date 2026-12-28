@@ -105,7 +105,7 @@ pub(crate) const FORBIDDEN_STATEMENT_PAYLOAD_FIELDS: [&str; 8] = [
     "statement_sql",
 ];
 
-pub(crate) const STRING_PAYLOAD_FIELDS: [&str; 59] = [
+pub(crate) const STRING_PAYLOAD_FIELDS: [&str; 60] = [
     "adapter",
     "attached_column_name",
     "attached_target_kind",
@@ -132,6 +132,7 @@ pub(crate) const STRING_PAYLOAD_FIELDS: [&str; 59] = [
     "executed_sql",
     "execution_error",
     "execution_fingerprint",
+    "failed_resource",
     "hook_name",
     "hook_phase",
     "hook_type",
@@ -719,6 +720,8 @@ pub(crate) const LIFECYCLE_EVENT_CATALOG_V2: [EventDefinition; 25] = [
             "error_message",
             "error_type",
             "exit_code",
+            "failed_count",
+            "failed_resource",
             "signal_number",
         ],
         terminal: true,
@@ -818,6 +821,7 @@ pub(crate) const LIFECYCLE_EVENT_CATALOG_V2: [EventDefinition; 25] = [
             "attempt_number",
             "duration_ms",
             "error_code",
+            "error_message",
             "error_type",
             "plan_action",
             "plan_reason_code",
@@ -1081,6 +1085,7 @@ pub(crate) const LIFECYCLE_EVENT_CATALOG_V2: [EventDefinition; 25] = [
             "batch_size",
             "duration_ms",
             "error_code",
+            "error_message",
             "error_type",
             "intent",
             "job_id",
