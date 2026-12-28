@@ -11,7 +11,7 @@ use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
 use dagnet_server::runs::main::lifecycle::list_runs_in::list_runs_in;
 use dagnet_server::runs::main::lifecycle::queue_members::queue_members;
 use dagnet_server::runs::models::{RunAuthority, RunOutcome, RunReasonCode, UnreadableRun};
-use dagnet_server::runs::types::{RunsListing, WorkerClaim};
+use dagnet_server::runs::types::{RunsListing, TaskProcessClaim};
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query::query;
@@ -106,7 +106,7 @@ pub(crate) async fn queue_fake(store: &ControlStore, requests: &[FakeRequest]) {
     }
 }
 
-/// The scheduler ends a claimed run failed, as when its worker is lost.
+/// The scheduler ends a claimed run failed, as when its task process is lost.
 pub(crate) async fn lose(store: &ControlStore, lease: &SchedulerLease, claim: &FakeClaim) {
     let change = FakeChangeRequest {
         event_id: Uuid::new_v5(&claim.claim_id(), b"test-lost"),
@@ -114,8 +114,8 @@ pub(crate) async fn lose(store: &ControlStore, lease: &SchedulerLease, claim: &F
         claim_id: Some(claim.claim_id()),
         change: FakeChange::Finished {
             outcome: RunOutcome::Failed,
-            reason: "synthetic worker exit".into(),
-            reason_code: Some(RunReasonCode::WorkerLost),
+            reason: "synthetic task process exit".into(),
+            reason_code: Some(RunReasonCode::TaskProcessLost),
             exit_code: None,
         },
     };
@@ -455,7 +455,7 @@ pub(crate) async fn logged_waits(
     .collect()
 }
 
-/// The claim's worker reports one change to its run.
+/// The claim's task process reports one change to its run.
 pub(crate) async fn report(store: &ControlStore, claim: &FakeClaim, change: FakeChange) {
     let request = FakeChangeRequest {
         event_id: Uuid::now_v7(),
@@ -463,11 +463,11 @@ pub(crate) async fn report(store: &ControlStore, claim: &FakeClaim, change: Fake
         claim_id: Some(claim.claim_id()),
         change,
     };
-    let worker = RunAuthority::Worker {
+    let task_process = RunAuthority::TaskProcess {
         run_id: claim.request.run_id,
         claim_id: claim.claim_id(),
     };
-    apply(store, worker, &request).await.expect("report");
+    apply(store, task_process, &request).await.expect("report");
 }
 
 /// Node names as the key set a released claim carries.

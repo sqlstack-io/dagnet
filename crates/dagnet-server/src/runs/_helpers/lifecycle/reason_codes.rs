@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::groups::models::RunStatus;
 use crate::runs::constants::NODES_PER_STATEMENT;
 use crate::runs::constants::RUN_CLAIMED_EVENT;
-use crate::runs::constants::{RUN_TERMINATED_EVENT, WORKER_SIGNALLED_EVENT};
+use crate::runs::constants::{RUN_TERMINATED_EVENT, TASK_PROCESS_SIGNALLED_EVENT};
 use crate::runs::models::{ChangeView, RunKind, RunReasonCode};
 use crate::runs::types::{
     ChangeRequestFields, RunChangeKind, RunHost, RunRecordFields, SchedulerEvent,
@@ -16,7 +16,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
-/// The scheduler's events the listing describes `runs` from, in one read per chunk: the terminal event of each that ended without succeeding, each group member's claim, the version skips each group run's members recorded, and the signals that stopped the worker of each asked to cancel; a payload this release can't decode is left out.
+/// The scheduler's events the listing describes `runs` from, in one read per chunk: the terminal event of each that ended without succeeding, each group member's claim, the version skips each group run's members recorded, and the signals that stopped the task process of each asked to cancel; a payload this release can't decode is left out.
 pub(crate) async fn scheduler_events<H: RunHost, R: RunRecordFields>(
     mut transaction: ControlTransaction,
     runs: &[R],
@@ -50,7 +50,7 @@ pub(crate) async fn scheduler_events<H: RunHost, R: RunRecordFields>(
                 RUN_TERMINATED_EVENT,
                 RUN_CLAIMED_EVENT,
                 H::VERSION_SKIPPED_EVENT,
-                WORKER_SIGNALLED_EVENT,
+                TASK_PROCESS_SIGNALLED_EVENT,
             ]
             .into_iter()
             .map(|event| Parameter::Text(event.into()))
@@ -77,7 +77,7 @@ pub(crate) async fn scheduler_events<H: RunHost, R: RunRecordFields>(
     Ok((transaction, events))
 }
 
-/// Set `reason_code` on each run that ended without succeeding, and the help its worker sent on the failure `failure_causes` set, from its terminal event among `events`; one this release can't read leaves that run without either, so it never fails the listing. A blocked member's worker reported it failed, but the server holds it as held back by another member, so it reads that way.
+/// Set `reason_code` on each run that ended without succeeding, and the help its task process sent on the failure `failure_causes` set, from its terminal event among `events`; one this release can't read leaves that run without either, so it never fails the listing. A blocked member's task process reported it failed, but the server holds it as held back by another member, so it reads that way.
 pub(crate) fn reason_codes<Q, R>(runs: &mut [R], events: &[SchedulerEvent])
 where
     Q: ChangeRequestFields + serde::de::DeserializeOwned,

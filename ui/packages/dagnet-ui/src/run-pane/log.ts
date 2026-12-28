@@ -30,7 +30,7 @@ export type LogLine<N extends RunNode = RunNode> = {
 	stream: 'stdout' | 'stderr' | null;
 	/** Shown even with printed output hidden: a failing run's last printed block, which ends with its failures. */
 	pinned: boolean;
-	/** A run-level fact that the run lost its worker: unlike the run's summary lines, an error the Errors filter shows. */
+	/** A run-level fact that the run lost its task process: unlike the run's summary lines, an error the Errors filter shows. */
 	loss?: true;
 	/** A short tag in plain words (built, failed, skipped, queued, ready, finished) and its colour; `repeats` when the text already says it. */
 	tag?: { text: string; tone: string; repeats?: boolean };
@@ -110,7 +110,7 @@ export type LogPart<E extends LogEvent = LogEvent, N extends RunNode = RunNode, 
 	events: Cursor<E>;
 	logs: Cursor<E>;
 	output: Cursor<OutputLine>;
-	/** When the run's worker was launched, for how long it took to become ready. */
+	/** When the run's task process was launched, for how long it took to become ready. */
 	launched: number | undefined;
 	/** When the run's earliest event or log happened, which orders the parts. */
 	first: string | undefined;
@@ -198,7 +198,7 @@ export type RunLogHost<E extends LogEvent, N extends RunNode, L extends LogLine<
 	/** What the app's lines hold beyond a `LogLine`, as a printed line holds it. */
 	printed: Omit<L, keyof LogLine>;
 	/**
-	 * An event as a line. `loadMs` is how long the worker took to become ready, for its ready event; its run's
+	 * An event as a line. `loadMs` is how long the task process took to become ready, for its ready event; its run's
 	 * `failure` is why the run failed outside any node, for its failed command's line.
 	 */
 	lineOf(e: E, loadMs?: number, failure?: RunFailure | null): L;
@@ -293,7 +293,7 @@ export function runLog<E extends LogEvent, N extends RunNode, L extends LogLine<
 				dirty.add(p);
 			}
 			if (part.first === undefined || e.occurredAt < part.first) part.first = e.occurredAt;
-			// The worker's first launch by time; it is stored before the worker starts, so before its ready event.
+			// The task process's first launch by time; it is stored before the task process starts, so before its ready event.
 			if (e.type === 'launched') part.launched = Math.min(part.launched ?? Infinity, Date.parse(e.occurredAt));
 			// Run-level events, and a node's `ctx.log` lines, which keep their own rows.
 			// A step's start only names it on the Preparing line while it runs; its finished event is its line.

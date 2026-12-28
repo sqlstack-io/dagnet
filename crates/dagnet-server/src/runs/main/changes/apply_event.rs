@@ -68,7 +68,7 @@ pub async fn apply_event(
         .await?;
         if !group.is_empty() {
             return Err(ControlError::Invalid(
-                "a job group run has no worker to force; force the cancel of a member instead"
+                "a job group run has no task process to force; force the cancel of a member instead"
                     .into(),
             ));
         }

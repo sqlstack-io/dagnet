@@ -1,7 +1,7 @@
 use crate::api::main::transport::_context_of::context_of;
 use crate::api::main::transport::_private_cache_control::private_cache_control;
 use crate::api::models::DevelopmentScope;
-use crate::api::types::WorkerTokenRead;
+use crate::api::types::TaskProcessTokenRead;
 use crate::api::{
     _helpers::machine::unauthorized::unauthorized,
     _helpers::machine::{
@@ -20,13 +20,13 @@ use dagnet_auth::credentials::models::{CredentialScope, TokenIdentity};
 use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;
 /// Authenticate a machine bearer and refuse one on another release; a location's refusal is audited, and a failed audit write never replaces the refusal it reads.
-pub(in crate::api) async fn authenticate<W: WorkerTokenRead>(
+pub(in crate::api) async fn authenticate<W: TaskProcessTokenRead>(
     State((store, host)): State<(ControlStore, MachineRelease)>,
     mut request: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
     let development = request.extensions().get::<DevelopmentScope>().cloned();
-    let worker_report = request
+    let task_process_report = request
         .extensions()
         .get::<axum::extract::MatchedPath>()
         .is_some_and(|path| {
@@ -39,7 +39,7 @@ pub(in crate::api) async fn authenticate<W: WorkerTokenRead>(
         Ok(token) => match request
             .extensions()
             .get::<W>()
-            .filter(|_| worker_report)
+            .filter(|_| task_process_report)
             .cloned()
         {
             Some(handle) => handle.authenticate(token).await?,

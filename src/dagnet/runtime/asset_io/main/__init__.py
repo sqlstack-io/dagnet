@@ -1,1 +1,1 @@
-"""Worker entry points for artifact exchange."""
+"""Task process entry points for artifact exchange."""

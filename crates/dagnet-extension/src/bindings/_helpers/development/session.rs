@@ -35,11 +35,11 @@ use dagnet_server::{
         main::probe_control_database::probe_control_database,
         models::{Liveness, ServerHealth},
     },
-    launchers::models::{Launchers, LocalLauncher, Workers},
     process::main::application::application,
+    sandbox_workers::models::{LocalSandboxWorker, SandboxWorkers, TaskProcesses},
     scheduler::{
         main::run_scheduler::run_scheduler,
-        models::{AssetScheduler, AssetWorker, SchedulerState},
+        models::{AssetScheduler, AssetTaskProcess, SchedulerState},
     },
 };
 use dagnet_store::{
@@ -141,20 +141,20 @@ pub(super) async fn serve(
     tokio::select! {result=compile()=>result?,reason=switch.requested()=>return Ok(DevEnd::Stopped(reason))}
     let url = format!("http://{endpoint}");
     if schedule {
-        let launcher = LocalLauncher {
+        let sandbox_worker = LocalSandboxWorker {
             location: name.into_owned(),
             location_id,
             target,
             server_url: url.clone(),
-            max_workers: std::num::NonZeroUsize::MIN,
+            max_task_processes: std::num::NonZeroUsize::MIN,
             project_dir: root.clone(),
             executable,
             pool_caps: Default::default(),
             written: vec![],
         };
-        let workers = Workers::<AssetWorker>::new(
-            Launchers {
-                local: vec![launcher],
+        let task_processes = TaskProcesses::<AssetTaskProcess>::new(
+            SandboxWorkers {
+                local: vec![sandbox_worker],
                 docker: vec![],
             },
             "DAGNET_CONTROL_DATABASE_URL".into(),
@@ -164,7 +164,7 @@ pub(super) async fn serve(
         let control = store.clone();
         let shutdown = signal.clone();
         roles.spawn(Some("scheduler"), async move {
-            run_scheduler::<AssetScheduler>(&control, state, shutdown, workers).await
+            run_scheduler::<AssetScheduler>(&control, state, shutdown, task_processes).await
         });
         finish(DevStep::Scheduler, String::new());
     }

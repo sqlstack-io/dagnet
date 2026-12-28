@@ -1,4 +1,4 @@
-//! Find the finished copy a worker for an older snapshot starts from.
+//! Find the finished copy a task process for an older snapshot starts from.
 
 use std::path::{Path, PathBuf};
 

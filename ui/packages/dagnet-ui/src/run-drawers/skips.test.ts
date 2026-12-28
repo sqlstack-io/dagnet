@@ -23,16 +23,16 @@ describe('why a node was skipped', () => {
 		const first = node('asset:raw', 'failed', { runId: 'load1' });
 		const retry = node('asset:raw', 'not_run', { runId: 'load2' });
 		const skip = node('asset:stg', 'skipped', { runId: 'stage', skippedBecauseOf: { nodeKey: 'asset:raw', runId: 'load2', jobKey: 'load_job' } });
-		const runs = [{ id: 'load2', statusReason: 'worker stopped' }] as Run[];
+		const runs = [{ id: 'load2', statusReason: 'task process stopped' }] as Run[];
 		const said = (all: RunNode[]) => skipCauses(all, [{ from: 'asset:raw', to: 'asset:stg' }], runs)(skip);
 		expect([said([retry, first, skip]), said([first, retry, skip])]).toEqual(['skipped: raw did not run in load_job', 'skipped: raw did not run in load_job']);
-		expect(skipCauses([retry], [], runs)(retry)).toBe('not run: worker stopped');
+		expect(skipCauses([retry], [], runs)(retry)).toBe('not run: task process stopped');
 	});
 
-	it("says a node of an attempt that failed before building didn't run because of that failure, not the worker's end line", () => {
+	it("says a node of an attempt that failed before building didn't run because of that failure, not the task process's end line", () => {
 		const retry = node('asset:stg', 'not_run', { runId: 'load2' });
-		const stopped = 'worker stopped; physical exit or absence confirmed';
-		const runs = [{ id: 'load2', memberAttempt: 2, statusReason: stopped, failure: { phase: 'worker_start', code: 'AssetDiscoveryError', message: stopped, help: null } }] as Run[];
+		const stopped = 'task process stopped; physical exit or absence confirmed';
+		const runs = [{ id: 'load2', memberAttempt: 2, statusReason: stopped, failure: { phase: 'task_process_start', code: 'AssetDiscoveryError', message: stopped, help: null } }] as Run[];
 		expect(skipCauses([retry], [], runs)(retry)).toBe("not run: attempt 2 couldn't start: AssetDiscoveryError");
 	});
 

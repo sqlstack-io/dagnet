@@ -11,7 +11,7 @@ use dagnet_store::store::models::Parameter;
 use dagnet_store::store::models::TransactionMode;
 use dagnet_store::store::models::{ControlStore, ControlTransaction};
 
-/// Refresh the authenticated worker's claim at the first attempt's database time and return the open transaction and cancellation state.
+/// Refresh the authenticated task process's claim at the first attempt's database time and return the open transaction and cancellation state.
 pub async fn refresh_claim(
     (store, reads): (&ControlStore, &ControlStore),
     (run_id, claim_id): (Uuid, Uuid),

@@ -9,7 +9,7 @@ if TYPE_CHECKING:
 
 
 class PlatformEventKind(StrEnum):
-    """Launch failures include response errors and do not prove worker absence."""
+    """Launch failures include response errors and do not prove task process absence."""
 
     HEARTBEAT = "heartbeat"
     SCHEDULER_NO_LEADER = "scheduler_no_leader"

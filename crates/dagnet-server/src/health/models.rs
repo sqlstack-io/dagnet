@@ -36,8 +36,8 @@ pub enum HealthComponent {
     Location,
     /// The server forwarding platform or security audit events to a webhook.
     EventForwarding,
-    /// The scheduler's worker launcher, such as the Docker or Podman API it starts workers through.
-    Launcher,
+    /// The scheduler's sandbox worker, such as the Docker or Podman API it starts task processes through.
+    SandboxWorker,
 }
 
 /// How a component, or the server as a whole, stands.
@@ -94,8 +94,8 @@ pub(crate) struct HealthState {
     pub(crate) locations: BTreeMap<Uuid, SeenLocation>,
     /// Each webhook this server forwards events to, by its name.
     pub(crate) forwarding: BTreeMap<String, ComponentState>,
-    /// `None` when this server's scheduler launches no workers.
-    pub(crate) launcher: Option<ComponentState>,
+    /// `None` when this server's scheduler launches no task processes.
+    pub(crate) sandbox_worker: Option<ComponentState>,
     /// What refused the probe's own connection after the pool's wait ran out with room to spare; cleared once the database answers.
     pub(crate) pool_wait_cause: Option<ControlCause>,
 }
@@ -401,22 +401,22 @@ impl ServerHealth {
             });
     }
 
-    /// This server's scheduler launches workers, so the report shows its launcher.
-    pub fn track_launcher(&self) {
-        self.state().launcher.get_or_insert_default();
+    /// This server's scheduler launches task processes, so the report shows its sandbox worker.
+    pub fn track_sandbox_worker(&self) {
+        self.state().sandbox_worker.get_or_insert_default();
     }
 
-    /// The worker launcher answered every request of the scheduler cycle at `at`.
-    pub fn launcher_succeeded(&self, at: DateTime<Utc>) {
-        if let Some(launcher) = self.state().launcher.as_mut() {
-            launcher.succeed(at);
+    /// The sandbox worker answered every request of the scheduler cycle at `at`.
+    pub fn sandbox_worker_succeeded(&self, at: DateTime<Utc>) {
+        if let Some(sandbox_worker) = self.state().sandbox_worker.as_mut() {
+            sandbox_worker.succeed(at);
         }
     }
 
-    /// A worker launcher request failed at `at`, because of `reason`; the scheduler retries it.
-    pub fn launcher_failed(&self, reason: &str, at: DateTime<Utc>) {
+    /// A sandbox worker request failed at `at`, because of `reason`; the scheduler retries it.
+    pub fn sandbox_worker_failed(&self, reason: &str, at: DateTime<Utc>) {
         self.state()
-            .launcher
+            .sandbox_worker
             .get_or_insert_default()
             .fail(ComponentFailure {
                 at,
@@ -648,7 +648,7 @@ impl crate::health::types::ControlProbe for Liveness {
         crate::health::main::diagnose_pool_wait::diagnose_pool_wait(&self.store, health).await;
     }
 }
-impl crate::api::types::WorkerTokenRead for Liveness {
+impl crate::api::types::TaskProcessTokenRead for Liveness {
     async fn authenticate(
         &self,
         token: &str,

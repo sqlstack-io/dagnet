@@ -50,7 +50,7 @@ export const runStatusHelp: Record<RunStatus, string> = {
 	queued: 'Waiting for its turn (queued)',
 	launched: 'The container was started and hasn’t reported in yet (launched)',
 	running: 'Running (running)',
-	unresponsive: 'The server has stopped hearing from the run’s worker; the run carries on if it comes back and fails if the worker is gone (unresponsive)',
+	unresponsive: 'The server has stopped hearing from the run’s task process; the run carries on if it comes back and fails if the task process is gone (unresponsive)',
 	success: 'Every node succeeded (success)',
 	warn: 'Finished; some checks warned (warn)',
 	failed: 'Failed (failed)',

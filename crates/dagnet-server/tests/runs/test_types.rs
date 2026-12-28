@@ -3,9 +3,9 @@ use dagnet_server::declarations::models::PoolSlots;
 use dagnet_server::groups::models::{JobGroupDefinition, RunStatus};
 use dagnet_server::lost_runs::models::ConfirmedFrom;
 use dagnet_server::runs::models::{
-    NodeOutcome, NodeWait, RunOutcome, RunReasonCode, RunRetry, StaleRead, WorkerStop,
+    NodeOutcome, NodeWait, RunOutcome, RunReasonCode, RunRetry, StaleRead, TaskProcessStop,
 };
-use dagnet_server::worker::models::WorkerSignal;
+use dagnet_server::task_process::models::TaskProcessSignal;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
@@ -70,7 +70,7 @@ pub(crate) struct FakeRequest {
     pub(crate) origin: Option<dagnet_server::runs::models::RunOrigin>,
 }
 
-/// The changes the core itself makes, and the ones a worker reports in these tests.
+/// The changes the core itself makes, and the ones a task process reports in these tests.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum FakeChange {
@@ -118,12 +118,12 @@ pub(crate) enum FakeChange {
         from: ConfirmedFrom,
         node_keys: BTreeSet<String>,
     },
-    /// The scheduler's mark that the run's worker is gone.
-    WorkerLost {
-        worker_id: Uuid,
+    /// The scheduler's mark that the run's task process is gone.
+    TaskProcessLost {
+        task_process_id: Uuid,
         exit_code: Option<i64>,
     },
-    /// The warehouse user the run's worker connected as.
+    /// The warehouse user the run's task process connected as.
     WarehouseUser {
         user: String,
     },
@@ -138,8 +138,8 @@ pub(crate) enum FakeChange {
     ClaimsReleased {
         node_keys: BTreeSet<String>,
     },
-    WorkerSignalled {
-        signal: WorkerSignal,
+    TaskProcessSignalled {
+        signal: TaskProcessSignal,
         at: chrono::DateTime<chrono::Utc>,
         grace_seconds: u32,
     },
@@ -147,7 +147,7 @@ pub(crate) enum FakeChange {
         outcome: RunOutcome,
         reason: String,
         reason_code: Option<RunReasonCode>,
-        /// The worker's exit code, when the server ended the run after it exited.
+        /// The task process's exit code, when the server ended the run after it exited.
         #[serde(default)]
         exit_code: Option<i64>,
     },
@@ -178,9 +178,9 @@ pub(crate) struct FakeRecord {
     pub(crate) last_event_storage_id: i64,
     /// The run's frozen request; a row whose request no release reads is listed as unreadable.
     pub(crate) request_json: FakeRequest,
-    /// How the server stopped the run's worker, as listings describe it.
+    /// How the server stopped the run's task process, as listings describe it.
     #[serde(skip)]
-    pub(crate) worker_stop: Option<WorkerStop>,
+    pub(crate) task_process_stop: Option<TaskProcessStop>,
     /// The held nodes the run waits for, as listings describe them.
     #[serde(skip)]
     pub(crate) waiting_for: Vec<NodeWait>,
@@ -256,7 +256,7 @@ pub(crate) struct AtomicReportsTestCase {
     pub(crate) expected_status: &'static str,
 }
 
-pub(crate) struct WorkerStopTestCase {
+pub(crate) struct TaskProcessStopTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: crate::store_test_types::Backend,
     pub(crate) expected_stop: serde_json::Value,
@@ -311,7 +311,7 @@ pub(crate) struct WaitEventsTestCase {
     pub(crate) expected_holder: Option<u128>,
 }
 
-/// How a run that started `orders` ends: the changes its worker reports, then those the scheduler records under fixed keys.
+/// How a run that started `orders` ends: the changes its task process reports, then those the scheduler records under fixed keys.
 pub(crate) type LostRunEnding =
     fn(&FakeClaim) -> (Vec<FakeChange>, Vec<(&'static str, FakeChange)>);
 

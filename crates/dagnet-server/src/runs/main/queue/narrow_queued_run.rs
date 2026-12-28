@@ -5,7 +5,7 @@ use dagnet_store::store::models::{ControlTransaction, Parameter};
 use crate::runs::main::queue::rewrite_queued_request::rewrite_queued_request;
 use crate::runs::models::QueuedRun;
 use std::collections::BTreeSet;
-/// A queued run no worker has claimed no longer selects `removed`: its row takes the new request and their pending nodes go. Whether it was still unclaimed.
+/// A queued run no task process has claimed no longer selects `removed`: its row takes the new request and their pending nodes go. Whether it was still unclaimed.
 pub async fn narrow_queued_run(
     transaction: ControlTransaction,
     request: QueuedRun<'_>,

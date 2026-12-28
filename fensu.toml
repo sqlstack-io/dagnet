@@ -114,7 +114,7 @@ reason = "Issued credentials and handoffs implement Debug manually to redact bea
 rule = "FPRSH011"
 path = "crates/dagnet-api/src/api/_helpers/plain_http.rs"
 symbols = ["warn_plain_http"]
-reason = "Locations, workers and remote publication share this client; it warns once per process on stderr, before any request, when a bearer token would travel over plain HTTP to a non-loopback host."
+reason = "Locations, task processes and remote publication share this client; it warns once per process on stderr, before any request, when a bearer token would travel over plain HTTP to a non-loopback host."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"
@@ -350,12 +350,12 @@ forbidden_packages = [
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL302"
 path = "crates/dagnet-process/Cargo.toml"
-reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a task process claim; each call has an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH012"
 path = "crates/dagnet-process/src/lib.rs"
-reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a task process claim; each call has an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH002"
@@ -375,12 +375,12 @@ reason = "The workspace allows unsafe code only in dagnet-process; giving a prom
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH013"
 path = "crates/dagnet-process/src/ownership/_helpers/macos.rs"
-reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a task process claim; each call has an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH002"
 path = "crates/dagnet-process/src/ownership/_helpers/macos.rs"
-reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a task process claim; each call has an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH013"
@@ -395,12 +395,12 @@ reason = "The workspace allows unsafe code only in dagnet-process; Windows repor
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH013"
 path = "crates/dagnet-process/src/ownership/_helpers/windows.rs"
-reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a task process claim; each call has an item-level allow and a SAFETY comment."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH002"
 path = "crates/dagnet-process/src/ownership/_helpers/windows.rs"
-reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a worker claim; each call has an item-level allow and a SAFETY comment."
+reason = "The workspace allows unsafe code only in dagnet-process, for the platform calls that prove which process owns a task process claim; each call has an item-level allow and a SAFETY comment."
 
 [targets.rust.rule_options.FPRSL304]
 crate_names = [
@@ -418,7 +418,7 @@ crate_names = [
     "dagnet-auth",
     "dagnet-control",
     "dagnet-api",
-    "dagnet-worker",
+    "dagnet-task-process",
     "dagnet-server",
     "dagnet-selector-syntax",
     "dagnet-smoke",
@@ -618,9 +618,9 @@ paths = [
     "crates/dagnet-cli/src/snapshot_files/main/prune_snapshot_files.rs",
     "crates/dagnet-cli/src/snapshot_files/main/snapshot_copy.rs",
     "crates/dagnet-cli/src/snapshot_files/main/write_snapshot_files.rs",
-    "crates/dagnet-cli/src/workers/main/exit_code.rs",
-    "crates/dagnet-cli/src/workers/main/exited.rs",
-    "crates/dagnet-cli/src/workers/main/unreported_exit.rs",
+    "crates/dagnet-cli/src/task_processes/main/exit_code.rs",
+    "crates/dagnet-cli/src/task_processes/main/exited.rs",
+    "crates/dagnet-cli/src/task_processes/main/unreported_exit.rs",
     "crates/dagnet-commands/src/admin/main/name_or_id.rs",
     "crates/dagnet-commands/src/argv/main/normalize_selection.rs",
     "crates/dagnet-commands/src/argv/main/parse_arguments.rs",
@@ -786,11 +786,11 @@ paths = [
     "crates/dagnet-planner/src/plan/main/propagate_invalidation.rs",
     "crates/dagnet-planner/src/plan/main/selector_closure.rs",
     "crates/dagnet-process/src/allocator/main/limit_server_arenas.rs",
-    "crates/dagnet-process/src/ownership/main/prepare_worker.rs",
-    "crates/dagnet-process/src/ownership/main/recover_worker.rs",
-    "crates/dagnet-process/src/ownership/main/start_worker.rs",
-    "crates/dagnet-process/src/ownership/main/stop_worker.rs",
-    "crates/dagnet-process/src/ownership/main/worker_exited.rs",
+    "crates/dagnet-process/src/ownership/main/prepare_task_process.rs",
+    "crates/dagnet-process/src/ownership/main/recover_task_process.rs",
+    "crates/dagnet-process/src/ownership/main/start_task_process.rs",
+    "crates/dagnet-process/src/ownership/main/stop_task_process.rs",
+    "crates/dagnet-process/src/ownership/main/task_process_exited.rs",
     "crates/dagnet-process/src/terminal/main/controlling_terminal.rs",
     "crates/dagnet-project/src/debug_report/main/debug_config_files.rs",
     "crates/dagnet-project/src/debug_report/main/debug_provider_lines.rs",
@@ -814,7 +814,7 @@ paths = [
     "crates/dagnet-server/src/api/main/machine/require_location.rs",
     "crates/dagnet-server/src/api/main/machine/require_reports.rs",
     "crates/dagnet-server/src/api/main/machine/require_resource.rs",
-    "crates/dagnet-server/src/api/main/machine/require_worker.rs",
+    "crates/dagnet-server/src/api/main/machine/require_task_process.rs",
     "crates/dagnet-server/src/api/main/machine/work_complete.rs",
     "crates/dagnet-server/src/api/main/machine/work_poll.rs",
     "crates/dagnet-server/src/api/main/machine/work_result.rs",
@@ -854,8 +854,8 @@ paths = [
     "crates/dagnet-server/src/health/main/running_schedules.rs",
     "crates/dagnet-server/src/health/main/scan_health_pages.rs",
     "crates/dagnet-server/src/health/main/store_bytes.rs",
-    "crates/dagnet-server/src/launchers/main/check_executable_releases.rs",
-    "crates/dagnet-server/src/launchers/main/terminate_child.rs",
+    "crates/dagnet-server/src/sandbox_workers/main/check_executable_releases.rs",
+    "crates/dagnet-server/src/sandbox_workers/main/terminate_child.rs",
     "crates/dagnet-server/src/location_health/main/current_instance.rs",
     "crates/dagnet-server/src/platform/main/maintenance/drain.rs",
     "crates/dagnet-server/src/platform/main/maintenance/location_heartbeat.rs",
@@ -945,10 +945,10 @@ paths = [
     "crates/dagnet-server/src/sensors/main/reset_sensor_cursor.rs",
     "crates/dagnet-server/src/sensors/main/resume_sensor.rs",
     "crates/dagnet-server/src/sensors/main/sensor_choice_needed.rs",
-    "crates/dagnet-server/src/worker/main/connect_worker.rs",
-    "crates/dagnet-server/src/worker/main/lost_control_grace.rs",
-    "crates/dagnet-server/src/worker/main/parse_max_cancel_grace.rs",
-    "crates/dagnet-server/src/worker/main/start_heartbeat.rs",
+    "crates/dagnet-server/src/task_process/main/connect_task_process.rs",
+    "crates/dagnet-server/src/task_process/main/lost_control_grace.rs",
+    "crates/dagnet-server/src/task_process/main/parse_max_cancel_grace.rs",
+    "crates/dagnet-server/src/task_process/main/start_heartbeat.rs",
     "crates/dagnet-store/src/causes/main/control_target.rs",
     "crates/dagnet-store/src/causes/main/log_cause.rs",
     "crates/dagnet-store/src/causes/main/log_read_timeout.rs",
@@ -974,9 +974,9 @@ paths = [
     "crates/dagnet-store/src/writer_summary/main/log_long_writer_hold.rs",
     "crates/dagnet-store/src/writer_summary/main/writer_summaries.rs",
     "crates/dagnet-store/src/writer_summary/main/writer_summary.rs",
-    "crates/dagnet-worker/src/worker/main/retry_through_outage.rs",
-    "crates/dagnet-worker/src/worker/main/send_changes.rs",
-    "crates/dagnet-worker/src/worker/main/spoken.rs",
+    "crates/dagnet-task-process/src/task_process/main/retry_through_outage.rs",
+    "crates/dagnet-task-process/src/task_process/main/send_changes.rs",
+    "crates/dagnet-task-process/src/task_process/main/spoken.rs",
 ]
 
 [[targets.rust.rule_ignores]]
@@ -1088,9 +1088,9 @@ reason = "The server's operator reads sign-in misconfiguration on stderr: once e
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS130"
-path = "crates/dagnet-server/src/run_output/_helpers/worker/upload.rs"
+path = "crates/dagnet-server/src/run_output/_helpers/task_process/upload.rs"
 symbols = ["attached"]
-reason = "A worker process runs one run, and the bytes it prints reach the uploader through the process-wide output capture, which has no handle to the worker; the uploader is attached once when the run starts and taken once when it finishes."
+reason = "A task process runs one run, and the bytes it prints reach the uploader through the process-wide output capture, which has no handle to the task process; the uploader is attached once when the run starts and taken once when it finishes."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS201"

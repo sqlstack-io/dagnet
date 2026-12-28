@@ -10,7 +10,7 @@ const LISTED_RUNS: u128 = 200;
 fn given_many_events_and_claims_when_listing_runs_invocations_then_each_run_costs_one_claim_lookup()
 {
     let test_cases = [RunsInvocationsTestCase {
-        description: "claimed runs name their worker, unclaimed ones only their scheduler",
+        description: "claimed runs name their task process, unclaimed ones only their scheduler",
         heavy_store: (1_000, 50_000),
         expected_namespaces: vec![
             (0, vec!["scheduler/{run}", "worker/{claim}"]),

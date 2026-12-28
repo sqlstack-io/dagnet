@@ -1,7 +1,7 @@
-//! While a worker runs, its report says each preparation step and each node's start and finish, one JSON line each, before the final outcomes. Its contents are untrusted: a line that breaks the rules stops the reading and fails the run.
+//! While a task process runs, its report says each preparation step and each node's start and finish, one JSON line each, before the final outcomes. Its contents are untrusted: a line that breaks the rules stops the reading and fails the run.
 use crate::runs::models::RunOutcome;
 use crate::scheduler::_helpers::asset::events::append;
-use crate::scheduler::models::{AssetClaim, AssetWorker, ToldSoFar};
+use crate::scheduler::models::{AssetClaim, AssetTaskProcess, ToldSoFar};
 use dagnet_control::scheduler::{main::check_lease::check_lease, models::SchedulerLease};
 use dagnet_store::store::{
     errors::ControlError,
@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 /// The most bytes one poll reads of a report.
 const READ_PER_POLL: u64 = 256 * 1024;
-/// The preparation steps a worker reports before its first node, in the order it takes them.
+/// The preparation steps a task process reports before its first node, in the order it takes them.
 pub(super) const STEPS: [&str; 3] = ["fetched", "prepared_environment", "planned"];
 /// The longest a reported step may have taken: a day.
 const LONGEST_STEP_MS: u64 = 86_400_000;
@@ -62,7 +62,7 @@ fn reported_status(status: &serde_json::Value) -> Result<RunOutcome, &'static st
             | RunOutcome::Failed
             | RunOutcome::Skipped),
         ) => Ok(status),
-        Ok(_) | Err(_) => Err("Invalid worker report status"),
+        Ok(_) | Err(_) => Err("Invalid task process report status"),
     }
 }
 
@@ -73,17 +73,17 @@ pub(super) fn told_line(
     seen: &ToldSoFar,
 ) -> Result<Told, &'static str> {
     if line.len() > longest_line(selection) {
-        return Err("Worker report line too long");
+        return Err("Task process report line too long");
     }
     let value: serde_json::Map<String, serde_json::Value> =
-        serde_json::from_slice(line).map_err(|_| "Invalid worker report line")?;
+        serde_json::from_slice(line).map_err(|_| "Invalid task process report line")?;
     let key = |field: &str| {
         value
             .get(field)
             .and_then(serde_json::Value::as_str)
             .filter(|key| selection.contains(*key))
             .map(str::to_owned)
-            .ok_or("Worker report names a node outside the selection")
+            .ok_or("Task process report names a node outside the selection")
     };
     let step = |field: &str| {
         value
@@ -91,7 +91,7 @@ pub(super) fn told_line(
             .and_then(serde_json::Value::as_str)
             .filter(|step| STEPS.contains(step))
             .map(str::to_owned)
-            .ok_or("Worker report names an unknown preparation step")
+            .ok_or("Task process report names an unknown preparation step")
     };
     let only = |fields: &[&str]| {
         value.len() == fields.len() && fields.iter().all(|field| value.contains_key(*field))
@@ -105,31 +105,31 @@ pub(super) fn told_line(
             .get("ms")
             .and_then(serde_json::Value::as_u64)
             .filter(|ms| *ms <= LONGEST_STEP_MS)
-            .ok_or("Invalid worker report step duration")?;
+            .ok_or("Invalid task process report step duration")?;
         Told::Step(step("step")?, ms)
     } else if only(&["finished", "status"]) {
         Told::Finished(key("finished")?, reported_status(&value["status"])?)
     } else {
-        return Err("Invalid worker report line");
+        return Err("Invalid task process report line");
     };
     match &told {
         Told::Started(key) if seen.started.contains(key) || seen.finished.contains_key(key) => {
-            Err("Worker report starts a node twice")
+            Err("Task process report starts a node twice")
         }
         Told::Finished(key, _) if seen.finished.contains_key(key) => {
-            Err("Worker report finishes a node twice")
+            Err("Task process report finishes a node twice")
         }
         Told::StepStarted(step) if seen.steps_started.contains(step) => {
-            Err("Worker report starts a step twice")
+            Err("Task process report starts a step twice")
         }
         Told::Step(step, _) if seen.steps_done.contains(step) => {
-            Err("Worker report ends a step twice")
+            Err("Task process report ends a step twice")
         }
         _ => Ok(told),
     }
 }
 
-impl AssetWorker {
+impl AssetTaskProcess {
     /// The report's whole lines past what was read, and where they end; the outcomes come last with no line end, so they are never told here, and a broken line ends the reading for good.
     fn unread(&mut self) -> (Vec<Told>, u64) {
         let (Some(report), None) = (self.report.as_mut(), self.told.broken) else {
@@ -193,7 +193,7 @@ impl AssetClaim {
             begin(store, TransactionMode::Write).await?,
             lease,
             LeaseStep {
-                name: "recording a worker's node progress",
+                name: "recording a task process's node progress",
                 run_id: Some(run),
             },
         )
@@ -256,7 +256,7 @@ impl AssetClaim {
     }
 }
 
-/// A new report file for a worker's child to write and the server to read while it does; the child's writes land at the end, wherever the server's reads leave the position they share.
+/// A new report file for a task process's child to write and the server to read while it does; the child's writes land at the end, wherever the server's reads leave the position they share.
 pub(crate) fn report_file() -> std::io::Result<std::fs::File> {
     Ok(tempfile::Builder::new()
         .append(true)
@@ -265,13 +265,14 @@ pub(crate) fn report_file() -> std::io::Result<std::fs::File> {
 }
 
 #[cfg(feature = "test-support")]
-impl AssetWorker {
-    /// A worker of `claim` with a new report and no child to supervise, and the handle its child would write the report with.
+impl AssetTaskProcess {
+    /// A task process of `claim` with a new report and no child to supervise, and the handle its child would write the report with.
     pub fn with_report(claim: AssetClaim) -> std::io::Result<(Self, std::fs::File)> {
         let report = report_file()?;
         let child = report.try_clone()?;
-        let mut worker = <Self as crate::launchers::types::SupervisedWorker>::pending(claim);
-        worker.report = Some(report);
-        Ok((worker, child))
+        let mut task_process =
+            <Self as crate::sandbox_workers::types::SupervisedTaskProcess>::pending(claim);
+        task_process.report = Some(report);
+        Ok((task_process, child))
     }
 }

@@ -1,4 +1,4 @@
-//! Finished runs of a location target, the worker invocations stored under their claims, and the scheduler's decisions about them.
+//! Finished runs of a location target, the task process invocations stored under their claims, and the scheduler's decisions about them.
 
 use std::collections::BTreeMap;
 
@@ -104,19 +104,19 @@ fn ended_run(run: &Row) -> Result<(Uuid, DateTime<Utc>), ControlError> {
 }
 
 /// Each run's `worker/<claim>` namespaces, with the run and when it ended, in run order.
-pub(crate) fn worker_claims(
+pub(crate) fn task_process_claims(
     ended: &[(Uuid, DateTime<Utc>)],
     namespaces: &BTreeMap<Uuid, Vec<String>>,
 ) -> Vec<(String, Uuid, DateTime<Utc>)> {
-    let mut workers: Vec<(String, Uuid, DateTime<Utc>)> = Vec::new();
+    let mut task_processes: Vec<(String, Uuid, DateTime<Utc>)> = Vec::new();
     for (run_id, ended_at) in ended {
         for namespace in namespaces.get(run_id).into_iter().flatten() {
             if namespace.starts_with("worker/") {
-                workers.push((namespace.clone(), *run_id, *ended_at));
+                task_processes.push((namespace.clone(), *run_id, *ended_at));
             }
         }
     }
-    workers
+    task_processes
 }
 
 /// Each run's `scheduler/<run>` invocation that recorded a decision its location delivers, a bounded number of runs per statement; one decision row each, through the delivered decisions' index, however many events the run recorded.
@@ -159,11 +159,11 @@ fn decisions_query(postgres: bool) -> String {
 /// The invocations stored under the claims, a bounded number of claims per statement.
 pub(crate) async fn claimed_invocations<H: RunHost>(
     mut transaction: ControlTransaction,
-    workers: &[(String, Uuid, DateTime<Utc>)],
+    task_processes: &[(String, Uuid, DateTime<Utc>)],
 ) -> Result<(ControlTransaction, Vec<RecallDeliveryInvocation>), ControlError> {
     let sql: String = claims_query::<H>(transaction.is_postgres());
     let mut deliveries: Vec<RecallDeliveryInvocation> = Vec::new();
-    for chunk in workers.chunks(RECALL_DELIVERY_CLAIMS_PER_STATEMENT) {
+    for chunk in task_processes.chunks(RECALL_DELIVERY_CLAIMS_PER_STATEMENT) {
         let rows;
         (transaction, rows) = query(transaction, &sql, vec![invocation_list(chunk)]).await?;
         deliveries.extend(owned_invocations(&rows, chunk));
@@ -231,9 +231,9 @@ fn invocation_list(invocations: &[(String, Uuid, DateTime<Utc>)]) -> Parameter {
 /// The found invocations with the run whose claim names them.
 fn owned_invocations(
     rows: &[Row],
-    workers: &[(String, Uuid, DateTime<Utc>)],
+    task_processes: &[(String, Uuid, DateTime<Utc>)],
 ) -> Vec<RecallDeliveryInvocation> {
-    let owners: BTreeMap<&str, (Uuid, DateTime<Utc>)> = workers
+    let owners: BTreeMap<&str, (Uuid, DateTime<Utc>)> = task_processes
         .iter()
         .map(|(namespace, run_id, ended_at)| (namespace.as_str(), (*run_id, *ended_at)))
         .collect();

@@ -39,8 +39,8 @@ use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::models::ControlStore;
 
 /// Physical process ownership survives leadership loss, but durable writes require a live fence.
-pub trait RunLauncher {
-    /// Report a new unit of work within a poll that may inspect many workers.
+pub trait RunSandboxWorker {
+    /// Report a new unit of work within a poll that may inspect many task processes.
     fn entering(&self, step: &'static str, lease: Option<&SchedulerLease>) {
         dagnet_control::scheduler::main::entering::entering(step, lease);
     }
@@ -57,7 +57,7 @@ pub trait RunLauncher {
         lease: Option<&SchedulerLease>,
     ) -> impl Future<Output = Result<(), ControlError>> + Send;
 
-    /// Hears each completed cycle, with its phase timings, before the launcher polls.
+    /// Hears each completed cycle, with its phase timings, before the sandbox worker polls.
     fn cycled(&mut self, _cycle: &SchedulerCycle) {}
 
     /// Hears each transient store failure or lost lease the scheduler retries instead of stopping.

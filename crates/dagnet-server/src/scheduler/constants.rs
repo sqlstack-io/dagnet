@@ -11,11 +11,11 @@ pub(crate) const TICK_RETENTION_BATCHES_PER_PASS: usize = 10;
 pub(crate) const TICK_RETENTION_INTERVAL_SECONDS: u64 = 60;
 /// How long scheduler cycles may stop at the control database's statement limit in a row before health says the scheduler is failing; any cycle that completes starts it again.
 pub(crate) const TIMED_OUT_FAILING_AFTER: std::time::Duration = std::time::Duration::from_secs(600);
-/// The longest wait between retries while the worker launcher keeps failing: one lease renewal interval, so the scheduler keeps its lease through a long outage.
-pub(crate) const LAUNCHER_RETRY_CEILING: std::time::Duration =
+/// The longest wait between retries while the sandbox worker keeps failing: one lease renewal interval, so the scheduler keeps its lease through a long outage.
+pub(crate) const SANDBOX_WORKER_RETRY_CEILING: std::time::Duration =
     std::time::Duration::from_secs(dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS);
-/// How many times the launcher retry wait doubles from one second before the ceiling caps it.
-pub(crate) const LAUNCHER_BACKOFF_DOUBLINGS: u32 = 3;
+/// How many times the sandbox worker retry wait doubles from one second before the ceiling caps it.
+pub(crate) const SANDBOX_WORKER_BACKOFF_DOUBLINGS: u32 = 3;
 /// Stop renewing after two lease periods without a scheduler step completing.
 pub(crate) const STEP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 /// Stalls inside this window count toward `MAX_RESTARTS`.

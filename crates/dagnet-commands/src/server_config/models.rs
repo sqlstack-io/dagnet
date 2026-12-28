@@ -5,7 +5,7 @@ use dagnet_cli::server_config::models::{OutputSection, RetentionSection, ServerS
 use dagnet_server::api::models::OidcAuthentication;
 use dagnet_server::api::models::TrustedProxyAuthentication;
 
-use dagnet_server::launchers::models::Launchers;
+use dagnet_server::sandbox_workers::models::SandboxWorkers;
 
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -19,7 +19,7 @@ pub struct ServerConfig {
     pub oidc: Option<OidcAuthentication>,
     pub trusted_proxy: Option<TrustedProxyAuthentication>,
     #[serde(default)]
-    pub launchers: Launchers,
+    pub sandbox_workers: SandboxWorkers,
     pub targets:
         Option<std::collections::BTreeMap<String, dagnet_server::api::models::PublicationSettings>>,
 }

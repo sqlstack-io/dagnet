@@ -13,20 +13,20 @@ const short = (seconds: number) => formatSeconds(seconds).replace(/^(\d+)m 00s$/
 
 /**
  * Cancel progress in words, e.g. "Stopping: its running steps were told to stop 12s ago. Force stop in 48s if it's still running".
- * `asked` is what asking the worker to stop did, in the app's words, such as "its running steps were told to stop".
+ * `asked` is what asking the task process to stop did, in the app's words, such as "its running steps were told to stop".
  */
 export function cancelWords(cancel: CancelProgress, now: number, asked: string): string {
 	const by = cancel.requestedBy ? ` by ${cancel.requestedBy.displayName}` : '';
 	if (cancel.terminatedAt) {
 		if (cancel.sigkillAt) {
-			// A kill before the grace ran out was a forced cancel, not a worker that outstayed it.
+			// A kill before the grace ran out was a forced cancel, not a task process that outstayed it.
 			const early = cancel.sigtermAt && Date.parse(cancel.sigkillAt) - Date.parse(cancel.sigtermAt) < cancel.graceSeconds * 1000;
 			return early ? `Cancelled${by}, then force-stopped without waiting for it to stop.` : `Cancelled${by}. It didn't stop within ${cancel.graceSeconds}s, so it was force-stopped.`;
 		}
 		if (!cancel.sigtermAt) return `Cancelled${by} before it started.`;
 		return `Cancelled${by} ${formatAgo(cancel.terminatedAt, now)}.`;
 	}
-	// Python steps the worker reported stopping are running their cancel callbacks, within a grace the server caps.
+	// Python steps the task process reported stopping are running their cancel callbacks, within a grace the server caps.
 	if (cancel.stoppingUntil) {
 		const left = Math.max(0, (Date.parse(cancel.stoppingUntil) - now) / 1000);
 		return left > 0
@@ -41,7 +41,7 @@ export function cancelWords(cancel: CancelProgress, now: number, asked: string):
 
 function cancelTechnical(cancel: CancelProgress): string {
 	const requested = `cancel_requested ${formatStamp(cancel.requestedAt)}${cancel.requestedBy ? ` by ${cancel.requestedBy.name}` : ''}`;
-	// Before the worker is signalled there is nothing more to say, and the server reports no more than the request.
+	// Before the task process is signalled there is nothing more to say, and the server reports no more than the request.
 	const stopping = cancel.stoppingUntil ? `\nPython steps stopping until ${formatStamp(cancel.stoppingUntil)}` : '';
 	if (!cancel.sigtermAt && !cancel.terminatedAt) return requested + stopping;
 	return [
@@ -56,14 +56,14 @@ function cancelTechnical(cancel: CancelProgress): string {
 export function bannersFor(detail: BannerDetail, now: number, cause: string | null, asked: string): Banner[] {
 	const out: Banner[] = [];
 	const { run, cancel } = detail;
-	// Silence alone never fails a run: the server marks it unresponsive and fails it only once its worker is gone.
+	// Silence alone never fails a run: the server marks it unresponsive and fails it only once its task process is gone.
 	if (run.status === 'unresponsive') {
 		const silent = run.lastHeartbeatAt ? (now - Date.parse(run.lastHeartbeatAt)) / 1000 : null;
 		out.push({
 			key: 'unresponsive',
 			tone: 'warn',
-			title: silent === null ? 'No heartbeat from the worker.' : `No heartbeat for ${short(silent)}.`,
-			body: [{ text: 'It carries on if the worker comes back, and fails if the worker is gone.' }],
+			title: silent === null ? 'No heartbeat from the task process.' : `No heartbeat for ${short(silent)}.`,
+			body: [{ text: 'It carries on if the task process comes back, and fails if the task process is gone.' }],
 			detail: run.lastHeartbeatAt ? `Last heartbeat ${formatStamp(run.lastHeartbeatAt)}` : undefined
 		});
 	}
@@ -110,16 +110,16 @@ export function bannersFor(detail: BannerDetail, now: number, cause: string | nu
 			key: 'cancel',
 			tone: stuck ? 'error' : 'warn',
 			title: stuck ? "Cancel can't reach the run." : 'Cancelling.',
-			body: [{ text: stuck ? 'The worker has gone quiet, so it can’t be told to stop. The cancel lands if it comes back.' : cancelWords(cancel, now, asked) }],
+			body: [{ text: stuck ? 'The task process has gone quiet, so it can’t be told to stop. The cancel lands if it comes back.' : cancelWords(cancel, now, asked) }],
 			detail: cancelTechnical(cancel)
 		});
 	}
-	// A cancelled run whose worker the server stopped says how: asked to stop, or killed, and the signals' times under it.
+	// A cancelled run whose task process the server stopped says how: asked to stop, or killed, and the signals' times under it.
 	if (cancel?.terminatedAt && (cancel.sigtermAt || cancel.sigkillAt)) {
 		out.push({
 			key: 'cancel',
 			tone: 'info',
-			title: cancel.sigkillAt ? 'The worker was force-stopped.' : 'The worker stopped when asked.',
+			title: cancel.sigkillAt ? 'The task process was force-stopped.' : 'The task process stopped when asked.',
 			body: [{ text: cancelWords(cancel, now, asked) }],
 			detail: cancelTechnical(cancel)
 		});

@@ -34,7 +34,7 @@ fn wide_node(index: usize) -> String {
     format!("wide_{index:04}")
 }
 
-/// The worker holding `claim` reports nodes `from..from + count` as built, one change each.
+/// The task process holding `claim` reports nodes `from..from + count` as built, one change each.
 fn node_results(claim: &FakeClaim, (from, count): (usize, usize)) -> Vec<FakeChangeRequest> {
     (from..from + count)
         .map(|index| FakeChangeRequest {
@@ -46,13 +46,13 @@ fn node_results(claim: &FakeClaim, (from, count): (usize, usize)) -> Vec<FakeCha
         .collect()
 }
 
-/// The worker holding `claim` sends `changes` in one batch.
+/// The task process holding `claim` sends `changes` in one batch.
 async fn send(store: &ControlStore, claim: &FakeClaim, changes: &[FakeChangeRequest]) -> Vec<bool> {
-    let worker = RunAuthority::Worker {
+    let task_process = RunAuthority::TaskProcess {
         run_id: claim.request.run_id,
         claim_id: claim.claim_id,
     };
-    change_run_batch::<FakeHost>(store, (worker, changes), None)
+    change_run_batch::<FakeHost>(store, (task_process, changes), None)
         .await
         .expect("batch")
 }
@@ -73,7 +73,7 @@ async fn run_rows(
     .collect()
 }
 
-/// The worker holding `claim` reports `count` node results after the first `from` in one batch, measured, then sends the same batch again.
+/// The task process holding `claim` reports `count` node results after the first `from` in one batch, measured, then sends the same batch again.
 async fn report_batch(
     store: &ControlStore,
     claim: &FakeClaim,
@@ -99,7 +99,7 @@ async fn report_batch(
     }
 }
 
-/// While the store's clock stands still, the worker holding `claim` reports more node results after the first `from` than one writer turn applies, in one batch: whether the events it stored have strictly later times in the order they were sent.
+/// While the store's clock stands still, the task process holding `claim` reports more node results after the first `from` than one writer turn applies, in one batch: whether the events it stored have strictly later times in the order they were sent.
 async fn stamped_in_order(store: &ControlStore, claim: &FakeClaim, from: usize) -> bool {
     let count = RUN_CHANGES_PER_TURN + 5;
     let changes = node_results(claim, (from, count));
@@ -126,7 +126,7 @@ async fn stamped_in_order(store: &ControlStore, claim: &FakeClaim, from: usize) 
     times.len() == count && times.windows(2).all(|pair| pair[0] > pair[1])
 }
 
-/// A run of enough nodes for `batches` and one more turn, claimed and started, its worker reporting each batch's node results in one batch: what each batch cost, and whether a batch longer than a turn keeps its times in order while the store's clock stands still.
+/// A run of enough nodes for `batches` and one more turn, claimed and started, its task process reporting each batch's node results in one batch: what each batch cost, and whether a batch longer than a turn keeps its times in order while the store's clock stands still.
 pub(crate) async fn batch_turn_costs(
     store: &ControlStore,
     batches: (usize, usize),

@@ -1,5 +1,5 @@
 use crate::api::main::machine::_no_output_store::no_output_store;
-use crate::api::main::machine::require_worker::require_worker;
+use crate::api::main::machine::require_task_process::require_task_process;
 use crate::run_output::main::publish_output_batch::publish_output_batch;
 use crate::run_output::models::OutputStore;
 use crate::run_output::models::{OutputBatch, OutputBatchReceipt};
@@ -22,7 +22,7 @@ pub(crate) async fn output_batch<P: crate::run_output::types::OutputProgress>(
     Path(run_id): Path<Uuid>,
     JsonBody(batch): JsonBody<OutputBatch>,
 ) -> Result<Json<OutputBatchReceipt>, ApiError> {
-    let claim_id = require_worker(&identity, run_id)?;
+    let claim_id = require_task_process(&identity, run_id)?;
     let output = output.ok_or_else(no_output_store)?;
     Ok(Json(
         publish_output_batch::<P>(&store, &output, (run_id, claim_id), batch).await?,

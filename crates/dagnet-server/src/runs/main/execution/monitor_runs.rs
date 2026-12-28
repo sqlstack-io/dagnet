@@ -1,4 +1,4 @@
-//! Observe heartbeat loss under the scheduler fence without releasing a live worker's claims.
+//! Observe heartbeat loss under the scheduler fence without releasing a live task process's claims.
 
 use uuid::Uuid;
 
@@ -27,7 +27,7 @@ async fn mark_unresponsive<H: RunHost>(
     let state: ChangingRun = decode_row(row)?;
     let request = H::ChangeRequest::server_change(
         event_id,
-        (run_id, state.worker_instance),
+        (run_id, state.task_process_instance),
         H::Change::unresponsive(),
     );
     publish_change::<H>(transaction, (&request, &state), origin).await

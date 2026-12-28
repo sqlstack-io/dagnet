@@ -4,15 +4,15 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
-use crate::ownership::main::prepare_worker::prepare_worker;
-use crate::ownership::main::start_worker::start_worker;
-use crate::ownership::main::worker_exited::worker_exited;
-use crate::ownership::models::{Claim, WorkerNames};
+use crate::ownership::main::prepare_task_process::prepare_task_process;
+use crate::ownership::main::start_task_process::start_task_process;
+use crate::ownership::main::task_process_exited::task_process_exited;
+use crate::ownership::models::{Claim, TaskProcessNames};
 
-const NAMES: WorkerNames = WorkerNames {
-    claim_env: "DEMO_WORKER_CLAIM",
-    job_prefix: "Local\\demo-worker-",
-    lock_directory: ".demo/workers",
+const NAMES: TaskProcessNames = TaskProcessNames {
+    claim_env: "DEMO_TASK_PROCESS_CLAIM",
+    job_prefix: "Local\\demo-task-process-",
+    lock_directory: ".demo/task_processes",
 };
 
 pub(super) fn claims(project_dir: &Path) -> [Claim<'_>; 2] {
@@ -39,7 +39,7 @@ fn sleeper(seconds: u32) -> Command {
     command
 }
 
-/// The worker is owned by `claims[holder]`, if any, and carries `claims[marker]`'s ID.
+/// The task process is owned by `claims[holder]`, if any, and carries `claims[marker]`'s ID.
 pub(super) fn spawn(
     claims: &[Claim<'_>; 2],
     (holder, marker): (Option<usize>, usize),
@@ -53,23 +53,24 @@ pub(super) fn spawn(
     let (mut command, pending) = holder.map(|index| &claims[index]).into_iter().fold(
         (command, None),
         |(command, _), claim| {
-            let (command, pending) = prepare_worker(command, claim).expect("prepare ownership");
+            let (command, pending) =
+                prepare_task_process(command, claim).expect("prepare ownership");
             (command, Some(pending))
         },
     );
     command.env(NAMES.claim_env, claims[marker].claim_id.to_string());
-    let child = command.spawn().expect("spawn worker");
+    let child = command.spawn().expect("spawn task process");
     pending
-        .map(|pending| start_worker(pending, child.id()))
+        .map(|pending| start_task_process(pending, child.id()))
         .transpose()
-        .expect("start owned worker");
+        .expect("start owned task process");
     child
 }
 
 pub(super) fn exited_within(child: &mut Child, within: Duration) -> bool {
     let attempts = within.as_millis() / 20 + 1;
     (0..attempts).any(|_| {
-        child.try_wait().expect("observe worker").is_some() || {
+        child.try_wait().expect("observe task process").is_some() || {
             std::thread::sleep(Duration::from_millis(20));
             false
         }
@@ -82,7 +83,7 @@ pub(super) fn recovered_exited_within(
 ) -> bool {
     let attempts = within.as_millis() / 20 + 1;
     (0..attempts).any(|_| {
-        worker_exited(owner).expect("observe recovered worker") || {
+        task_process_exited(owner).expect("observe recovered task process") || {
             std::thread::sleep(Duration::from_millis(20));
             false
         }
@@ -91,7 +92,7 @@ pub(super) fn recovered_exited_within(
 
 pub(super) fn reap(mut child: Child) {
     drop(child.kill());
-    child.wait().expect("reap worker");
+    child.wait().expect("reap task process");
 }
 
 #[cfg(windows)]

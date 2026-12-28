@@ -1,11 +1,11 @@
 use crate::argv::models::Stream;
-use crate::roles::constants::FORCED_WORKER_STOP;
+use crate::roles::constants::FORCED_TASK_PROCESS_STOP;
 use crate::roles::models::ShutdownSignals;
 use crate::terminal::main::write_output::write_output;
 use dagnet_store::store::errors::ControlError;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
-/// Stop sibling roles on a signal or role failure, then drain their shutdown results; a second SIGINT or SIGTERM meanwhile kills the workers' process groups at once instead of waiting for them.
+/// Stop sibling roles on a signal or role failure, then drain their shutdown results; a second SIGINT or SIGTERM meanwhile kills the task processes' process groups at once instead of waiting for them.
 pub async fn supervise_control_roles(
     mut tasks: JoinSet<Result<(), ControlError>>,
     stop: watch::Sender<bool>,
@@ -35,7 +35,7 @@ pub async fn supervise_control_roles(
             signalled = signals.next(false), if !forced => {
                 signalled?;
                 forced = true;
-                drop(write_output(&[(Stream::Stderr, FORCED_WORKER_STOP)]));
+                drop(write_output(&[(Stream::Stderr, FORCED_TASK_PROCESS_STOP)]));
                 kill();
             }
         }

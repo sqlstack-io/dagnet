@@ -15,7 +15,7 @@ impl RunRecallScope {
         self.run_id
     }
 
-    /// The run's scheduler and worker invocations; a worker's nested ones share its name as a prefix.
+    /// The run's scheduler and task process invocations; a task process's nested ones share its name as a prefix.
     pub fn namespaces(&self) -> &[String] {
         &self.namespaces
     }

@@ -48,7 +48,7 @@ class GenerationCase:
 
 
 @dataclass(frozen=True)
-class LauncherCase:
+class SandboxWorkerCase:
     description: str
     order_count: int
     expected_status: str

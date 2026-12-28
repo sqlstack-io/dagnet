@@ -161,11 +161,11 @@ stale_claim_timeout = "45m"
 [targets.local]
 artifact_store = "{(root / "objects").as_uri()}"
 allow_named_snapshots = true
-[[launchers.local]]
+[[sandbox_workers.local]]
 location = "orders"
 target = "local"
 server_url = "{origin}"
-max_workers = 1
+max_task_processes = 1
 project_dir = {json.dumps(str(project))}
 executable = {json.dumps(str(executable))}
 [trusted_proxy]
@@ -959,7 +959,7 @@ scheduler_event_days = 30
         assert environments and all((path / ".used").is_file() for path in environments), environments
         print("PASS named snapshot launch")
         launched = config.read_text()
-        config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
+        config.write_text(launched.split("[[sandbox_workers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
         stop(server)
         server, _ = start("server", "--config", str(config))
         wait_for(lambda: serving(origin), server)
@@ -1046,7 +1046,7 @@ scheduler_event_days = 30
         assert built == ["asset:orders"], built
         print("PASS a waiting rerun keeps its source's generation and nodes")
         print("PASS identical waiting runs join")
-        config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
+        config.write_text(launched.split("[[sandbox_workers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
         stop(server)
         server, _ = start("server", "--config", str(config))
         wait_for(lambda: serving(origin), server)

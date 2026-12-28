@@ -1,5 +1,4 @@
 //! A local process takes the entire frozen selection, so it must own every write before launch.
-use crate::launchers::models::LauncherScope;
 use crate::runs::main::claims::{
     commit_claim::commit_claim, publish_claim::publish_claim, reserve_claims::reserve_claims,
     waiting_nodes::waiting_nodes,
@@ -9,7 +8,8 @@ use crate::runs::main::groups::member_on_newest::member_on_newest;
 use crate::runs::main::groups::member_ready::member_ready;
 use crate::runs::main::queue::queued_page::queued_page;
 use crate::runs::models::JobGroupContext;
-use crate::runs::types::WorkerClaim;
+use crate::runs::types::TaskProcessClaim;
+use crate::sandbox_workers::models::SandboxWorkerScope;
 use crate::scheduler::_helpers::asset::events::append;
 use crate::scheduler::models::{AssetClaim, AssetRun, AssetRunHost};
 use dagnet_control::scheduler::{main::check_lease::check_lease, models::SchedulerLease};
@@ -20,7 +20,7 @@ use dagnet_store::store::{
 };
 use uuid::Uuid;
 
-impl WorkerClaim for AssetClaim {
+impl TaskProcessClaim for AssetClaim {
     type Request = AssetRun;
     fn claimed(claim_id: Uuid, request: AssetRun, _: Option<String>) -> Self {
         Self { claim_id, request }
@@ -36,7 +36,7 @@ impl WorkerClaim for AssetClaim {
 impl AssetClaim {
     pub async fn next(
         (store, lease): (&ControlStore, &SchedulerLease),
-        scope: LauncherScope<'_>,
+        scope: SandboxWorkerScope<'_>,
     ) -> Result<Option<Self>, ControlError> {
         let mut tx = check_lease(
             begin(store, TransactionMode::Write).await?,
@@ -76,7 +76,7 @@ impl AssetClaim {
                 let request = &candidate.request_json;
                 if request.location_id != scope.location_id || request.target != scope.target {
                     return Err(ControlError::Invalid(
-                        "Queued run does not belong to launcher".into(),
+                        "Queued run does not belong to sandbox worker".into(),
                     ));
                 }
                 let ready;

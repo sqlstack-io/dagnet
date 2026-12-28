@@ -1225,7 +1225,7 @@ dependencies = [
  "dagnet-process",
  "dagnet-server",
  "dagnet-store",
- "dagnet-worker",
+ "dagnet-task-process",
  "futures-util",
  "object_store",
  "openidconnect",
@@ -1301,7 +1301,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "dagnet-worker"
+name = "dagnet-task-process"
 version = "0.27.0"
 dependencies = [
  "dagnet-api",

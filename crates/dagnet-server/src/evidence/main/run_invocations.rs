@@ -1,4 +1,4 @@
-//! A run's Recall invocations: its scheduler's and, once claimed, its worker's; claim evidence outlives terminal publication.
+//! A run's Recall invocations: its scheduler's and, once claimed, its task process's; claim evidence outlives terminal publication.
 
 use uuid::Uuid;
 

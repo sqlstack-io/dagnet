@@ -175,7 +175,7 @@ impl StopSwitch {
         }
     }
 
-    /// Kill every registered group, such as each local worker's, on every Unix, then on Linux any child left over.
+    /// Kill every registered group, such as each local task process's, on every Unix, then on Linux any child left over.
     pub fn kill_all(&self) {
         for group in self.groups() {
             signal_group(group, true);

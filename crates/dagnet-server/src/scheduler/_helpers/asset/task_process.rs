@@ -1,0 +1,300 @@
+//! Launch one project interpreter per claim. The location publisher has no claim authority.
+use crate::runs::main::execution::advance_groups::advance_groups;
+use crate::runs::main::groups::upstream_outcomes::upstream_outcomes;
+use crate::runs::models::RunDispatch;
+use crate::runs::models::RunOutcome;
+use crate::sandbox_workers::{
+    models::{
+        DockerSandboxWorker, DockerTaskProcess, LaunchResult, LocalSpawn, SandboxWorker,
+        SandboxWorkerScope, SandboxWorkers, StoppingTaskProcess, TaskProcessChild,
+    },
+    types::SupervisedTaskProcess,
+};
+use crate::scheduler::models::AssetRunHost;
+use crate::scheduler::models::{AssetChangeRequest, AssetClaim, AssetTaskProcess};
+use crate::task_process::models::{RunObservation, TaskProcessSignal};
+use dagnet_cli::task_processes::models::TaskProcessExit;
+use dagnet_control::scheduler::models::SchedulerLease;
+use dagnet_process::ownership::models::TaskProcessNames;
+use dagnet_store::store::{
+    errors::ControlError,
+    main::{begin::begin, commit::commit, read_records::read_records},
+    models::{ControlStore, Parameter, TransactionMode},
+};
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+use uuid::Uuid;
+
+impl SupervisedTaskProcess for AssetTaskProcess {
+    /// These ownership identifiers stay stable so a restarted server can stop an existing process.
+    const TASK_PROCESS_NAMES: TaskProcessNames = TaskProcessNames {
+        claim_env: "DAGNET_WORKER_CLAIM",
+        job_prefix: "Local\\dagnet-worker-",
+        lock_directory: ".dagnet/workers",
+    };
+    const SNAPSHOT_FILES_DIRECTORY: &'static str = ".dagnet/snapshots";
+    type Claim = AssetClaim;
+    type Event = AssetChangeRequest;
+    fn claim(&self) -> &AssetClaim {
+        &self.claim
+    }
+    /// Start queued group runs, end their members that can no longer run, and end each group run whose members have.
+    async fn advance(
+        (store, lease): (&ControlStore, &SchedulerLease),
+        scope: SandboxWorkerScope<'_>,
+        eligible: &BTreeSet<(Uuid, String)>,
+    ) -> Result<(), ControlError> {
+        advance_groups::<AssetRunHost>(
+            store,
+            lease,
+            (
+                scope.pool_caps,
+                RunDispatch {
+                    scope: Some((scope.location_id, scope.target)),
+                    eligible: Some(eligible),
+                },
+            ),
+        )
+        .await
+    }
+    async fn next(
+        session: (&ControlStore, &SchedulerLease),
+        scope: SandboxWorkerScope<'_>,
+        _: &BTreeSet<(Uuid, String)>,
+    ) -> Result<Option<AssetClaim>, ControlError> {
+        AssetClaim::next(session, scope).await
+    }
+    fn pending(claim: AssetClaim) -> Self {
+        Self::recovered(claim, None)
+    }
+    fn recovered(claim: AssetClaim, child: Option<TaskProcessChild>) -> Self {
+        Self {
+            claim,
+            child,
+            report: None,
+            output: None,
+            capture: None,
+            output_warning: None,
+            stopping: None,
+            exit: None,
+            forced: false,
+            killed: false,
+            told: Default::default(),
+        }
+    }
+    fn task_process(&mut self) -> StoppingTaskProcess<'_> {
+        StoppingTaskProcess {
+            run_id: self.claim.request.run_id,
+            child: &mut self.child,
+            stopping: &mut self.stopping,
+            exited: self.exit.is_some(),
+            forced: &mut self.forced,
+            killed: &mut self.killed,
+            relaunched_at: None,
+            relaunch: None,
+        }
+    }
+    fn record_exit(&mut self, exit: Option<TaskProcessExit>) {
+        self.exit = self.exit.or(exit)
+    }
+    async fn launch(
+        &mut self,
+        session: (&ControlStore, &SchedulerLease),
+        (location, control): (SandboxWorker<'_>, &str),
+    ) -> Result<LaunchResult, ControlError> {
+        let SandboxWorker::Local(local) = location else {
+            return Err(ControlError::Invalid(
+                "Asset runs require a local sandbox worker".into(),
+            ));
+        };
+        let run = &self.claim.request;
+        let rows:Vec<Value>=read_records(session.0,"SELECT p.source FROM {prefix}publications p JOIN {prefix}snapshots s ON s.snapshot_id=p.snapshot_id WHERE p.snapshot_id=$1 AND p.location_id=$2 AND p.target=$3 AND s.{prefix}version=$4",vec![Parameter::Id(run.snapshot_id),Parameter::Id(local.location_id),Parameter::Text(local.target.clone()),Parameter::Text(env!("CARGO_PKG_VERSION").into())]).await?;
+        let Some(source) = rows.first() else {
+            self.claim
+                .progress(
+                    session,
+                    Some(RunOutcome::Failed),
+                    "No compatible published snapshot",
+                    &Default::default(),
+                )
+                .await?;
+            return Ok(LaunchResult::Rejected);
+        };
+        let read = begin(session.0, TransactionMode::Read).await?;
+        let upstream = match upstream_outcomes::<AssetRunHost>(read, run).await {
+            Ok((transaction, upstream)) => {
+                commit(transaction).await?;
+                upstream
+            }
+            Err(error) => {
+                self.claim
+                    .progress(
+                        session,
+                        Some(RunOutcome::Failed),
+                        &error.to_string(),
+                        &Default::default(),
+                    )
+                    .await?;
+                return Ok(LaunchResult::Rejected);
+            }
+        };
+        let mut command = std::process::Command::new(&local.executable);
+        command
+            .current_dir(&local.project_dir)
+            .args([
+                "build",
+                "--target",
+                &local.target,
+                "--select",
+                &format!("job:{}", run.job_key),
+            ])
+            .env_remove(control)
+            .env_remove(format!("{control}_FILE"))
+            .env(
+                "DAGNET_TASK_PROCESS_REQUEST",
+                json!({"run":run,"source":source["source"],"upstream":upstream}).to_string(),
+            );
+        for name in [
+            "DAGNET_CONTROL_DATABASE_URL",
+            "DAGNET_API_KEY",
+            "DAGNET_LOCATION_TOKEN",
+            "PYTHONPATH",
+            "PYTHONHOME",
+        ] {
+            command.env_remove(name).env_remove(format!("{name}_FILE"));
+        }
+        let report = super::live_report::report_file()?;
+        let child = LocalSpawn::prepare(
+            command,
+            &local.claim(self.claim.claim_id, Self::TASK_PROCESS_NAMES),
+        )
+        .and_then(|spawn| {
+            spawn
+                .with_output(report.try_clone()?, self.output.is_some())
+                .spawn()
+        });
+        match child {
+            Ok(mut child) => {
+                if let (Some(pipe), Some(output)) = (child.stderr.take(), self.output.take()) {
+                    self.capture = Some(tokio::spawn(super::output::capture(
+                        (session.0.clone(), output),
+                        (run.run_id, self.claim.claim_id),
+                        run.selection.clone(),
+                        pipe,
+                    )));
+                }
+                self.report = Some(report);
+                self.child = Some(TaskProcessChild::Local(child));
+                self.claim
+                    .progress(session, None, "", &Default::default())
+                    .await?;
+                Ok(LaunchResult::Started)
+            }
+            Err(error) => {
+                self.claim
+                    .progress(
+                        session,
+                        Some(RunOutcome::Failed),
+                        &error.to_string(),
+                        &Default::default(),
+                    )
+                    .await?;
+                Ok(LaunchResult::Rejected)
+            }
+        }
+    }
+    async fn report_end(
+        &mut self,
+        session: (&ControlStore, &SchedulerLease),
+        state: &RunObservation,
+        event: &str,
+    ) -> Result<(), ControlError> {
+        if let Some(mut task) = self.capture.take() {
+            self.output_warning =
+                match tokio::time::timeout(std::time::Duration::from_secs(3), &mut task).await {
+                    Ok(Ok(warning)) => warning,
+                    Ok(Err(_)) => Some("Run output incomplete: capture stopped".into()),
+                    Err(_) => {
+                        task.abort();
+                        Some("Run output incomplete: drain timed out".into())
+                    }
+                };
+        }
+        let report = self.outcomes();
+        let invalid = report.as_ref().err().copied();
+        let outcomes = report.unwrap_or_default();
+        let result = if state.cancel_requested_at.is_some() {
+            RunOutcome::Cancelled
+        } else if self.exit.and_then(TaskProcessExit::code) != Some(0)
+            || invalid.is_some()
+            || outcomes.values().any(|v| *v == RunOutcome::Failed)
+        {
+            RunOutcome::Failed
+        } else if outcomes.values().any(|v| *v == RunOutcome::Warn) {
+            RunOutcome::Warn
+        } else {
+            RunOutcome::Success
+        };
+        let reason = if result.succeeded() {
+            ""
+        } else if result == RunOutcome::Failed {
+            invalid.unwrap_or(event)
+        } else {
+            event
+        };
+        let reason = [Some(reason), self.output_warning.as_deref()]
+            .into_iter()
+            .flatten()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(". ");
+        self.claim
+            .progress(session, Some(result), &reason, &outcomes)
+            .await
+    }
+    async fn report_progress(
+        &mut self,
+        session: (&ControlStore, &SchedulerLease),
+    ) -> Result<(), ControlError> {
+        self.project_told(session).await
+    }
+    async fn record_signal(
+        &self,
+        _: (&ControlStore, Option<&SchedulerLease>),
+        _: &RunObservation,
+        signal: TaskProcessSignal,
+    ) {
+        use std::io::Write;
+        let _ = writeln!(
+            std::io::stderr().lock(),
+            "Task process {}: {signal:?}",
+            self.claim.request.run_id
+        );
+    }
+    async fn report_launch(
+        &mut self,
+        _: &ControlStore,
+        _: Option<&SchedulerLease>,
+    ) -> Result<(), ControlError> {
+        Ok(())
+    }
+    fn prepare(_: &DockerSandboxWorker, _: &AssetClaim) -> Result<DockerTaskProcess, ControlError> {
+        Err(ControlError::Invalid(
+            "Asset runs require a local sandbox worker".into(),
+        ))
+    }
+    async fn relaunch(
+        &mut self,
+        _: (&ControlStore, &SchedulerLease),
+        _: (&SandboxWorkers, &str),
+        _: &RunObservation,
+    ) -> Result<bool, ControlError> {
+        Ok(false)
+    }
+    async fn resume_launch(
+        &mut self,
+        _: (&ControlStore, &SchedulerLease),
+    ) -> Result<bool, ControlError> {
+        Ok(false)
+    }
+}

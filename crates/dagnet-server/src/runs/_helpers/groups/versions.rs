@@ -99,7 +99,7 @@ pub(crate) async fn fit_versions<H: RunHost>(
     Ok((transaction, skipped, moved))
 }
 
-/// A run outside any group starts on the newer version its host moves it to, recording on itself each newer version it passed over and the version it moved to; it starts as queued when a worker already claimed it.
+/// A run outside any group starts on the newer version its host moves it to, recording on itself each newer version it passed over and the version it moved to; it starts as queued when a task process already claimed it.
 pub(crate) async fn own_on_newest<H: RunHost>(
     transaction: ControlTransaction,
     request: &H::Request,

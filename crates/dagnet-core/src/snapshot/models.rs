@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::snapshot::main::canonical_bytes::canonical_bytes;
 
-/// Canonical identity is shared by publication and worker verification; only publication compresses.
+/// Canonical identity is shared by publication and task process verification; only publication compresses.
 #[derive(Debug)]
 pub struct NodeContent<'a> {
     pub definition: Vec<u8>,

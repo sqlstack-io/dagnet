@@ -97,14 +97,15 @@ impl LimitWaiter {
 #[derive(Clone, Copy, Debug)]
 pub enum RunAuthority<'a> {
     Scheduler(&'a dagnet_control::scheduler::models::SchedulerLease),
-    Worker { run_id: Uuid, claim_id: Uuid },
+    TaskProcess { run_id: Uuid, claim_id: Uuid },
     Operator(&'a dagnet_auth::credentials::models::AuditContext),
 }
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct ChangingRun {
     pub status: RunStatus,
-    pub worker_instance: Option<Uuid>,
+    #[serde(rename = "worker_instance")]
+    pub task_process_instance: Option<Uuid>,
     pub cancel_requested_at: Option<DateTime<Utc>>,
     pub node_counts_json: BTreeMap<String, i64>,
     /// When the run's newest event was stamped; the next change is stamped after it.
@@ -119,11 +120,11 @@ pub enum Transition<'a> {
     Claimed,
     Starting,
     Progress,
-    WorkerLost(Uuid),
+    TaskProcessLost(Uuid),
     Unresponsive,
     Recovered,
     Cancel { forced: bool, reason: &'a str },
-    Finish { requires_worker: bool },
+    Finish { requires_task_process: bool },
 }
 #[derive(Debug)]
 pub struct RunEvent<'a> {
@@ -184,7 +185,7 @@ pub enum Projection<'a> {
     Unresponsive,
     Recovered,
     CancelRequested,
-    WorkerLost {
+    TaskProcessLost {
         external: &'a str,
         lost: &'a str,
     },
@@ -337,7 +338,7 @@ pub struct RunRetry {
 pub struct RunQueueState {
     /// 1-based, in the order the scheduler claims: priority, then queue time.
     pub position: u32,
-    /// Empty when nothing holds the run back and it starts on a free worker.
+    /// Empty when nothing holds the run back and it starts on a free task process.
     pub waits: Vec<QueueWait>,
 }
 
@@ -396,7 +397,7 @@ pub struct RunEdgeRecord {
     pub to: String,
 }
 
-/// Why a run ended without succeeding, from a closed set; a failed run always has one, except from a worker of a release before codes.
+/// Why a run ended without succeeding, from a closed set; a failed run always has one, except from a task process of a release before codes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RunReasonCode {
@@ -404,24 +405,24 @@ pub enum RunReasonCode {
     NodeFailed,
     /// The command failed outside any node, such as while loading, compiling or planning.
     CommandFailed,
-    /// The worker refused the run before building anything, such as for a write outside its frozen set, a missing secret or a project that differs from its snapshot.
+    /// The task process refused the run before building anything, such as for a write outside its frozen set, a missing secret or a project that differs from its snapshot.
     RunRefused,
-    /// The worker couldn't start the run, such as when it couldn't read its execution.
-    WorkerStartFailed,
-    /// The worker lost its control server or its claim while running.
+    /// The task process couldn't start the run, such as when it couldn't read its execution.
+    TaskProcessStartFailed,
+    /// The task process lost its control server or its claim while running.
     ControlLost,
-    /// The server refused the worker's reports, so the run's record stops at the refusal.
+    /// The server refused the task process's reports, so the run's record stops at the refusal.
     ReportsRefused,
-    /// The worker stopped or vanished without reporting an outcome.
-    WorkerLost,
-    /// The supervisor deliberately stopped the worker without a result.
+    /// The task process stopped or vanished without reporting an outcome.
+    TaskProcessLost,
+    /// The supervisor deliberately stopped the task process without a result.
     SupervisorStopped,
-    /// The launcher refused the run's worker configuration, such as an image it can't run.
+    /// The sandbox worker refused the run's task process configuration, such as an image it can't run.
     LaunchRejected,
-    /// The launcher couldn't start the worker.
+    /// The sandbox worker couldn't start the task process.
     LaunchFailed,
-    /// The launcher's container API didn't answer on any launch attempt, so the worker never started.
-    LauncherUnavailable,
+    /// The sandbox worker's container API didn't answer on any launch attempt, so the task process never started.
+    SandboxWorkerUnavailable,
     /// The snapshot the run pinned can't be read.
     SnapshotUnreadable,
     /// The run's own stored record can't be read.
@@ -432,7 +433,7 @@ pub enum RunReasonCode {
     UpstreamNotSucceeded,
     /// A person, service account or the server cancelled the run.
     Cancelled,
-    /// The run's snapshot came from a different SQLBuild release than the server's, so no worker of the server's release may run it.
+    /// The run's snapshot came from a different SQLBuild release than the server's, so no task process of the server's release may run it.
     ReleaseMismatch,
     /// A code from a newer release than this one.
     #[serde(other)]
@@ -462,7 +463,7 @@ pub(crate) struct RunningJob {
     pub(crate) job_key: String,
 }
 
-/// Fairness covers runnable launcher scopes, not queues the installation cannot dispatch.
+/// Fairness covers runnable sandbox worker scopes, not queues the installation cannot dispatch.
 #[derive(Clone, Copy, Debug)]
 pub struct RunDispatch<'a> {
     pub scope: Option<(Uuid, &'a str)>,
@@ -484,15 +485,15 @@ impl<'a> From<(Uuid, &'a str)> for RunDispatch<'a> {
     }
 }
 
-/// How the server stopped a run's worker: when it asked it to stop, the grace it gave, when it killed it, and the exit code it ended the run with.
+/// How the server stopped a run's task process: when it asked it to stop, the grace it gave, when it killed it, and the exit code it ended the run with.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct WorkerStop {
-    /// The newest SIGTERM; null when the server only killed the worker.
+pub struct TaskProcessStop {
+    /// The newest SIGTERM; null when the server only killed the task process.
     pub sigterm_at: Option<DateTime<Utc>>,
     /// How long the server waits after SIGTERM before SIGKILL, at least; a Python step stopping can extend it up to the server's `max_cancel_grace`.
     pub grace_seconds: u32,
     pub sigkill_at: Option<DateTime<Utc>>,
-    /// The worker's exit code when the server ended the run after it exited; null when the worker reported the end itself.
+    /// The task process's exit code when the server ended the run after it exited; null when the task process reported the end itself.
     pub exit_code: Option<i64>,
 }
 
@@ -563,11 +564,11 @@ pub enum ChangeView<'a> {
         actor: &'a str,
         reason: &'a str,
     },
-    WorkerLost {
-        worker_id: uuid::Uuid,
+    TaskProcessLost {
+        task_process_id: uuid::Uuid,
     },
-    WorkerSignalled {
-        signal: crate::worker::models::WorkerSignal,
+    TaskProcessSignalled {
+        signal: crate::task_process::models::TaskProcessSignal,
         at: chrono::DateTime<chrono::Utc>,
         grace_seconds: u32,
     },
@@ -576,7 +577,7 @@ pub enum ChangeView<'a> {
         reason: &'a str,
         reason_code: Option<RunReasonCode>,
         exit_code: Option<i64>,
-        /// What the worker suggests doing about the failure, when it sent any.
+        /// What the task process suggests doing about the failure, when it sent any.
         help: Option<&'a str>,
     },
     ClaimsReleased {
@@ -589,7 +590,7 @@ pub enum ChangeView<'a> {
         node_keys: &'a BTreeSet<String>,
     },
     LostRunBlockCleared,
-    /// The warehouse user the run's worker connected as.
+    /// The warehouse user the run's task process connected as.
     WarehouseUser {
         user: &'a str,
     },
@@ -616,13 +617,13 @@ pub enum PlannedNodes {
     Replaced,
 }
 
-/// A run the scheduler ended because its worker stopped or was stopped without reporting, so its warehouse statements may still be writing `node_keys`, the latest run to start each of them.
+/// A run the scheduler ended because its task process stopped or was stopped without reporting, so its warehouse statements may still be writing `node_keys`, the latest run to start each of them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Takeover {
     pub run_id: Uuid,
     pub node_keys: BTreeSet<String>,
-    /// The warehouse user its worker connected as, when it reported one.
+    /// The warehouse user its task process connected as, when it reported one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub warehouse_user: Option<String>,
     /// How many statements it sent without its run tag, which no warehouse search can find.
@@ -772,7 +773,7 @@ pub struct CancelRunRequest {
     pub run_id: Uuid,
     pub event_id: Uuid,
     pub reason: String,
-    /// Kill the run's worker now instead of waiting for it to stop; only while the run is already being cancelled.
+    /// Kill the run's task process now instead of waiting for it to stop; only while the run is already being cancelled.
     #[serde(default)]
     pub force: bool,
 }
@@ -785,7 +786,7 @@ pub struct CancelMemberRequest {
     pub job_group_run_id: Uuid,
     pub job_key: String,
     pub reason: String,
-    /// Kill the member's worker now instead of waiting for it to stop; only while the member is already being cancelled.
+    /// Kill the member's task process now instead of waiting for it to stop; only while the member is already being cancelled.
     #[serde(default)]
     pub force: bool,
 }
@@ -834,7 +835,7 @@ impl RerunSelection {
     }
 }
 
-/// A finished run's worker invocation the server still holds, for its location to copy into the target's own Recall store.
+/// A finished run's task process invocation the server still holds, for its location to copy into the target's own Recall store.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RecallDeliveryInvocation {
@@ -863,7 +864,7 @@ pub struct RecallDeliveryWindow {
     pub run_log_days: Option<u16>,
 }
 
-/// One page of the worker invocations and scheduler decisions of a target's finished runs, oldest run first, and the run the next page starts after; `next` is absent on the last page.
+/// One page of the task process invocations and scheduler decisions of a target's finished runs, oldest run first, and the run the next page starts after; `next` is absent on the last page.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RecallDeliveryRunsPage {
@@ -875,7 +876,7 @@ pub struct RecallDeliveryRunsPage {
     pub run_log_days: Option<u16>,
 }
 
-/// What a worker's heartbeat learns: whether to stop, and which nodes other runs still hold.
+/// What a task process's heartbeat learns: whether to stop, and which nodes other runs still hold.
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct HeartbeatResponse {
     pub cancel_requested: bool,
@@ -951,7 +952,7 @@ pub struct RunNodeErrorsRequest {
 pub struct RunNodeFailure {
     pub node_key: String,
     pub error_code: Option<String>,
-    /// Null when the worker reported none or the run's history has been pruned.
+    /// Null when the task process reported none or the run's history has been pruned.
     pub message: Option<String>,
     /// Relative to the project root, with `/` separators; null when the run's snapshot is gone.
     pub path: Option<String>,

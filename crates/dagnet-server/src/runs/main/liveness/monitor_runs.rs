@@ -1,4 +1,4 @@
-//! Observe heartbeat loss under the scheduler fence without releasing a live worker's claims.
+//! Observe heartbeat loss under the scheduler fence without releasing a live task process's claims.
 
 use chrono::TimeDelta;
 use uuid::Uuid;

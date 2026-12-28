@@ -31,9 +31,9 @@ pub enum ControlError {
     OutputStore(String),
     #[error("invalid control-plane data: {0}")]
     Invalid(String),
-    /// The worker launcher's API failed or didn't answer, such as Docker or Podman restarting; the scheduler retries with back-off and reports the launcher degraded.
-    #[error("worker launcher unavailable: {0}")]
-    Launcher(String),
+    /// The sandbox worker's API failed or didn't answer, such as Docker or Podman restarting; the scheduler retries with back-off and reports the sandbox worker degraded.
+    #[error("sandbox worker unavailable: {0}")]
+    SandboxWorker(String),
     #[error("control-plane operation denied: {reason}; decision {decision_id}")]
     Denied {
         reason: String,

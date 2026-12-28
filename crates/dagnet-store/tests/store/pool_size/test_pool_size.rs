@@ -1,4 +1,4 @@
-//! A server's pool takes the size its installation sets, or one that grows with its workers, and never more than the database leaves it.
+//! A server's pool takes the size its installation sets, or one that grows with its task processes, and never more than the database leaves it.
 
 use std::num::NonZeroU32;
 
@@ -8,11 +8,11 @@ use crate::store_helpers::run;
 use dagnet_store::store::models::ControlPool;
 
 #[test]
-fn given_a_server_configuration_when_sizing_its_pool_then_a_set_size_wins_and_the_default_grows_with_workers()
+fn given_a_server_configuration_when_sizing_its_pool_then_a_set_size_wins_and_the_default_grows_with_task_processes()
  {
     let test_cases = [
         ControlPoolTestCase {
-            description: "no launchers keeps ten connections",
+            description: "no sandbox workers keeps ten connections",
             configured: (None, 0),
             expected_pool: ControlPool {
                 connections: 10,
@@ -20,7 +20,7 @@ fn given_a_server_configuration_when_sizing_its_pool_then_a_set_size_wins_and_th
             },
         },
         ControlPoolTestCase {
-            description: "eight workers add two connections each",
+            description: "eight task processes add two connections each",
             configured: (None, 8),
             expected_pool: ControlPool {
                 connections: 26,
@@ -28,7 +28,7 @@ fn given_a_server_configuration_when_sizing_its_pool_then_a_set_size_wins_and_th
             },
         },
         ControlPoolTestCase {
-            description: "a set size wins over the workers",
+            description: "a set size wins over the task processes",
             configured: (Some(40), 8),
             expected_pool: ControlPool {
                 connections: 40,
@@ -45,9 +45,9 @@ fn given_a_server_configuration_when_sizing_its_pool_then_a_set_size_wins_and_th
         },
     ];
     for test_case in test_cases {
-        let (connections, workers) = test_case.configured;
+        let (connections, task_processes) = test_case.configured;
         assert_eq!(
-            ControlPool::for_server(connections.and_then(NonZeroU32::new), workers),
+            ControlPool::for_server(connections.and_then(NonZeroU32::new), task_processes),
             test_case.expected_pool,
             "{}",
             test_case.description

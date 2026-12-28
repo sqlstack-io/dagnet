@@ -8,7 +8,7 @@ use dagnet_store::store::types::Row;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
-/// Hand released nodes to their earliest waiters. A terminal release (`None`) also frees every slot and clears worker ownership.
+/// Hand released nodes to their earliest waiters. A terminal release (`None`) also frees every slot and clears task process ownership.
 pub async fn release_nodes(
     mut transaction: ControlTransaction,
     append_run_events: impl AsyncFnOnce(

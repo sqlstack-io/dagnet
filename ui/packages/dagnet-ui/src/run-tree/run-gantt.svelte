@@ -31,9 +31,9 @@
 		/** The app's own words for a node. */
 		host: Pick<RunTreeViewHost<N>, 'did' | 'soFar'>;
 		nodes: N[];
-		/** Time zero of the axis (ms): the worker's launch, else the first node's start. */
+		/** Time zero of the axis (ms): the task process's launch, else the first node's start. */
 		origin: number;
-		/** The worker's preparation before its first node, drawn as the first row. */
+		/** The task process's preparation before its first node, drawn as the first row. */
 		preparing?: PreparingSpan | null;
 		now: number;
 		selected?: string[];
@@ -235,9 +235,9 @@
 				{@const s = (preparing.start - origin) / 1000}
 				{@const e = (preparing.end - origin) / 1000}
 				{@const dur = `${formatSpan(e - s)}${preparing.live ? ' so far' : ''}`}
-				<!-- The worker's start, compile, connection and plan before its first node runs: each timed step a segment
+				<!-- The task process's start, compile, connection and plan before its first node runs: each timed step a segment
 				     over the bar, so the plain bar left between them is time no step reported. Its steps are in the log too. -->
-				<div class="row prep" title={preparing.steps.length ? preparing.steps.join('\n') : 'Starting the worker, compiling and planning'}>
+				<div class="row prep" title={preparing.steps.length ? preparing.steps.join('\n') : 'Starting the task process, compiling and planning'}>
 					<span class="gutter cell faint" class:shadow={scrolledX} style:width="{gutterW}px">Preparing</span>
 					<span class="track">
 						<span class="bar prep-bar" class:live={preparing.live} style:--s={s} style:--e={e}></span>
@@ -498,7 +498,7 @@
 		border-radius: var(--radius);
 		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
 	}
-	/* The worker's preparation: quiet, so the nodes stay the chart's subject. */
+	/* The task process's preparation: quiet, so the nodes stay the chart's subject. */
 	.prep-bar {
 		background: var(--sb-text-faint);
 		opacity: 0.55;

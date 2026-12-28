@@ -1,4 +1,4 @@
-"""Versioned asset outputs shared between workers."""
+"""Versioned asset outputs shared between task processes."""
 
 from dagnet.artifacts.classes.artifact_dir import ArtifactDir as ArtifactDir
 from dagnet.artifacts.classes.artifact_file import ArtifactFile as ArtifactFile

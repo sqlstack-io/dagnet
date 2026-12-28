@@ -48,7 +48,7 @@ export function restartableJobs<R extends Run>(children: readonly R[]): R[] {
 }
 
 /**
- * The failed latest attempts that built nothing, by run ID: every node they had didn't run, as when their worker
+ * The failed latest attempts that built nothing, by run ID: every node they had didn't run, as when their task process
  * couldn't start. Each is retried on its own from its row or its panel; the Rerun menu retries every failed job at once.
  */
 export function unstartedAttempts(children: readonly Run[], nodes: readonly RunNode[]): Set<string> {
@@ -96,7 +96,7 @@ export function groupRetryRows(children: readonly Run[], nodes: readonly RunNode
 	if (failed.length || held.length) {
 		rows.push({
 			scope: 'unfinished_nodes',
-			// A cancelled job, or one whose worker was lost, has nothing failed but nodes that didn't run.
+			// A cancelled job, or one whose task process was lost, has nothing failed but nodes that didn't run.
 			label: failed.length ? 'Rerun failed nodes' : 'Rerun unfinished nodes',
 			description: failed.length ? 'Failed nodes and what they blocked' : "Nodes that didn't run",
 			count: count(failed.length + held.length),

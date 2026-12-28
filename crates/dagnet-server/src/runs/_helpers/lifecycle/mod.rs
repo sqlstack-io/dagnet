@@ -17,6 +17,6 @@ pub(crate) mod reason_codes;
 pub(crate) mod retries;
 pub(crate) mod started_exclusions;
 pub(crate) mod takeovers;
+pub(crate) mod task_process_stops;
 pub(crate) mod unreadable;
 pub(crate) mod waits;
-pub(crate) mod worker_stops;

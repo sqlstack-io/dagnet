@@ -11,10 +11,10 @@ use crate::runs::constants::NOT_WAITED_FOR_KEY;
 use crate::runs::constants::RUN_CLAIMED_EVENT;
 use serde_json::json;
 
-use crate::runs::types::{AdmissionRequest, WorkerClaim};
+use crate::runs::types::{AdmissionRequest, TaskProcessClaim};
 use serde_json::Value;
 /// Publish ownership once its slots are reserved, then take its nodes in claim order.
-pub async fn publish_claim<C: WorkerClaim, E: serde::Serialize>(
+pub async fn publish_claim<C: TaskProcessClaim, E: serde::Serialize>(
     transaction: ControlTransaction,
     request: C::Request,
     not_waited_for: impl AsyncFnOnce(

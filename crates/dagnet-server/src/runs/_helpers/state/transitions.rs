@@ -66,7 +66,7 @@ pub(crate) fn validate_change(
         return Err(ControlError::Invalid("terminal runs cannot change".into()));
     }
     if !matches!(request.transition, Transition::Cancel { .. })
-        && request.claim_id != state.worker_instance
+        && request.claim_id != state.task_process_instance
     {
         return Err(ControlError::Invalid(
             "run change does not belong to the current claim".into(),
@@ -81,21 +81,21 @@ pub(crate) fn validate_change(
     }
     let valid = match request.transition {
         Transition::LaunchFailed | Transition::Invalid => false,
-        Transition::Claimed => state.worker_instance.is_some(),
+        Transition::Claimed => state.task_process_instance.is_some(),
         Transition::Starting => {
-            state.worker_instance.is_some() && matches!(state.status, Queued | Launched)
+            state.task_process_instance.is_some() && matches!(state.status, Queued | Launched)
         }
         Transition::Progress => matches!(state.status, Running | Unresponsive),
-        Transition::WorkerLost(worker_id) => {
+        Transition::TaskProcessLost(task_process_id) => {
             matches!(state.status, Running | Unresponsive)
-                && state.worker_instance == Some(worker_id)
+                && state.task_process_instance == Some(task_process_id)
         }
         Transition::Unresponsive => state.status == Running,
         Transition::Recovered => state.status == Unresponsive,
         Transition::Cancel { forced, .. } => forced || state.cancel_requested_at.is_none(),
-        Transition::Finish { requires_worker } => {
-            state.worker_instance.is_some() || !requires_worker
-        }
+        Transition::Finish {
+            requires_task_process,
+        } => state.task_process_instance.is_some() || !requires_task_process,
     };
     if !valid {
         return Err(ControlError::Invalid(

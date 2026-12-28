@@ -330,17 +330,17 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
             assert_eq!(queued[1]["node_key"], "asset:orders");
             use dagnet_server::scheduler::models::AssetClaim;
             let session = (store, state.lease().expect("leader"));
-            let scope = dagnet_server::launchers::models::LauncherScope {
+            let scope = dagnet_server::sandbox_workers::models::SandboxWorkerScope {
                 location_id,
                 target: "dev",
                 server_url: "http://localhost",
-                max_workers: std::num::NonZeroUsize::MIN,
+                max_task_processes: std::num::NonZeroUsize::MIN,
                 pool_caps: &Default::default(),
             };
             assert!(
                 AssetClaim::next(
                     session,
-                    dagnet_server::launchers::models::LauncherScope {
+                    dagnet_server::sandbox_workers::models::SandboxWorkerScope {
                         target: "other",
                         ..scope
                     }

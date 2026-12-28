@@ -14,7 +14,7 @@ use dagnet_api::api::{
 use serde_json::{Value, json};
 
 #[test]
-fn given_a_credentialed_worker_when_the_server_redirects_then_the_redirect_is_not_followed() {
+fn given_a_credentialed_task_process_when_the_server_redirects_then_the_redirect_is_not_followed() {
     let test_cases = [
         ClientTestCase {
             description: "redirect",

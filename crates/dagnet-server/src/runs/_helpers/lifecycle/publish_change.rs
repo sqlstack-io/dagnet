@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use crate::events::models::ControlEvent;
 use crate::runs::_helpers::lifecycle::events::{append_run_event, append_run_progress};
 use crate::runs::_helpers::lifecycle::projection::project_change;
-use crate::runs::constants::{EXTERNAL_WORK_ERROR_CODE, WORKER_LOST_ERROR_CODE};
+use crate::runs::constants::{EXTERNAL_WORK_ERROR_CODE, TASK_PROCESS_LOST_ERROR_CODE};
 use crate::runs::models::ChangingRun;
 use crate::runs::models::RunOutcome;
 use crate::runs::models::{ChangeView, FinishedNodeView, NodeOutcome, QueuedRetry, RunReasonCode};
@@ -154,7 +154,7 @@ pub(crate) async fn publish_change<H: RunHost>(
         }
         _ => {}
     }
-    if matches!(request.change().view(), ChangeView::WorkerLost { .. }) {
+    if matches!(request.change().view(), ChangeView::TaskProcessLost { .. }) {
         (transaction, _) = query(
             transaction,
             "UPDATE {prefix}run_nodes SET finished_storage_id=$1 WHERE run_id=$2 AND kind='node' \
@@ -162,7 +162,7 @@ pub(crate) async fn publish_change<H: RunHost>(
             vec![
                 Parameter::Integer(cursor),
                 Parameter::Id(request.run_id()),
-                Parameter::Text(WORKER_LOST_ERROR_CODE.into()),
+                Parameter::Text(TASK_PROCESS_LOST_ERROR_CODE.into()),
                 Parameter::Text(EXTERNAL_WORK_ERROR_CODE.into()),
             ],
         )
@@ -182,7 +182,7 @@ pub(crate) async fn publish_change<H: RunHost>(
     }
     let mut cancel_unstarted =
         matches!(request.change().view(), ChangeView::CancelRequested { .. })
-            && state.worker_instance.is_none();
+            && state.task_process_instance.is_none();
     if cancel_unstarted {
         let rows;
         (transaction, rows) = query(
@@ -214,7 +214,7 @@ pub(crate) async fn publish_change<H: RunHost>(
     }
     if matches!(
         request.change().view(),
-        ChangeView::WorkerLost { .. } | ChangeView::Finished { .. }
+        ChangeView::TaskProcessLost { .. } | ChangeView::Finished { .. }
     ) {
         return Ok(transaction);
     }

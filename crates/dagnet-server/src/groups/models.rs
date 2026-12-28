@@ -249,7 +249,7 @@ pub enum RunStatus {
 }
 
 impl RunStatus {
-    /// Only the worker's container moves a run past launching, by starting it and then ending it, so such a run's container ran; a cancel can end it too, and monitoring then finds no container.
+    /// Only the task process's container moves a run past launching, by starting it and then ending it, so such a run's container ran; a cancel can end it too, and monitoring then finds no container.
     #[must_use]
     pub const fn past_launch(self) -> bool {
         !matches!(self, RunStatus::Queued | RunStatus::Launched)

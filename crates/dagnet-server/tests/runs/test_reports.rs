@@ -1,4 +1,4 @@
-//! A claimed worker's reports are each one atomic fact: a failure between writes leaves no trace, a retry is no change, and only the run's own worker, the scheduler or a named operator may make each kind of change.
+//! A claimed task process's reports are each one atomic fact: a failure between writes leaves no trace, a retry is no change, and only the run's own task process, the scheduler or a named operator may make each kind of change.
 
 use crate::fault_helpers::{install_fault, remove_fault};
 use crate::fault_types::TransactionFault;
@@ -16,12 +16,12 @@ use dagnet_control::scheduler::main::acquire_lease::acquire_lease;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::main::liveness::observe_run::observe_run;
 use dagnet_server::runs::models::{NodeOutcome, RunAuthority, RunOutcome};
-use dagnet_server::runs::types::WorkerClaim;
+use dagnet_server::runs::types::TaskProcessClaim;
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
 #[test]
-fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_facts_outcomes_and_claims_are_atomic()
+fn given_a_claimed_task_process_when_reports_are_retried_and_fail_between_writes_then_facts_outcomes_and_claims_are_atomic()
  {
     let test_cases = [
         AtomicReportsTestCase {
@@ -65,7 +65,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 .await
                 .expect("claim")
                 .expect("available");
-            let worker = RunAuthority::Worker {
+            let task_process = RunAuthority::TaskProcess {
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id(),
             };
@@ -81,13 +81,13 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 request_id: Uuid::now_v7(),
                 ip_address: None,
             };
-            let other_worker = RunAuthority::Worker {
+            let other_task_process = RunAuthority::TaskProcess {
                 run_id: Uuid::from_u128(2),
                 claim_id: Uuid::now_v7(),
             };
             let started = report(FakeChange::Started);
             let refused = [
-                apply(store, other_worker, &started).await.is_err(),
+                apply(store, other_task_process, &started).await.is_err(),
                 apply(store, RunAuthority::Operator(&operator), &started)
                     .await
                     .is_err(),
@@ -95,15 +95,15 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
             assert_eq!(
                 refused,
                 [true, true],
-                "{}: only the run's own worker starts it",
+                "{}: only the run's own task process starts it",
                 test_case.description
             );
             assert_eq!(
                 [
-                    apply(store, worker, &started)
+                    apply(store, task_process, &started)
                         .await
-                        .expect("start before the launcher acknowledges"),
-                    apply(store, worker, &started)
+                        .expect("start before the sandbox worker acknowledges"),
+                    apply(store, task_process, &started)
                         .await
                         .expect("identical retry"),
                 ],
@@ -115,11 +115,11 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 store,
                 RunAuthority::Scheduler(&lease),
                 &report(FakeChange::Launched {
-                    container_id: Some("synthetic-orders-worker".into()),
+                    container_id: Some("synthetic-orders-task-process".into()),
                 }),
             )
             .await
-            .expect("late launcher acknowledgement");
+            .expect("late sandbox worker acknowledgement");
             assert_eq!(
                 projected_run(store, 1).await.0,
                 "running",
@@ -135,7 +135,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
             };
             assert_eq!(
                 [
-                    apply(store, worker, &launch_failed).await.is_err(),
+                    apply(store, task_process, &launch_failed).await.is_err(),
                     apply(store, RunAuthority::Operator(&operator), &launch_failed)
                         .await
                         .is_err(),
@@ -149,12 +149,12 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
             );
             let success = report(FakeChange::Finished {
                 outcome: RunOutcome::Success,
-                reason: "worker complete".into(),
+                reason: "task process complete".into(),
                 reason_code: None,
                 exit_code: None,
             });
             assert!(
-                apply(store, worker, &success).await.is_err(),
+                apply(store, task_process, &success).await.is_err(),
                 "{}: unfinished nodes cannot be marked successful",
                 test_case.description
             );
@@ -164,7 +164,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
             ] {
                 apply(
                     store,
-                    worker,
+                    task_process,
                     &report(FakeChange::NodeStarted {
                         node_key: node.into(),
                     }),
@@ -190,7 +190,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                         postgres_body: "RAISE EXCEPTION 'injected node failure'",
                     };
                     install_fault(store, &point).await;
-                    let failed = apply(store, worker, &completed).await.is_err();
+                    let failed = apply(store, task_process, &completed).await.is_err();
                     remove_fault(store, &point).await;
                     assert_eq!(
                         (
@@ -205,10 +205,10 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 }
                 assert_eq!(
                     [
-                        apply(store, worker, &completed)
+                        apply(store, task_process, &completed)
                             .await
                             .expect("node finished"),
-                        apply(store, worker, &completed)
+                        apply(store, task_process, &completed)
                             .await
                             .expect("node report retry"),
                     ],
@@ -218,7 +218,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 );
             }
             assert!(
-                apply(store, worker, &success).await.is_err(),
+                apply(store, task_process, &success).await.is_err(),
                 "{}: mixed node outcomes fail the run, not succeed it",
                 test_case.description
             );
@@ -244,7 +244,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                     postgres_body: "RAISE EXCEPTION 'injected terminal failure'",
                 };
                 install_fault(store, &point).await;
-                let refused = apply(store, worker, &failed).await.is_err();
+                let refused = apply(store, task_process, &failed).await.is_err();
                 remove_fault(store, &point).await;
                 assert_eq!(
                     (
@@ -270,21 +270,21 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 reason: "Stop the orders build".into(),
             });
             assert!(
-                apply(store, worker, &cancel).await.is_err(),
-                "{}: a worker cannot impersonate an operator",
+                apply(store, task_process, &cancel).await.is_err(),
+                "{}: a task process cannot impersonate an operator",
                 test_case.description
             );
             for (node_key, grace_seconds) in [("orders", 600), ("customers", 30)] {
                 apply(
                     store,
-                    worker,
+                    task_process,
                     &report(FakeChange::NodeStopping {
                         node_key: node_key.into(),
                         grace_seconds,
                     }),
                 )
                 .await
-                .expect("the worker reports a stopping step");
+                .expect("the task process reports a stopping step");
             }
             let reported_at = chrono::Utc::now();
             let stopping_until = observe_run::<FakeChangeRequest>(store, claim.request.run_id)
@@ -309,10 +309,12 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
             );
             assert_eq!(
                 [
-                    apply(store, worker, &failed)
+                    apply(store, task_process, &failed)
                         .await
                         .expect("the terminal report releases the nodes"),
-                    apply(store, worker, &failed).await.expect("terminal retry"),
+                    apply(store, task_process, &failed)
+                        .await
+                        .expect("terminal retry"),
                 ],
                 [true, false],
                 "{}",
@@ -328,7 +330,7 @@ fn given_a_claimed_worker_when_reports_are_retried_and_fail_between_writes_then_
                 ..failed.clone()
             };
             assert!(
-                apply(store, worker, &changed).await.is_err(),
+                apply(store, task_process, &changed).await.is_err(),
                 "{}: a retry under the same ID with another outcome conflicts",
                 test_case.description
             );

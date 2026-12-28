@@ -25,9 +25,9 @@
 	const outcomes = $derived(memberOutcomes(members, view.queued));
 	/** Ready jobs that retry a failed attempt, beside the ready count. */
 	const readyRetries = $derived([...(view.queued?.values() ?? [])].filter((q) => !q.upstream && !q.notBefore && q.retry).length);
-	/** Jobs holding a worker now, told on the running count's hover; the location's worker limit isn't reported. */
-	const workers = $derived(live ? latestAttempts(members).filter((r) => r.status === 'running' || r.status === 'launched' || r.status === 'unresponsive').length : null);
-	const allJobFigs = $derived(jobFigures(outcomes, readyRetries, workers, view.jobFilter, (outcome) => (view.jobFilter = outcome)));
+	/** Jobs holding a task process now, told on the running count's hover; the location's task process limit isn't reported. */
+	const taskProcesses = $derived(live ? latestAttempts(members).filter((r) => r.status === 'running' || r.status === 'launched' || r.status === 'unresponsive').length : null);
+	const allJobFigs = $derived(jobFigures(outcomes, readyRetries, taskProcesses, view.jobFilter, (outcome) => (view.jobFilter = outcome)));
 	const jobFigs = $derived(pick(allJobFigs, JOB_LOUD, 'succeeded'));
 
 	/** The tree state each node count narrows the run's tree to as well. */

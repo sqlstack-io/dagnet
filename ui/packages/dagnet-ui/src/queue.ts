@@ -132,7 +132,7 @@ export function waitTechnical(wait: QueueWait): string {
 
 /**
  * Nodes a lost run blocks while its statements may still write them, until they clear by themselves or someone confirms
- * its statements stopped. `writer` is who its worker wrote as, as its host reported it, or null when it reported none.
+ * its statements stopped. `writer` is who its task process wrote as, as its host reported it, or null when it reported none.
  */
 export type LostRunBlock = { runId: string; nodeKeys: string[]; lostAt: string; clearsAt: string; writer: string | null };
 

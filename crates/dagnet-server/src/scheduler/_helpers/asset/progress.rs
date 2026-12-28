@@ -18,7 +18,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 impl AssetClaim {
-    /// Record this claimed run starting (`outcome` `None`) or ending with `outcome`, each node in `nodes` ending as reported, as the lease holder that watches its worker does; a check the worker started and never finished ends with the run.
+    /// Record this claimed run starting (`outcome` `None`) or ending with `outcome`, each node in `nodes` ending as reported, as the lease holder that watches its task process does; a check the task process started and never finished ends with the run.
     pub async fn progress(
         &self,
         (store, lease): (&ControlStore, &SchedulerLease),
@@ -39,7 +39,7 @@ impl AssetClaim {
             claim_id: Some(self.claim_id),
             transition: if outcome.is_some() {
                 Transition::Finish {
-                    requires_worker: true,
+                    requires_task_process: true,
                 }
             } else {
                 Transition::Starting

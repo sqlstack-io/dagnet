@@ -8,8 +8,8 @@
 	import type { LostRunBlock } from './queue';
 	import { shortRunId } from './run-id';
 
-	// `writer` names the column of who each worker wrote as, in the host's own words, such as a warehouse user.
-	let { claims, shownClaims, now, to, onconfirm, writer = { label: 'Writer', title: 'Who its worker wrote as, as its host reported it' } }: {
+	// `writer` names the column of who each task process wrote as, in the host's own words, such as a warehouse user.
+	let { claims, shownClaims, now, to, onconfirm, writer = { label: 'Writer', title: 'Who its task process wrote as, as its host reported it' } }: {
 		claims: Resource<LostRunBlock[]>;
 		shownClaims: LostRunBlock[];
 		now: number;
@@ -20,7 +20,7 @@
 	const claimColumns: TableColumn[] = $derived([
 		{ id: 'run', label: 'Lost run', width: '170px' },
 		{ id: 'nodes', label: 'Blocked nodes', minWidth: 220, truncate: false },
-		{ id: 'lost', label: 'Lost', width: '110px', title: 'When the scheduler ended the run because its worker was lost' },
+		{ id: 'lost', label: 'Lost', width: '110px', title: 'When the scheduler ended the run because its task process was lost' },
 		{ id: 'clears', label: 'Clears', width: '130px', title: 'When the nodes clear by themselves' },
 		{ id: 'user', label: writer.label, width: '160px', title: writer.title },
 		...(onconfirm ? [{ id: 'action', label: '', width: '170px', truncate: false }] : [])

@@ -5,23 +5,23 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 use crate::scheduler::_helpers::cycle::leadership::supervise;
-use crate::scheduler::_helpers::cycle::next_cycle::report_launcher;
+use crate::scheduler::_helpers::cycle::next_cycle::report_sandbox_worker;
 use crate::scheduler::constants::{MAX_RESTARTS, RESTART_WINDOW};
 
 use crate::scheduler::models::{SchedulerCycle, SchedulerRetries, SchedulerState};
-use crate::scheduler::types::RunLauncher;
+use crate::scheduler::types::RunSandboxWorker;
 use dagnet_control::scheduler::constants::LEASE_TTL_SECONDS;
 use dagnet_control::scheduler::main::entering::entering;
 use dagnet_control::scheduler::models::SchedulerProgress as Progress;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
-/// Durable database state drives work; a transient failure or a lost lease retries the next cycle, and a failing worker launcher, or a step fenced again and again, retries with back-off while the scheduler keeps running.
+/// Durable database state drives work; a transient failure or a lost lease retries the next cycle, and a failing sandbox worker, or a step fenced again and again, retries with back-off while the scheduler keeps running.
 pub async fn run_scheduler<H: SchedulerHost>(
     store: &ControlStore,
     mut state: SchedulerState,
     mut shutdown: watch::Receiver<bool>,
-    mut launcher: impl RunLauncher,
+    mut sandbox_worker: impl RunSandboxWorker,
 ) -> Result<(), ControlError> {
     let mut restarts: Vec<Instant> = Vec::new();
     let result = loop {
@@ -36,14 +36,14 @@ pub async fn run_scheduler<H: SchedulerHost>(
                 {
                     Ok((next_state, cycle)) => {
                         state = next_state;
-                        poll_launcher(store, (&state, cycle), &mut launcher).await
+                        poll_sandbox_worker(store, (&state, cycle), &mut sandbox_worker).await
                     }
                     Err(error) => Err(error),
                 };
                 let due = SchedulerRetries::next_cycle::<H>(
                     state.health.as_ref(),
                     polled,
-                    (&mut launcher, &mut retries),
+                    (&mut sandbox_worker, &mut retries),
                 )?;
                 entering("waiting for the next cycle", state.lease.as_ref());
                 tokio::select! {
@@ -69,19 +69,19 @@ pub async fn run_scheduler<H: SchedulerHost>(
             _ = shutdown.wait_for(|stop| *stop) => break Ok(()),
         }
     };
-    let stopped = launcher.shutdown(store, state.lease.as_ref()).await;
+    let stopped = sandbox_worker.shutdown(store, state.lease.as_ref()).await;
     result.and(stopped)
 }
 
-async fn poll_launcher(
+async fn poll_sandbox_worker(
     store: &ControlStore,
     (state, cycle): (&SchedulerState, SchedulerCycle),
-    launcher: &mut impl RunLauncher,
+    sandbox_worker: &mut impl RunSandboxWorker,
 ) -> Result<(Instant, bool), ControlError> {
-    entering("polling the worker launcher", state.lease.as_ref());
-    launcher.cycled(&cycle);
-    let polled = launcher.poll(store, state.lease.as_ref()).await;
-    report_launcher(state.health.as_ref(), polled.as_ref().err());
+    entering("polling the sandbox worker", state.lease.as_ref());
+    sandbox_worker.cycled(&cycle);
+    let polled = sandbox_worker.poll(store, state.lease.as_ref()).await;
+    report_sandbox_worker(state.health.as_ref(), polled.as_ref().err());
     polled.map(|()| {
         (
             Instant::from_std(cycle.wait_from + cycle.wait_for),
@@ -90,7 +90,7 @@ async fn poll_launcher(
     })
 }
 
-/// Keep the physical workers across elections, but stop re-electing a repeatedly stuck scheduler.
+/// Keep the physical task processes across elections, but stop re-electing a repeatedly stuck scheduler.
 fn restart_after_stall<H: SchedulerHost>(
     state: &SchedulerState,
     stalled: Progress,

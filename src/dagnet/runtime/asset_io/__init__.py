@@ -1,1 +1,1 @@
-"""Transfer typed asset results between workers."""
+"""Transfer typed asset results between task processes."""

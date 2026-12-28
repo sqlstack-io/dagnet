@@ -4,7 +4,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::health::constants::LOCATION_SILENCE_SECONDS;
 use crate::health::constants::{
-    CONNECTING, CONTROL_DATABASE_NAME, HEALTH_PROBE_INTERVAL, LAUNCHER_NAME, SCHEDULER_NAME,
+    CONNECTING, CONTROL_DATABASE_NAME, HEALTH_PROBE_INTERVAL, SANDBOX_WORKER_NAME, SCHEDULER_NAME,
     SCHEDULER_STARTING, SERVER_NAME,
 };
 use crate::health::models::{
@@ -45,10 +45,10 @@ pub fn health_report(health: &ServerHealth, now: DateTime<Utc>) -> HealthReport 
             ),
         )
     }));
-    components.extend(state.launcher.as_ref().map(|launcher| {
+    components.extend(state.sandbox_worker.as_ref().map(|sandbox_worker| {
         component(
-            (HealthComponent::Launcher, LAUNCHER_NAME),
-            launcher,
+            (HealthComponent::SandboxWorker, SANDBOX_WORKER_NAME),
+            sandbox_worker,
             (
                 HealthStatus::Degraded,
                 SCHEDULER_STARTING,

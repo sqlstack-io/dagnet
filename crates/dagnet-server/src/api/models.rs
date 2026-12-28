@@ -517,7 +517,7 @@ pub enum ReadResource {
     Run,
     Trigger,
 }
-/// The release a host names to its workers and locations.
+/// The release a host names to its task processes and locations.
 #[derive(Clone, Copy, Debug)]
 pub struct MachineRelease {
     pub product: &'static str,

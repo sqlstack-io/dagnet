@@ -352,7 +352,7 @@
     ],
     "dest": "control_config",
     "metavar": "PATH",
-    "help": "server.toml: [server], [retention], [oidc], [trusted_proxy] and [[launchers.docker]] or [[launchers.local]]; read at start-up, so a change needs a restart. A flag overrides the file",
+    "help": "server.toml: [server], [retention], [oidc], [trusted_proxy] and [[sandbox_workers.docker]] or [[sandbox_workers.local]]; read at start-up, so a change needs a restart. A flag overrides the file",
     "group": 1
   },
   "control_dry_run": {

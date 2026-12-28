@@ -1511,9 +1511,9 @@
         {
           "kind": "store",
           "options": [
-            "--launchers"
+            "--sandbox-workers"
           ],
-          "dest": "control_launchers",
+          "dest": "control_sandbox_workers",
           "help": {
             "suppress": true
           },

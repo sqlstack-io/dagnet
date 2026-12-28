@@ -8,13 +8,13 @@ const node = (runId: string, nodeKey: string, status: RunNode['status'], cause: 
 	({ runId, nodeKey, status, skippedBecauseOf: cause && { ...cause, jobKey: null } }) as unknown as RunNode;
 
 // load fails a loader; stage skips a model for it; report skips a model for its own failed model; crash's
-// worker stopped before two of its nodes ran, and it also skipped one for load; publish skips a node for
+// task process stopped before two of its nodes ran, and it also skipped one for load; publish skips a node for
 // crash's unreached one.
 const members = [
 	member('load', 'load_job', 'failed', '2026-11-30T01:10:00Z'),
 	member('stage', 'stage_job', 'blocked'),
 	member('report', 'report_job', 'failed', '2026-11-30T01:20:00Z'),
-	member('crash', 'crash_job', 'failed', '2026-11-30T01:05:00Z', 'worker stopped; physical exit or absence confirmed'),
+	member('crash', 'crash_job', 'failed', '2026-11-30T01:05:00Z', 'task process stopped; physical exit or absence confirmed'),
 	member('publish', 'publish_job', 'blocked'),
 	member('ok', 'ok_job', 'success')
 ];
@@ -78,15 +78,15 @@ describe('root causes of a group run', () => {
 });
 
 describe('the line a root cause says', () => {
-	const housekeeping = 'worker executor completed and closed its connections';
-	it("says a job failed on its checks, not its worker's end line, when no node or failure explains it", () => {
+	const housekeeping = 'task process executor completed and closed its connections';
+	it("says a job failed on its checks, not its task process's end line, when no node or failure explains it", () => {
 		const checks = rootCauses([member('chk', 'check_job', 'failed', null, housekeeping)], [root('check_job', null, [])], [node('chk', 'model:a', 'success')]);
 		expect(checks.map(causeLine)).toEqual(['a check failed']);
 	});
 	it('says what failed, why a run stopped short, and where an attempt stopped before any node', () => {
 		const said = rootCauses(members, failures, nodes).map(causeLine);
-		expect(said).toEqual(['worker stopped; physical exit or absence confirmed', 'raw failed', 'rep failed']);
-		const retry = { ...member('load2', 'load_job', 'failed', null, housekeeping), memberAttempt: 2, failure: { phase: 'worker_start', code: 'PythonNodeDiscoveryError', message: null } } as unknown as Run;
+		expect(said).toEqual(['task process stopped; physical exit or absence confirmed', 'raw failed', 'rep failed']);
+		const retry = { ...member('load2', 'load_job', 'failed', null, housekeeping), memberAttempt: 2, failure: { phase: 'task_process_start', code: 'PythonNodeDiscoveryError', message: null } } as unknown as Run;
 		expect(causeLine({ run: retry, failedNodes: [], held: [], stopped: true })).toBe("attempt 2 couldn't start: PythonNodeDiscoveryError");
 	});
 });

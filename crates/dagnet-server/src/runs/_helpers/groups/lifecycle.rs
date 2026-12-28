@@ -54,7 +54,11 @@ pub(crate) async fn group_change<H: RunHost>(
     publish_change::<H>(
         transaction,
         (
-            &H::ChangeRequest::server_change(event_id, (run_id, state.worker_instance), change),
+            &H::ChangeRequest::server_change(
+                event_id,
+                (run_id, state.task_process_instance),
+                change,
+            ),
             &state,
         ),
         origin,

@@ -1,4 +1,4 @@
-//! A worker batch checked and laid out as one chunk: its text, zstd form and each segment's place.
+//! A task process batch checked and laid out as one chunk: its text, zstd form and each segment's place.
 
 use uuid::Uuid;
 

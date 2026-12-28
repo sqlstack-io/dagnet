@@ -154,7 +154,7 @@ fn run_events(
         .collect()
 }
 
-/// A node's status as the asset worker reports it, as a node outcome.
+/// A node's status as the asset task process reports it, as a node outcome.
 const fn node_outcome(status: RunOutcome) -> NodeOutcome {
     match status {
         RunOutcome::Success => NodeOutcome::Success,
@@ -414,8 +414,8 @@ impl RunRecordFields for AssetRunRecord {
     fn set_waiting_for(&mut self, waits: Vec<crate::runs::models::NodeWait>) {
         self.waiting_for = waits;
     }
-    fn set_worker_stop(&mut self, stop: Option<crate::runs::models::WorkerStop>) {
-        self.worker_stop = stop;
+    fn set_task_process_stop(&mut self, stop: Option<crate::runs::models::TaskProcessStop>) {
+        self.task_process_stop = stop;
     }
     fn set_not_waited_for(&mut self, facts: Vec<crate::group_outcomes::models::NotWaitedFor>) {
         self.not_waited_for = facts;

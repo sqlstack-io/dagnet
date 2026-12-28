@@ -24,9 +24,9 @@ export type RunViewHost<R extends Run, N extends RunNode, E extends PreparingEve
 	keys: { groupSplit: string; jobSplit: string; treeColumn: string };
 	/** The word for a finished node's count: built, or done where a run does other things to its nodes. */
 	doneWord(run: R | null): string;
-	/** One run's preparation before its first node, in the app's step names; null before its worker launched. */
+	/** One run's preparation before its first node, in the app's step names; null before its task process launched. */
 	preparation(events: readonly E[], runId: string, nodes: readonly N[]): Preparation | null;
-	/** That of each of `runs` whose worker launched, by run ID. */
+	/** That of each of `runs` whose task process launched, by run ID. */
 	preparations(events: readonly E[], nodes: readonly N[], runs: ReadonlySet<string>): Map<string, Preparation>;
 };
 
