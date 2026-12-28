@@ -153,6 +153,18 @@ def main() -> None:
             "location_id"
         ]
         config = root / "server.toml"
+        for settings, remedy in (
+            ("[[launchers.local]]", "launchers.local is now sandbox_workers.local"),
+            ("[[launchers.docker]]", "launchers.docker is now sandbox_workers.docker"),
+            ("[[sandbox_workers.local]]\nmax_workers = 2", "max_workers is now max_task_processes"),
+            ("[[sandbox_workers.docker]]\nmax_workers = 3", "max_workers is now max_task_processes"),
+            ("[server]\nmax_workers = 2", "unknown field `max_workers`"),
+        ):
+            config.write_text(settings)
+            rejected = run("server", "--config", str(config))
+            assert rejected.returncode != 0 and remedy in rejected.stderr, rejected.stderr
+            if settings.startswith("[server]"):
+                assert "max_workers is now" not in rejected.stderr
         config.write_text(f'''[server]
 host = "127.0.0.1"
 port = {port}
