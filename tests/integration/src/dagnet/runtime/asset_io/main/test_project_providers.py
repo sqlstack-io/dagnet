@@ -94,3 +94,83 @@ def summary(ctx, catalog):
             "not-an-integer" not in rejected.stderr
             and "private value" not in rejected.stderr
         )
+
+
+@pytest.mark.parametrize(
+    "test_case", [PayloadCase("masked settings", 2)], ids=lambda case: case.description
+)
+def test_given_a_secret_setting_when_rebuilding_then_the_asset_runs_without_exposing_it(
+    tmp_path: Path, test_case: PayloadCase
+) -> None:
+    (tmp_path / "python/providers").mkdir(parents=True)
+    (tmp_path / "python/nodes").mkdir()
+    (tmp_path / "dagnet_project.toml").write_text(
+        '[targets.dev]\nartifact_store = "file://outputs"\nenv_file = "catalog.env"\n'
+    )
+    (tmp_path / "python/providers/catalog.py").write_text("""
+from dagnet.providers import Provider
+from pydantic import SecretStr
+
+class Catalog(Provider):
+    catalog_token: SecretStr
+""")
+    (tmp_path / "python/nodes/orders.py").write_text("""
+from dagnet.assets import asset
+
+@asset(cache=True)
+def orders(ctx, catalog):
+    return len(catalog.catalog_token.get_secret_value())
+""")
+    for index in range(test_case.expected_size):
+        secret: str = f"synthetic-value-{index}"
+        (tmp_path / "catalog.env").write_text(f"CATALOG_TOKEN={secret}\n")
+        result: subprocess.CompletedProcess[str] = subprocess.run(
+            [str(Path(sys.executable).with_name("dgn")), "build", "--target", "dev", "--json"],
+            cwd=tmp_path, capture_output=True, text=True, check=True,
+        )
+        assert secret not in result.stderr + result.stdout
+        assert not json.loads(result.stdout)["assets"]["orders"]["cached"]
+
+
+@pytest.mark.parametrize(
+    "test_case", [PayloadCase("explicit default", 3)], ids=lambda case: case.description
+)
+def test_given_a_provider_default_when_set_or_invalid_then_reuse_respects_asset_boundaries(
+    tmp_path: Path, test_case: PayloadCase
+) -> None:
+    (tmp_path / "python/providers").mkdir(parents=True)
+    (tmp_path / "python/nodes").mkdir()
+    (tmp_path / "dagnet_project.toml").write_text(
+        '[targets.dev]\nartifact_store = "file://outputs"\nenv_file = "catalog.env"\n'
+    )
+    (tmp_path / "python/providers/catalog.py").write_text("""
+from dagnet.providers import Provider
+
+class Catalog(Provider):
+    catalog_size: int = 3
+""")
+    (tmp_path / "python/nodes/orders.py").write_text("""
+from dagnet.assets import asset
+
+@asset(cache=True)
+def orders(ctx, catalog):
+    print('settings', catalog.model_dump(exclude_unset=True))
+    return catalog.catalog_size
+
+@asset(cache=False)
+def products(ctx):
+    print('built products')
+    return 1
+""")
+    for setting, expected in (
+        ("", "settings {}"),
+        (f"CATALOG_SIZE={test_case.expected_size}", "settings {'catalog_size': 3}"),
+        ("CATALOG_SIZE=invalid", "orders failed"),
+    ):
+        (tmp_path / "catalog.env").write_text(setting)
+        result: subprocess.CompletedProcess[str] = subprocess.run(
+            [str(Path(sys.executable).with_name("dgn")), "build", "--target", "dev"],
+            cwd=tmp_path, capture_output=True, text=True,
+        )
+        assert result.returncode == int(expected == "orders failed")
+        assert expected in result.stderr and "built products" in result.stderr

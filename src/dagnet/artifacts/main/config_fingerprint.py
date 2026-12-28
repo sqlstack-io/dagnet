@@ -4,6 +4,8 @@ import hashlib
 import json
 from pathlib import Path
 
+from dagnet.artifacts.main.typed_settings import typed_settings
+
 
 def config_fingerprint(*, config: dict, target: str, root: Path) -> str:
     try:
@@ -12,6 +14,6 @@ def config_fingerprint(*, config: dict, target: str, root: Path) -> str:
     except FileNotFoundError:
         dependencies = None
     content: bytes = json.dumps(
-        [config, target, dependencies], sort_keys=True, default=str
+        [typed_settings(config), target, dependencies], sort_keys=True
     ).encode()
     return hashlib.sha256(content).hexdigest()
