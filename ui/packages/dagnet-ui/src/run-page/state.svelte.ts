@@ -251,7 +251,13 @@ export function runState<Rn extends Run, N extends RunNode, D extends RunPageDet
 	let readAfterStart = false;
 	$effect(() => {
 		const loading = detailRes.loading;
-		if (!launches.get(runId)?.started) return;
+		const launch = launches.get(runId);
+		if (!launch?.started) return;
+		if (launch.joined) {
+			launches.delete(runId);
+			void host.open(`/runs/${launch.joined}`);
+			return;
+		}
 		if (!readAfterStart) {
 			readAfterStart = true;
 			untrack(() => detailRes.refresh());

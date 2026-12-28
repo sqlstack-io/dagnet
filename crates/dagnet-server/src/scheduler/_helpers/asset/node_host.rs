@@ -20,7 +20,8 @@ use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter, T
 /// The target's checks' successes and failures, in the order they were recorded.
 const DECIDED_CHECKS: &str = "SELECT n.node_key, n.status, n.run_id, n.ended_at, n.finished_storage_id AS storage_id \
     FROM {prefix}run_nodes n JOIN {prefix}runs r ON r.run_id=n.run_id \
-    WHERE r.location_id=$1 AND r.target=$2 AND n.kind='check' AND n.finished_storage_id IS NOT NULL \
+    LEFT JOIN {prefix}publications p ON p.snapshot_id=r.snapshot_id \
+    WHERE r.location_id=$1 AND r.target=$2 AND COALESCE(p.name,'default')='default' AND n.kind='check' AND n.finished_storage_id IS NOT NULL \
     AND n.status IN ('success', 'failed') ORDER BY n.finished_storage_id";
 
 /// How many of a check's latest outcomes the list of every check's newest result carries.
@@ -29,15 +30,18 @@ const RECENT_CHECK_OUTCOMES: usize = 20;
 /// One check's successes and failures on the target, newest first.
 const CHECK_HISTORY: &str = "SELECT n.node_key, n.status, n.run_id, n.ended_at, n.finished_storage_id AS storage_id \
     FROM {prefix}run_nodes n JOIN {prefix}runs r ON r.run_id=n.run_id \
-    WHERE r.location_id=$1 AND r.target=$2 AND n.node_key=$3 AND n.finished_storage_id IS NOT NULL \
+    LEFT JOIN {prefix}publications p ON p.snapshot_id=r.snapshot_id \
+    WHERE r.location_id=$1 AND r.target=$2 AND COALESCE(p.name,'default')='default' AND n.node_key=$3 AND n.finished_storage_id IS NOT NULL \
     AND n.status IN ('success', 'failed') ORDER BY n.finished_storage_id DESC LIMIT $4";
 
 /// The target's successes and failures recorded after `$3`, in the order they were recorded, each with the definition its run built.
-const DECIDED_NODES: &str = "SELECT n.node_key, n.status, n.run_id, n.ended_at, n.finished_storage_id AS storage_id, \
+pub(crate) const DECIDED_NODES: &str = "SELECT n.node_key, n.status, n.run_id, n.ended_at, n.finished_storage_id AS storage_id, \
     s.node_hash AS definition_hash \
     FROM {prefix}run_nodes n JOIN {prefix}runs r ON r.run_id=n.run_id \
     LEFT JOIN {prefix}snapshot_nodes s ON s.snapshot_id=r.snapshot_id AND s.node_key=n.node_key \
+    LEFT JOIN {prefix}publications p ON p.snapshot_id=r.snapshot_id \
     WHERE r.location_id=$1 AND r.target=$2 AND n.finished_storage_id>$3 \
+    AND COALESCE(p.name,'default')=$4 \
     AND n.status IN ('success', 'failed') ORDER BY n.finished_storage_id";
 
 impl NodeStateHost for AssetRunHost {
@@ -77,6 +81,7 @@ impl NodeStateHost for AssetRunHost {
                 Parameter::Id(location_id),
                 Parameter::Text(target.to_owned()),
                 Parameter::Integer(after),
+                Parameter::Text(dagnet_store::snapshots::constants::DEFAULT.into()),
             ],
         )
         .await?;

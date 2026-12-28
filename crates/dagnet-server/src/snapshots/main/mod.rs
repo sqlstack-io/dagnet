@@ -1,6 +1,8 @@
+pub(crate) mod authorized_named_snapshot;
 pub mod current_snapshot_record;
 pub mod list_person_publications;
 pub mod list_person_snapshots;
+pub mod list_snapshot_names;
 pub mod read_bodies;
 pub mod read_current_record;
 pub mod read_person_target_document;

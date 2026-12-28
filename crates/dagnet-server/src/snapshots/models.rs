@@ -4,6 +4,38 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct SnapshotNames {
+    pub allow_named_snapshots: bool,
+    pub snapshots: Vec<SnapshotChoice>,
+}
+
+/// The runnable version stays put when a newer checkout fails to compile.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct SnapshotChoice {
+    pub name: String,
+    pub snapshot_id: Option<Uuid>,
+    pub generation: Option<i64>,
+    pub branch: Option<String>,
+    pub commit: Option<String>,
+    pub dirty: bool,
+    pub environment_hash: String,
+    pub published_at: DateTime<Utc>,
+    pub published_by: Option<String>,
+    pub last_error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct SnapshotAttempt {
+    pub name: String,
+    pub snapshot_id: Option<Uuid>,
+    pub generation: Option<i64>,
+    pub source: dagnet_store::snapshots::models::Source,
+    pub published_at: DateTime<Utc>,
+    pub published_by: Option<String>,
+    pub last_error: Option<String>,
+}
+
 /// A checkout version within its name, or a folder snapshot's generation.
 #[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct PublicationSummary {
@@ -11,6 +43,7 @@ pub struct PublicationSummary {
     pub generation: i64,
     pub snapshot_name: Option<String>,
     pub upload_bytes: Option<i64>,
+    pub published_by: Option<String>,
     pub serving: bool,
     pub git_revision: Option<String>,
     pub git_dirty: bool,

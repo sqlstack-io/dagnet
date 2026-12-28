@@ -20,6 +20,8 @@ export type TriggerKind =
 	| 'polling_sensor';
 
 export type Trigger = {
+	/** A declaration outside the scheduled snapshot has no live controls. */
+	inactive?: boolean;
 	/** Deterministic from (location, target, kind, name). */
 	id: string;
 	name: string;

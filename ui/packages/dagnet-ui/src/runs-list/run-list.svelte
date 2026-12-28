@@ -104,6 +104,9 @@
 							{:else}
 								{#if r.adhocJobs.length}<span class="adhoc" title="Runs {r.adhocJobs.join(', ')} as one job group{r.command ? `: ${host.cli} ${r.command.join(' ')}` : ''}">ad hoc · {r.adhocJobs.join(' + ')}</span>{:else}<span class="adhoc" title={r.command ? `${host.cli} ${r.command.join(' ')}` : undefined}>ad hoc{#if r.command}: <code>{adhocWhat(r.command)}</code>{/if}</span>{/if}
 							{/if}
+							{#if r.snapshotName && r.snapshotName !== 'default'}
+								{@render chip('snapshot', r.snapshotName, r.snapshotName, `Show only runs on ${r.snapshotName}`)}
+							{/if}
 							{@render chip('kind', kindToken(d.row), runKindLabel[r.kind].toLowerCase(), `Show only ${runKindLabel[r.kind].toLowerCase()} runs`)}
 						</div>
 					</td>

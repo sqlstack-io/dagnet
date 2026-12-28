@@ -1,14 +1,13 @@
 //! A person reads the providers of the current snapshot with view on every current node, like jobs.
 
-use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::access::main::authorize_listing::authorize_listing;
 use crate::api::models::DefaultRole;
 use crate::declarations::_helpers::job_detail::Caps;
-use crate::declarations::_helpers::reads::{jobs_in, with_provider_jobs};
+use crate::declarations::_helpers::reads::{jobs_in, snapshot_providers};
 use crate::declarations::constants::PROVIDERS_DOCUMENT;
-use crate::declarations::models::{ProviderRecord, ProvidersRead};
+use crate::declarations::models::ProvidersRead;
 use crate::declarations::types::PublishedReadHost;
 use crate::snapshots::main::read_current_record::read_current_record;
 use crate::snapshots::main::read_snapshot_documents::read_snapshot_documents;
@@ -53,16 +52,11 @@ where
     let (transaction, jobs) =
         jobs_in::<H>(transaction, (location_id, target), &Caps::new()).await?;
     commit(transaction).await?;
-    let providers: Vec<ProviderRecord> = match documents.get(PROVIDERS_DOCUMENT) {
-        Some(document) => Vec::<ProviderRecord>::deserialize(&document["providers"])
-            .map_err(|error| ControlError::Invalid(format!("providers document: {error}")))?,
-        None => Vec::new(),
-    };
     Ok(ProvidersRead {
         snapshot_id: Some(snapshot.snapshot_id),
-        providers: providers
-            .into_iter()
-            .map(|provider| with_provider_jobs(provider, &jobs))
-            .collect(),
+        providers: snapshot_providers(
+            documents.get(PROVIDERS_DOCUMENT),
+            jobs.iter().map(|j| (&j.job_key, &j.selection)),
+        )?,
     })
 }

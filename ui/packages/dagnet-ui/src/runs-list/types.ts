@@ -18,7 +18,7 @@ export type ListParams = {
 	children: boolean;
 };
 
-export const TOKEN_KEYS = ['kind', 'origin', 'status', 'job', 'schedule', 'sensor', 'node', 'id', 'by'] as const;
+export const TOKEN_KEYS = ['kind', 'origin', 'status', 'job', 'snapshot', 'schedule', 'sensor', 'node', 'id', 'by'] as const;
 export type TokenKey = (typeof TOKEN_KEYS)[number];
 export type FilterToken = { key: TokenKey; value: string };
 

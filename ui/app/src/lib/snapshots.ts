@@ -3,8 +3,38 @@ import type { components } from '@sqlstack/dagnet-ui/schema';
 import { nodeChangeGroups as sharedNodeChangeGroups, toSnapshotChanges, type NodeChange, type NodeChangeGroup, type SnapshotChange } from '@sqlstack/dagnet-ui/changes';
 import type { RunListingWire } from '@sqlstack/dagnet-ui/run-wire';
 import { read } from '$lib/runs';
+import { place } from '$lib/place.svelte';
+import { person } from '$lib/person.svelte';
 
 type Scope = { locationId: string; target: string };
+
+export const snapshotPath = (scope: Scope) => `/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}/snapshot-names`;
+export const listNames = (scope: Scope) => read<components['schemas']['SnapshotNames']>(snapshotPath(scope));
+
+export const selectionPath = (scope: Scope) => place.snapshot
+	? `${snapshotPath(scope)}/${encodeURIComponent(place.snapshot.name)}/selection`
+	: `/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}/selection`;
+
+export async function vocabularyOf(scope: Scope) {
+	return place.snapshot ? (await namedProject(scope, place.snapshot.name)).vocabulary : read<components['schemas']['AssetVocabulary']>(`${selectionPath(scope)}/vocabulary`);
+}
+
+/** Share simultaneous reads for one signed-in person, never a previous refresh. */
+function together<T>() {
+	const pending = new Map<string, Promise<T>>();
+	return (path: string) => {
+		const key = JSON.stringify([person.bootstrap?.access.principal_id, place.snapshot?.snapshot_id, path]);
+		const request = pending.get(key) ?? read<T>(path).finally(() => pending.delete(key));
+		pending.set(key, request);
+		return request;
+	};
+}
+
+const project = together<components['schemas']['NamedProject']>();
+const node = together<components['schemas']['NamedNode']>();
+const namedPath = (scope: Scope, name: string) => `${snapshotPath(scope)}/${encodeURIComponent(name)}`;
+export const namedProject = (scope: Scope, name: string) => project(namedPath(scope, name));
+export const namedNode = (scope: Scope, name: string, key: string) => node(`${namedPath(scope, name)}/nodes/${encodeURIComponent(key)}`);
 
 /** How many publications the page lists. */
 const SNAPSHOTS = 50;

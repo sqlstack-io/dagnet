@@ -14,7 +14,7 @@
 	import type { RangePreset, RunsView } from './types';
 
 	/** `queued` is undefined while the queue loads and null when it couldn't. */
-	let { list, queued }: { list: RunsState; queued: number | null | undefined } = $props();
+	let { list, queued, namedSnapshots = false }: { list: RunsState; queued: number | null | undefined; namedSnapshots?: boolean } = $props();
 
 	const p = $derived(list.params);
 	const host = $derived(list.host);
@@ -99,7 +99,9 @@
 				<div class="help" role="dialog" aria-label="Filter tokens">
 					<p>Type tokens, or click a job, schedule, sensor, person or kind in a row.</p>
 					<dl>
-						{#each Object.entries(FILTER_HELP) as [key, help] (key)}<div><dt>{key}:</dt><dd>{help}</dd></div>{/each}
+						{#each Object.entries(FILTER_HELP) as [key, help] (key)}
+							{#if key !== 'snapshot' || namedSnapshots}<div><dt>{key}:</dt><dd>{help}</dd></div>{/if}
+						{/each}
 					</dl>
 					<p class="faint">Repeat a key or use commas for “any of”: <code>status:failed,partial</code>.</p>
 				</div>

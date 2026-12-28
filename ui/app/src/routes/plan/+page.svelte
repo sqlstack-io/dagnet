@@ -29,16 +29,14 @@
 	import { place } from '$lib/place.svelte';
 	import { assist, BINARY, grammar, listPlanJobs, planClient, refusalOf, refusedRange, VALUES_OF, VERBS, type Action, type DagPlan, type Verb } from '$lib/plan';
 	import { createResource } from '$lib/resource.svelte';
-	import { read } from '$lib/runs';
-	import type { components } from '@sqlstack/dagnet-ui/schema';
+	import { vocabularyOf } from '$lib/snapshots';
 
-	type Wire = components['schemas'];
 
 	const now = useNow();
 	const jobs = createResource(listPlanJobs, ['jobs', 'snapshot']);
 	const catalog = useCatalog();
 	/** The location's selection vocabulary with its published jobs, as the command line suggests from it. */
-	const vocabulary = createResource((scope) => read<Wire['AssetVocabulary']>(`/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}/selection/vocabulary`), ['snapshot']);
+	const vocabulary = createResource(vocabularyOf, ['snapshot']);
 	const suggested = $derived.by(() => {
 		const v = vocabulary.data;
 		if (!v) return null;
@@ -155,7 +153,7 @@
 	{/snippet}
 	{#snippet browser(plan)}
 		<p class="facts" data-testid="plan-facts">
-			Runs <a class="link mono" href={to(`/jobs/${encodeURIComponent(plan.job)}`)}>{plan.job}</a>{plan.generation !== null ? ` on generation ${plan.generation} of its snapshot` : ''}: {plural(plan.selection.length, 'node')}.
+			Runs <a class="link mono" href={to(`/jobs/${encodeURIComponent(plan.job)}`)}>{plan.job}</a>{plan.generation !== null ? ` on generation ${plan.generation} of snapshot ${place.snapshot?.name ?? 'default'}` : ''}: {plural(plan.selection.length, 'node')}.
 			{#if plan.joins}Joins run <a class="link mono" href={to(`/runs/${plan.joins}`)}>{shortRunId(plan.joins)}</a>, already waiting on the same snapshot, instead of queuing its own.{/if}
 		</p>
 		{@render nodeTable(plan.selection)}

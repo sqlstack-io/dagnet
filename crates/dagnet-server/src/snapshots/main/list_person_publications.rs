@@ -31,10 +31,11 @@ pub async fn list_person_publications(
          served AS (SELECT snapshot_id FROM {prefix}current_snapshots WHERE location_id=$1 AND target=$2) \
          SELECT s.snapshot_id, COALESCE(p.generation,s.generation) AS generation, p.name AS snapshot_name, p.source, \
          CASE WHEN c.snapshot_id IS NULL THEN 0 ELSE 1 END AS serving, s.git_revision, CASE WHEN s.git_dirty THEN 1 ELSE 0 END AS git_dirty, \
-         s.git_author, s.{prefix}version AS version, s.published_at \
+         s.git_author, s.{prefix}version AS version, s.published_at, u.name AS published_by \
          FROM (SELECT snapshot_id FROM recent UNION SELECT snapshot_id FROM served) ids \
          JOIN {prefix}snapshots s ON s.snapshot_id=ids.snapshot_id \
          LEFT JOIN served c ON c.snapshot_id=s.snapshot_id LEFT JOIN {prefix}publications p ON p.snapshot_id=s.snapshot_id \
+         LEFT JOIN {prefix}principals u ON u.principal_id=p.published_by \
          ORDER BY serving DESC, s.generation DESC LIMIT $3",
         vec![Parameter::Id(location_id), Parameter::Text(target.into()), Parameter::Integer(i64::from(limit.min(100)))],
     ).await?;
