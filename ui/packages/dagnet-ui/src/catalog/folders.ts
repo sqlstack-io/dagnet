@@ -22,18 +22,29 @@ export function withJobPools<T extends { key: string }>(nodes: T[], jobs: readon
 
 /** One group per built node. Keep the keys for catalog links, including when two folders share a basename. */
 export function buildGroups(nodes: readonly CatalogNode[]) {
-	const built = nodes.filter((n) => n.kind !== 'source');
-	const paths = built.map((n) => (n.group || n.folder).split('/'));
+	const built: CatalogNode[] = [];
+	const paths: string[][] = [];
+	const python: string[][] = [];
+	for (const node of nodes) {
+		if (node.kind === 'source') continue;
+		const path = (node.group || node.folder).split('/');
+		built.push(node);
+		paths.push(path);
+		if (path[0] === 'python') python.push(path);
+	}
 	const common = (paths: string[][]) => {
 		let depth = 0;
-		while (paths[0]?.[depth] && paths.every((p) => p[depth] === paths[0][depth])) depth++;
+		while (paths[0]?.[depth]) {
+			for (const path of paths) if (path[depth] !== paths[0][depth]) return depth;
+			depth++;
+		}
 		return depth;
 	};
 	const depth = common(paths);
 	// SQLBuild normalises model folders but keeps a Python root. Split that root even in mixed projects.
-	const python = !depth ? paths.filter((p) => p[0] === 'python') : [];
-	const sub = common(python);
-	let labels = paths.map((p) => !depth && p[0] === 'python' && p[sub] ? `python/${p[sub]}` : p[depth] || (depth ? '.' : 'Root'));
+	const sub = depth ? 0 : common(python);
+	let labels: string[] = [];
+	for (const p of paths) labels.push(!depth && p[0] === 'python' && p[sub] ? `python/${p[sub]}` : p[depth] || (depth ? '.' : 'Root'));
 	let by: 'Folder' | 'Job pools' | 'Kind' = 'Folder';
 	if (new Set(labels).size === 1) {
 		by = 'Job pools';
@@ -45,13 +56,13 @@ export function buildGroups(nodes: readonly CatalogNode[]) {
 	}
 	const groups = new Map<string, GroupStatus>();
 	const byKey = new Map<string, string>();
-	built.forEach((node, i) => {
+	for (const [i, node] of built.entries()) {
 		const group = labels[i];
 		byKey.set(node.key, group);
 		const counts = groups.get(group) ?? { group, total: 0, current: 0, changed: 0, behind: 0, failed: 0 };
 		countStatus(counts, node);
 		groups.set(group, counts);
-	});
+	}
 	return { by, byKey, groups: [...groups.values()].sort((a, b) => a.group.localeCompare(b.group)) };
 }
 
