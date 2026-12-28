@@ -73,8 +73,6 @@ export type JobHost<J extends JobFacts> = {
 	toggle(changes: TriggerChanges, trigger: Trigger): void;
 	/** The tag of a run narrowed at launch, and what it means. */
 	narrowingTag(narrowing: { select: string[]; exclude: string[] }, jobKey: string | null): { text: string; title: string };
-	/** A pool the job takes, in plain words, and the other jobs sharing it. */
-	poolText(use: PoolUse): { text: string; detail: string | null; clamped: boolean; shared: string[]; more: number };
 	/** What the "Nodes at once" limit means for a job or a group. */
 	concurrencyHelp(kind: JobKind): string;
 	/** The Concurrency panel's help: one sentence, and the docs page behind it where there is one. */

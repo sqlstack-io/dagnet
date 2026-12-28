@@ -6,14 +6,14 @@ use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::access::models::PermissionScope;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::main::query::query;
-use dagnet_store::store::models::{ControlTransaction, Parameter};
+use dagnet_store::store::models::ControlTransaction;
 use uuid::Uuid;
 
 use crate::access::models::Action;
 use crate::api::models::DefaultRole;
 use crate::groups::models::RunStatus;
 use crate::runs::main::requests::narrow_rerun::narrow_rerun;
+use crate::runs::main::requests::rerun_source::rerun_source;
 use crate::runs::models::RerunRequest;
 use crate::scheduler::models::{AssetRun, AssetRunHost};
 
@@ -41,19 +41,17 @@ pub(crate) async fn freeze_rerun(
     (context, credentials): (&AuditContext, Option<Uuid>),
     request: &RerunRequest,
 ) -> Result<(ControlTransaction, (AuditContext, AssetRun)), ControlError> {
-    let (mut transaction, source) = stored_run(transaction, request.source_run_id).await?;
-    let Some((mut frozen, status)) = source else {
-        if let Some(credentials) = credentials {
-            authorize_person(
-                transaction,
-                (context, credentials),
-                &PermissionScope::action(Action::RunRerun, None),
-                DefaultRole::None,
-            )
-            .await?;
-        }
-        return Err(ControlError::Invalid("source run was not found".into()));
-    };
+    let (mut transaction, source) = rerun_source(
+        transaction,
+        (context, credentials),
+        request.source_run_id,
+        Action::RunRerun,
+    )
+    .await?;
+    let invalid = |error: serde_json::Error| ControlError::Invalid(error.to_string());
+    let mut frozen: AssetRun =
+        serde_json::from_value(source["request_json"].clone()).map_err(invalid)?;
+    let status: RunStatus = serde_json::from_value(source["status"].clone()).map_err(invalid)?;
     let narrowed;
     (transaction, narrowed) = narrow_rerun::<AssetRunHost, Action>(
         transaction,
@@ -92,29 +90,4 @@ pub(crate) async fn freeze_rerun(
 /// The assets of `selection` that `source` writes: a rerun writes no asset its source run didn't.
 pub(crate) fn rerun_writes(source: &AssetRun, selection: &BTreeSet<String>) -> BTreeSet<String> {
     source.write_set.intersection(selection).cloned().collect()
-}
-
-/// Run `run_id`'s stored request and status; none when there is no such run.
-async fn stored_run(
-    transaction: ControlTransaction,
-    run_id: Uuid,
-) -> Result<(ControlTransaction, Option<(AssetRun, RunStatus)>), ControlError> {
-    let (transaction, rows) = query(
-        transaction,
-        "SELECT request_json, status FROM {prefix}runs WHERE run_id=$1",
-        vec![Parameter::Id(run_id)],
-    )
-    .await?;
-    let invalid = |error: serde_json::Error| ControlError::Invalid(error.to_string());
-    let run = rows
-        .into_iter()
-        .next()
-        .map(|row| {
-            Ok::<_, ControlError>((
-                serde_json::from_value(row["request_json"].clone()).map_err(invalid)?,
-                serde_json::from_value(row["status"].clone()).map_err(invalid)?,
-            ))
-        })
-        .transpose()?;
-    Ok((transaction, run))
 }
