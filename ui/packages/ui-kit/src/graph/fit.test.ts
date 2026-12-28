@@ -138,6 +138,21 @@ describe('the card a large graph opens on', () => {
 describe('a small graph opens in full form', () => {
 	// A job's graph as the job page draws it: 1136 × 294 in a 1054 × 635 canvas.
 	const bounds = { x: 0, y: 0, width: 1136, height: 294 };
+	it('keeps status lines at the whole-fit threshold without overriding a lower zoom cap', () => {
+		const fit = (height: number, maxZoom = 1) => fitViewport({ ...bounds, height: 840 }, 1200, height, { minZoom: NAME_ZOOM, maxZoom });
+		expect(fit(650).zoom).toBe(0.82);
+		expect(fit(649).zoom).toBeCloseTo(0.649);
+		expect(fit(707, 0.75).zoom).toBe(0.75);
+		expect(fit(923).zoom).toBeCloseTo(0.84 * 1200 / bounds.width);
+	});
+	it('keeps the left column clear of zoom controls when a tall graph almost fits across', () => {
+		const graph = { x: 120, y: 80, width: 2600, height: 4500 };
+		const focus = { x: 2370, y: 1000, width: 350, height: 200 };
+		const v = fitViewport(graph, 1040, 400, { minZoom: NAME_ZOOM, focus });
+		expect(v.zoom).toBe(NAME_ZOOM);
+		expect(v.x + graph.x * v.zoom).toBeGreaterThanOrEqual(48);
+		expect(fitViewport({ ...bounds, width: 536 }, 440, 500, { minZoom: NAME_ZOOM }).x).toBe(48);
+	});
 	it("opens at the compact zoom, not below it for the sake of the margin, when it fits whole there", () => {
 		const v = fitViewport(bounds, 1054, 635, { minZoom: LABEL_MIN_ZOOM });
 		expect(v.zoom).toBe(COMPACT_ZOOM);
