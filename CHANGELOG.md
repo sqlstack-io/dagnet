@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.1](https://github.com/sqlstack-io/dagnet/compare/v0.31.0...v0.31.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* let graph hosts choose default node fields ([#125](https://github.com/sqlstack-io/dagnet/issues/125)) ([9700da4](https://github.com/sqlstack-io/dagnet/commit/9700da4cd46a9bcfb69589145cbd5a4b65db573e))
+
 ## [0.31.0](https://github.com/sqlstack-io/dagnet/compare/v0.30.0...v0.31.0) (2026-12-28)
 
 
