@@ -1,6 +1,7 @@
 """Exercise discovery, environment selection and lazy setup with the installed command."""
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -174,3 +175,49 @@ def products(ctx):
         )
         assert result.returncode == int(expected == "orders failed")
         assert expected in result.stderr and "built products" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "test_case", [PayloadCase("nested order", 2)], ids=lambda case: case.description
+)
+def test_given_a_provider_mapping_when_reordered_then_warm_and_uncached_readers_agree(
+    tmp_path: Path, test_case: PayloadCase
+) -> None:
+    (tmp_path / "python/providers").mkdir(parents=True)
+    (tmp_path / "python/nodes").mkdir()
+    (tmp_path / "dagnet_project.toml").write_text(
+        '[targets.dev]\nartifact_store = "file://outputs"\n'
+    )
+    (tmp_path / "python/providers/catalog.py").write_text("""
+from dagnet.providers import Provider
+
+class Catalog(Provider):
+    mapping: dict[str, dict[str, int]]
+""")
+    (tmp_path / "python/nodes/orders.py").write_text("""
+from dagnet.assets import asset
+
+@asset(cache=True)
+def orders(ctx, catalog):
+    return list(catalog.mapping['columns'])
+
+@asset(cache=False, depends_on=orders)
+def summary(ctx):
+    print('columns:', *ctx.result_of(orders).payload)
+    return 1
+""")
+    command: list[str] = [str(Path(sys.executable).with_name("dgn")), "build", "--target", "dev", "--json"]
+    columns: dict[str, int] = {"a": 1, "b": test_case.expected_size}
+    reordered: dict[str, int] = dict(reversed(columns.items()))
+    for settings, flags, cached, expected in (
+        (columns, [], False, "columns: a b"),
+        (reordered, [], False, "columns: b a"),
+        (reordered, [], True, "columns: b a"),
+        (reordered, ["--no-cache"], False, "columns: b a"),
+    ):
+        result: subprocess.CompletedProcess[str] = subprocess.run(
+            [*command, *flags], cwd=tmp_path, capture_output=True, text=True, check=True,
+            env={**os.environ, "MAPPING": json.dumps({"columns": settings})},
+        )
+        assert expected in result.stderr, result.stderr
+        assert json.loads(result.stdout)["assets"]["orders"]["cached"] is cached

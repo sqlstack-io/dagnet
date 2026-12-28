@@ -15,5 +15,5 @@ def typed_settings(value: object) -> object:
     if type(value) is list:
         return ("list", [typed_settings(item) for item in value])
     if type(value) is dict and all(type(key) is str for key in value):
-        return {key: typed_settings(item) for key, item in value.items()}
+        return ("dict", [(key, typed_settings(item)) for key, item in value.items()])
     raise ArtifactError("Unsupported setting for result reuse")
