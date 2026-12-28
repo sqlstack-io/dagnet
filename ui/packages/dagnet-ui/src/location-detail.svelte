@@ -94,7 +94,7 @@
 				{#if detail.snapshot}
 					<span title="Snapshot {detail.snapshot.id}, generation {detail.snapshot.generation}, deployed {formatStamp(detail.snapshot.publishedAt)}">
 						<!-- A deploy not made from git has no commit or author, so each part shows only with its value. -->
-						<b class="fg">Version {detail.snapshot.generation}</b>{#if detail.snapshot.gitRevision} · commit <code>{detail.snapshot.gitRevision}</code>{#if detail.snapshot.gitDirty}{' '}<span class="warn">with uncommitted changes</span>{/if}{/if}
+						<b class="fg">Version {detail.snapshot.generation}</b>{#if detail.snapshot.gitRevision}{' '}· commit <code>{detail.snapshot.gitRevision}</code>{#if detail.snapshot.gitDirty}{' '}<span class="warn">with uncommitted changes</span>{/if}{/if}
 						{#if detail.snapshot.gitAuthor}· by {detail.snapshot.gitAuthor}{/if} · deployed {formatAgo(detail.snapshot.publishedAt, now)} · {deployedWith(detail)}
 					</span>
 				{:else}
