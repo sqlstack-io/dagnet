@@ -48,6 +48,7 @@
 	let stateFilter = $state<(TriggerState | 'set_in_ui')[]>([]);
 	// Each trigger as chosen here, before the server's answer or a fresh read shows it.
 	const all = $derived((triggers.data ?? []).map((t) => ({ ...t, state: shownState(t) })));
+	const inactive = $derived(all.length > 0 && all.every((t) => t.inactive));
 	const byType = $derived(countBy(all, (t) => t.type));
 	const kindSet = $derived(new Set(kind));
 	const byKind = $derived(countBy(all, (t) => t.kind));
@@ -139,7 +140,7 @@
 	bind:query
 	placeholder="Search schedules, sensors and jobs"
 	total="{filtered.length} of {all.length} schedules and sensors"
-	counts={[
+	counts={inactive ? [{ count: all.length, label: 'not active on this snapshot' }] : [
 		{ tone: 'var(--sb-success)', count: runningCount, label: 'on', reserve: true },
 		{ tone: 'var(--sb-text-faint)', count: all.length - runningCount, label: 'paused', reserve: true },
 		{
@@ -162,6 +163,7 @@
 			]}
 		/>
 		<ChoiceFilter multiple label="Kind" bind:values={kind} options={(Object.keys(triggerKindLabel) as TriggerKind[]).map((k) => ({ value: k, label: triggerKindLabel[k], count: byKind.get(k) ?? 0 }))} />
+		{#if !inactive}
 		<ChoiceFilter
 			multiple
 			label="Status"
@@ -172,6 +174,7 @@
 				{ value: 'set_in_ui', label: 'Set in UI' }
 			]}
 		/>
+		{/if}
 	{/snippet}
 	{#snippet actions()}
 		{#if selected.size}
@@ -185,17 +188,18 @@
 
 <DataTable columns={tableColumns} rows={filtered} key={(t) => t.id} resource={triggers} empty={all.length ? 'Nothing matches the filter.' : 'No schedules or sensors yet.'}>
 	{#snippet head(c)}
-		{#if c.id === 'sel'}<input type="checkbox" checked={allSelected} onchange={toggleAll} class="sb-check" aria-label="Select all" disabled={!canToggle} />{/if}
+		{#if c.id === 'sel' && !inactive}<input type="checkbox" checked={allSelected} onchange={toggleAll} class="sb-check" aria-label="Select all" disabled={!canToggle} />{/if}
 	{/snippet}
 	{#snippet row(t)}
 				<tr onclick={(e) => openRow(e, `/triggers/${t.id}`)}>
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
 					<td class="check-col" onclick={(e) => e.stopPropagation()} title={canToggle ? undefined : refusal}>
-						<input type="checkbox" checked={selected.has(t.id)} onchange={() => toggleSel(t.id)} class="sb-check" aria-label="Select {t.name}" disabled={!canToggle} />
+						{#if !t.inactive}<input type="checkbox" checked={selected.has(t.id)} onchange={() => toggleSel(t.id)} class="sb-check" aria-label="Select {t.name}" disabled={!canToggle} />{/if}
 					</td>
 					<td>
 						<div class="cell-name">
+							{#if !t.inactive}
 							<span title={canToggle ? (t.state === 'running' ? 'Pause: stop starting runs' : 'Turn on') : refusal}>
 								<button
 									class="sb-toggle"
@@ -209,6 +213,7 @@
 									aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"
 								></button>
 							</span>
+							{/if}
 							<div class="min-w-0">
 								<a href={to(`/triggers/${t.id}`)}><BreakableName text={t.name} /></a>
 								<div class="cell-desc">{t.cadence}</div>
@@ -226,8 +231,8 @@
 					</td>
 					<td class="status-col">
 						<span class="status-cell">
-							<StatusLabel tone={t.state === 'running' ? 'var(--sb-success)' : 'var(--sb-text-faint)'} label={t.state === 'running' ? 'On' : 'Paused'} />
-							{#if setInUi(t)}<SetInUiPin trigger={t} canReset={canToggle} onreset={() => reset(t)} />{/if}
+							<StatusLabel tone={t.state === 'running' ? 'var(--sb-success)' : 'var(--sb-text-faint)'} label={t.inactive ? 'Not active' : t.state === 'running' ? 'On' : 'Paused'} />
+							{#if !t.inactive && setInUi(t)}<SetInUiPin trigger={t} canReset={canToggle} onreset={() => reset(t)} />{/if}
 						</span>
 					</td>
 					<td class="muted" title={t.state === 'running' && t.nextDueAt ? formatStamp(t.nextDueAt) : undefined}>{nextDue(t)}</td>

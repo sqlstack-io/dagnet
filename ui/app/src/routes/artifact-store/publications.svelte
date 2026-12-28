@@ -19,6 +19,7 @@
 	const rows = $derived(history.data?.snapshots ?? []);
 	const sizes = $derived(rows.some((s) => s.upload_bytes != null));
 	const names = $derived(rows.some((s) => s.snapshot_name));
+	const publishers = $derived(rows.some((s) => s.published_by));
 </script>
 
 <section>
@@ -31,13 +32,14 @@
 		<p>No publications yet.</p>
 	{:else}
 		<table aria-label="Recent publications for {location.name} · {location.target}">
-			<thead><tr><th>Version</th>{#if names}<th>Snapshot</th>{/if}<th>Published</th>{#if sizes}<th class="size">Upload size</th>{/if}</tr></thead>
+			<thead><tr><th>Version</th>{#if names}<th>Snapshot</th>{/if}<th>Published</th>{#if publishers}<th>Published by</th>{/if}{#if sizes}<th class="size">Upload size</th>{/if}</tr></thead>
 			<tbody>
 				{#each rows as row (row.snapshot_id)}
 					<tr>
 						<td><div>v{row.generation}{#if row.serving}<StatusLabel tone="var(--sb-success)" label="Serving" />{/if}</div></td>
 						{#if names}<td>{row.snapshot_name ?? '—'}</td>{/if}
 						<td><time datetime={row.published_at}>{formatStamp(row.published_at)}</time></td>
+						{#if publishers}<td>{row.published_by ?? '—'}</td>{/if}
 						{#if sizes}<td class="size">{formatBytes(row.upload_bytes)}</td>{/if}
 					</tr>
 				{/each}

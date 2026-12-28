@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::api::models::DefaultRole;
 use crate::runs::_helpers::requests::viewed_publication::viewed_publication;
-use crate::runs::constants::{SELECTION_PAGE_DEFAULT, SELECTION_PAGE_MAX};
+use crate::runs::main::requests::selection_page::selection_page;
 use crate::runs::models::{SelectionEvaluation, SelectionProblem, SelectionQuery};
 use crate::runs::types::SelectionHost;
 use dagnet_auth::access::types::{AccessAction, AmbientGrant};
@@ -41,39 +41,7 @@ where
         },
     )
     .await?;
-    let keys = match keys {
-        Ok(keys) => keys,
-        Err(problem) => {
-            return Ok(SelectionEvaluation {
-                snapshot_id,
-                count: 0,
-                audits: 0,
-                keys: Vec::new(),
-                next_offset: None,
-                error: Some(*problem),
-            });
-        }
-    };
-    let offset = query.offset.unwrap_or(0);
-    let limit = query
-        .limit
-        .unwrap_or(SELECTION_PAGE_DEFAULT)
-        .clamp(1, SELECTION_PAGE_MAX);
-    let end = offset.saturating_add(limit);
-    Ok(SelectionEvaluation {
-        snapshot_id,
-        count: keys.len() as u64,
-        audits: H::AUDIT_KEY_PREFIX.map_or(0, |prefix| {
-            keys.iter().filter(|key| key.starts_with(prefix)).count() as u64
-        }),
-        next_offset: ((end as usize) < keys.len()).then_some(end),
-        keys: keys
-            .into_iter()
-            .skip(offset as usize)
-            .take(limit as usize)
-            .collect(),
-        error: None,
-    })
+    selection_page::<H>(snapshot_id, keys, query)
 }
 
 fn no_publication() -> SelectionProblem {

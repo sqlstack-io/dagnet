@@ -88,7 +88,7 @@ function page(follow: Follow, detail: Detail | (() => Detail | null) = detailOf(
 			return resource;
 		},
 		selection: () => ({ select: '', exclude: '', keys: null }),
-		open: async () => {},
+		open: vi.fn(async () => {}),
 		workOf: () => 'build',
 		errorMessage: (e: unknown) => String(e),
 		noErrorText: '',
@@ -102,7 +102,7 @@ function page(follow: Follow, detail: Detail | (() => Detail | null) = detailOf(
 	const shown = (view.followRes as unknown as { shown: (string | null)[] }).shown;
 	/** A change on `channel`, as the server's change feed sends it. */
 	const signal = (channel: string) => listeners.forEach((listener) => listener({ channel }));
-	return { view, shown, stop, signal };
+	return { view, shown, stop, signal, open: host.open };
 }
 
 const lines = (id: string): FollowedRun => ({ id, events: [], lines: [{ runId: id, invocationId: id, stream: 'stdout', at: '2026-12-26T06:00:01Z', text: `${id} line`, error: false, nodeKey: null }], logs: [] });
@@ -162,6 +162,15 @@ describe('the run page riding out failed follow reads', () => {
 			cleared: null,
 			lines: 1
 		});
+		stop();
+	});
+
+	it('opens the waiting run when a named launch joins it', async () => {
+		trackLaunch(RUN, { what: 'run', at: Date.now(), back: '/plan' }, Promise.resolve({ applied: false, run_id: 'waiting' }));
+		const { open, stop } = page(async (id) => lines(id), () => null);
+		await pass(10);
+		expect(open).toHaveBeenCalledWith('/runs/waiting');
+		expect(launches.has(RUN)).toBe(false);
 		stop();
 	});
 

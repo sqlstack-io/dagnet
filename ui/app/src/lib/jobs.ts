@@ -12,6 +12,8 @@ import type { Trigger, TriggerDetail, TriggerKind } from '@sqlstack/dagnet-ui/tr
 import { ApiError } from '@sqlstack/dagnet-ui/api-errors';
 import { groupMembersOf, type JobGroupMember } from '@sqlstack/dagnet-ui/group-waits';
 import { read } from '$lib/runs';
+import { place } from '$lib/place.svelte';
+import { namedProject } from '$lib/snapshots';
 
 type Wire = components['schemas'];
 type Scope = { locationId: string; target: string };
@@ -34,8 +36,9 @@ type Declared = {
 const base = (scope: Scope) => `/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}`;
 
 async function recentRuns(scope: Scope): Promise<Run[]> {
+	const name = place.snapshot?.name ?? 'default';
 	const listed = await read<RunListingWire>(`${base(scope)}/runs?limit=100`);
-	return listed.runs.map((r) => toRun(r, scope.locationId, 0));
+	return listed.runs.filter(r => (r.snapshot_name ?? 'default') === name).map((r) => toRun(r, scope.locationId, 0));
 }
 
 function kindOf(d: Declared): TriggerKind {
@@ -50,7 +53,7 @@ function cadenceOf(d: Declared): string {
 	return `when ${d.when.job_key ?? 'a job'} ${(d.when.kinds ?? []).join(' or ')}`;
 }
 
-function toTrigger(wire: Wire['PersonTriggerRecord_AssetDocument'], runs: Run[]): Trigger {
+function toTrigger(wire: Omit<Wire['PersonTriggerRecord_AssetDocument'], 'definition_json'> & { definition_json: unknown }, runs: Run[]): Trigger {
 	const d = wire.definition_json as Declared;
 	const cron = d.schedule && 'expression' in d.schedule ? d.schedule : null;
 	const recent = triggerRuns(runs, wire.trigger_id);
@@ -78,12 +81,24 @@ function toTrigger(wire: Wire['PersonTriggerRecord_AssetDocument'], runs: Run[])
 }
 
 export async function listTriggers(scope: Scope): Promise<Trigger[]> {
+	if (place.snapshot) {
+		const { schedules, sensors } = await namedProject(scope, place.snapshot.name);
+		return [...Object.entries(schedules), ...Object.entries(sensors)].map(([name, definition]) => ({
+			...toTrigger({ name, trigger_id: `${'schedule' in definition ? 'schedule' : 'sensor'}:${name}`, status: 'paused',
+				job_key: 'job_key' in definition ? definition.job_key : null, definition_json: definition, upcoming: [] }, []),
+			inactive: true
+		}));
+	}
 	const [wires, runs] = await Promise.all([read<Wire['PersonTriggerRecord_AssetDocument'][]>(`${base(scope)}/triggers`), recentRuns(scope)]);
 	return wires.map((wire) => toTrigger(wire, runs));
 }
 
+export async function jobDefinitions(scope: Scope) {
+	return place.snapshot ? (await namedProject(scope, place.snapshot.name)).jobs : read<Wire['JobRecord_AssetDocument'][]>(`${base(scope)}/jobs`);
+}
+
 export async function listJobs(scope: Scope): Promise<(JobRow & { nodes: string[] })[]> {
-	const [jobs, triggers, runs] = await Promise.all([read<Wire['JobRecord_AssetDocument'][]>(`${base(scope)}/jobs`), listTriggers(scope), recentRuns(scope)]);
+	const [jobs, triggers, runs] = await Promise.all([jobDefinitions(scope), listTriggers(scope), recentRuns(scope)]);
 	return jobs.map((job) => {
 		const last = runs.find((r) => r.jobKey === job.job_key && !r.parentRunId);
 		return {
@@ -109,7 +124,11 @@ export type DagJob = Omit<JobFacts, 'groupMembers'> & { nodes: string[]; groupMe
 export async function readJob(scope: Scope, name: string): Promise<DagJob | null> {
 	let job: Wire['JobDetailRecord_AssetDocument_Vec_AssetDocument'];
 	try {
-		job = await read(`${base(scope)}/jobs/${encodeURIComponent(name)}`);
+		if (place.snapshot) {
+			const found = (await namedProject(scope, place.snapshot.name)).jobs.find(j => j.job_key === name);
+			if (!found) return null;
+			job = found;
+		} else job = await read(`${base(scope)}/jobs/${encodeURIComponent(name)}`);
 	} catch (error) {
 		if (error instanceof ApiError && error.status === 404) return null;
 		throw error;
@@ -148,6 +167,10 @@ export async function groupHistory(scope: Scope, group: string, count = 14): Pro
 
 /** One schedule or sensor with its ticks and, for a sensor, its state; null when none has that id. */
 export async function readTrigger(scope: Scope, id: string): Promise<TriggerDetail | null> {
+	if (place.snapshot) {
+		const trigger = (await listTriggers(scope)).find((t) => t.id === id);
+		return trigger ? { ...trigger, declaration: null, targets: null, catchUp: null, upcoming: null, calendar: null, sensor: null, ticks: [], evaluations: null, runRequests: null, stateHistory: null } : null;
+	}
 	const [wires, runs] = await Promise.all([read<Wire['PersonTriggerRecord_AssetDocument'][]>(`${base(scope)}/triggers`), recentRuns(scope)]);
 	const wire = wires.find((w) => w.trigger_id === id);
 	if (!wire) return null;

@@ -97,6 +97,12 @@
 					<dd>Version {p.snapshotGeneration}{#if p.gitDirty}<span class="muted" title="Published with uncommitted changes"> · uncommitted changes</span>{/if}</dd>
 					{#if p.gitRevision}<dt>Commit</dt><dd>{@render copyable(p.gitRevision, 'Copy commit')}</dd>{/if}
 					<dt>Snapshot</dt><dd>{@render copyable(p.snapshotId, 'Copy snapshot ID')}</dd>
+				{:else if d.run.snapshotName}
+					<dt>Snapshot</dt><dd><code>{d.run.snapshotName}</code>{#if d.run.snapshotGeneration != null} · v{d.run.snapshotGeneration}{/if}</dd>
+					{#if d.run.gitBranch}<dt>Branch</dt><dd>{@render copyable(d.run.gitBranch, 'Copy branch')}</dd>{/if}
+					{#if d.run.gitRevision}<dt>Commit</dt><dd>{@render copyable(d.run.gitRevision, 'Copy commit')}</dd>{/if}
+					{#if d.run.gitDirty != null}<dt>Uncommitted changes</dt><dd>{d.run.gitDirty ? 'Yes' : 'No'}</dd>{/if}
+					<dt>Snapshot ID</dt><dd>{@render copyable(d.run.snapshotId, 'Copy snapshot ID')}</dd>
 				{/if}
 				<dt>Run ID</dt><dd>{@render copyable(d.run.id, 'Copy run ID')}</dd>
 			</dl>

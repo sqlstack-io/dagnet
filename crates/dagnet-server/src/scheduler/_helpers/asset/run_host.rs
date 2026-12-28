@@ -500,6 +500,8 @@ impl RunHost for AssetRunHost {
     const RUN_FIELDS: &'static str = "r.selection_json AS selection";
     /// A job's checks are its nodes too: a failed check fails the run, so its row, error and output are shown.
     const LISTED_NODE_KINDS: &'static str = "'node','check'";
+    const DEFAULT_SNAPSHOT_NAME: Option<&'static str> =
+        Some(dagnet_store::snapshots::constants::DEFAULT);
     type RunNodes = AssetRunNodes;
 
     fn invocation_tables() -> Vec<&'static str> {

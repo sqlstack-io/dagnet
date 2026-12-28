@@ -109,7 +109,7 @@
 		return scope ? async (id: string) => (await runPageClient.getRunDetail(scope, id))?.nodes ?? null : null;
 	});
 	const targetBlocked = $derived(!!def?.targets && !def.targets.includes(place.scope?.target ?? ''));
-	const runRefusal = $derived(targetBlocked ? `This job only runs on ${def?.targets?.join(', ')}` : place.can('job.run') ? undefined : 'Requires job.run');
+	const runRefusal = $derived(place.snapshot && def?.kind === 'job_group' ? 'Job groups run on default only. Open a member job to run it here.' : targetBlocked ? `This job only runs on ${def?.targets?.join(', ')}` : place.can('job.run') ? undefined : 'Requires job.run');
 
 	const host: JobHost<DagJob> = {
 		to,
