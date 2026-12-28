@@ -1,5 +1,36 @@
 //! Positions in authored text, in both UTF-8 bytes and Python code points.
 
+/// A zero-based column after Python's `str.expandtabs()`.
+#[derive(Debug, Default)]
+pub struct TabColumn(usize);
+
+impl TabColumn {
+    /// Advance by one code point, returning its width in the expanded text.
+    pub fn advance(&mut self, character: char) -> usize {
+        let width = if character == '\t' { 8 - self.0 % 8 } else { 1 };
+        self.0 = if matches!(character, '\n' | '\r') {
+            0
+        } else {
+            self.0 + width
+        };
+        width
+    }
+
+    /// Expand into a preallocated string or code-point buffer.
+    pub fn expand<T: Extend<char>>(text: impl IntoIterator<Item = char>, mut output: T) -> T {
+        let mut column = Self::default();
+        for character in text {
+            let width = column.advance(character);
+            if character == '\t' {
+                output.extend(std::iter::repeat_n(' ', width));
+            } else {
+                output.extend([character]);
+            }
+        }
+        output
+    }
+}
+
 /// One text position; lines and columns are 1-based and columns count code points.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TextPosition {

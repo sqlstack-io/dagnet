@@ -17,9 +17,23 @@
 	import { formatAgo, formatDuration, formatStamp } from '@sqlstack/ui-kit/time';
 	import type { RunsState } from './state.svelte';
 	import type { TokenKey } from './types';
-	import { statusLine } from './index';
+	import { addToken, statusLine } from './index';
 
-	let { list, onfilter, emptyText }: { list: RunsState; onfilter: (key: TokenKey, value: string) => void; emptyText: string } = $props();
+	let { list, noRuns }: { list: RunsState; noRuns: string } = $props();
+	const p = $derived(list.params);
+	const filtered = $derived(p.q.trim() !== '' || p.range !== 'any');
+	const emptyText = $derived.by(() => {
+		if (filtered) return 'No runs match these filters. Clear a filter or widen the date range.';
+		if (p.tab === 'active') return 'Nothing is running or waiting right now.';
+		if (p.tab === 'queued') return 'Nothing queued.';
+		if (p.tab === 'failed') return 'No failed runs.';
+		if (p.tab === 'cancelled') return 'No cancelled runs.';
+		return noRuns;
+	});
+
+	function onfilter(key: TokenKey, value: string) {
+		list.update({ q: addToken(p.q, key, value), view: 'list' });
+	}
 
 	const host = $derived(list.host);
 	const ROW_H = 52;
