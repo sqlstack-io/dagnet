@@ -320,11 +320,12 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
                 )
                 .await
                 .expect("reader");
+            use dagnet_server::snapshots::models::PublicationQuery;
             for limit in [1, 2] {
                 let history = dagnet_server::snapshots::main::list_person_publications::list_person_publications(
                     store,
                     (&owner(), viewer),
-                    ((location_id, "dev"), limit),
+                    ((location_id, "dev"), PublicationQuery { limit: Some(limit), ..Default::default() }),
                     dagnet_server::api::models::DefaultRole::Viewer,
                 )
                 .await
@@ -346,6 +347,45 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
                     &expected[..limit as usize]
                 );
             }
+            let groups =
+                dagnet_server::snapshots::main::list_publication_groups::list_publication_groups(
+                    store,
+                    (&owner(), viewer),
+                    (location_id, "dev"),
+                    dagnet_server::api::models::DefaultRole::Viewer,
+                )
+                .await
+                .expect("groups");
+            assert_eq!(
+                groups
+                    .iter()
+                    .map(|g| (g.name.as_str(), g.retained, g.serving_generation))
+                    .collect::<Vec<_>>(),
+                [("default", 2, Some(2)), ("review", 2, None)]
+            );
+            let earlier =
+                dagnet_server::snapshots::main::list_person_publications::list_person_publications(
+                    store,
+                    (&owner(), viewer),
+                    (
+                        (location_id, "dev"),
+                        PublicationQuery {
+                            limit: Some(100),
+                            name: Some("review".into()),
+                            before_generation: groups[1].recent[0].target_generation,
+                        },
+                    ),
+                    dagnet_server::api::models::DefaultRole::Viewer,
+                )
+                .await
+                .expect("older review");
+            assert_eq!(
+                earlier
+                    .iter()
+                    .map(|p| (p.snapshot_name.as_deref(), p.generation))
+                    .collect::<Vec<_>>(),
+                [(Some("review"), 1)]
+            );
             let state = SchedulerState::new(uuid::Uuid::now_v7());
             let (state, cycle) = SchedulerState::scheduler_cycle::<AssetScheduler>(store, state)
                 .await

@@ -666,6 +666,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/publication-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPublicationGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/publication-history": {
         parameters: {
             query?: never;
@@ -3420,6 +3436,15 @@ export interface components {
             /** Format: uuid */
             snapshot_id?: string | null;
         };
+        /** @description The newest three retained versions of a snapshot and the version serving the target, if any. */
+        PublicationGroup: {
+            name: string;
+            recent: components["schemas"]["PublicationSummary"][];
+            /** Format: int64 */
+            retained: number;
+            /** Format: int64 */
+            serving_generation?: number | null;
+        };
         /** @description A checkout version within its name, or a folder snapshot's generation. */
         PublicationSummary: {
             /** Format: int64 */
@@ -3434,6 +3459,8 @@ export interface components {
             /** Format: uuid */
             snapshot_id: string;
             snapshot_name?: string | null;
+            /** Format: int64 */
+            target_generation?: number | null;
             /** Format: int64 */
             upload_bytes?: number | null;
             version: string;
@@ -6295,11 +6322,52 @@ export interface operations {
             };
         };
     };
+    listPublicationGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationGroup"][];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
     listPersonPublications: {
         parameters: {
             query?: {
-                /** @description Served snapshot first, then newest publications; defaults to 20, capped at 100 */
+                /** @description Newest first, serving first when unfiltered; defaults to 20, capped at 100 */
                 limit?: number;
+                /** @description Snapshot name, including folder snapshots under default */
+                name?: string;
+                /** @description Exclusive target_generation from the last row */
+                before_generation?: number;
             };
             header?: never;
             path: {

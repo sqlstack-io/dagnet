@@ -5,7 +5,6 @@
 	import type { ServerSettingsWire } from '@sqlstack/dagnet-ui/settings';
 	import { formatBytes } from '@sqlstack/ui-kit/counts';
 	import Publications from './publications.svelte';
-	import { readPublications } from '$lib/health';
 	import { readAt } from '$lib/runs';
 	import ConnectionList from '@sqlstack/dagnet-ui/connection-list.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
@@ -20,7 +19,6 @@
 	// Refused reads are audited, so only an administrator asks.
 	const admin = $derived(place.can('user.manage'));
 	const stores = createResource(async () => (admin ? listArtifactStores() : []), [], { serverWide: true });
-	const publications = createResource(readPublications, ['snapshot']);
 	const retention = createResource(async () => admin ? (await readAt<ServerSettingsWire>('/api/admin/server')).retention.snapshots_kept : undefined, [], { serverWide: true });
 	const now = useNow();
 	const rows = $derived(
@@ -28,11 +26,11 @@
 	);
 </script>
 
-<Topbar title="Artifact Store" {publications} />
+<Topbar title="Artifact Store" />
 
 {#snippet recent(target: string)}
 	{#each place.choices.filter((l) => l.target === target) as location (location.location_id)}
-		<Publications {location} current={location.location_id === place.current?.location_id && location.target === place.current?.target ? publications : undefined} />
+		<Publications {location} />
 	{/each}
 {/snippet}
 

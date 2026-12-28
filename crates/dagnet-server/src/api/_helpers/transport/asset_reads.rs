@@ -188,20 +188,46 @@ pub(crate) async fn snapshot_names(
     ))
 }
 
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/publication-groups", operation_id = "listPublicationGroups",
+    params(("location_id" = Uuid, Path), ("target" = String, Path)),
+    responses((status = 200, body = [crate::snapshots::models::PublicationGroup]), (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn publication_groups(
+    (State(store), Extension(context)): Person,
+    Extension(default_role): Extension<DefaultRole>,
+    Path((location_id, target)): Path<(Uuid, String)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<Vec<crate::snapshots::models::PublicationGroup>>, ApiError> {
+    Ok(Json(
+        crate::snapshots::main::list_publication_groups::list_publication_groups(
+            &store,
+            (&context, principal),
+            (location_id, &target),
+            default_role,
+        )
+        .await?,
+    ))
+}
+
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/publication-history", operation_id = "listPersonPublications",
-    params(("location_id" = Uuid, Path), ("target" = String, Path), ("limit" = Option<u32>, Query, description = "Served snapshot first, then newest publications; defaults to 20, capped at 100")),
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("limit" = Option<u32>, Query, description = "Newest first, serving first when unfiltered; defaults to 20, capped at 100"),
+        ("name" = Option<String>, Query, description = "Snapshot name, including folder snapshots under default"),
+        ("before_generation" = Option<i64>, Query, description = "Exclusive target_generation from the last row")),
     responses((status = 200, body = [crate::snapshots::models::PublicationSummary]), (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn publication_history(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
-    (Path((location_id, target)), Query(options)): (Path<(Uuid, String)>, Query<ReadQuery>),
+    (Path((location_id, target)), Query(options)): (
+        Path<(Uuid, String)>,
+        Query<crate::snapshots::models::PublicationQuery>,
+    ),
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<crate::snapshots::models::PublicationSummary>>, ApiError> {
     crate::snapshots::main::list_person_publications::list_person_publications(
         &store,
         (&context, principal),
-        ((location_id, &target), options.limit.unwrap_or(20)),
+        ((location_id, &target), options),
         default_role,
     )
     .await
