@@ -380,6 +380,15 @@ scheduler_event_days = 30
                 assert retried["rerun_of_run_id"] and (retried["status"], retried["name_generation"]) == ("success", 1), retried
                 skips = runs[nightly["run_id"]]["skipped_versions"]
                 assert any((s["job_key"], s["generation"], s["reason_code"]) == ("counted_job", 2, "group_retry") for s in skips), skips
+                with urlopen(Request(base + "/changes", headers=headers), timeout=10) as feed:
+                    assert feed.readline().strip() == b"event: changed"
+                    producer.write_text(original.replace("order_source.order_count", "55"))
+                    publish_default()
+                    wait_for(lambda: f"snapshot:{location}" in feed.readline().decode(), server)
+                serving_now = next(p for p in read("/publication-history?limit=5") if p["serving"])
+                assert serving_now["generation"] == 3, serving_now
+                history = read(f"/runs/{nightly['run_id']}/family")["runs"]
+                assert next(r for r in history if r["run_id"] == nightly["run_id"])["skipped_versions"] == skips
                 print("PASS grouped checkout", group_case)
                 return
             generation = 2 if group_case == "intact" else 1
