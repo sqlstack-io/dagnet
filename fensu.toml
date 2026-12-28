@@ -165,6 +165,11 @@ reason = "SQLBuild mounts the shared publisher routes with its own location comp
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
+path = "crates/dagnet-server/src/api/main/transport/missing_store.rs"
+reason = "SQLBuild uses the same target configuration error when a location completes an upload after the store was removed."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
 path = "crates/dagnet-store/src/snapshots/main/record_publication.rs"
 reason = "SQLBuild records the outcome in its own snapshot transaction outside this workspace."
 

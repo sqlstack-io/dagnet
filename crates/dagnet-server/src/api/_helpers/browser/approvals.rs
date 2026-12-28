@@ -48,7 +48,7 @@ pub(crate) async fn start(
     };
     if !targets.contains_key(&request.target) {
         return Err(
-            crate::api::_helpers::transport::publications::missing_store(&request.target).into(),
+            crate::api::main::transport::missing_store::missing_store(&request.target).into(),
         );
     }
     if !reserve_authentication_attempt(&store, &context, AuthenticationAttempt::IdentityProvider)

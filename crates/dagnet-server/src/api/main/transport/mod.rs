@@ -15,6 +15,7 @@ pub mod guard_listener;
 pub mod health_routes;
 pub mod host_publication_routes;
 pub mod identify_request;
+pub mod missing_store;
 pub mod not_found;
 pub mod openapi_document;
 pub mod output_lines_route;

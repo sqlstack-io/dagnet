@@ -138,18 +138,14 @@ pub(crate) async fn authorize(
     Ok(response)
 }
 
-pub(crate) fn missing_store(target: &str) -> ControlError {
-    ControlError::Invalid(format!(
-        "Target {target} does not accept uploads. Set artifact_store under [targets.{target}] in server.toml."
-    ))
-}
-
 fn scope(
     targets: &PublicationTargets,
     location_id: Uuid,
     target: String,
 ) -> Result<Target, ControlError> {
-    let settings = targets.get(&target).ok_or_else(|| missing_store(&target))?;
+    let settings = targets
+        .get(&target)
+        .ok_or_else(|| crate::api::main::transport::missing_store::missing_store(&target))?;
     Ok(Target {
         location_id,
         target,
