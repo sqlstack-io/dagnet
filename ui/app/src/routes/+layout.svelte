@@ -166,8 +166,8 @@
 			{#if statusPage || person.bootstrap}
 				{#if snapshot}
 					<div class="bg-primary/10 text-primary flex items-center gap-2 px-4 py-1 text-xs">
-						<GitBranchIcon size={14} /><span class="min-w-0 truncate"><code>{snapshot.name}</code> · v{snapshot.generation} · {snapshot.branch ? `branch ${snapshot.branch}` : 'No branch'}{snapshot.commit ? ` · ${snapshot.commit.slice(0, 8)}` : ''}{snapshot.dirty ? ' (dirty)' : ''}</span>
-						<Button variant="ghost" size="bar" class="ml-auto" onclick={() => (place.snapshot = null)}>Back to default</Button>
+						<GitBranchIcon size={14} /><span class="min-w-0 truncate"><code>{snapshot.name}</code> · v{snapshot.generation} · {snapshot.branch ? `branch ${snapshot.branch}` : 'No branch'}{snapshot.commit ? ` · ${snapshot.commit.slice(0, 8)}` : ''}{snapshot.dirty ? ' · uncommitted changes' : ''}</span>
+						<Button variant="outline" size="bar" class="ml-auto" onclick={() => (place.snapshot = null)}>Back to default</Button>
 					</div>
 				{/if}
 				{#key snapshot?.snapshot_id}{@render children()}{/key}
