@@ -21,11 +21,8 @@ pub(crate) fn with_optional_session<T>(
         Some((origin, _)) => origin.clone(),
         None => plain_origin(server)?,
     };
-    if saved.is_some() && origin.starts_with("http://") {
-        drop(crate::terminal::main::write_output::write_output(&[(
-            crate::argv::models::Stream::Stderr,
-            "Warning: plain HTTP exposes your CLI session to anyone who can read network traffic.\n",
-        )]));
+    if saved.is_some() {
+        credentials::warn_http(&origin);
     }
     let client = connect(&origin, ca)?;
     tokio::runtime::Builder::new_multi_thread()

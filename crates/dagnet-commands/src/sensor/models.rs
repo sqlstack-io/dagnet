@@ -6,6 +6,7 @@ pub enum EventSource {
     Server {
         origin: String,
         ca: Option<PathBuf>,
+        allow_http_login: bool,
         location_id: uuid::Uuid,
     },
     Development {
@@ -45,7 +46,7 @@ pub struct TrialEvents<E> {
 /// The host selects a target and reads the project's own event types.
 #[derive(Debug)]
 pub struct SensorHost<E> {
-    pub program: &'static str,
+    pub login: crate::person_login::models::LoginHost,
     pub store: &'static str,
     pub effective_target: fn(&std::path::Path, Option<String>) -> Result<Option<String>, String>,
     pub trial_events: crate::sensor::types::ReadEvents<E>,

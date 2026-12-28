@@ -3,6 +3,15 @@
 use crate::person_login::models::LoginHost;
 use crate::person_login::models::PersonCredential;
 
+pub(crate) fn warn_http(origin: &str) {
+    if origin.starts_with("http://") {
+        drop(crate::terminal::main::write_output::write_output(&[(
+            crate::argv::models::Stream::Stderr,
+            "Warning: plain HTTP exposes your CLI session to anyone who can read network traffic.\n",
+        )]));
+    }
+}
+
 pub(crate) fn load(
     host: LoginHost,
     origin: &str,

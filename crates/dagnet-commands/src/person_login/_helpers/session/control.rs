@@ -89,7 +89,8 @@ pub(crate) fn resolve(host: LoginHost, mut args: Namespace) -> Result<Namespace,
         .or_else(|| configured("server"))
         .ok_or_else(|| {
             Error::other(format!(
-                "set --server, {variable}, or [targets.<name>.control] server in {filename}"
+                "set --server, {variable}, or {} in {filename}",
+                host.server_key
             ))
         })?;
     args.set(endpoint, Value::Str(server.into()));

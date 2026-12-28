@@ -8,13 +8,13 @@ use crate::argv::main::flag::flag;
 use crate::argv::main::text::text;
 
 use crate::argv::models::{Namespace, Value};
-use crate::sensor::models::{EventSource, SensorTrialArguments};
+use crate::person_login::main::resolve_control::resolve_control;
+use crate::sensor::models::{EventSource, SensorHost, SensorTrialArguments};
 
 /// The trial `namespace` asks for; the error is the message of a usage error.
-pub(crate) fn trial_arguments(
+pub(crate) fn trial_arguments<E>(
     namespace: &Namespace,
-    store: &str,
-    effective_target: fn(&std::path::Path, Option<String>) -> Result<Option<String>, String>,
+    host: &SensorHost<E>,
 ) -> Result<SensorTrialArguments, String> {
     let sensor = text(namespace, "sensor_name").unwrap_or_default();
     if sensor.trim().is_empty() {
@@ -23,7 +23,7 @@ pub(crate) fn trial_arguments(
     let project_dir: PathBuf =
         std::fs::canonicalize(text(namespace, "project_dir").unwrap_or_else(|| ".".into()))
             .map_err(|error| format!("project directory is unreadable: {error}"))?;
-    let target = effective_target(&project_dir, text(namespace, "target"))?
+    let target = (host.effective_target)(&project_dir, text(namespace, "target"))?
         .ok_or("the project names no default target; pass --target")?;
     let limit: u32 = match namespace.get("sensor_limit") {
         Some(Value::Int(limit)) => match limit.parse::<u32>() {
@@ -45,16 +45,24 @@ pub(crate) fn trial_arguments(
     };
     let source = match text(namespace, "login_server") {
         Some(origin) => EventSource::Server {
-            origin,
             ca: text(namespace, "login_ca").map(PathBuf::from),
             location_id: text(namespace, "person_location")
                 .ok_or("--location-id is required with --server")?
                 .parse()
                 .map_err(|_| "--location-id must be a UUID")?,
+            allow_http_login: if origin.starts_with("https://") {
+                false
+            } else {
+                let mut args = namespace.clone();
+                args.set("target", Value::Str(target.clone()));
+                let resolved = resolve_control(host.login, args).map_err(|e| e.to_string())?;
+                flag(&resolved, "allow_http_login")
+            },
+            origin,
         },
         None => EventSource::Development {
             store_url: text(namespace, "development_store_url")
-                .unwrap_or_else(|| project_dir.join(store).to_string_lossy().into_owned()),
+                .unwrap_or_else(|| project_dir.join(host.store).to_string_lossy().into_owned()),
         },
     };
     Ok(SensorTrialArguments {
