@@ -39,7 +39,14 @@ def publication_command(args: SimpleNamespace) -> int:
         )
         return 0
     location: UUID = UUID(args.location_id)
-    print(f"Serving location {location} for {args.target}...", file=sys.stderr)
+    if json.loads(client.request(["uploads"])) is not True:
+        raise SnapshotError(
+            f"Target {args.target} does not accept uploads. Set artifact_store under [targets.{args.target}] in server.toml."
+        )
+    print(
+        f"Serving location {location} for {args.target}: uploaded checkouts (artifact_store configured).",
+        file=sys.stderr,
+    )
     cache: Path = Path.home() / ".dagnet" / "locations" / str(location)
     cache.mkdir(parents=True, exist_ok=True)
     session: str = str(uuid4())

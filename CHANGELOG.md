@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.29.1](https://github.com/sqlstack-io/dagnet/compare/v0.29.0...v0.29.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* include uv.lock in asset result keys ([#116](https://github.com/sqlstack-io/dagnet/issues/116)) ([e7a98a2](https://github.com/sqlstack-io/dagnet/commit/e7a98a22a49cfb195ebbac470107be20e87082a3))
+
+## [0.29.0](https://github.com/sqlstack-io/dagnet/compare/v0.28.0...v0.29.0) (2026-12-28)
+
+
+### Features
+
+* share target publication mode and checkout delivery with hosts ([#114](https://github.com/sqlstack-io/dagnet/issues/114)) ([d2e9180](https://github.com/sqlstack-io/dagnet/commit/d2e91809d1b0d7e40c079563437ecf28e38c273b))
+
+## [0.28.0](https://github.com/sqlstack-io/dagnet/compare/v0.27.1...v0.28.0) (2026-12-28)
+
+
+### Features
+
+* share rerun source access, cancellation fields and run views ([#112](https://github.com/sqlstack-io/dagnet/issues/112)) ([f911ce7](https://github.com/sqlstack-io/dagnet/commit/f911ce7b3531a7e1f834068c07ff96dfb3e37dc5))
+
 ## [0.27.1](https://github.com/sqlstack-io/dagnet/compare/v0.27.0...v0.27.1) (2026-12-28)
 
 

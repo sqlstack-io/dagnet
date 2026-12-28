@@ -54,8 +54,8 @@ pub const CORE: Component<'static> = Component {
     leading_statements: |_| Vec::new(),
 };
 
-/// Only the standalone host accepts checkout uploads. SQLBuild uses the core component alone here.
-const PUBLICATIONS: Component<'static> = Component {
+/// Hosts that already own development locations register just the requests and approvals.
+pub const PUBLICATIONS: Component<'static> = Component {
     name: "publications",
     schema: concat!(
         include_str!("publications.sql"),
@@ -81,6 +81,29 @@ const PUBLICATIONS: Component<'static> = Component {
         },
     ],
     leading_statements: |_| Vec::new(),
+};
+
+/// The standalone migration owns the development table and keeps its original checksum.
+const STANDALONE_REQUESTS: &str = concat!(
+    include_str!("publications.sql"),
+    include_str!("development_locations.sql")
+);
+const STANDALONE_PUBLICATIONS: Component<'static> = Component {
+    schema: concat!(
+        include_str!("publications.sql"),
+        include_str!("development_locations.sql"),
+        "\n",
+        include_str!("publication_approvals.sql")
+    ),
+    migrations: &[
+        Migration {
+            sqlite: STANDALONE_REQUESTS,
+            postgres: STANDALONE_REQUESTS,
+            ..PUBLICATIONS.migrations[0]
+        },
+        PUBLICATIONS.migrations[1],
+    ],
+    ..PUBLICATIONS
 };
 
 /// The standalone scheduler appends to DagNet's lifecycle log in the same writer transaction as its run projections.
@@ -115,7 +138,7 @@ pub const DAGNET_SCHEMA: Schema<'static> = Schema {
     sqlite_baseline_checksums: &[],
     postgres_baseline_checksums: &[],
     migrations: &[],
-    components: &[CORE, PUBLICATIONS, EVENTS],
+    components: &[CORE, STANDALONE_PUBLICATIONS, EVENTS],
     recreate_views: |transaction| Box::pin(async move { Ok(transaction) }),
     postgres_open_statements: &[],
 };
