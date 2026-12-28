@@ -54,46 +54,57 @@ pub const CORE: Component<'static> = Component {
     leading_statements: |_| Vec::new(),
 };
 
-macro_rules! publications {
-    ($development:expr) => {{
-        const REQUESTS: &str = concat!(include_str!("publications.sql"), $development);
-        Component {
-            name: "publications",
-            schema: concat!(
-                include_str!("publications.sql"),
-                $development,
-                "\n",
-                include_str!("publication_approvals.sql")
-            ),
-            indexes: "",
-            concurrent_indexes: "",
-            migrations: &[
-                Migration {
-                    name: "publications",
-                    sqlite: REQUESTS,
-                    postgres: REQUESTS,
-                    step: None,
-                    rebuilds_views: false,
-                },
-                Migration {
-                    name: "publication_approvals",
-                    sqlite: include_str!("publication_approvals.sql"),
-                    postgres: include_str!("publication_approvals.sql"),
-                    step: None,
-                    rebuilds_views: false,
-                },
-            ],
-            leading_statements: |_| Vec::new(),
-        }
-    }};
-}
-
 /// Hosts that already own development locations register just the requests and approvals.
-pub const PUBLICATIONS: Component<'static> = publications!("");
+pub const PUBLICATIONS: Component<'static> = Component {
+    name: "publications",
+    schema: concat!(
+        include_str!("publications.sql"),
+        "\n",
+        include_str!("publication_approvals.sql")
+    ),
+    indexes: "",
+    concurrent_indexes: "",
+    migrations: &[
+        Migration {
+            name: "publications",
+            sqlite: include_str!("publications.sql"),
+            postgres: include_str!("publications.sql"),
+            step: None,
+            rebuilds_views: false,
+        },
+        Migration {
+            name: "publication_approvals",
+            sqlite: include_str!("publication_approvals.sql"),
+            postgres: include_str!("publication_approvals.sql"),
+            step: None,
+            rebuilds_views: false,
+        },
+    ],
+    leading_statements: |_| Vec::new(),
+};
 
-// Preserve the original standalone schema and migration, including the development table.
-const STANDALONE_PUBLICATIONS: Component<'static> =
-    publications!(include_str!("development_locations.sql"));
+/// The standalone migration owns the development table and keeps its original checksum.
+const STANDALONE_REQUESTS: &str = concat!(
+    include_str!("publications.sql"),
+    include_str!("development_locations.sql")
+);
+const STANDALONE_PUBLICATIONS: Component<'static> = Component {
+    schema: concat!(
+        include_str!("publications.sql"),
+        include_str!("development_locations.sql"),
+        "\n",
+        include_str!("publication_approvals.sql")
+    ),
+    migrations: &[
+        Migration {
+            sqlite: STANDALONE_REQUESTS,
+            postgres: STANDALONE_REQUESTS,
+            ..PUBLICATIONS.migrations[0]
+        },
+        PUBLICATIONS.migrations[1],
+    ],
+    ..PUBLICATIONS
+};
 
 /// The standalone scheduler appends to DagNet's lifecycle log in the same writer transaction as its run projections.
 const EVENTS: Component<'static> = Component {
