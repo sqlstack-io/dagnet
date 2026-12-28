@@ -20,6 +20,7 @@ pub struct NamedProject {
     pub vocabulary: crate::scheduler::models::AssetVocabulary,
     pub nodes: Vec<crate::scheduler::models::AssetNode>,
     pub states: BTreeMap<String, crate::scheduler::models::AssetNodeState>,
+    pub providers: Vec<ProviderRecord>,
     pub jobs: Vec<
         JobDetailRecord<
             crate::scheduler::models::AssetDocument,

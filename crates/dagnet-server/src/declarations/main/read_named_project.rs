@@ -1,7 +1,9 @@
 //! Read the immutable definitions the named launcher uses, never the scheduled job tables.
 use crate::api::models::DefaultRole;
 use crate::declarations::_helpers::job_detail::job_detail;
-use crate::declarations::models::{AssetDeclarations, NamedProject, ServerPoolCaps, StoredJob};
+use crate::declarations::_helpers::reads::{snapshot_manifest, snapshot_providers};
+use crate::declarations::constants::PROVIDERS_DOCUMENT;
+use crate::declarations::models::{NamedProject, ServerPoolCaps, StoredJob};
 use crate::declarations::types::PublishedReadHost;
 use crate::runs::models::RunKind;
 use crate::runs::types::{RunHost, SelectionHost};
@@ -25,14 +27,16 @@ pub async fn read_named_project(
         authorized_named_snapshot(store, credentials, (target, name), default_role).await?;
     let (tx, definitions) = AssetRunHost::definitions(tx, snapshot_id).await?;
     let (tx, declarations) = AssetRunHost::declarations(tx, snapshot_id).await?;
-    let (tx, mut documents) =
-        read_snapshot_documents(tx, snapshot_id, Some(&[MANIFEST_DOCUMENT])).await?;
+    let (tx, documents) = read_snapshot_documents(
+        tx,
+        snapshot_id,
+        Some(&[MANIFEST_DOCUMENT, PROVIDERS_DOCUMENT]),
+    )
+    .await?;
     let (nodes, states) =
         crate::scheduler::main::named_catalog::named_catalog(tx, snapshot_id, (target, name))
             .await?;
-    let manifest: AssetDeclarations =
-        serde_json::from_value(documents.remove(MANIFEST_DOCUMENT).unwrap_or_default())
-            .map_err(|error| ControlError::Schema(error.to_string()))?;
+    let manifest = snapshot_manifest(documents.get(MANIFEST_DOCUMENT))?;
     let caps = caps.on((target.location_id, &target.target));
     let stored: Vec<_> = definitions
         .jobs
@@ -67,6 +71,10 @@ pub async fn read_named_project(
         vocabulary,
         nodes: publication.0,
         states,
+        providers: snapshot_providers(
+            documents.get(PROVIDERS_DOCUMENT),
+            jobs.iter().map(|j| (&j.job_key, &j.selection)),
+        )?,
         jobs,
         schedules: manifest.schedules,
         sensors: manifest.sensors,

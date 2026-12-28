@@ -289,6 +289,7 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
                 assert_eq!(status, 200, "{id}");
                 let graph = json!({"Ok":{
                     "nodes":[{"id":"asset:orders","kind":"asset"}],
+                    "providers":[{"name":name,"class":"shop.Orders","description":"Read orders","path":"orders.py","settings":[],"used_by":[],"nodes":["asset:orders"]}],
                     "jobs":{(job):{"description":"Read orders", "selection":[selection]}},
                     "schedules":{(job):{"description":"Read orders", "job_key":job, "starts_at":Utc::now()-Duration::minutes(2), "schedule":{"kind":"cron","expression":"* * * * *","timezone":"UTC"}}}
                 }});
@@ -487,6 +488,9 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
             .expect("named project");
             assert_eq!(project.jobs.len(), 1);
             assert_eq!(project.jobs[0].job_key, "review_job");
+            assert_eq!(project.providers.len(), 1);
+            assert_eq!(project.providers[0].name, "review");
+            assert_eq!(project.providers[0].jobs, ["review_job"]);
             assert!(project.schedules.contains_key("review_job"));
             assert_eq!(project.nodes[0].key, "asset:orders");
             target.allow_named_snapshots = false;

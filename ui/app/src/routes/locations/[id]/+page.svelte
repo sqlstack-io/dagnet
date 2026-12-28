@@ -25,6 +25,16 @@
 	const location = createResource((s) => readTargetHealth(s, shown?.name ?? s.locationId, Date.now()), TOPICS, { everyMs: STALE_CHECK_MS, scope });
 	const problems = createResource((s) => listProblems(s, Date.now()), TOPICS, { everyMs: STALE_CHECK_MS, scope });
 	const names = createResource(listNames, ['snapshot'], { everyMs: STALE_CHECK_MS, scope });
+
+	// A shared row link selects only a compiled snapshot on this authorized target.
+	$effect(() => {
+		const name = page.url.searchParams.get('snapshot');
+		if (!name || !shown || !names.data) return;
+		const row = names.data.snapshots.find(s => s.name === name && s.generation != null);
+		if (!row || !names.data.allow_named_snapshots) return;
+		place.choose(shown.location_id, row.name === 'default' ? null : row);
+		void goto(to('/jobs'), { replaceState: true });
+	});
 </script>
 
 <Topbar title="Locations" subject={shown ? `${shown.name} · Locations` : null} />
@@ -49,7 +59,7 @@
 			{#if names.error}
 				<p class="text-[var(--sb-error)]">Couldn't load snapshots: {names.error}</p>
 			{:else if names.data && !names.data.allow_named_snapshots}
-				<p class="text-muted-foreground">Only default can be published on {shown?.target}.</p>
+				<p class="text-muted-foreground">Named snapshots are off for {shown?.target}.</p>
 			{:else if names.data && shown}
 				{@const locationId = shown.location_id}
 				<div class="overflow-x-auto">
@@ -58,11 +68,7 @@
 						<tbody>
 							{#each names.data.snapshots as row (row.name)}
 								<tr class="border-t" class:selectable={row.generation != null}>
-									<td><code>{#if row.generation != null}<a href={to('/jobs')} onclick={(event) => {
-										event.preventDefault();
-										place.choose(locationId, row.name === 'default' ? null : row);
-										void goto(to('/jobs'));
-									}}>{row.name}</a>{:else}{row.name}{/if}</code></td>
+									<td><code>{#if row.generation != null}<a href={to(`/locations/${locationId}?snapshot=${encodeURIComponent(row.name)}`)}>{row.name}</a>{:else}{row.name}{/if}</code></td>
 									<td>{row.generation == null ? '—' : `v${row.generation}`}</td>
 									<td><code>{row.branch ?? '—'}</code></td>
 									<td>{row.published_by ?? '—'}</td>
@@ -90,7 +96,8 @@
 <style>
 	th, td { padding: 8px 12px 8px 0; overflow-wrap: anywhere; }
 	th { font-weight: 500; white-space: nowrap; }
-	.selectable { position: relative; }
+	.selectable { position: relative; cursor: pointer; }
+	.selectable a { cursor: pointer; color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 	.selectable:hover, .selectable:focus-within { background: var(--muted); }
 	.selectable a::after { content: ''; position: absolute; inset: 0; }
 </style>

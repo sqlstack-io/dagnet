@@ -61,6 +61,7 @@
 		{#each choices as location (location.id)}<span>{location.name}</span>{/each}
 	</div>
 	<DropdownMenu.Root>
+		<!-- raw-button: the sidebar's two-line location selector sizes to the longest location -->
 		<DropdownMenu.Trigger class="switch" aria-label="Switch location" data-testid="location-picker">
 			<span class="badge">{current?.name.slice(0, 1).toUpperCase() ?? '·'}</span>
 			<span class="copy">
@@ -95,6 +96,7 @@
 	</DropdownMenu.Root>
 	{#if snapshots?.allow_named_snapshots}
 		<DropdownMenu.Root onOpenChange={() => (find = '')}>
+			<!-- raw-button: match the adjacent two-line location selector without widening the sidebar -->
 			<DropdownMenu.Trigger class="switch snap" aria-label="Switch snapshot" data-testid="snapshot-switch">
 				<span class="badge" class:named={!!viewed}><GitBranchIcon size={12} /></span>
 				<span class="copy">

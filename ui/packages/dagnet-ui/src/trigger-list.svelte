@@ -140,7 +140,7 @@
 	bind:query
 	placeholder="Search schedules, sensors and jobs"
 	total="{filtered.length} of {all.length} schedules and sensors"
-	counts={inactive ? [{ count: all.length, label: 'not active on this snapshot' }] : [
+	counts={inactive ? [{ count: all.length, label: 'inactive here' }] : [
 		{ tone: 'var(--sb-success)', count: runningCount, label: 'on', reserve: true },
 		{ tone: 'var(--sb-text-faint)', count: all.length - runningCount, label: 'paused', reserve: true },
 		{

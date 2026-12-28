@@ -2588,6 +2588,7 @@ export interface components {
         NamedProject: {
             jobs: components["schemas"]["JobDetailRecord_AssetDocument_Vec_AssetDocument"][];
             nodes: components["schemas"]["AssetNode"][];
+            providers: components["schemas"]["ProviderRecord"][];
             schedules: {
                 [key: string]: components["schemas"]["TriggerDefinition"];
             };

@@ -6,7 +6,9 @@ use crate::declarations::_helpers::job_detail::{
     Caps, DeclaredPools, ignores_audit_failures, pool_uses, run_concurrency,
 };
 use crate::declarations::constants::UPCOMING_TIMES;
-use crate::declarations::models::{JobRecord, PoolUse, ProviderRecord, StoredJob};
+use crate::declarations::models::{
+    AssetDeclarations, JobRecord, PoolUse, ProviderRecord, StoredJob,
+};
 use crate::declarations::types::PublishedReadHost;
 use chrono::{DateTime, Utc};
 use dagnet_control::scheduler::main::next_schedule_time::next_schedule_time;
@@ -60,27 +62,42 @@ pub(crate) async fn jobs_in<H: PublishedReadHost>(
     Ok((transaction, jobs))
 }
 
-/// `provider` with the current jobs that select any of its nodes, and the nodes each selects.
-pub(crate) fn with_provider_jobs<S>(
-    mut provider: ProviderRecord,
-    jobs: &[JobRecord<S>],
-) -> ProviderRecord {
-    provider.jobs.clear();
-    provider.job_nodes.clear();
-    for job in jobs {
-        let selected: std::collections::BTreeSet<&String> = job.selection.iter().collect();
-        let matched: Vec<String> = provider
-            .nodes
-            .iter()
-            .filter(|key| selected.contains(key))
-            .cloned()
-            .collect();
-        if !matched.is_empty() {
-            provider.jobs.push(job.job_key.clone());
-            provider.job_nodes.insert(job.job_key.clone(), matched);
+pub(crate) fn snapshot_manifest(
+    document: Option<&serde_json::Value>,
+) -> Result<AssetDeclarations, ControlError> {
+    use serde::Deserialize;
+    AssetDeclarations::deserialize(document.unwrap_or(&serde_json::Value::Null))
+        .map_err(|error| ControlError::Schema(error.to_string()))
+}
+
+/// Resolve provider usage against jobs from the same publication as the document.
+pub(crate) fn snapshot_providers<'a>(
+    document: Option<&serde_json::Value>,
+    jobs: impl Iterator<Item = (&'a String, &'a std::collections::BTreeSet<String>)> + Clone,
+) -> Result<Vec<ProviderRecord>, ControlError> {
+    use serde::Deserialize;
+    let Some(document) = document else {
+        return Ok(Vec::new());
+    };
+    let mut providers = Vec::<ProviderRecord>::deserialize(&document["providers"])
+        .map_err(|error| ControlError::Invalid(format!("providers document: {error}")))?;
+    for provider in &mut providers {
+        provider.jobs.clear();
+        provider.job_nodes.clear();
+        for (key, selected) in jobs.clone() {
+            let matched: Vec<String> = provider
+                .nodes
+                .iter()
+                .filter(|key| selected.contains(*key))
+                .cloned()
+                .collect();
+            if !matched.is_empty() {
+                provider.jobs.push(key.clone());
+                provider.job_nodes.insert(key.clone(), matched);
+            }
         }
     }
-    provider
+    Ok(providers)
 }
 
 /// The newest tick of every published trigger in the target, each found through the trigger-time index.

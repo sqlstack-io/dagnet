@@ -11,7 +11,6 @@ import { selectorSuggestions } from '@sqlstack/dagnet-ui/selector-suggest';
 import { jobDefinitions, readJob } from '$lib/jobs';
 import { selectionPath } from '$lib/snapshots';
 import { place } from '$lib/place.svelte';
-import { person } from '$lib/person.svelte';
 import { post } from '$lib/run-page';
 import { read } from '$lib/runs';
 
@@ -113,18 +112,10 @@ function noJobProblem(selection: string[], jobs: PlanJob[] | null): string {
 	return holding.length ? `${lead}. ${holding.length === 1 ? 'This job holds' : 'These jobs hold'} the whole selection: ${holding.slice(0, 3).join(', ')}` : `${lead}.`;
 }
 
-/** One answer per command and snapshot, which the dry run and the plan share. */
-let held: { key: string; answer: Promise<Wire['JobPlanResponse']> } | null = null;
+/** A waiting run can leave the queue even while the snapshot stays the same. */
 function planned(scope: Scope, run: { job: string; select: string[]; exclude: string[] }): Promise<Wire['JobPlanResponse']> {
 	const body = { run_id: crypto.randomUUID(), location_id: scope.locationId, target: targetOf(scope), snapshot: place.snapshot?.name, job_key: run.job, reason: 'Plan page', priority: 0, select: run.select, exclude: run.exclude };
-	const key = JSON.stringify([person.bootstrap?.access.principal_id, scope.locationId, body.target, place.snapshot?.snapshot_id, run]);
-	if (held?.key !== key) {
-		const answer = post<Wire['JobPlanResponse']>('/runs/plan', body);
-		held = { key, answer };
-		// A refused or failed request is asked again next time.
-		answer.catch(() => held?.answer === answer && (held = null));
-	}
-	return held.answer;
+	return post<Wire['JobPlanResponse']>('/runs/plan', body);
 }
 
 /** The server's refusal as one line. */

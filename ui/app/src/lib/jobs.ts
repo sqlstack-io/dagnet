@@ -110,7 +110,7 @@ export async function listJobs(scope: Scope): Promise<(JobRow & { nodes: string[
 }
 
 export async function listProviders(scope: Scope): Promise<Provider[]> {
-	const read_ = await read<Wire['ProvidersRead']>(`${base(scope)}/providers`);
+	const read_ = place.snapshot ? await namedProject(scope, place.snapshot.name) : await read<Wire['ProvidersRead']>(`${base(scope)}/providers`);
 	return read_.providers.map((p) => ({
 		...providerFields(p),
 		usedBy: p.used_by
