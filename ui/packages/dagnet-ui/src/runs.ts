@@ -349,6 +349,7 @@ export type Run = RunRef & {
 	target: string;
 	snapshotId: string;
 	snapshotName?: string | null;
+	queuedGeneration?: number | null;
 	gitBranch?: string | null;
 	gitDirty?: boolean | null;
 	/** The version the run was pinned to (`v12`), null once its snapshot is pruned; a group's members can differ from the group's own. */

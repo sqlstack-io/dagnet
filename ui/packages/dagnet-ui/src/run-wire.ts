@@ -17,6 +17,7 @@ export type RunWire = {
 	snapshot_generation?: number | null;
 	snapshot_name?: string | null;
 	name_generation?: number | null;
+	queued_generation?: number | null;
 	git_branch?: string | null;
 	git_dirty?: boolean | null;
 	git_revision?: string | null;
@@ -134,6 +135,7 @@ export function toRun(wire: RunWire, locationId: string, childRunCount: number):
 		snapshotId: wire.snapshot_id,
 		snapshotName: wire.snapshot_name,
 		snapshotGeneration: wire.name_generation ?? wire.snapshot_generation ?? null,
+		queuedGeneration: wire.queued_generation,
 		gitBranch: wire.git_branch,
 		gitDirty: wire.git_dirty,
 		gitRevision: wire.git_revision ?? null,
