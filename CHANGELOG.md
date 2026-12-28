@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/sqlstack-io/dagnet/compare/v0.26.0...v0.27.0) (2026-12-28)
+
+
+### Features
+
+* share checkout publication with default-only hosts ([#108](https://github.com/sqlstack-io/dagnet/issues/108)) ([98e5413](https://github.com/sqlstack-io/dagnet/commit/98e5413944426e1ef44f8b04e5dfe326959e6d86))
+
 ## [0.26.0](https://github.com/sqlstack-io/dagnet/compare/v0.25.2...v0.26.0) (2026-12-27)
 
 
