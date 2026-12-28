@@ -145,7 +145,7 @@
 						<ProductMark product={PRODUCT} logo={{ light: logoForLight, dark: logoForDark }} version={toolVersion} />
 						{#if place.current}
 							<ScopeSwitcher current={scopeOf(place.current)} choices={place.choices.map(scopeOf)} onchoose={(id) => place.choose(id)}
-								onlocations={() => goto(to('/locations'))} snapshots={names.data} selected={snapshot?.name} now={now.value}
+								onlocations={() => goto(to('/locations'))} snapshots={names.data} snapshotError={names.error} selected={snapshot?.name} now={now.value}
 								onpick={(name) => { place.snapshot = name === 'default' ? null : names.data?.snapshots.find(s => s.name === name && s.generation != null) ?? null; navDrawer.open = false; }} />
 						{/if}
 					{/snippet}
@@ -167,7 +167,7 @@
 				{#if snapshot}
 					<div class="bg-primary/10 text-primary flex items-center gap-2 px-4 py-1 text-xs">
 						<GitBranchIcon size={14} /><span class="min-w-0 truncate"><code>{snapshot.name}</code> · v{snapshot.generation} · {snapshot.branch ? `branch ${snapshot.branch}` : 'No branch'}{snapshot.commit ? ` · ${snapshot.commit.slice(0, 8)}` : ''}{snapshot.dirty ? ' · uncommitted changes' : ''}</span>
-						<Button variant="outline" size="bar" class="ml-auto" onclick={() => (place.snapshot = null)}>Back to default</Button>
+						<Button variant="accent" size="bar" class="ml-auto border-current" onclick={() => (place.snapshot = null)}>Back to default</Button>
 					</div>
 				{/if}
 				{#key snapshot?.snapshot_id}{@render children()}{/key}
