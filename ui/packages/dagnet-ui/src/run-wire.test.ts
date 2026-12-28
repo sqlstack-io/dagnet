@@ -20,10 +20,10 @@ const run = (id: number, status: RunWire['status'], parent: string | null = null
 
 describe('runRowPageOver', () => {
 	it('filters by publication name and shows its generation rather than the target sequence', () => {
-		const branch = { ...run(2, 'success'), snapshot_name: 'review', name_generation: 2, snapshot_generation: 19, git_branch: 'orders', git_dirty: true };
+		const branch = { ...run(2, 'success'), snapshot_name: 'review', queued_generation: 1, name_generation: 2, snapshot_generation: 19, git_branch: 'orders', git_dirty: true };
 		const listing = { runs: [run(1, 'success'), branch], unreadable: [] };
 		const page = runRowPageOver([listing], 'loc', { filter: { snapshotNames: ['review'] } }, toRun);
-		expect(page.rows.map((row) => row.run)).toMatchObject([{ id: 'run-2', snapshotName: 'review', snapshotGeneration: 2, gitBranch: 'orders', gitDirty: true }]);
+		expect(page.rows.map((row) => row.run)).toMatchObject([{ id: 'run-2', snapshotName: 'review', queuedGeneration: 1, snapshotGeneration: 2, gitBranch: 'orders', gitDirty: true }]);
 	});
 
 	it('pages the matching top-level runs, and asks for one more window once a full window runs out', () => {
