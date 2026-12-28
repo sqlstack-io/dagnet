@@ -26,7 +26,8 @@ use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::access::models::PermissionScope;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::models::{ControlStore, ControlTransaction};
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
@@ -530,20 +531,50 @@ impl RunHost for AssetRunHost {
             .then(|| definitions.job_groups.get(&request.job_key))
             .flatten()
     }
-    type FitCache = ();
+    type FitCache = Option<(AssetDefinitions, Option<Uuid>)>;
     const VERSION_SKIPPED_EVENT: &'static str = "run_version_skipped";
     const MEMBER_NEWER_VERSION_EVENT: &'static str = "run_member_newer_version";
 
-    /// A member moves to a newer version that still has it in its group: it keeps the nodes it was queued with, such as a retry's narrowed ones, and adds those the newer job newly selects, within what the group run selects. A version whose job drops one of its nodes can't serve it.
+    /// Keep checkout-local results together by following the first claim, even if its worker failed to start.
     async fn refit_member(
-        transaction: ControlTransaction,
+        mut transaction: ControlTransaction,
         (parent, member): (&AssetRun, &AssetRun),
-        (version, _): (&Row, &mut ()),
+        (version, cache): (&Row, &mut Self::FitCache),
     ) -> Result<(ControlTransaction, VersionFit<AssetRun>), ControlError> {
         let snapshot_id: Uuid = serde_json::from_value(version["snapshot_id"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
         if snapshot_id == member.snapshot_id {
             return Ok((transaction, VersionFit::Own));
+        }
+        let (queued, chosen) = if let Some(known) = cache {
+            known
+        } else {
+            let (tx, rows) = query(
+                transaction,
+                "SELECT r.snapshot_id FROM {prefix}runs r LEFT JOIN {events} e \
+                 ON e.invocation_id='scheduler/' || CAST(r.run_id AS TEXT) AND e.event_type=$2 \
+                 WHERE r.parent_run_id=$1 AND (e.storage_id IS NOT NULL OR r.started_at IS NOT NULL) \
+                 ORDER BY e.storage_id NULLS FIRST, r.run_id LIMIT 1",
+                vec![Parameter::Id(parent.run_id), Parameter::Text(crate::runs::constants::RUN_CLAIMED_EVENT.into())],
+            )
+            .await?;
+            let chosen = rows
+                .first()
+                .map(|row| serde_json::from_value(row["snapshot_id"].clone()))
+                .transpose()
+                .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            let queued;
+            (transaction, queued) = Self::definitions(tx, parent.snapshot_id).await?;
+            cache.insert((queued, chosen))
+        };
+        if chosen.is_some_and(|id| id != snapshot_id) {
+            return Ok((
+                transaction,
+                VersionFit::Skipped(
+                    "group_started",
+                    "The group started on another checkout.".into(),
+                ),
+            ));
         }
         let (transaction, definitions) = Self::definitions(transaction, snapshot_id).await?;
         let job = definitions
@@ -575,7 +606,37 @@ impl RunHost for AssetRunHost {
                 ),
             ));
         }
-        let (transaction, queued) = Self::definitions(transaction, member.snapshot_id).await?;
+        let group = &definitions.job_groups[&parent.job_key];
+        if queued
+            .job_groups
+            .get(&parent.job_key)
+            .is_none_or(|old| old.jobs != group.jobs)
+        {
+            return Ok((
+                transaction,
+                VersionFit::Skipped(
+                    "group_changed",
+                    "It changes the group's members or their order.".into(),
+                ),
+            ));
+        }
+        for name in group.jobs.keys() {
+            if let Some((old, new)) = queued.jobs.get(name).zip(definitions.jobs.get(name))
+                && old
+                    .selection
+                    .intersection(&parent.selection)
+                    .all(|key| new.selection.contains(key))
+            {
+                continue;
+            }
+            return Ok((
+                transaction,
+                VersionFit::Skipped(
+                    "selection_removed",
+                    format!("It no longer serves the selection of {name}."),
+                ),
+            ));
+        }
         let queued_job: &BTreeSet<String> = queued
             .jobs
             .get(&member.job_key)
