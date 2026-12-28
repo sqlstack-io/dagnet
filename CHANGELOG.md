@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.31.2](https://github.com/sqlstack-io/dagnet/compare/v0.31.1...v0.31.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* show the generation a named run queued on ([#127](https://github.com/sqlstack-io/dagnet/issues/127)) ([9cdbb8c](https://github.com/sqlstack-io/dagnet/commit/9cdbb8cff455dddd92dd6c5b6d567308bb243463))
+* trim location-only sidebars and Overview grouping work ([#129](https://github.com/sqlstack-io/dagnet/issues/129)) ([d99de13](https://github.com/sqlstack-io/dagnet/commit/d99de13436fcaaeffa0a717710431ed70294911a))
+
 ## [0.31.1](https://github.com/sqlstack-io/dagnet/compare/v0.31.0...v0.31.1) (2026-12-28)
 
 
