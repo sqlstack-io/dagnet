@@ -100,12 +100,14 @@ export function fitViewport(bounds: Rect, width: number, height: number, { paddi
 	const [padX, padY] = [width * padding, height * padding];
 	const fits = (marginX: number, marginY: number) => Math.min(maxZoom, (width - 2 * marginX) / Math.max(1, bounds.width), (height - 2 * marginY) / Math.max(1, bounds.height));
 	let whole = fits(padX, padY);
-	// A small crop is preferable to losing every status line. Keep the existing fit for larger graphs.
-	if (whole < COMPACT_ZOOM && (whole >= NEAR_FIT || fits(ANCHOR_MARGIN, ANCHOR_MARGIN) >= COMPACT_ZOOM)) whole = Math.min(maxZoom, COMPACT_ZOOM);
+	// Spend the padding on status lines only when every card still fits.
+	const compact = Math.min(maxZoom, COMPACT_ZOOM);
+	if (whole >= NEAR_FIT && whole < compact && fits(0, 0) >= compact) whole = compact;
 	const left = padding ? Math.min(width / 2, CONTROLS_WIDTH) : 0;
 	const centredX = (scale: number) => Math.max(left, (width - bounds.width * scale) / 2) - bounds.x * scale;
 	if (whole >= minZoom) {
-		return { zoom: whole, x: centredX(whole), y: height / 2 - (bounds.y + bounds.height / 2) * whole };
+		const x = Math.min(centredX(whole), width - (bounds.x + bounds.width) * whole);
+		return { zoom: whole, x, y: height / 2 - (bounds.y + bounds.height / 2) * whole };
 	}
 	const zoom = minZoom;
 	// Along an axis where the focus box is larger than the view, the view starts on its first card; along
