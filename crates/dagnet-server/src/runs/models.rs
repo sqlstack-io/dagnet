@@ -18,6 +18,29 @@ pub struct Cancellation {
     pub forced: bool,
 }
 
+/// The cancellation fields of a host's run record.
+#[derive(Debug)]
+pub struct CancellationFields<'a> {
+    pub stopping_until: &'a mut Option<DateTime<Utc>>,
+    pub cancelled_by: &'a mut Option<String>,
+    pub canceller_name: &'a mut Option<String>,
+    pub cancel_reason: &'a mut Option<String>,
+    pub cancel_forced: &'a mut bool,
+}
+
+impl CancellationFields<'_> {
+    /// The stop deadline can change without replacing a previously recorded cancellation.
+    pub fn project(self, deadline: Option<DateTime<Utc>>, cancellation: Option<Cancellation>) {
+        *self.stopping_until = deadline;
+        if let Some(cancel) = cancellation {
+            *self.cancelled_by = Some(cancel.actor);
+            *self.canceller_name = cancel.name;
+            *self.cancel_reason = Some(cancel.reason);
+            *self.cancel_forced = cancel.forced;
+        }
+    }
+}
+
 impl Cancellation {
     /// `cancelled by <name, else actor>: <reason>`, `cancelled (forced) by …` once forced.
     pub fn by(&self) -> String {

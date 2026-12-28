@@ -1,6 +1,6 @@
 import { toTick } from './ticks';
 import { describe, expect, it } from 'vitest';
-import { onFailureText, overlapPlain, ownerChip, selectionTokens } from './jobs';
+import { onFailureText, overlapPlain, ownerChip, poolText, selectionTokens } from './jobs';
 
 describe('selectionTokens', () => {
 	it('splits on whitespace and separates the method prefix', () => {
@@ -75,5 +75,26 @@ describe('toTick', () => {
 		expect([caughtUp.catchUp, caughtUp.missed]).toEqual([true, { count: 3, firstAt: '2026-11-07T07:00:00Z', lastAt: '2026-11-07T08:00:00Z' }]);
 		const skipped = toTick({ tick_id: 'k2', trigger_id: 't-daily', epoch: 1, scheduled_for: '2026-11-07T07:00:00Z', evaluated_at: '2026-11-07T07:00:01Z', outcome: 'skipped', active_run_id: 'r-busy' });
 		expect([skipped.outcome, skipped.runId, skipped.activeRunId]).toEqual(['skipped', null, 'r-busy']);
+	});
+});
+
+describe('concurrency in plain words', () => {
+	const use = { pool: 'supplier_api', amount: 1, limit: 2, cap: null, serverLimit: 2, clamped: false, sharedWith: ['orders_refresh'] };
+
+	it('states a pool the job takes against the limit on this server, with what shares it', () => {
+		expect(poolText(use)).toEqual({ text: 'supplier_api: takes 1 of 2', detail: null, clamped: false, shared: ['orders_refresh'], more: 0 });
+	});
+
+	it('names only the first few jobs sharing a pool', () => {
+		const text = poolText({ ...use, sharedWith: ['a', 'b', 'c', 'd', 'e'] });
+		expect(text.shared).toEqual(['a', 'b', 'c']);
+		expect(text.more).toBe(2);
+	});
+
+	it('says when this server lowered the pool, and takes the whole pool when the job asks for more', () => {
+		expect(poolText({ ...use, limit: 3, cap: 2 }).detail).toBe('capped on this server; the project allows 3');
+		const clamped = poolText({ pool: 'warehouse_heavy', amount: 3, limit: 3, cap: 1, serverLimit: 1, clamped: true, sharedWith: [] });
+		expect(clamped.clamped).toBe(true);
+		expect(`${clamped.text} (${clamped.detail})`).toBe('Takes the whole warehouse_heavy pool on this server (capped at 1; the project asks for 3)');
 	});
 });

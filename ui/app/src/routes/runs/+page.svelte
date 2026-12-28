@@ -6,12 +6,10 @@
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import RunTimeline from '@sqlstack/dagnet-ui/run-timeline.svelte';
 	import UnreadableRuns from '@sqlstack/dagnet-ui/unreadable-runs.svelte';
-	import { addToken } from '@sqlstack/dagnet-ui/runs-list';
 	import type { RunsHost } from '@sqlstack/dagnet-ui/runs-list/host';
 	import RunList from '@sqlstack/dagnet-ui/runs-list/run-list.svelte';
 	import RunsToolbar from '@sqlstack/dagnet-ui/runs-list/runs-toolbar.svelte';
 	import { createRunsState } from '@sqlstack/dagnet-ui/runs-list/state.svelte';
-	import type { TokenKey } from '@sqlstack/dagnet-ui/runs-list/types';
 	import { PRODUCT, to } from '$lib/app';
 	import { person } from '$lib/person.svelte';
 	import { place } from '$lib/place.svelte';
@@ -73,19 +71,6 @@
 	const queue = createResource((s) => runsClient.listQueue(s), ['runs']);
 	const p = $derived(list.params);
 	let timelineQuery = $state('');
-	const filtered = $derived(p.q.trim() !== '' || p.range !== 'any');
-	const emptyText = $derived.by(() => {
-		if (filtered) return 'No runs match these filters. Clear a filter or widen the date range.';
-		if (p.tab === 'active') return 'Nothing is running or waiting right now.';
-		if (p.tab === 'queued') return 'Nothing queued.';
-		if (p.tab === 'failed') return 'No failed runs.';
-		if (p.tab === 'cancelled') return 'No cancelled runs.';
-		return 'No runs yet. Scheduled and sensor jobs list their runs here once they start.';
-	});
-
-	function filterBy(key: TokenKey, value: string) {
-		list.update({ q: addToken(p.q, key, value), view: 'list' });
-	}
 </script>
 
 <Topbar title="Runs">
@@ -99,7 +84,7 @@
 	<RunQueue entries={queue.data ?? []} resource={queue} {now} />
 {:else}
 	<UnreadableRuns runs={list.unreadable} />
-	<RunList {list} onfilter={filterBy} {emptyText} />
+	<RunList {list} noRuns="No runs yet. Scheduled and sensor jobs list their runs here once they start." />
 {/if}
 
 <style>

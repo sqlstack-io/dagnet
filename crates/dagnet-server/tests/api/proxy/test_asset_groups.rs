@@ -5,6 +5,7 @@ use crate::{
     store_helpers::{close_test_store, migrate_store, open_test_store, run},
     store_test_types::Backend,
 };
+use dagnet_auth::credentials::constants::ANONYMOUS_PRINCIPAL;
 use dagnet_server::launchers::models::LauncherScope;
 use dagnet_server::launchers::types::SupervisedWorker;
 use dagnet_server::runs::main::requests::member_retry_in::member_retry_in;
@@ -13,6 +14,7 @@ use dagnet_server::scheduler::main::rerun_person_run::rerun_person_run;
 use dagnet_server::scheduler::models::{
     AssetClaim, AssetRunHost, AssetScheduler, AssetWorker, SchedulerState,
 };
+use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::read_records::read_records;
 use serde_json::{Value, json};
@@ -208,6 +210,18 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
                 priority: 0,
                 nodes: Vec::new(),
             };
+            let missing = RerunRequest {
+                source_run_id: Uuid::now_v7(),
+                ..rerun.clone()
+            };
+            assert!(matches!(
+                rerun_person_run(store, (context, ANONYMOUS_PRINCIPAL), &missing).await,
+                Err(ControlError::Denied { .. })
+            ));
+            assert!(matches!(
+                rerun_person_run(store, (context, administrator), &missing).await,
+                Err(ControlError::Invalid(message)) if message == "source run was not found"
+            ));
             rerun_person_run(store, (context, administrator), &rerun)
                 .await
                 .expect("rerun a member of the ended group");

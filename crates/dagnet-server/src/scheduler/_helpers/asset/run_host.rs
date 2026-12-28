@@ -388,13 +388,14 @@ impl RunRecordFields for AssetRunRecord {
         stopping_until: Option<chrono::DateTime<chrono::Utc>>,
         cancellation: Option<crate::runs::models::Cancellation>,
     ) {
-        self.stopping_until = stopping_until;
-        if let Some(cancellation) = cancellation {
-            self.cancelled_by = Some(cancellation.actor);
-            self.canceller_name = cancellation.name;
-            self.cancel_reason = Some(cancellation.reason);
-            self.cancel_forced = cancellation.forced;
+        crate::runs::models::CancellationFields {
+            stopping_until: &mut self.stopping_until,
+            cancelled_by: &mut self.cancelled_by,
+            canceller_name: &mut self.canceller_name,
+            cancel_reason: &mut self.cancel_reason,
+            cancel_forced: &mut self.cancel_forced,
         }
+        .project(stopping_until, cancellation);
     }
     fn kind(&self) -> RunKind {
         self.kind
