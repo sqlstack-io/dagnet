@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.3](https://github.com/sqlstack-io/dagnet/compare/v0.31.2...v0.31.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* keep queued default job groups on default snapshots ([#130](https://github.com/sqlstack-io/dagnet/issues/130)) ([738c571](https://github.com/sqlstack-io/dagnet/commit/738c5713926939e2107780cf7d7c94de9497843b))
+
 ## [0.31.2](https://github.com/sqlstack-io/dagnet/compare/v0.31.1...v0.31.2) (2026-12-28)
 
 
