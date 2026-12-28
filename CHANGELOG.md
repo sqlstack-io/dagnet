@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/sqlstack-io/dagnet/compare/v0.28.0...v0.29.0) (2026-12-28)
+
+
+### Features
+
+* share target publication mode and checkout delivery with hosts ([#114](https://github.com/sqlstack-io/dagnet/issues/114)) ([d2e9180](https://github.com/sqlstack-io/dagnet/commit/d2e91809d1b0d7e40c079563437ecf28e38c273b))
+
 ## [0.28.0](https://github.com/sqlstack-io/dagnet/compare/v0.27.1...v0.28.0) (2026-12-28)
 
 
