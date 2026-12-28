@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.31.0](https://github.com/sqlstack-io/dagnet/compare/v0.30.0...v0.31.0) (2026-12-28)
+
+
+### Features
+
+* view and run named checkouts and show publication accounts ([#121](https://github.com/sqlstack-io/dagnet/issues/121)) ([480df85](https://github.com/sqlstack-io/dagnet/commit/480df85bde3e0341ddc699e8af55151b35d1188b))
+
+
+### Bug Fixes
+
+* accept optional failure details in lifecycle events ([#124](https://github.com/sqlstack-io/dagnet/issues/124)) ([bb52021](https://github.com/sqlstack-io/dagnet/commit/bb52021e83d026cee634f4cb6a9597c8268fa3de))
+
 ## [0.30.0](https://github.com/sqlstack-io/dagnet/compare/v0.29.2...v0.30.0) (2026-12-28)
 
 
