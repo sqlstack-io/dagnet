@@ -242,20 +242,23 @@ scheduler_event_days = 30
         )["bearer"]
         location_process, _ = start("location", "serve", *scope)
         del env[LOCATION_TOKEN_ENV]
-        publish, report = start(
-            "publish", "--snapshot", "default", "--no-browser", *scope
-        )
-        confirmation = wait_for(
-            lambda: re.search(r"#publish:(\S+)", report.read_text()), publish
-        )[1]
-        decision = Request(
-            origin + "/api/auth/cli/publication/decision",
-            data=json.dumps([confirmation, True]).encode(),
-            headers=headers,
-        )
-        with urlopen(decision, timeout=5) as response:
-            assert response.status == 204
-        assert publish.wait(timeout=60) == 0
+        def publish_default():
+            publish, report = start(
+                "publish", "--snapshot", "default", "--no-browser", *scope
+            )
+            confirmation = wait_for(
+                lambda: re.search(r"#publish:(\S+)", report.read_text()), publish
+            )[1]
+            decision = Request(
+                origin + "/api/auth/cli/publication/decision",
+                data=json.dumps([confirmation, True]).encode(),
+                headers=headers,
+            )
+            with urlopen(decision, timeout=5) as response:
+                assert response.status == 204
+            assert publish.wait(timeout=60) == 0
+
+        publish_default()
         (checked_in,) = wait_for(
             lambda: db.execute(
                 "SELECT health_json FROM dgn_location_instances WHERE location_id=? AND target='local'",
@@ -1064,7 +1067,12 @@ scheduler_event_days = 30
         )["bearer"]
         location_process, _ = start("location", "serve", *scope)
         del env[LOCATION_TOKEN_ENV]
+        waiting_group = {**nightly, "run_id": str(uuid4())}
+        assert launch(waiting_group)[1]["applied"]
         invoke("publish", "--snapshot", "my_branch", "--pin-queued", *scope)
+        # Only the intervening named publication still has the group after this change.
+        (project / "orchestration/job_groups/nightly_job_group.toml").unlink()
+        publish_default()
         stop(location_process)
         newest = json.loads(invoke(*same))
         assert not newest["joined"] and newest["run_id"] != pinned["run_id"], newest
@@ -1086,6 +1094,12 @@ scheduler_event_days = 30
         finished = "SELECT snapshot_id FROM dgn_runs WHERE run_id=? AND status='success'"
         wait_for(lambda: db.execute(finished, (newest["run_id"],)).fetchone(), server, seconds=150)
         wait_for(lambda: db.execute(finished, (pinned["run_id"],)).fetchone(), server, seconds=150)
+        ended(waiting_group["run_id"], "success")
+        assert db.execute(
+            "SELECT job_key, snapshot_id FROM dgn_runs WHERE parent_run_id=? ORDER BY job_key",
+            (waiting_group["run_id"],),
+        ).fetchall() == [("counted_job", snapshot), ("orders_only_job", snapshot)]
+        print("PASS default group skips named publications")
         on = {
             run: db.execute(
                 "SELECT p.generation FROM dgn_runs r JOIN dgn_publications p ON p.snapshot_id=r.snapshot_id WHERE r.run_id=?",
