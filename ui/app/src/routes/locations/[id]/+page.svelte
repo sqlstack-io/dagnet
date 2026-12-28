@@ -13,6 +13,7 @@
 	import { listNames } from '$lib/snapshots';
 	import { goto } from '$app/navigation';
 	import Panel from '@sqlstack/ui-kit/panel.svelte';
+	import PanelNote from '@sqlstack/ui-kit/panel-note.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 
 	const TOPICS = ['location_health', 'snapshot', 'ticks', 'runs'];
@@ -57,9 +58,11 @@
 	{#snippet snapshots()}
 		<Panel title="Snapshots">
 			{#if names.error}
-				<p class="text-[var(--sb-error)]">Couldn't load snapshots: {names.error}</p>
+				<PanelNote error>Couldn't load snapshots: {names.error}</PanelNote>
 			{:else if names.data && !names.data.allow_named_snapshots}
-				<p class="text-muted-foreground">Named snapshots are off for {shown?.target}.</p>
+				<PanelNote>Named snapshots are off for {shown?.target}.</PanelNote>
+			{:else if names.data && !names.data.snapshots.length}
+				<PanelNote>Nothing published yet.</PanelNote>
 			{:else if names.data && shown}
 				{@const locationId = shown.location_id}
 				<div class="overflow-x-auto">
@@ -83,10 +86,12 @@
 										{:else}Compiled{/if}
 									</td>
 								</tr>
-							{:else}<tr><td colspan="7">Nothing published yet.</td></tr>{/each}
+							{/each}
 						</tbody>
 					</table>
 				</div>
+			{:else}
+				<PanelNote>Loading snapshots…</PanelNote>
 			{/if}
 		</Panel>
 	{/snippet}
