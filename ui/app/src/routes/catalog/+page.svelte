@@ -59,7 +59,7 @@
 	{#snippet topbar({ selection, shown, narrowed })}
 		<Topbar title="Catalog">
 			<span title={refusal ?? 'Open the plan for the nodes listed'}>
-				<Button size="bar" variant="default" disabled={refusal !== null} onclick={() => goto(to(planHref(narrowed ? { select: shown.map((n) => n.key).join(' '), exclude: '' } : selection)))}
+				<Button size="bar" variant="default" disabled={refusal !== null} onclick={() => goto(to(planHref(narrowed ? { select: shown.map((n) => n.key).join(' '), exclude: selection.exclude } : selection)))}
 					><PlayIcon class="size-3.5 fill-current stroke-none" />Execute{narrowed ? ` ${shown.length}` : ''}</Button
 				>
 			</span>

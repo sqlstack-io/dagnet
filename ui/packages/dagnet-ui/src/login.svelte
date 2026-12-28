@@ -41,7 +41,7 @@
 	}
 </script>
 
-<svelte:head><title>Sign in · {brand.name}</title></svelte:head>
+<svelte:head><title>Sign In · {brand.name}</title></svelte:head>
 
 <div class="grid h-screen place-items-center p-8">
 	<form class="flex w-full max-w-xs flex-col gap-3" onsubmit={submit}>
@@ -51,7 +51,7 @@
 		{:else}
 			<span class="mb-2 text-xl font-semibold">{brand.name}</span>
 		{/if}
-		<h1 class="text-[15px] font-semibold">Sign in</h1>
+		<h1 class="text-[15px] font-semibold">Sign In</h1>
 		{#if onlyKeys}
 			<p class="text-[13px]" data-testid="keys-only">This server has no sign-in for people. Scripts call it with a service account key.</p>
 		{:else}

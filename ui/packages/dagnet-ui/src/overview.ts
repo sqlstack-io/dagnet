@@ -25,7 +25,7 @@ export type AttentionRow<I, V extends AttentionView = AttentionView> = { item: I
 export type FolderRow = { group: string; total: number; current: number; changed: number; behind: number; failed: number; href?: string };
 
 /** The folders shown, how many there are in all and how many of those need attention, and where the whole list is. */
-export type FolderRows = { rows: FolderRow[]; total: number; attention: number; allHref: string };
+export type FolderRows = { rows: FolderRow[]; total: number; attention: number; allHref: string; by?: 'Folder' | 'Job pools' | 'Kind' };
 
 /** A person who may view only part of the place: what it is, the pages they can use, and whether there are other locations. */
 export type PartialView = { place: string; pages: { href: string; label: string }[]; otherLocations: boolean };

@@ -8,6 +8,8 @@ export type NodeFieldKey =
 	| 'lastBuilt'
 	| 'description'
 	| 'tags'
+	| 'kind'
+	| 'jobPools'
 	| 'columns';
 
 export type NodeField = { key: NodeFieldKey; label: string };
@@ -17,6 +19,8 @@ export const NODE_FIELDS: NodeField[] = [
 	{ key: 'checks', label: 'Checks' },
 	{ key: 'lastBuilt', label: 'Last built' },
 	{ key: 'description', label: 'Description' },
+	{ key: 'kind', label: 'Kind' },
+	{ key: 'jobPools', label: 'Job pools' },
 	{ key: 'tags', label: 'Tags' },
 	{ key: 'columns', label: 'Column count' }
 ];
@@ -26,7 +30,9 @@ const DEFAULTS: Record<NodeFieldKey, boolean> = {
 	checks: true,
 	lastBuilt: true,
 	description: false,
-	tags: false,
+	kind: true,
+	jobPools: true,
+	tags: true,
 	columns: false
 };
 

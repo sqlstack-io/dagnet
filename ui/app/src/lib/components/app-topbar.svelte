@@ -6,17 +6,17 @@
 	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import type { Snippet } from 'svelte';
 	import { health, PRODUCT, to } from '$lib/app';
-	import { readServed } from '$lib/health';
+	import { readPublications } from '$lib/health';
 	import { live, type LiveState } from '$lib/live.svelte';
 	import { useNow } from '$lib/now.svelte';
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
 	import { watchChanges } from '$lib/runs';
 
-	let { title, subject = null, children }: { title: string; subject?: string | null; children?: Snippet } = $props();
+	let { title, subject = null, children, publications }: { title: string; subject?: string | null; children?: Snippet; publications?: ReturnType<typeof createResource<Awaited<ReturnType<typeof readPublications>>>> } = $props();
 
 	const now = useNow();
-	const served = createResource(readServed, ['snapshot']);
+	const history = createResource(readPublications, ['snapshot'], { scope: () => publications ? null : place.scope });
 	// Listening keeps the scope's change feed open, so its state says whether pages update.
 	$effect(() => {
 		const scope = place.scope;
@@ -44,8 +44,9 @@
 	/** Live updates dropped while the server is up: the page may be behind, so the bar offers to read it again. */
 	const dropped = $derived(!serverState && (state === 'reconnecting' || state === 'offline') ? {} : null);
 	const deployed = $derived.by(() => {
-		if (!place.scope || served.data === undefined) return null;
-		const s = served.data;
+		const data = (publications ?? history).data;
+		if (!place.scope || !data) return null;
+		const s = data.served;
 		if (!s) return { text: 'Not deployed', title: 'Nothing deployed to this location yet' };
 		const commit = s.git_revision ? `commit ${s.git_revision}${s.git_dirty ? ' (with uncommitted changes)' : ''}${s.git_author ? ` by ${s.git_author}` : ''}` : 'not from a git commit';
 		return { text: `v${s.generation} · ${formatAgo(s.published_at, now.value)}`, title: `Version ${s.generation}: ${commit} (snapshot ${s.snapshot_id}, generation ${s.generation})` };

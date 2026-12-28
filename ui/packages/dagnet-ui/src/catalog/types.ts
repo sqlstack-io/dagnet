@@ -35,6 +35,7 @@ export type CatalogNode = {
 	folder: string;
 	/** Null when the server does not report groups. */
 	group: string | null;
+	jobPools?: string[];
 	tags: string[];
 	description: string;
 	path: string;

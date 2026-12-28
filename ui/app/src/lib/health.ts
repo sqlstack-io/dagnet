@@ -24,20 +24,20 @@ const SNAPSHOTS = 100;
 
 const base = (scope: Scope) => `/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}`;
 
-/** The publication the location target serves now, among its newest; null when nothing is deployed. */
-export async function readServed(scope: Scope): Promise<Wire['PublishedSnapshot_AssetDocument'] | null> {
+/** The served version and bounded publication history, not an inventory of store objects. */
+export async function readPublications(scope: Scope) {
 	const [current, snapshots] = await Promise.all([
 		// The smallest read that names the served publication.
 		read<{ snapshot_id?: string | null }>(`${base(scope)}/selection/variables`),
 		read<Wire['PublishedSnapshot_AssetDocument'][]>(`${base(scope)}/snapshots?limit=${SNAPSHOTS}`)
 	]);
-	return snapshots.find((s) => s.snapshot_id === current.snapshot_id) ?? null;
+	return { served: snapshots.find((s) => s.snapshot_id === current.snapshot_id) ?? null, count: snapshots.length, limit: SNAPSHOTS };
 }
 
 export async function readTargetHealth(scope: Scope, name: string, now: number): Promise<TargetHealth> {
-	const [health, served] = await Promise.all([
+	const [health, { served }] = await Promise.all([
 		read<Wire['PersonLocationHealth_AssetLocationState_ProblemFact_NoExtra_AssetReport_NoExtra']>(`${base(scope)}/health`),
-		readServed(scope)
+		readPublications(scope)
 	]);
 	const failed = health.failed_deploy;
 	return {

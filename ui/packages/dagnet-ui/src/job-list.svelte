@@ -82,7 +82,7 @@
 			options={[
 				{ value: 'all', label: 'All', count: all.length },
 				{ value: 'job', label: 'Jobs', count: byKind.get('job') ?? 0 },
-				{ value: 'job_group', label: 'Job groups', count: byKind.get('job_group') ?? 0 }
+				{ value: 'job_group', label: 'Job Groups', count: byKind.get('job_group') ?? 0 }
 			]}
 		/>
 		<ChoiceFilter

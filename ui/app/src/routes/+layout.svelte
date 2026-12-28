@@ -86,7 +86,7 @@
 			section: 'Platform',
 			items: [
 				{ label: 'Locations', href: '/locations', icon: MapPinIcon, badge: { value: (c: Counts) => c.openProblems, tone: 'problems' as const } },
-				...(place.can('user.manage') ? [{ label: 'Artifact store', href: '/artifact-store', icon: HardDriveIcon }] : []),
+				...(place.can('user.manage') ? [{ label: 'Artifact Store', href: '/artifact-store', icon: HardDriveIcon }] : []),
 				{ label: 'Providers', href: '/providers', icon: PuzzleIcon },
 				{ label: 'Maintenance', href: '/maintenance', icon: WrenchIcon }
 			]
@@ -97,7 +97,7 @@
 			items: [
 				...(place.can('user.manage') || place.can('role.assign') ? [{ label: 'People', href: '/settings/people', icon: UsersIcon }] : []),
 				...(place.can('role.assign') ? [{ label: 'Roles', href: '/settings/roles', icon: ShieldIcon }] : []),
-				...(place.can('audit.view') ? [{ label: 'Audit log', href: '/settings/audit', icon: ScrollTextIcon }] : [])
+				...(place.can('audit.view') ? [{ label: 'Audit Log', href: '/settings/audit', icon: ScrollTextIcon }] : [])
 			]
 		}
 	]);

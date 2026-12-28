@@ -259,7 +259,7 @@ export function createSelection(options: { url?: boolean; follow?: boolean; init
 		},
 		/** With `within`, how many of its nodes the selection holds; null without it or while unknown. */
 		get countWithin() {
-			return options.within && scoped ? scoped.size : null;
+			return options.within?.() && scoped ? scoped.size : null;
 		},
 		get vocabulary() {
 			return vocabulary;
