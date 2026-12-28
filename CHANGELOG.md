@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/sqlstack-io/dagnet/compare/v0.29.2...v0.30.0) (2026-12-28)
+
+
+### Features
+
+* distinguish build groups, show artifact storage and keep small graphs readable ([#120](https://github.com/sqlstack-io/dagnet/issues/120)) ([c560072](https://github.com/sqlstack-io/dagnet/commit/c56007271f501511305684c31311bd507543e443))
+
 ## [0.29.2](https://github.com/sqlstack-io/dagnet/compare/v0.29.1...v0.29.2) (2026-12-28)
 
 
