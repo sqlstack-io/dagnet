@@ -24,6 +24,7 @@ pub mod person_routes;
 pub mod project_read_routes;
 pub mod publication_approval_routes;
 pub mod publication_routes;
+pub mod publication_targets;
 pub mod publish_development;
 pub mod publisher_routes;
 pub mod republish_routes;

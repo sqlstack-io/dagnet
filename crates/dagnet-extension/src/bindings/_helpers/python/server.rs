@@ -16,11 +16,12 @@ use dagnet_commands::server_config::main::{
 };
 use dagnet_core::redaction::main::redact_text::redact_text;
 use dagnet_server::api::main::transport::publication_routes::publication_routes;
+use dagnet_server::api::main::transport::publication_targets::publication_targets;
 use dagnet_server::api::main::transport::standalone_openapi_document::standalone_openapi_document;
 use dagnet_server::api::main::transport::{
     health_routes::health_routes, serve_standby::serve_standby,
 };
-use dagnet_server::api::models::{MachineRelease, PublicationStore};
+use dagnet_server::api::models::MachineRelease;
 use dagnet_server::health::main::probe_control_database::probe_control_database;
 use dagnet_server::health::models::{Liveness, ServerHealth};
 use dagnet_server::platform::main::maintenance::retain_control::retain_control;
@@ -35,7 +36,6 @@ use dagnet_server::scheduler::{
 };
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlPool;
-use std::collections::BTreeMap;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
@@ -249,23 +249,6 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         joined??;
     }
     result
-}
-
-/// Each configured target's artifact store, opened.
-fn publication_targets(
-    targets: BTreeMap<String, dagnet_server::api::models::PublicationSettings>,
-) -> Result<dagnet_server::api::types::PublicationTargets, ControlError> {
-    let mut opened: BTreeMap<String, PublicationStore> = BTreeMap::new();
-    for (name, settings) in targets {
-        opened.insert(
-            name,
-            PublicationStore {
-                objects: open_output_store(settings.artifact_store, None)?,
-                allow_named_snapshots: settings.allow_named_snapshots,
-            },
-        );
-    }
-    Ok(opened.into())
 }
 
 /// `[retention] run_summary_days`, `scheduler_event_days` and `heartbeat_days`, at least a day each; a run summary outlives the run's log, so by default it is kept for 90 days or `run_log_days`, whichever is longer.
