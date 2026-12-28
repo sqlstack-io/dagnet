@@ -9,6 +9,11 @@ function node(key: string, path: string, upstream: string[] = [], extra: Partial
 }
 
 describe('lineage folders', () => {
+	it('keeps materialization, tags and job pools together on a card', () => {
+		const orders = node('model:orders', 'sql/models/orders.sql');
+		expect(cardData({ ...orders, kindLine: 'incremental · merge', tags: ['daily'], jobPools: ['bulk'] })).toMatchObject({ kind: 'incremental · merge', tags: ['daily'], jobPools: ['bulk'] });
+	});
+
 	it("puts a node in the folder its host gives it, and lets a declared group win", () => {
 		expect([
 			folderOf(node('model:dim_orders', 'sql/models/marts/core/dim_orders.sql', [], { folder: 'marts/core' })),

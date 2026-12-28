@@ -33,11 +33,10 @@ export const LABEL_MIN_ZOOM = 0.35;
 
 /** The lowest zoom a card is drawn in full at. */
 export const FULL_ZOOM = 0.8;
-/**
- * The zoom a small graph that doesn't quite fit opens at instead of shrinking further, so it opens
- * with its cards in full; kept as before the staged cards, so graphs open where they did.
- */
+/** Keep the status line when the whole graph nearly fits. */
 export const COMPACT_ZOOM = 0.82;
+const NEAR_FIT = 0.65;
+const CONTROLS_WIDTH = 48;
 /** The largest a name-only card's name grows, in canvas px: the card's height leaves room for it. */
 export const NAME_MAX_PX = 26;
 /** The name's size on screen a stage keeps. */
@@ -101,11 +100,14 @@ export function fitViewport(bounds: Rect, width: number, height: number, { paddi
 	const [padX, padY] = [width * padding, height * padding];
 	const fits = (marginX: number, marginY: number) => Math.min(maxZoom, (width - 2 * marginX) / Math.max(1, bounds.width), (height - 2 * marginY) / Math.max(1, bounds.height));
 	let whole = fits(padX, padY);
-	// The margin alone mustn't tip a graph into compact cards: one that fits whole at the compact zoom
-	// with `ANCHOR_MARGIN` around it opens there, its cards drawn in full.
-	if (whole < COMPACT_ZOOM && fits(ANCHOR_MARGIN, ANCHOR_MARGIN) >= COMPACT_ZOOM) whole = COMPACT_ZOOM;
+	// Spend the padding on status lines only when every card still fits.
+	const compact = Math.min(maxZoom, COMPACT_ZOOM);
+	if (whole >= NEAR_FIT && whole < compact && fits(0, 0) >= compact) whole = compact;
+	const left = padding ? Math.min(width / 2, CONTROLS_WIDTH) : 0;
+	const centredX = (scale: number) => Math.max(left, (width - bounds.width * scale) / 2) - bounds.x * scale;
 	if (whole >= minZoom) {
-		return { zoom: whole, x: width / 2 - (bounds.x + bounds.width / 2) * whole, y: height / 2 - (bounds.y + bounds.height / 2) * whole };
+		const x = Math.min(centredX(whole), width - (bounds.x + bounds.width) * whole);
+		return { zoom: whole, x, y: height / 2 - (bounds.y + bounds.height / 2) * whole };
 	}
 	const zoom = minZoom;
 	// Along an axis where the focus box is larger than the view, the view starts on its first card; along
@@ -129,9 +131,17 @@ export function fitViewport(bounds: Rect, width: number, height: number, { paddi
 		if (hi > view - ANCHOR_MARGIN) return offset - (hi - (view - ANCHOR_MARGIN));
 		return offset;
 	};
-	const x = axis(bounds.x, bounds.width, width, padX, focus && !overX ? focus.x + focus.width / 2 : null, (overX ? inside : start)?.x ?? null);
+	// Wider graphs open on their anchor, which may be many columns from the left edge.
+	let x = centredX(zoom);
+	if (bounds.width * zoom > width) {
+		x = axis(bounds.x, bounds.width, width, padX, focus && !overX ? focus.x + focus.width / 2 : null, (overX ? inside : start)?.x ?? null);
+		if (anchorX) x = keep(x, anchorX.x, anchorX.width, width);
+	} else if (anchorX) {
+		// Give up only as much control space as the anchor needs to stay fully visible.
+		x = Math.min(x, width - (anchorX.x + anchorX.width) * zoom);
+	}
 	const y = axis(bounds.y, bounds.height, height, padY, focus && !overY ? focus.y + focus.height / 2 : null, (overY ? inside : start)?.y ?? null);
-	return { zoom, x: anchorX ? keep(x, anchorX.x, anchorX.width, width) : x, y: anchorY ? keep(y, anchorY.y, anchorY.height, height) : y };
+	return { zoom, x, y: anchorY ? keep(y, anchorY.y, anchorY.height, height) : y };
 }
 
 /** The largest box among `items`, the cluster a large graph's view starts on; null when there is no box. */

@@ -4,6 +4,21 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+/// A checkout version within its name, or a folder snapshot's generation.
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct PublicationSummary {
+    pub snapshot_id: Uuid,
+    pub generation: i64,
+    pub snapshot_name: Option<String>,
+    pub upload_bytes: Option<i64>,
+    pub serving: bool,
+    pub git_revision: Option<String>,
+    pub git_dirty: bool,
+    pub git_author: Option<String>,
+    pub version: String,
+    pub published_at: DateTime<Utc>,
+}
+
 /// One publication as people browse it: its commit, environment and changed definitions.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct PublishedSnapshot<C> {

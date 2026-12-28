@@ -138,6 +138,38 @@ describe('the card a large graph opens on', () => {
 describe('a small graph opens in full form', () => {
 	// A job's graph as the job page draws it: 1136 × 294 in a 1054 × 635 canvas.
 	const bounds = { x: 0, y: 0, width: 1136, height: 294 };
+	it('keeps status lines only when the graph fits at that zoom, respecting a lower cap', () => {
+		const fit = (height: number, maxZoom = 1) => fitViewport({ ...bounds, height: 840 }, 1200, height, { minZoom: NAME_ZOOM, maxZoom });
+		expect(fit(689).zoom).toBe(0.82);
+		expect(fit(688).zoom).toBeCloseTo(0.688);
+		expect(fit(707, 0.75).zoom).toBe(0.75);
+		expect(fit(923).zoom).toBeCloseTo(0.84 * 1200 / bounds.width);
+	});
+	it('keeps all six Lineage cards inside the pane at 910 × 400', () => {
+		const v = fitViewport({ x: 100, y: 24, width: 860, height: 254 }, 686, 221, { minZoom: LABEL_MIN_ZOOM });
+		expect(v.zoom).toBeCloseTo(0.670047);
+		for (const [x, y] of [[100, 34], [100, 170], [412, 24], [412, 160], [724, 24], [724, 160]]) {
+			expect(v.x + x * v.zoom).toBeGreaterThanOrEqual(0);
+			expect(v.x + (x + 236) * v.zoom).toBeLessThanOrEqual(686);
+			expect(v.y + y * v.zoom).toBeGreaterThanOrEqual(0);
+			expect(v.y + (y + 108) * v.zoom).toBeLessThanOrEqual(221);
+		}
+	});
+	it.each([[1040, NAME_ZOOM], [910, LABEL_MIN_ZOOM], [1080, NAME_ZOOM]])('keeps the focus visible before reserving control space at width %i', (width, minZoom) => {
+		const graph = { x: 120, y: 80, width: 2600, height: 4500 };
+		const focus = { x: 2370, y: 1000, width: 350, height: 200 };
+		const v = fitViewport(graph, width, 400, { minZoom, focus });
+		expect(v.zoom).toBe(minZoom);
+		expect(v.x + (focus.x + focus.width) * v.zoom).toBeLessThanOrEqual(width);
+		expect(v.x + graph.x * v.zoom).toBeCloseTo(Math.min(48, width - graph.width * minZoom));
+		const first = fitViewport(graph, width, 400, { minZoom, focus: { ...focus, x: graph.x } });
+		expect(first.x + graph.x * first.zoom).toBeGreaterThanOrEqual(48);
+	});
+	it('keeps the left column clear of zoom controls for a near fit', () => {
+		const fit = (width: number) => fitViewport({ ...bounds, width: 536 }, width, 500, { minZoom: NAME_ZOOM });
+		expect(fit(490).x).toBe(48);
+		expect(fit(440).x + 536 * fit(440).zoom).toBeLessThanOrEqual(440);
+	});
 	it("opens at the compact zoom, not below it for the sake of the margin, when it fits whole there", () => {
 		const v = fitViewport(bounds, 1054, 635, { minZoom: LABEL_MIN_ZOOM });
 		expect(v.zoom).toBe(COMPACT_ZOOM);
