@@ -145,12 +145,17 @@ describe('a small graph opens in full form', () => {
 		expect(fit(707, 0.75).zoom).toBe(0.75);
 		expect(fit(923).zoom).toBeCloseTo(0.84 * 1200 / bounds.width);
 	});
-	it('keeps the left column clear of zoom controls when a tall graph almost fits across', () => {
+	it.each([[1040, NAME_ZOOM], [910, LABEL_MIN_ZOOM], [1080, NAME_ZOOM]])('keeps the focus visible before reserving control space at width %i', (width, minZoom) => {
 		const graph = { x: 120, y: 80, width: 2600, height: 4500 };
 		const focus = { x: 2370, y: 1000, width: 350, height: 200 };
-		const v = fitViewport(graph, 1040, 400, { minZoom: NAME_ZOOM, focus });
-		expect(v.zoom).toBe(NAME_ZOOM);
-		expect(v.x + graph.x * v.zoom).toBeGreaterThanOrEqual(48);
+		const v = fitViewport(graph, width, 400, { minZoom, focus });
+		expect(v.zoom).toBe(minZoom);
+		expect(v.x + (focus.x + focus.width) * v.zoom).toBeLessThanOrEqual(width);
+		expect(v.x + graph.x * v.zoom).toBeCloseTo(Math.min(48, width - graph.width * minZoom));
+		const first = fitViewport(graph, width, 400, { minZoom, focus: { ...focus, x: graph.x } });
+		expect(first.x + graph.x * first.zoom).toBeGreaterThanOrEqual(48);
+	});
+	it('keeps the left column clear of zoom controls for a near fit', () => {
 		expect(fitViewport({ ...bounds, width: 536 }, 440, 500, { minZoom: NAME_ZOOM }).x).toBe(48);
 	});
 	it("opens at the compact zoom, not below it for the sake of the margin, when it fits whole there", () => {

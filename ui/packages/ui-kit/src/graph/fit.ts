@@ -129,12 +129,14 @@ export function fitViewport(bounds: Rect, width: number, height: number, { paddi
 		if (hi > view - ANCHOR_MARGIN) return offset - (hi - (view - ANCHOR_MARGIN));
 		return offset;
 	};
-	// When the graph fits across, the controls take precedence over the focus's right margin.
-	// Wider graphs still open on their anchor, which may be many columns from the left edge.
+	// Wider graphs open on their anchor, which may be many columns from the left edge.
 	let x = centredX(zoom);
 	if (bounds.width * zoom > width) {
 		x = axis(bounds.x, bounds.width, width, padX, focus && !overX ? focus.x + focus.width / 2 : null, (overX ? inside : start)?.x ?? null);
 		if (anchorX) x = keep(x, anchorX.x, anchorX.width, width);
+	} else if (anchorX) {
+		// Give up only as much control space as the anchor needs to stay fully visible.
+		x = Math.min(x, width - (anchorX.x + anchorX.width) * zoom);
 	}
 	const y = axis(bounds.y, bounds.height, height, padY, focus && !overY ? focus.y + focus.height / 2 : null, (overY ? inside : start)?.y ?? null);
 	return { zoom, x, y: anchorY ? keep(y, anchorY.y, anchorY.height, height) : y };
