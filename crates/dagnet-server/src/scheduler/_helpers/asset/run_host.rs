@@ -1013,6 +1013,9 @@ impl crate::runs::types::RunReadHost for AssetRunHost {
         (location_id, target, _): (Uuid, &str, BTreeSet<String>),
         mut runs: Vec<AssetRunRecord>,
     ) -> Result<(ControlTransaction, Vec<AssetRunRecord>), ControlError> {
+        if runs.iter().any(|run| run.name_generation.is_none()) {
+            (transaction, runs) = with_generations(transaction, runs).await?;
+        }
         let skipped: BTreeSet<_> = runs
             .iter()
             .flat_map(|run| &run.skipped_versions)
