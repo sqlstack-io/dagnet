@@ -7,5 +7,6 @@ IGNORED_PATH_PARTS: frozenset[str] = frozenset(
     {".venv", "venv", "env", ".tox", ".nox", "site-packages", "dist-packages", "__pycache__"}
 )
 PYTHON_NODE_ROOT: str = "python/nodes"
+PYTHON_PROVIDER_ROOT: str = "python/providers"
 MODULE_DEPENDENCY_KIND: str = "module"
 MODULE_QUALNAME: str = "<module>"

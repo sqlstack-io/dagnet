@@ -74,7 +74,8 @@ class ProviderSession:
         with self._lifecycle_lock:
             return (*self._providers, *self._deferred)
 
-    def get(self, name: str) -> Provider:
+    def configured(self, name: str) -> Provider:
+        """Resolve settings once without starting the service on a cache hit."""
         with self._lifecycle_lock:
             if self._is_closed:
                 raise ProviderLookupError(f"Provider session is closed; cannot access '{name}'")
@@ -87,6 +88,11 @@ class ProviderSession:
                 raise ProviderLookupError(
                     f"Provider '{name}' was not found. Available providers: {available}"
                 )
+            return provider
+
+    def get(self, name: str) -> Provider:
+        with self._lifecycle_lock:
+            provider: Provider = self.configured(name)
             if name not in self._setup_names:
                 if self._is_closed:
                     raise ProviderLookupError(f"Provider session is closed; cannot set up '{name}'")
