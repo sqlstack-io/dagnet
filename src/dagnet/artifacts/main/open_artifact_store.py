@@ -1,4 +1,4 @@
-"""Resolve relative file stores against the project's directory, not the task process's."""
+"""Resolve relative file stores against the project's directory, not the run process's."""
 
 import tomllib
 from pathlib import Path

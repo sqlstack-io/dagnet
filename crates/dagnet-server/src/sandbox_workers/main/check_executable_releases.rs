@@ -2,7 +2,7 @@ use crate::sandbox_workers::constants::VERSION_CHECK_TIMEOUT;
 
 use crate::sandbox_workers::models::SandboxWorkers;
 use dagnet_store::store::errors::ControlError;
-/// Each local sandbox worker's executable runs this server's release, so its task processes are never refused mid-run; Docker sandbox workers' executables are in images, which publication checks.
+/// Each local sandbox worker's executable runs this server's release, so its run processes are never refused mid-run; Docker sandbox workers' executables are in images, which publication checks.
 pub async fn check_executable_releases(
     configuration: &SandboxWorkers,
     (product, prefix, server): (&str, &str, &str),

@@ -1,4 +1,4 @@
-//! A server's pool takes the size its installation sets, or one that grows with its task processes, and never more than the database leaves it.
+//! A server's pool takes the size its installation sets, or one that grows with its run processes, and never more than the database leaves it.
 
 use std::num::NonZeroU32;
 
@@ -8,7 +8,7 @@ use crate::store_helpers::run;
 use dagnet_store::store::models::ControlPool;
 
 #[test]
-fn given_a_server_configuration_when_sizing_its_pool_then_a_set_size_wins_and_the_default_grows_with_task_processes()
+fn given_a_server_configuration_when_sizing_its_pool_then_a_set_size_wins_and_the_default_grows_with_run_processes()
  {
     let test_cases = [
         ControlPoolTestCase {
@@ -20,7 +20,7 @@ fn given_a_server_configuration_when_sizing_its_pool_then_a_set_size_wins_and_th
             },
         },
         ControlPoolTestCase {
-            description: "eight task processes add two connections each",
+            description: "eight run processes add two connections each",
             configured: (None, 8),
             expected_pool: ControlPool {
                 connections: 26,
@@ -28,7 +28,7 @@ fn given_a_server_configuration_when_sizing_its_pool_then_a_set_size_wins_and_th
             },
         },
         ControlPoolTestCase {
-            description: "a set size wins over the task processes",
+            description: "a set size wins over the run processes",
             configured: (Some(40), 8),
             expected_pool: ControlPool {
                 connections: 40,
@@ -45,9 +45,9 @@ fn given_a_server_configuration_when_sizing_its_pool_then_a_set_size_wins_and_th
         },
     ];
     for test_case in test_cases {
-        let (connections, task_processes) = test_case.configured;
+        let (connections, run_processes) = test_case.configured;
         assert_eq!(
-            ControlPool::for_server(connections.and_then(NonZeroU32::new), task_processes),
+            ControlPool::for_server(connections.and_then(NonZeroU32::new), run_processes),
             test_case.expected_pool,
             "{}",
             test_case.description

@@ -1,4 +1,4 @@
-//! Group runs queued with their members, members claimed and reported as a task process would, and what a group stores and a run page reads of it.
+//! Group runs queued with their members, members claimed and reported as a run process would, and what a group stores and a run page reads of it.
 
 use crate::runs::claims_helpers::{apply, fake_request, queue_fake, report};
 use crate::runs::helpers::TARGET;
@@ -90,7 +90,7 @@ pub(crate) async fn advance(store: &ControlStore, lease: &SchedulerLease, locati
         .expect("advance groups");
 }
 
-/// The next member a task process claims, after a scheduler pass.
+/// The next member a run process claims, after a scheduler pass.
 pub(crate) async fn next_member(
     store: &ControlStore,
     lease: &SchedulerLease,
@@ -320,7 +320,7 @@ pub(crate) fn summary(
     }
 }
 
-/// A node finish as a task process reports it.
+/// A node finish as a run process reports it.
 pub(crate) fn node_finished(node_key: &str, outcome: NodeOutcome) -> FakeChange {
     FakeChange::NodeFinished {
         node_key: node_key.into(),
@@ -342,7 +342,7 @@ pub(crate) fn member_finished(outcome: RunOutcome) -> FakeChange {
     }
 }
 
-/// `claim`'s task process reports its run started, each of its nodes ended with `node`, then the run ended with `outcome`.
+/// `claim`'s run process reports its run started, each of its nodes ended with `node`, then the run ended with `outcome`.
 pub(crate) async fn finish(
     store: &ControlStore,
     claim: &FakeClaim,
@@ -414,7 +414,7 @@ fn node_status(row: &Value) -> (String, String) {
     )
 }
 
-/// A group whose `marts_job` and `inventory_job` members run after its `staging_job` member under the group's `dependency_failure` policies; staging fails, and the scheduler reacts. Each dependent member's job and whether a task process claimed it, then the group's status once the scheduler ended it.
+/// A group whose `marts_job` and `inventory_job` members run after its `staging_job` member under the group's `dependency_failure` policies; staging fails, and the scheduler reacts. Each dependent member's job and whether a run process claimed it, then the group's status once the scheduler ended it.
 pub(crate) async fn dependents_after_a_failure(
     store: &ControlStore,
     dependency_failure: Value,
@@ -763,7 +763,7 @@ async fn staging_three_nodes(
     (lease, location_id, group.run_id, staging, credentials)
 }
 
-/// Staging ends customers and products as `outcomes` say, inventory skipped because of customers, and fails; then a person retries it with `scope`: the retry's run ID, and the attempt a task process claims next, with its try and nodes.
+/// Staging ends customers and products as `outcomes` say, inventory skipped because of customers, and fails; then a person retries it with `scope`: the retry's run ID, and the attempt a run process claims next, with its try and nodes.
 pub(crate) async fn retry_with_scope(
     store: &ControlStore,
     (outcomes, scope): (
@@ -1255,7 +1255,7 @@ pub(crate) async fn members_sharing_one_slot(
     (together, slots, jobs)
 }
 
-/// The members a task process claims now, by job.
+/// The members a run process claims now, by job.
 async fn claim_ready(
     store: &ControlStore,
     lease: &SchedulerLease,

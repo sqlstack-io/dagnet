@@ -5,9 +5,9 @@ pub const STORE_READY: &str = "Control store ready\n";
 /// The first wait before opening an unreachable control store again; each retry doubles it up to `STORE_RETRY_MAX`.
 pub(crate) const STORE_RETRY_FIRST: std::time::Duration = std::time::Duration::from_secs(1);
 pub(crate) const STORE_RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(30);
-/// What a second signal during task process shutdown prints before it kills the task processes.
-pub(crate) const FORCED_TASK_PROCESS_STOP: &str =
-    "Stopping now: killing the task processes' process groups instead of waiting for them\n";
+/// What a second signal during run process shutdown prints before it kills the run processes.
+pub(crate) const FORCED_RUN_PROCESS_STOP: &str =
+    "Stopping now: killing the run processes' process groups instead of waiting for them\n";
 pub(crate) const SERVER_COMMAND: &str = "server";
 
 pub const SCHEDULER_COMMAND: &str = "scheduler";

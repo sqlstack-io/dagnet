@@ -61,7 +61,7 @@ pub trait ChangeWatch: Sized + Send + Sync + 'static {
 }
 
 /// Only heartbeat and start reports may use the reserved token lookup.
-pub trait TaskProcessTokenRead: Clone + Send + Sync + 'static {
+pub trait RunProcessTokenRead: Clone + Send + Sync + 'static {
     fn authenticate(
         &self,
         token: &str,

@@ -13,7 +13,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
-/// Each run's nodes with the task process's message on each that failed unstarted for a missing secret, in one statement for all the runs; any other error text stays behind view.evidence, and an unreadable fact leaves its node without one. The runs' invocations bound the event join, as PostgreSQL has no index on an event's `storage_id`.
+/// Each run's nodes with the run process's message on each that failed unstarted for a missing secret, in one statement for all the runs; any other error text stays behind view.evidence, and an unreadable fact leaves its node without one. The runs' invocations bound the event join, as PostgreSQL has no index on an event's `storage_id`.
 pub(crate) async fn with_missing_secrets<C: RunChangeKind, N: ListedRunNodesFields>(
     transaction: ControlTransaction,
     mut runs: Vec<N>,

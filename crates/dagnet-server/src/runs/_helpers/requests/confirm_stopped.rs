@@ -73,7 +73,7 @@ pub(crate) async fn confirm_stopped<H: RunHost>(
         recorded(transaction, std::iter::once(run_id), &UNREPORTED_END_KEYS).await?;
     if ended.is_empty() {
         return Err(ControlError::Invalid(format!(
-            "run {run_id} wasn't lost: only a run the server ended after losing its task process blocks nodes"
+            "run {run_id} wasn't lost: only a run the server ended after losing its run process blocks nodes"
         )));
     }
     let (transaction, node_keys) = blocked_nodes(transaction, (run_id, &target)).await?;

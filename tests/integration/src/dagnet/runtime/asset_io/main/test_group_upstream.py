@@ -12,7 +12,7 @@ from tests.integration.src.dagnet.runtime.asset_io.main._test_types import (
     GroupUpstreamCase,
 )
 
-TASK_PROCESS: str = (
+RUN_PROCESS: str = (
     "import sys,json; from dagnet.cli.main.dgn import dgn; "
     "sys.exit(dgn(claim=json.loads(sys.argv.pop(1))))"
 )
@@ -89,7 +89,7 @@ def counted(ctx):
         [
             sys.executable,
             "-c",
-            TASK_PROCESS,
+            RUN_PROCESS,
             json.dumps(claim),
             "build",
             "--target",

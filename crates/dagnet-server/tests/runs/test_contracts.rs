@@ -60,12 +60,12 @@ mod test_retries;
 mod test_run_core;
 #[path = "test_run_family.rs"]
 mod test_run_family;
+#[path = "test_run_process_stops.rs"]
+mod test_run_process_stops;
 #[path = "test_shown_generations.rs"]
 mod test_shown_generations;
 #[path = "test_takeovers.rs"]
 mod test_takeovers;
-#[path = "test_task_process_stops.rs"]
-mod test_task_process_stops;
 #[path = "test_types.rs"]
 pub(crate) mod test_types;
 #[path = "test_unreadable_runs.rs"]

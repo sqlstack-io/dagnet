@@ -4,7 +4,7 @@ pub const NODES_PER_STATEMENT: usize = 500;
 pub const CANCEL_REQUESTED_EVENT: &str = "run_cancel_requested";
 /// A person forced a cancel already in progress.
 pub const FORCE_CANCEL_REQUESTED_EVENT: &str = "run_force_cancel_requested";
-/// A Python step whose cancel callbacks are running, with the grace its task process may take to stop it.
+/// A Python step whose cancel callbacks are running, with the grace its run process may take to stop it.
 pub const NODE_STOPPING_EVENT: &str = "run_node_stopping";
 
 /// The scheduler's event for a claimed run; a group member's also lists what it read without waiting for.
@@ -48,7 +48,7 @@ pub const RETRY_ACTOR: &str = "system:retry";
 /// `[server] stale_claim_timeout` when unset: how long a lost run blocks the nodes it may still write.
 pub const DEFAULT_STALE_CLAIM_TIMEOUT_SECONDS: i64 = 1_800;
 
-/// The shortest `stale_claim_timeout`, past the task process's longest control grace and the sandbox worker's kill window.
+/// The shortest `stale_claim_timeout`, past the run process's longest control grace and the sandbox worker's kill window.
 pub(crate) const MIN_STALE_CLAIM_TIMEOUT_SECONDS: i64 = 900;
 
 /// How long after its warehouse deadline a lost run's statements are taken to have stopped.
@@ -56,27 +56,27 @@ pub(crate) const WAREHOUSE_DEADLINE_MARGIN_SECONDS: i64 = 300;
 
 /// The event a run's end is recorded as, holding its outcome, reason and reason code.
 pub const RUN_TERMINATED_EVENT: &str = "run_terminated";
-/// The server signalled a run's task process to stop.
-pub const TASK_PROCESS_SIGNALLED_EVENT: &str = "run_worker_signalled";
+/// The server signalled a run process to stop.
+pub const RUN_PROCESS_SIGNALLED_EVENT: &str = "run_worker_signalled";
 
 /// The code a node fails with when its provider is missing secrets.
 pub(crate) const MISSING_SECRET_ERROR_CODE: &str = "D012";
-/// How a task process's message for such a node starts, and the phrase after its variables.
+/// How a run process's message for such a node starts, and the phrase after its variables.
 pub(crate) const MISSING_SECRET_PREFIX: &str = "provider ";
 pub(crate) const MISSING_SECRET_PHRASE: &str = " not set (missing from ";
 
-/// The code a node fails with when its task process stopped or vanished while building it; the task process's own execution codes are `R001` to `R012`, `R014` and `R015`.
-pub(crate) const TASK_PROCESS_LOST_ERROR_CODE: &str = "R013";
-/// The code a cancelled Python step ends with when its cleanup failed or overran its grace, or its task process was lost while it ran: external work it started may still be running.
+/// The code a node fails with when its run process stopped or vanished while building it; the run process's own execution codes are `R001` to `R012`, `R014` and `R015`.
+pub(crate) const RUN_PROCESS_LOST_ERROR_CODE: &str = "R013";
+/// The code a cancelled Python step ends with when its cleanup failed or overran its grace, or its run process was lost while it ran: external work it started may still be running.
 pub const EXTERNAL_WORK_ERROR_CODE: &str = "R016";
 
-/// The key a task process's warehouse-user report takes its event ID from, under its claim.
+/// The key a run process's warehouse-user report takes its event ID from, under its claim.
 pub const WAREHOUSE_USER_KEY: &str = "warehouse-user";
 
-/// A task process's report of how many statements it sent without its run tag.
+/// A run process's report of how many statements it sent without its run tag.
 pub const UNTAGGED_STATEMENTS_EVENT: &str = "run_untagged_statements";
 
-/// The key a task process's warehouse-deadline report takes its event ID from, under its claim.
+/// The key a run process's warehouse-deadline report takes its event ID from, under its claim.
 pub const WAREHOUSE_DEADLINE_KEY: &str = "warehouse-deadline";
 
 /// The key that record takes its event ID from, under the lost run's claim, so a run is confirmed once.
@@ -119,7 +119,7 @@ pub(crate) const MEMBER_RETRY_OPERATION: &str = "retry-member";
 /// A run-failure event names at most this many failed nodes and reports the full count beside them.
 pub const RUN_FAILURE_NODE_LIMIT: i64 = 20;
 
-/// Task process namespaces, or runs' scheduler invocations, one delivery listing statement reads.
+/// Run process namespaces, or runs' scheduler invocations, one delivery listing statement reads.
 pub(crate) const RECALL_DELIVERY_CLAIMS_PER_STATEMENT: usize = 50;
 
 /// Finished runs one page of the Recall delivery listing reads, so a page costs the same however many runs a window holds.
@@ -140,7 +140,7 @@ pub const RECALL_DELIVERY_PRUNE_LAG_HOURS: i64 = 1;
 /// The event a group member's build records for the nodes it holds back because of how nodes of upstream members ended, each with its root and chain.
 pub const NODES_HELD_BACK_EVENT: &str = "run_nodes_held_back";
 
-/// The scheduler's decisions about a run's nodes and its task process, which its location copies into the target's Recall store with the task process's events.
+/// The scheduler's decisions about a run's nodes and its run process, which its location copies into the target's Recall store with the run process's events.
 pub(crate) const DELIVERED_SCHEDULER_EVENTS: [&str; 4] = [
     NODES_HELD_BACK_EVENT,
     NODE_WAITS_EVENT,
@@ -151,7 +151,7 @@ pub(crate) const DELIVERED_SCHEDULER_EVENTS: [&str; 4] = [
 /// How a scheduler invocation, which holds the scheduler's events about one run, names it.
 pub(crate) const SCHEDULER_INVOCATION_PREFIX: &str = "scheduler/";
 
-/// Keep a lost task process and its terminal change atomic while leaving room for both changes' projections and notifications.
+/// Keep a lost run process and its terminal change atomic while leaving room for both changes' projections and notifications.
 pub const RUN_CHANGES_PER_TURN: usize = 2;
 /// The most node errors one read may ask for.
 pub const MAX_NODE_ERRORS_PER_READ: usize = 100;

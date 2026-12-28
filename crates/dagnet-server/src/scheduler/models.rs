@@ -357,22 +357,22 @@ pub struct DueTrigger<Definition, Job, Kind> {
 pub struct AssetScheduler;
 
 #[derive(Debug)]
-pub struct AssetTaskProcess {
+pub struct AssetRunProcess {
     pub(crate) claim: AssetClaim,
     pub(crate) report: Option<std::fs::File>,
     pub(crate) output: Option<crate::run_output::models::OutputStore>,
     pub(crate) capture: Option<tokio::task::JoinHandle<Option<String>>>,
     pub(crate) output_warning: Option<String>,
-    pub(crate) child: Option<crate::sandbox_workers::models::TaskProcessChild>,
+    pub(crate) child: Option<crate::sandbox_workers::models::RunProcessChild>,
     pub(crate) stopping: Option<(std::time::Instant, &'static str)>,
-    pub(crate) exit: Option<dagnet_cli::task_processes::models::TaskProcessExit>,
+    pub(crate) exit: Option<dagnet_cli::run_processes::models::RunProcessExit>,
     pub(crate) forced: bool,
     pub(crate) killed: bool,
-    /// What the task process's report has told so far, read while the task process runs.
+    /// What the run process's report has told so far, read while the run process runs.
     pub(crate) told: ReportProgress,
 }
 
-/// How far the server has read a task process's report, and the node starts and finishes it projected from it.
+/// How far the server has read a run process's report, and the node starts and finishes it projected from it.
 #[derive(Debug, Default)]
 pub struct ReportProgress {
     /// The bytes read, up to the end of the last whole line.
@@ -382,7 +382,7 @@ pub struct ReportProgress {
     pub(crate) broken: Option<&'static str>,
 }
 
-/// The nodes a task process's report started and finished, and its preparation steps started and done.
+/// The nodes a run process's report started and finished, and its preparation steps started and done.
 #[derive(Clone, Debug, Default)]
 pub struct ToldSoFar {
     pub(crate) started: std::collections::BTreeSet<String>,
@@ -587,16 +587,16 @@ pub enum AssetChange {
         #[serde(default)]
         reason_code: Option<crate::runs::models::RunReasonCode>,
     },
-    /// The task process started a preparation step before its first node, such as fetching the snapshot.
+    /// The run process started a preparation step before its first node, such as fetching the snapshot.
     StepStarted {
         step: String,
     },
-    /// The task process finished a preparation step, which took `duration_ms`.
+    /// The run process finished a preparation step, which took `duration_ms`.
     StepFinished {
         step: String,
         duration_ms: u64,
     },
-    /// The task process started building the node; its finish follows.
+    /// The run process started building the node; its finish follows.
     NodeStarted {
         node_key: String,
     },
@@ -698,7 +698,7 @@ pub struct AssetRunRecord {
     #[serde(default)]
     pub last_heartbeat_at: Option<DateTime<Utc>>,
     #[serde(default)]
-    pub task_process_stop: Option<crate::runs::models::TaskProcessStop>,
+    pub run_process_stop: Option<crate::runs::models::RunProcessStop>,
     pub node_counts_json: std::collections::BTreeMap<String, i64>,
     pub last_event_storage_id: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]

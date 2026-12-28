@@ -3,7 +3,7 @@
 use dagnet_store::store::errors::ControlError;
 use tokio::process::Child;
 
-/// SIGTERM the local task process's process group, or SIGKILL it when `kill`; a task process that already exited is fine.
+/// SIGTERM the local run process's process group, or SIGKILL it when `kill`; a run process that already exited is fine.
 pub fn terminate_child(child: &mut Child, kill: bool) -> Result<(), ControlError> {
     #[cfg(unix)]
     if let Some(id) = child.id() {

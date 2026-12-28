@@ -1,4 +1,4 @@
-//! `bounded_warnings`: a node's warnings as they leave the task process and again as the server reads them.
+//! `bounded_warnings`: a node's warnings as they leave the run process and again as the server reads them.
 
 use std::collections::HashSet;
 

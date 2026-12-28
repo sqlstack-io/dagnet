@@ -25,14 +25,14 @@ export type NodeCounts = {
 	failed: number;
 	/** Nodes left out because a node they depend on did not succeed. */
 	skipped: number;
-	/** Nodes that never ran because the run stopped first, such as its task process stopping. */
+	/** Nodes that never ran because the run stopped first, such as its run process stopping. */
 	notRun: number;
 	running: number;
 	pending: number;
 };
 
-/** Where a run that failed outside any node stopped: launching it, starting its task process, loading the project, planning, or building. */
-export type RunFailurePhase = 'launch' | 'task_process_start' | 'load' | 'planning' | 'build';
+/** Where a run that failed outside any node stopped: launching it, starting its run process, loading the project, planning, or building. */
+export type RunFailurePhase = 'launch' | 'run_process_start' | 'load' | 'planning' | 'build';
 /** Why a run failed when no failed node or check of its own says why: where, the error's type or code, and the server's words. */
 /** Why a run failed outside any node: where, its code, its redacted, bounded words, and `sqb`'s advice on fixing it (from servers that send it). */
 export type RunFailure = { phase: RunFailurePhase; code: string | null; message: string | null; help?: string | null };
@@ -157,7 +157,7 @@ export const SCHEDULER_FACTS = [
 	'launch_failed',
 	'unresponsive',
 	'recovered',
-	'task_process_lost',
+	'run_process_lost',
 	'cancel_requested',
 	'force_cancel_requested',
 	'terminated',
@@ -174,7 +174,7 @@ export type SchedulerFact = (typeof SCHEDULER_FACTS)[number];
 
 export type RunEventLevel = 'debug' | 'info' | 'warn' | 'error';
 
-/** One finished step of a task process's command before its nodes run. */
+/** One finished step of a run process's command before its nodes run. */
 export type RunEventPhase = {
 	phase: string;
 	durationMs: number | null;
@@ -307,11 +307,11 @@ export type Run = RunRef & {
 	statusReason: string | null;
 	/** When a person asked to cancel it, while it is still stopping; null otherwise. */
 	cancelRequestedAt: Iso | null;
-	/** A person forced its cancel, so its task process was stopped without waiting for it. */
+	/** A person forced its cancel, so its run process was stopped without waiting for it. */
 	cancelForced: boolean;
 	/** Who cancelled it, by name, or its group when the group's cancel stopped it, and the reason given; absent until a cancel. */
 	cancelledBy?: { name: string | null; group: boolean; reason: string | null };
-	/** Set by the server only for a failed run its own failed nodes and checks don't explain, such as one whose task process never started. */
+	/** Set by the server only for a failed run its own failed nodes and checks don't explain, such as one whose run process never started. */
 	failure: RunFailure | null;
 	/** Job or group key; null for ad-hoc runs. */
 	jobKey: string | null;
@@ -357,7 +357,7 @@ export type Run = RunRef & {
 	gitRevision: string | null;
 	queuedAt: Iso;
 	launchedAt: Iso | null;
-	/** When the server last heard from the run's task process, while one holds the run; null before a task process claims it and once it ends. */
+	/** When the server last heard from the run process, while one holds the run; null before a run process claims it and once it ends. */
 	lastHeartbeatAt: Iso | null;
 	nodeCounts: NodeCounts;
 	/** A group run's: its jobs take the newest published version when each starts, or all keep the run's own (`pin_version`). Null on other runs. */

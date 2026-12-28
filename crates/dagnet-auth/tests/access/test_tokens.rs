@@ -330,13 +330,13 @@ fn given_scoped_tokens_when_revoked_or_the_run_ends_then_all_replicas_reject_the
             assert!(
                 authenticate_token(&replica, &rotated.bearer)
                     .await
-                    .expect("earlier task process")
+                    .expect("earlier run process")
                     .is_none()
             );
             assert_eq!(
                 authenticate_token(&replica, &issued.bearer)
                     .await
-                    .expect("task process token"),
+                    .expect("run process token"),
                 Some(issued.identity.clone())
             );
             assert!(

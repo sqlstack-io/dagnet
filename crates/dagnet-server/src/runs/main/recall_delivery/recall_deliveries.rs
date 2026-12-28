@@ -1,4 +1,4 @@
-//! The task process invocations of a location target's finished runs, and the scheduler's decisions about them, that the server still holds, for the location to copy into the target's Recall store.
+//! The run process invocations of a location target's finished runs, and the scheduler's decisions about them, that the server still holds, for the location to copy into the target's Recall store.
 
 use uuid::Uuid;
 
@@ -10,7 +10,7 @@ use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, TransactionMode};
 
-/// One page of the runs in `window`, oldest first, each run's scheduler decisions after its task process's invocations, and where the next page starts.
+/// One page of the runs in `window`, oldest first, each run's scheduler decisions after its run process's invocations, and where the next page starts.
 pub async fn recall_deliveries<H: RunHost>(
     store: &ControlStore,
     scope: (Uuid, &str),

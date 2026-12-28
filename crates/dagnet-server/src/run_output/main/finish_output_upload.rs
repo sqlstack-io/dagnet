@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use crate::run_output::_helpers::task_process::upload::attached;
+use crate::run_output::_helpers::run_process::upload::attached;
 use crate::run_output::models::UploadSummary;
 
 /// `None` when this process sent no run output.

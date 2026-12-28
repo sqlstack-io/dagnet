@@ -24,7 +24,7 @@ export type DagEvent = LogEvent & {
 	message: string | null;
 	outcome: string | null;
 	producer: string | null;
-	/** A preparation step the task process reported, such as fetching the snapshot, with how long it took once finished. */
+	/** A preparation step the run process reported, such as fetching the snapshot, with how long it took once finished. */
 	phase?: RunEventPhase | null;
 };
 

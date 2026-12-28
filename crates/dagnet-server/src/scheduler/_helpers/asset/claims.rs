@@ -8,7 +8,7 @@ use crate::runs::main::groups::member_on_newest::member_on_newest;
 use crate::runs::main::groups::member_ready::member_ready;
 use crate::runs::main::queue::queued_page::queued_page;
 use crate::runs::models::JobGroupContext;
-use crate::runs::types::TaskProcessClaim;
+use crate::runs::types::RunProcessClaim;
 use crate::sandbox_workers::models::SandboxWorkerScope;
 use crate::scheduler::_helpers::asset::events::append;
 use crate::scheduler::models::{AssetClaim, AssetRun, AssetRunHost};
@@ -20,7 +20,7 @@ use dagnet_store::store::{
 };
 use uuid::Uuid;
 
-impl TaskProcessClaim for AssetClaim {
+impl RunProcessClaim for AssetClaim {
     type Request = AssetRun;
     fn claimed(claim_id: Uuid, request: AssetRun, _: Option<String>) -> Self {
         Self { claim_id, request }

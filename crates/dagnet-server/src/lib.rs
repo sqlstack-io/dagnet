@@ -13,13 +13,13 @@ pub mod health;
 pub mod platform;
 pub mod process;
 pub mod run_output;
+pub mod run_process;
 pub mod runs;
 pub mod sandbox_workers;
 pub mod scheduler;
 pub mod sensor_results;
 pub mod sensors;
 pub mod snapshots;
-pub mod task_process;
 
 pub mod changes;
 pub mod dev_events;

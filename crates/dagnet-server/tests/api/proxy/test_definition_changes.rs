@@ -8,9 +8,9 @@ use crate::{
 use dagnet_server::node_states::types::NodeStateHost;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::sandbox_workers::models::SandboxWorkerScope;
-use dagnet_server::sandbox_workers::types::SupervisedTaskProcess;
+use dagnet_server::sandbox_workers::types::SupervisedRunProcess;
 use dagnet_server::scheduler::models::{
-    AssetClaim, AssetRunHost, AssetScheduler, AssetTaskProcess, SchedulerState,
+    AssetClaim, AssetRunHost, AssetRunProcess, AssetScheduler, SchedulerState,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -68,11 +68,11 @@ fn given_a_built_node_when_its_code_identity_changes_on_republish_then_only_that
                 location_id: setup.location_id,
                 target: "dev",
                 server_url: "http://localhost",
-                max_task_processes: std::num::NonZeroUsize::MIN,
+                slots: std::num::NonZeroUsize::MIN,
                 pool_caps: &Default::default(),
             };
             let eligible = BTreeSet::from([(setup.location_id, "dev".to_owned())]);
-            AssetTaskProcess::advance(session, scope, &eligible)
+            AssetRunProcess::advance(session, scope, &eligible)
                 .await
                 .expect("advance");
             let claim = AssetClaim::next(session, scope)

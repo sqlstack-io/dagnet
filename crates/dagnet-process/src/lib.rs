@@ -1,4 +1,4 @@
-//! Platform calls for server memory, task process ownership, child terminals and process CPU time.
+//! Platform calls for server memory, run process ownership, child terminals and process CPU time.
 
 pub mod allocator;
 pub mod cpu_time;

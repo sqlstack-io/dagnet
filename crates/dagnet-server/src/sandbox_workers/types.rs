@@ -1,19 +1,19 @@
-use crate::sandbox_workers::models::StoppingTaskProcess;
-use crate::task_process::models::RunObservation;
-use dagnet_cli::task_processes::models::TaskProcessExit;
+use crate::run_process::models::RunObservation;
+use crate::sandbox_workers::models::StoppingRunProcess;
+use dagnet_cli::run_processes::models::RunProcessExit;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use std::future::Future;
 
-pub(super) type TaskProcessOutput<C> = (
+pub(super) type RunProcessOutput<C> = (
     crate::run_output::models::OutputStore,
     fn(&mut C, crate::run_output::models::OutputStore),
 );
 
-/// A scheduler holds the claim until its task process exits or a live container passes to the next leader.
-pub trait SupervisedTaskProcess: Send + Sized {
-    const TASK_PROCESS_NAMES: dagnet_process::ownership::models::TaskProcessNames;
+/// A scheduler holds the claim until its run process exits or a live container passes to the next leader.
+pub trait SupervisedRunProcess: Send + Sized {
+    const RUN_PROCESS_NAMES: dagnet_process::ownership::models::RunProcessNames;
     const SNAPSHOT_FILES_DIRECTORY: &'static str;
     fn advance(
         session: (&ControlStore, &SchedulerLease),
@@ -31,24 +31,24 @@ pub trait SupervisedTaskProcess: Send + Sized {
         session: (&ControlStore, &SchedulerLease),
         location: (crate::sandbox_workers::models::SandboxWorker<'_>, &str),
     ) -> impl Future<Output = Result<crate::sandbox_workers::models::LaunchResult, ControlError>> + Send;
-    type Claim: crate::runs::types::TaskProcessClaim + serde::de::DeserializeOwned + Send;
+    type Claim: crate::runs::types::RunProcessClaim + serde::de::DeserializeOwned + Send;
     fn claim(&self) -> &Self::Claim;
     fn prepare(
         location: &crate::sandbox_workers::models::DockerSandboxWorker,
         claim: &Self::Claim,
-    ) -> Result<crate::sandbox_workers::models::DockerTaskProcess, ControlError>;
+    ) -> Result<crate::sandbox_workers::models::DockerRunProcess, ControlError>;
     fn recovered(
         claim: Self::Claim,
-        child: Option<crate::sandbox_workers::models::TaskProcessChild>,
+        child: Option<crate::sandbox_workers::models::RunProcessChild>,
     ) -> Self;
     type Event: crate::runs::types::StopEvent;
-    fn task_process(&mut self) -> StoppingTaskProcess<'_>;
-    fn record_exit(&mut self, exit: Option<TaskProcessExit>);
+    fn run_process(&mut self) -> StoppingRunProcess<'_>;
+    fn record_exit(&mut self, exit: Option<RunProcessExit>);
     fn record_signal(
         &self,
         session: (&ControlStore, Option<&SchedulerLease>),
         state: &RunObservation,
-        signal: crate::task_process::models::TaskProcessSignal,
+        signal: crate::run_process::models::RunProcessSignal,
     ) -> impl Future<Output = ()> + Send;
     fn relaunch(
         &mut self,
@@ -71,7 +71,7 @@ pub trait SupervisedTaskProcess: Send + Sized {
         state: &RunObservation,
         event: &str,
     ) -> impl Future<Output = Result<(), ControlError>> + Send;
-    /// What the running task process has told since the last poll, such as each node's start and finish; nothing unless the task process tells as it goes.
+    /// What the running run process has told since the last poll, such as each node's start and finish; nothing unless the run process tells as it goes.
     fn report_progress(
         &mut self,
         _session: (&ControlStore, &SchedulerLease),

@@ -135,14 +135,14 @@
 		return n ? skipCause(n) : null;
 	};
 
-	/** The task process's preparation before its first node; a group run's members each have their own, so it has none. */
+	/** The run process's preparation before its first node; a group run's members each have their own, so it has none. */
 	const prepared = $derived(detail && !detail.children.length ? preparation(view.events, runId, nodes) : null);
 	// A tick moves only the end of a preparation still under way; the pass over the run's events and nodes is above.
 	const preparing = $derived(prepared && preparingSpan(prepared, () => app.now));
 	/** A group run's jobs' preparations, by run ID: each job's tree opens on its own Preparing line. */
 	const jobsPrepared = $derived(detail?.children.length ? preparations(view.events, nodes, new Set(detail.children.map((c) => c.id))) : null);
 	/**
-	 * When a group run's first task process launched, from its jobs' runs, which come with the run, and their events, which may
+	 * When a group run's first run process launched, from its jobs' runs, which come with the run, and their events, which may
 	 * come later: a number, so a read that doesn't move it leaves the axis alone.
 	 */
 	const firstLaunch = $derived.by(() => {
@@ -151,7 +151,7 @@
 		for (const p of jobsPrepared?.values() ?? []) at = Math.min(at, p.start);
 		return at;
 	});
-	/** The axis starts when the first task process launched, or at the first node start, not at queue time. */
+	/** The axis starts when the first run process launched, or at the first node start, not at queue time. */
 	const origin = $derived.by(() => {
 		if (preparing) return preparing.start;
 		const starts = nodes.map((n) => (n.startedAt ? Date.parse(n.startedAt) : Infinity));

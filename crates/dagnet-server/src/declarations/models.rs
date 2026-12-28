@@ -62,7 +62,7 @@ pub struct JobDefinition<W: Default + PartialEq> {
     pub overlap: Overlap,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_failure: Option<OnFailure>,
-    /// The task process container's limits for this job; the sandbox worker's `max_memory` caps memory.
+    /// The run process container's limits for this job; the sandbox worker's `max_memory` caps memory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resources: Option<RunResources>,
     /// What a run of the job does; the default command is omitted.

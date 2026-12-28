@@ -6,7 +6,7 @@ use crate::store_helpers::{close_test_store, open_test_store, run};
 use crate::store_test_types::Backend;
 
 #[test]
-fn given_a_task_process_batch_of_50_or_500_node_results_when_the_server_applies_it_then_each_writer_turn_costs_the_same_keeps_their_order_and_a_resent_batch_is_stored_once()
+fn given_a_run_process_batch_of_50_or_500_node_results_when_the_server_applies_it_then_each_writer_turn_costs_the_same_keeps_their_order_and_a_resent_batch_is_stored_once()
  {
     let test_cases = [
         BatchTurnCostTestCase {

@@ -4,9 +4,9 @@ use std::path::Path;
 
 use uuid::Uuid;
 
-/// A host's task process names: the claim variable, the Windows job name prefix and the lock directory.
+/// A host's run process names: the claim variable, the Windows job name prefix and the lock directory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TaskProcessNames {
+pub struct RunProcessNames {
     pub claim_env: &'static str,
     pub job_prefix: &'static str,
     pub lock_directory: &'static str,
@@ -18,17 +18,17 @@ pub struct Claim<'a> {
     pub project_dir: &'a Path,
     pub location_id: Uuid,
     pub claim_id: Uuid,
-    pub names: TaskProcessNames,
+    pub names: RunProcessNames,
 }
 
-/// Ownership prepared for a task process command that has not started yet.
+/// Ownership prepared for a run process command that has not started yet.
 #[derive(Debug)]
 pub struct PendingOwnership {
     #[cfg(windows)]
     pub(crate) job: std::os::windows::io::OwnedHandle,
 }
 
-/// A restarted scheduler's proof of a task process that may still be running.
+/// A restarted scheduler's proof of a run process that may still be running.
 #[cfg(unix)]
 #[derive(Debug)]
 pub struct RecoveredOwnership {
@@ -37,7 +37,7 @@ pub struct RecoveredOwnership {
     pub(crate) claim_env: &'static str,
 }
 
-/// A restarted scheduler's proof of a task process that may still be running.
+/// A restarted scheduler's proof of a run process that may still be running.
 #[cfg(windows)]
 #[derive(Debug)]
 pub struct RecoveredOwnership {

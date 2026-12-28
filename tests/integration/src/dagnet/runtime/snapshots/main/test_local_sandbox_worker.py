@@ -131,7 +131,7 @@ location="orders"
 target="local"
 project_dir={json.dumps(str(project))}
 executable={json.dumps(str(executable))}
-max_task_processes=1
+slots=1
 server_url="http://localhost"
 ''')
     log: Path = tmp_path / "server.log"

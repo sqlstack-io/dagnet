@@ -1,4 +1,4 @@
-//! Monitoring passes mark silent task processes' runs unresponsive under the scheduler fence, in bounded atomic turns, without surrendering their write claims.
+//! Monitoring passes mark silent run processes' runs unresponsive under the scheduler fence, in bounded atomic turns, without surrendering their write claims.
 
 use crate::fault_helpers::{install_fault, remove_fault};
 use crate::fault_types::TransactionFault;
@@ -26,11 +26,11 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 #[test]
-fn given_silent_and_live_task_processes_when_monitoring_then_fenced_atomic_facts_retain_claims_and_allow_recovery()
+fn given_silent_and_live_run_processes_when_monitoring_then_fenced_atomic_facts_retain_claims_and_allow_recovery()
  {
     let test_cases = [
         RunMonitorTestCase {
-            description: "SQLite observes only running task processes with expired heartbeats",
+            description: "SQLite observes only running run processes with expired heartbeats",
             backend: Backend::Sqlite,
             expected_statuses: [
                 RunStatus::Unresponsive,
@@ -41,7 +41,7 @@ fn given_silent_and_live_task_processes_when_monitoring_then_fenced_atomic_facts
             ],
         },
         RunMonitorTestCase {
-            description: "PostgreSQL observes only running task processes with expired heartbeats",
+            description: "PostgreSQL observes only running run processes with expired heartbeats",
             backend: Backend::Postgres,
             expected_statuses: [
                 RunStatus::Unresponsive,
@@ -72,7 +72,7 @@ fn given_silent_and_live_task_processes_when_monitoring_then_fenced_atomic_facts
                 run_id: launching.request.run_id,
                 claim_id: Some(launching.claim_id),
                 change: FakeChange::Launched {
-                    container_id: Some("orders-task-process".into()),
+                    container_id: Some("orders-run-process".into()),
                 },
             };
             apply(store, RunAuthority::Scheduler(&lease), &launched)
@@ -84,7 +84,7 @@ fn given_silent_and_live_task_processes_when_monitoring_then_fenced_atomic_facts
                 &failed,
                 FakeChange::Finished {
                     outcome: RunOutcome::Failed,
-                    reason: "task process failed".into(),
+                    reason: "run process failed".into(),
                     reason_code: None,
                     exit_code: Some(1),
                 },
@@ -156,7 +156,7 @@ fn given_silent_and_live_task_processes_when_monitoring_then_fenced_atomic_facts
                 StaleClaimTimeout::default(),
             )
             .await
-            .expect("task process recovers");
+            .expect("run process recovers");
             assert_eq!(
                 (
                     recovered.cancel_requested,
@@ -237,8 +237,8 @@ fn given_silent_and_live_task_processes_when_monitoring_then_fenced_atomic_facts
                     &[
                         lost(
                             "worker-lost",
-                            FakeChange::TaskProcessLost {
-                                task_process_id: silent.claim_id,
+                            FakeChange::RunProcessLost {
+                                run_process_id: silent.claim_id,
                                 exit_code: None,
                             },
                         ),
@@ -246,8 +246,8 @@ fn given_silent_and_live_task_processes_when_monitoring_then_fenced_atomic_facts
                             "finished",
                             FakeChange::Finished {
                                 outcome: RunOutcome::Failed,
-                                reason: "task process lost".into(),
-                                reason_code: Some(RunReasonCode::TaskProcessLost),
+                                reason: "run process lost".into(),
+                                reason_code: Some(RunReasonCode::RunProcessLost),
                                 exit_code: None,
                             },
                         ),
@@ -256,7 +256,7 @@ fn given_silent_and_live_task_processes_when_monitoring_then_fenced_atomic_facts
                 None,
             )
             .await
-            .expect("lost task process");
+            .expect("lost run process");
             assert_eq!(
                 (
                     count_of(&logged_events(store).await, "run_worker_lost"),
@@ -272,7 +272,7 @@ fn given_silent_and_live_task_processes_when_monitoring_then_fenced_atomic_facts
 }
 
 #[test]
-fn given_a_silent_task_process_backlog_when_monitoring_then_each_pass_marks_one_bounded_page_until_drained()
+fn given_a_silent_run_process_backlog_when_monitoring_then_each_pass_marks_one_bounded_page_until_drained()
  {
     let test_cases = [
         MonitorBacklogTestCase {
@@ -316,7 +316,7 @@ fn given_a_silent_task_process_backlog_when_monitoring_then_each_pass_marks_one_
 }
 
 #[test]
-fn given_10_or_100_silent_task_processes_when_monitoring_then_each_writer_turn_issues_the_same_statements()
+fn given_10_or_100_silent_run_processes_when_monitoring_then_each_writer_turn_issues_the_same_statements()
  {
     let test_cases = [
         MonitorTurnTestCase {
@@ -344,12 +344,12 @@ fn given_10_or_100_silent_task_processes_when_monitoring_then_each_writer_turn_i
         assert_eq!(
             (few, many),
             test_case.expected_marked,
-            "{}: one pass marks every silent task process up to its batch",
+            "{}: one pass marks every silent run process up to its batch",
             test_case.description
         );
         assert_eq!(
             many_per_turn, few_per_turn,
-            "{}: a writer turn marking 100 silent task processes' runs issues the statements one marking 10 does",
+            "{}: a writer turn marking 100 silent run processes' runs issues the statements one marking 10 does",
             test_case.description
         );
     }

@@ -7,7 +7,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::write::write;
 use dagnet_store::store::models::ControlStore;
 
-/// A change whose run failure links under `origin`, the address people reach the UI at, as a task process's report through the API.
+/// A change whose run failure links under `origin`, the address people reach the UI at, as a run process's report through the API.
 pub async fn change_run_linked<H: RunHost>(
     store: &ControlStore,
     (authority, request): (RunAuthority<'_>, &H::ChangeRequest),

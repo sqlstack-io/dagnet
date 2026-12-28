@@ -108,7 +108,7 @@
 	const thisTook = $derived(run?.startedAt ? (ms(run.endedAt) ?? host.now()) - Date.parse(run.startedAt) : null);
 
 	// Cancelling this job alone: a queued one leaves the queue, a running one stops, and the jobs after it wait until
-	// it is retried. Once its cancel is under way, forcing it stops its task process without waiting.
+	// it is retried. Once its cancel is under way, forcing it stops its run process without waiting.
 	const live = $derived(!!run && isActiveRun(run.status));
 	const cancelling = $derived(live && !!run?.cancelRequestedAt);
 	const canCancel = $derived(host.canCancel());
@@ -169,14 +169,14 @@
 		{#if live && (cancelling || canCancel)}
 			<div class="cancel" data-testid="job-cancel">
 				{#if cancelling}
-					<span class="cancelling" title="Its running queries are being cancelled and its task process stopped">Cancelling…</span>
+					<span class="cancelling" title="Its running queries are being cancelled and its run process stopped">Cancelling…</span>
 					{#if canCancel}
 						<Button
 							size="sm"
 							variant={forceArmed ? 'destructive' : 'outline'}
 							disabled={view.busy !== null}
 							aria-busy={view.busy === 'cancel'}
-							title="Stops its task process now, without waiting for it; its write claims are released once it has exited"
+							title="Stops its run process now, without waiting for it; its write claims are released once it has exited"
 							onclick={forceCancel}
 							onblur={() => (forceArmed = false)}>{forceArmed ? 'Confirm force cancel' : 'Force cancel'}</Button
 						>
@@ -229,7 +229,7 @@
 				<!-- raw-button: opens the failed node in the panel -->
 				<button class="failed-node" onclick={() => view.clickNode(first.nodeKey)} title="Open {nodeLabel(first.nodeKey)}">{nodeLabel(first.nodeKey)} failed</button>{#if failures.length > 1}<span class="faint"> · and {failures.length - 1} more of its nodes</span>{/if}
 				{#if said}<p class="said">{said}</p>{:else if view.nodeErrorFailure(first)}<p class="faint">Couldn't read its error: {view.nodeErrorFailure(first)}</p>{/if}
-				<!-- Its run stopped short, as when its task process stopped: why, in the run's own words. -->
+				<!-- Its run stopped short, as when its run process stopped: why, in the run's own words. -->
 				{#if run?.statusReason && nodes.some((n) => n.status === 'not_run')}<p class="said" data-testid="job-stopped">Stopped: {run.statusReason}</p>{/if}
 			</div>
 		{:else if outcome === 'blocked'}
@@ -340,7 +340,7 @@
 	{/if}
 </RunDrawer>
 
-<Modal open={confirming} title="Cancel {jobKey}?" description={run?.status === 'queued' ? 'It leaves the queue without starting.' : 'Its running queries are cancelled and its task process stops.'} onclose={closeCancel} testid="cancel-job-dialog">
+<Modal open={confirming} title="Cancel {jobKey}?" description={run?.status === 'queued' ? 'It leaves the queue without starting.' : 'Its running queries are cancelled and its run process stops.'} onclose={closeCancel} testid="cancel-job-dialog">
 	{#if heldBack === null}
 		<p class="faint">Reading the jobs that wait for it…</p>
 	{:else if heldBack.length}

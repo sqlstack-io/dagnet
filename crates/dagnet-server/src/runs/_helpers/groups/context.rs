@@ -121,7 +121,7 @@ pub(crate) async fn with_members<H: RunHost>(
     ))
 }
 
-/// Skip pages advance by run ID. Cancellation signals task processes first and excludes members already notified.
+/// Skip pages advance by run ID. Cancellation signals run processes first and excludes members already notified.
 pub(crate) async fn member_page(
     transaction: ControlTransaction,
     (parent_id, after): (Uuid, Option<Uuid>),

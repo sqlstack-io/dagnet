@@ -44,7 +44,7 @@ fn given_a_group_run_page_when_it_reads_its_family_since_its_version_then_only_w
             );
             let mut held = BTreeMap::new();
             apply_run_family(&mut held, &first);
-            // Nothing moved: the same family at the same version, carrying the group run and the member a task process
+            // Nothing moved: the same family at the same version, carrying the group run and the member a run process
             // claimed, which change under way, and none of the members waiting in the queue.
             let again = run_family(store, scope, (group, Some(first.version))).await;
             let staging = started.staging.request.run_id;

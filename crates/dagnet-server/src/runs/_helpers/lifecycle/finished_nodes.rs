@@ -32,7 +32,7 @@ const FINISH_COLUMNS: [(&str, &str); 10] = [
     ("storage_id", "BIGINT"),
 ];
 
-/// A skipped member has not launched, so none of its node facts has a task process claim.
+/// A skipped member has not launched, so none of its node facts has a run process claim.
 pub(crate) async fn publish_node_finishes<H: RunHost>(
     transaction: ControlTransaction,
     run_id: Uuid,
@@ -43,7 +43,7 @@ pub(crate) async fn publish_node_finishes<H: RunHost>(
     Ok(transaction)
 }
 
-/// A virtual parent holds pool slots but never a task process or a node write claim. Append its verdict with the node facts and keep the retry and alert in the same fenced transaction.
+/// A virtual parent holds pool slots but never a run process or a node write claim. Append its verdict with the node facts and keep the retry and alert in the same fenced transaction.
 pub(crate) async fn publish_group_end<H: RunHost>(
     transaction: ControlTransaction,
     parent: &JobGroupRun<H::Request>,

@@ -113,7 +113,7 @@ under `[retention]` in the server configuration to change it. If you set only
 `run_log_days`, output uses that value. Expiring output leaves the run record intact.
 
 The sandbox worker keeps one Python environment per `uv.lock`. The server deletes
-an environment 24 hours after a run last started from it, while no task process is running.
+an environment 24 hours after a run last started from it, while no run process is running.
 Set `unused_environment_hours` under `[retention]` to change it.
 
 Each server checks in every 30 seconds, and the Locations page shows the scheduler's

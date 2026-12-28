@@ -1,17 +1,17 @@
-//! The privileged role talks to a local Docker daemon; task processes never receive its socket.
+//! The privileged role talks to a local Docker daemon; run processes never receive its socket.
 
 use std::path::Path;
 
 use crate::sandbox_workers::constants::IMAGE_ID_HEX_LENGTH;
 use crate::sandbox_workers::models::{
-    DockerSandboxWorker, DockerTaskProcess, LaunchFailure, RunDefaults, RunResources,
+    DockerRunProcess, DockerSandboxWorker, LaunchFailure, RunDefaults, RunResources,
 };
 use dagnet_api::tls::main::client_builder::client_builder;
-use dagnet_cli::task_processes::models::TaskProcessExit;
+use dagnet_cli::run_processes::models::RunProcessExit;
 use dagnet_store::store::errors::ControlError;
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
-impl DockerTaskProcess {
+impl DockerRunProcess {
     pub fn prepare(
         location: &DockerSandboxWorker,
         name: String,
@@ -25,7 +25,7 @@ impl DockerTaskProcess {
                     && digest.as_bytes().iter().all(u8::is_ascii_hexdigit) => {}
             _ => {
                 return Err(ControlError::Invalid(
-                    "Docker task processes require a snapshot pinned to a full sha256 image ID"
+                    "Docker run processes require a snapshot pinned to a full sha256 image ID"
                         .into(),
                 ));
             }
@@ -39,7 +39,7 @@ impl DockerTaskProcess {
         })
     }
 
-    /// Create and start the task process's container. A container API that didn't answer, timed out or failed with a 5xx is unavailable and may answer a later attempt; a create that answers 409 found the container an earlier attempt created, so a run's container never runs twice: one that started is left to monitoring, which waits for its exit, and one that never started is removed and created again, because its environment holds the credential of the launch that created it, which a later launch revokes. A container that starts before its removal answers 409 to it and is left to monitoring too.
+    /// Create and start the run process's container. A container API that didn't answer, timed out or failed with a 5xx is unavailable and may answer a later attempt; a create that answers 409 found the container an earlier attempt created, so a run's container never runs twice: one that started is left to monitoring, which waits for its exit, and one that never started is removed and created again, because its environment holds the credential of the launch that created it, which a later launch revokes. A container that starts before its removal answers 409 to it and is left to monitoring too.
     pub async fn launch(
         &self,
         location: &DockerSandboxWorker,
@@ -120,7 +120,7 @@ impl DockerTaskProcess {
         Ok(())
     }
 
-    /// Whether the task process's existing container runs or ever ran: it is running, or the API records when it started, which it gives as the zero time for one only created.
+    /// Whether the run process's existing container runs or ever ran: it is running, or the API records when it started, which it gives as the zero time for one only created.
     async fn ever_started(&self) -> Result<bool, LaunchFailure> {
         let container: Value = self
             .api(Method::GET, &format!("containers/{}/json", self.name), None)
@@ -148,12 +148,12 @@ impl DockerTaskProcess {
         checked(response)
     }
 
-    pub async fn try_wait(&self) -> Result<Option<TaskProcessExit>, ControlError> {
+    pub async fn try_wait(&self) -> Result<Option<RunProcessExit>, ControlError> {
         let response = self
             .request(Method::GET, &format!("containers/{}/json", self.name), None)
             .await?;
         if response.status() == StatusCode::NOT_FOUND {
-            return Ok(Some(TaskProcessExit::Absent));
+            return Ok(Some(RunProcessExit::Absent));
         }
         let container: Value = response
             .error_for_status()
@@ -172,12 +172,12 @@ impl DockerTaskProcess {
             return Ok(None);
         }
         if container["State"]["Status"].as_str() == Some("created") {
-            return Ok(Some(TaskProcessExit::Absent));
+            return Ok(Some(RunProcessExit::Absent));
         }
         let code = container["State"]["ExitCode"]
             .as_i64()
             .ok_or_else(|| ControlError::Invalid("Docker container has no exit evidence".into()))?;
-        Ok(Some(TaskProcessExit::Code(code)))
+        Ok(Some(RunProcessExit::Code(code)))
     }
 
     pub async fn signal(&self, signal: &str) -> Result<(), ControlError> {

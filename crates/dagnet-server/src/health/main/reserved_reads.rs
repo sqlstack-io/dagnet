@@ -1,5 +1,5 @@
 use dagnet_store::store::models::ControlStore;
-/// One extra connection shared by the server's probe, task process authentication and heartbeats.
+/// One extra connection shared by the server's probe, run process authentication and heartbeats.
 pub fn reserved_reads(store: &ControlStore) -> ControlStore {
     let ControlStore::Postgres(pool) = store else {
         return store.clone();

@@ -4,7 +4,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 use serde_json::json;
-/// The queued run's row takes its changed request, selection and write set, unless a task process has claimed it and so already holds its request. Whether it did.
+/// The queued run's row takes its changed request, selection and write set, unless a run process has claimed it and so already holds its request. Whether it did.
 pub async fn rewrite_queued_request(
     transaction: ControlTransaction,
     request: QueuedRun<'_>,

@@ -1204,6 +1204,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-run-process"
+version = "0.31.1"
+dependencies = [
+ "dagnet-api",
+ "reqwest 0.13.5",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
 name = "dagnet-selector-syntax"
 version = "0.31.1"
 
@@ -1223,9 +1233,9 @@ dependencies = [
  "dagnet-engine",
  "dagnet-planner",
  "dagnet-process",
+ "dagnet-run-process",
  "dagnet-server",
  "dagnet-store",
- "dagnet-task-process",
  "futures-util",
  "object_store",
  "openidconnect",
@@ -1298,16 +1308,6 @@ name = "dagnet-ui-assets"
 version = "0.31.1"
 dependencies = [
  "tempfile",
-]
-
-[[package]]
-name = "dagnet-task-process"
-version = "0.31.1"
-dependencies = [
- "dagnet-api",
- "reqwest 0.13.5",
- "thiserror 2.0.21",
- "uuid",
 ]
 
 [[package]]

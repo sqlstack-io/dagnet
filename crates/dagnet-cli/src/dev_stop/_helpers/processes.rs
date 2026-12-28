@@ -19,7 +19,7 @@ pub(crate) fn signal_group(group: i32, kill: bool) {
 #[cfg(not(unix))]
 pub(crate) fn signal_group(_group: i32, _kill: bool) {}
 
-/// On Linux, also SIGKILL every direct child still running and the process group it leads, as a backstop for children nothing registered; registered groups, such as each local task process's, are killed on every Unix.
+/// On Linux, also SIGKILL every direct child still running and the process group it leads, as a backstop for children nothing registered; registered groups, such as each local run process's, are killed on every Unix.
 #[cfg(target_os = "linux")]
 pub(crate) fn kill_children() {
     let own: i32 = rustix::process::getpid().as_raw_nonzero().get();

@@ -121,7 +121,7 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
                 "--server",
                 origin,
             ]
-            task_process: subprocess.Popen[bytes] = subprocess.Popen(
+            run_process: subprocess.Popen[bytes] = subprocess.Popen(
                 [dgn, "location", "serve", *scope],
                 cwd=tmp_path,
                 env={**os.environ, "DAGNET_LOCATION_TOKEN": token},
@@ -219,8 +219,8 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
                                 command.kill()
                                 command.wait()
             finally:
-                task_process.terminate()
-                task_process.wait(timeout=10)
+                run_process.terminate()
+                run_process.wait(timeout=10)
             status: list = [dgn, "login", "status"]
             with closing(sqlite3.connect(database)) as connection:
                 first, second = connection.execute(

@@ -1,6 +1,6 @@
 use crate::sandbox_workers::models::{LocalSandboxWorker, LocalSpawn};
 use dagnet_process::ownership::main::{
-    prepare_task_process::prepare_task_process, start_task_process::start_task_process,
+    prepare_run_process::prepare_run_process, start_run_process::start_run_process,
 };
 use dagnet_store::store::errors::ControlError;
 use std::process::Stdio;
@@ -16,7 +16,7 @@ impl LocalSpawn {
             .stderr(Stdio::inherit());
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
-        let (command, ownership) = prepare_task_process(command, claim)?;
+        let (command, ownership) = prepare_run_process(command, claim)?;
         let mut command = Command::from(command);
         command.kill_on_drop(true);
         Ok(LocalSpawn { command, ownership })
@@ -26,7 +26,7 @@ impl LocalSandboxWorker {
     pub fn claim<'a>(
         &'a self,
         claim_id: uuid::Uuid,
-        names: dagnet_process::ownership::models::TaskProcessNames,
+        names: dagnet_process::ownership::models::RunProcessNames,
     ) -> dagnet_process::ownership::models::Claim<'a> {
         dagnet_process::ownership::models::Claim {
             project_dir: &self.project_dir,
@@ -51,8 +51,8 @@ impl LocalSpawn {
         let mut child = self.command.spawn()?;
         if let Err(error) = child
             .id()
-            .ok_or_else(|| std::io::Error::other("task process exited before it was owned"))
-            .and_then(|id| start_task_process(self.ownership, id))
+            .ok_or_else(|| std::io::Error::other("run process exited before it was owned"))
+            .and_then(|id| start_run_process(self.ownership, id))
         {
             drop(child.start_kill());
             return Err(error.into());

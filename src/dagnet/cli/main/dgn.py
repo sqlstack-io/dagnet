@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from dagnet._native import init_project
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.cli._helpers.load_environment import load_environment
-from dagnet.cli._helpers.run_outcomes import task_process_report, upstream_verdicts
+from dagnet.cli._helpers.run_outcomes import run_process_report, upstream_verdicts
 from dagnet.cli.constants import (
     DEBUG,
     INIT,
@@ -22,7 +22,7 @@ from dagnet.cli.main._cleanup import cleanup
 from dagnet.cli.main._debug import debug_project
 from dagnet.cli.main._location import publication_command
 from dagnet.cli.main._project import configure_project
-from dagnet.cli.main._task_process import dispatch_command
+from dagnet.cli.main._run_process import dispatch_command
 from dagnet.provider.exceptions import ProviderSetupError, ProviderTeardownError
 from dagnet.python_nodes.main.execution_limit_seconds import execution_limit_seconds
 from dagnet.runtime.execution_limits.exceptions import (
@@ -46,7 +46,7 @@ def dgn(*, claim: dict | None = None) -> int:
             return _init(args)
         if args.command in (PUBLISH, LOCATION):
             return publication_command(args)
-        args.report = task_process_report() if claim is not None else None
+        args.report = run_process_report() if claim is not None else None
         args.upstream = upstream_verdicts(claim)
         if claim is not None:
             args.claim = claim

@@ -1,9 +1,9 @@
 //! Hand bytes a process stream accepted to this process's run output, under the node running on this thread.
 
-use crate::run_output::_helpers::task_process::upload::{OUTPUT_NODE, attached, read_now};
+use crate::run_output::_helpers::run_process::upload::{OUTPUT_NODE, attached, read_now};
 use crate::run_output::models::OutputStream;
 
-/// Never waits: call it under the lock that orders output, then `wait_for_output_room` outside it; a no-op outside a task process.
+/// Never waits: call it under the lock that orders output, then `wait_for_output_room` outside it; a no-op outside a run process.
 pub fn forward_output(stream: OutputStream, data: &[u8]) {
     let Some(uploader) = attached().clone() else {
         return;

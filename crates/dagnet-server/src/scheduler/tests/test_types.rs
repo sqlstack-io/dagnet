@@ -6,8 +6,8 @@ pub(super) struct ManualNarrowingTestCase {
     pub(super) expected_selection: Result<Vec<&'static str>, &'static str>,
 }
 
-/// A report holding `backlog` bytes when the server reads at most one poll's worth of it and the task process then writes again.
-pub(super) struct TaskProcessReportTestCase {
+/// A report holding `backlog` bytes when the server reads at most one poll's worth of it and the run process then writes again.
+pub(super) struct RunProcessReportTestCase {
     pub(super) description: &'static str,
     pub(super) backlog: usize,
     pub(super) expected_len: usize,

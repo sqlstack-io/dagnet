@@ -37,11 +37,11 @@ pub struct LostRunBlock {
     /// The lost run.
     pub run_id: Uuid,
     pub node_keys: BTreeSet<String>,
-    /// When the scheduler ended the run because its task process was lost.
+    /// When the scheduler ended the run because its run process was lost.
     pub lost_at: DateTime<Utc>,
     /// When the nodes clear by themselves.
     pub clears_at: DateTime<Utc>,
-    /// Who its task process wrote as, as its host reported it, such as a database user whose history shows whether its writes stopped; absent when the host reported none.
+    /// Who its run process wrote as, as its host reported it, such as a database user whose history shows whether its writes stopped; absent when the host reported none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub writer: Option<String>,
 }

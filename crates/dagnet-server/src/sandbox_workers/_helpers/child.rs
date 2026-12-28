@@ -3,30 +3,30 @@
 use dagnet_store::store::errors::ControlError;
 
 use dagnet_process::ownership::main::{
-    stop_task_process::stop_task_process, task_process_exited::task_process_exited,
+    run_process_exited::run_process_exited, stop_run_process::stop_run_process,
 };
 
 use crate::sandbox_workers::main::terminate_child::terminate_child;
-use crate::sandbox_workers::models::TaskProcessChild;
-use dagnet_cli::task_processes::main::exit_code::exit_code;
-use dagnet_cli::task_processes::models::TaskProcessExit;
+use crate::sandbox_workers::models::RunProcessChild;
+use dagnet_cli::run_processes::main::exit_code::exit_code;
+use dagnet_cli::run_processes::models::RunProcessExit;
 
-impl TaskProcessChild {
-    pub async fn try_wait(&mut self) -> Result<Option<TaskProcessExit>, ControlError> {
+impl RunProcessChild {
+    pub async fn try_wait(&mut self) -> Result<Option<RunProcessExit>, ControlError> {
         match self {
             Self::Local(child) => Ok(child
                 .try_wait()?
-                .map(|exit| TaskProcessExit::Code(exit_code(exit)))),
+                .map(|exit| RunProcessExit::Code(exit_code(exit)))),
             Self::RecoveredLocal(owner) => {
-                Ok(task_process_exited(owner)?.then_some(TaskProcessExit::Absent))
+                Ok(run_process_exited(owner)?.then_some(RunProcessExit::Absent))
             }
             Self::Docker(child) => child.try_wait().await,
         }
     }
 
-    pub async fn wait(&mut self) -> Result<TaskProcessExit, ControlError> {
+    pub async fn wait(&mut self) -> Result<RunProcessExit, ControlError> {
         if let Self::Local(child) = self {
-            return Ok(TaskProcessExit::Code(exit_code(child.wait().await?)));
+            return Ok(RunProcessExit::Code(exit_code(child.wait().await?)));
         }
         loop {
             if let Some(exit) = self.try_wait().await? {
@@ -39,7 +39,7 @@ impl TaskProcessChild {
     pub async fn terminate(&mut self) -> Result<(), ControlError> {
         match self {
             Self::Local(child) => terminate_child(child, false),
-            Self::RecoveredLocal(owner) => Ok(stop_task_process(owner, false)?),
+            Self::RecoveredLocal(owner) => Ok(stop_run_process(owner, false)?),
             Self::Docker(child) => child.signal("SIGTERM").await,
         }
     }
@@ -51,28 +51,28 @@ impl TaskProcessChild {
                 child.start_kill()?;
                 Ok(())
             }
-            Self::RecoveredLocal(owner) => Ok(stop_task_process(owner, true)?),
+            Self::RecoveredLocal(owner) => Ok(stop_run_process(owner, true)?),
             Self::Docker(child) => child.signal("SIGKILL").await,
         }
     }
 }
 
+use crate::run_process::main::kill_due::kill_due;
 use crate::sandbox_workers::constants::STOPPING_CHECK_INTERVAL;
-use crate::task_process::main::kill_due::kill_due;
 use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::models::ControlStore;
 use std::io::Write;
 use std::time::{Duration, Instant};
-impl TaskProcessChild {
+impl RunProcessChild {
     pub async fn wait_for_stop<F: Future<Output = Duration>>(
         &mut self,
         (store, lease): (Option<&ControlStore>, Option<&SchedulerLease>),
         (stopping, mut killed): (Instant, bool),
         max_cancel_grace: Duration,
         stopping_left: impl Fn() -> F,
-    ) -> Result<TaskProcessExit, ControlError> {
+    ) -> Result<RunProcessExit, ControlError> {
         let mut renew = tokio::time::interval(Duration::from_secs(RENEW_INTERVAL_SECONDS));
         let mut check = tokio::time::interval(STOPPING_CHECK_INTERVAL);
         loop {
@@ -89,7 +89,7 @@ impl TaskProcessChild {
                     if let (Some(store), Some(lease)) = (store, lease)
                         && renew_lease(store, lease).await.is_err()
                     {
-                        drop(writeln!(std::io::stderr().lock(), "Scheduler lease renewal failed during task process shutdown"));
+                        drop(writeln!(std::io::stderr().lock(), "Scheduler lease renewal failed during run process shutdown"));
                     }
                 }
             }

@@ -31,7 +31,7 @@ export function statusLine(row: RunRow, now: number): StatusLine {
 			return {
 				text: run.lastHeartbeatAt ? `No heartbeat since ${formatAgo(run.lastHeartbeatAt, now)}` : 'No heartbeat',
 				tone: 'warn',
-				title: `${run.lastHeartbeatAt ? `Last heartbeat ${formatStamp(run.lastHeartbeatAt)}. ` : ''}The run carries on if its task process comes back and fails if the task process is gone.`
+				title: `${run.lastHeartbeatAt ? `Last heartbeat ${formatStamp(run.lastHeartbeatAt)}. ` : ''}The run carries on if its run process comes back and fails if the run process is gone.`
 			};
 		case 'success':
 			return { text: progress.total > 1 ? `All ${progress.total} nodes succeeded` : progress.total ? '1 node succeeded' : 'Succeeded', tone: 'muted' };

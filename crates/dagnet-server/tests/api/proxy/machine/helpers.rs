@@ -6,10 +6,10 @@ use dagnet_server::{
     api::{
         main::machine::{
             machine_routes::machine_routes, require_location::require_location,
-            require_task_process::require_task_process, work_poll::work_poll,
+            require_run_process::require_run_process, work_poll::work_poll,
         },
         models::{DefaultRole, MachineRelease, NodeStatusUpdate},
-        types::{ChangeWatch, TaskProcessTokenRead},
+        types::{ChangeWatch, RunProcessTokenRead},
     },
     platform::{
         main::work::claim_location_work::claim_location_work, models::StoredLocationWork,
@@ -51,7 +51,7 @@ pub(crate) fn routes(store: &ControlStore) -> Router<ControlStore> {
             "/api/runs/{run_id}/execution",
             get(
                 |Path(id): Path<Uuid>, Extension(identity): Extension<TokenIdentity>| async move {
-                    require_task_process(&identity, id).map(axum::Json)
+                    require_run_process(&identity, id).map(axum::Json)
                 },
             ),
         )
@@ -93,7 +93,7 @@ impl WorkRecord for Work {
         Ok(transaction)
     }
 }
-impl TaskProcessTokenRead for Host {
+impl RunProcessTokenRead for Host {
     async fn authenticate(&self, _: &str) -> Result<Option<TokenIdentity>, ControlError> {
         unreachable!("no reserved reader")
     }

@@ -28,7 +28,7 @@ const toneOf: Record<RunEventLevel, string> = {
 	error: 'var(--sb-error)'
 };
 
-/** The task process's preparation steps before its first node: each one's short name, past tense and name while under way. */
+/** The run process's preparation steps before its first node: each one's short name, past tense and name while under way. */
 const STEP_NAMES: Record<string, StepNames> = {
 	fetched: ['fetch snapshot', 'fetched snapshot', 'fetching snapshot'],
 	prepared_environment: ['prepare environment', 'prepared environment', 'preparing environment'],
@@ -42,10 +42,10 @@ function stepSummary(p: RunEventPhase): string {
 }
 
 const prepared = preparing({ stepNames: STEP_NAMES, phaseSummary: stepSummary });
-/** The preparation reads a launch as its start: a DagNet run's start is its task process's launch. */
+/** The preparation reads a launch as its start: a DagNet run's start is its run process's launch. */
 const launches = (events: readonly DagEvent[]) => events.map((e) => (e.type === 'run_started' ? { ...e, type: 'launched' } : e));
 
-/** The run page's Preparing line, from the steps the task process reported. */
+/** The run page's Preparing line, from the steps the run process reported. */
 export const PREPARATION = {
 	preparation: (events: readonly DagEvent[], runId: string, nodes: readonly RunNode[]) => prepared.preparation(launches(events), runId, nodes),
 	preparations: (events: readonly DagEvent[], nodes: readonly RunNode[], runs: ReadonlySet<string>) => prepared.preparations(launches(events), nodes, runs)
@@ -171,7 +171,7 @@ export const NODE_MENU: NodeMenuHost<Run> = {
 	carriedFlags: () => [],
 	words: {
 		cancels: 'Cancels the job.',
-		unwaited: 'Stops its task process now, without waiting for its steps to stop.'
+		unwaited: 'Stops its run process now, without waiting for its steps to stop.'
 	}
 };
 

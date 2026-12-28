@@ -146,7 +146,7 @@ def test_given_a_step_without_callbacks_when_cancelled_after_it_returns_then_it_
     "test_case",
     [
         CancelGraceCapTestCase(
-            description="a long grace is kept while the task process has its server",
+            description="a long grace is kept while the run process has its server",
             grace_seconds=600.0,
             limit=None,
             expected_grace_seconds=600.0,

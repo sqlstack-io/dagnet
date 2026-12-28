@@ -1,4 +1,4 @@
-"""Index version metadata separately from the payload store and task process caches."""
+"""Index version metadata separately from the payload store and run process caches."""
 
 import sqlite3
 from collections.abc import Iterator

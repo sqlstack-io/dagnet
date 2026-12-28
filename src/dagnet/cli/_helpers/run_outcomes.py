@@ -82,7 +82,7 @@ def reported_plan(*, args: SimpleNamespace) -> tuple[AssetPlan, tuple[Discovered
         return discover_plan(args)
 
 
-def task_process_report() -> TextIO:
+def run_process_report() -> TextIO:
     """Reserve stdout for the supervisor before loading any project modules."""
     report: TextIO = os.fdopen(os.dup(1), "w", encoding="utf-8")
     os.dup2(2, 1)

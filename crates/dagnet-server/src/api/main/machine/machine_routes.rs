@@ -1,7 +1,7 @@
 use crate::api::_helpers::machine::trigger_reads;
 use crate::api::main::machine::_authenticate::authenticate;
 use crate::api::models::MachineRelease;
-use crate::api::types::TaskProcessTokenRead;
+use crate::api::types::RunProcessTokenRead;
 use axum::{Router, routing::get};
 use axum::{extract::DefaultBodyLimit, middleware};
 use dagnet_api::api::constants::BODY_BYTES;
@@ -10,7 +10,7 @@ use dagnet_store::store::models::ControlStore;
 /// Apply the same body limit, bearer and release checks to shared and host endpoints.
 pub fn machine_routes<
     P: crate::run_output::types::OutputProgress + 'static,
-    W: TaskProcessTokenRead,
+    W: RunProcessTokenRead,
     C: crate::api::types::ChangeWatch,
     R: crate::platform::types::WorkRecord + Sync + 'static,
 >(

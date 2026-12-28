@@ -1,4 +1,4 @@
-//! Remove the task process environments, one per `uv.lock` hash, that no run has used for a while.
+//! Remove the run process environments, one per `uv.lock` hash, that no run has used for a while.
 
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 use crate::snapshot_files::_helpers::pruning::remove;
 use crate::snapshot_files::constants::{ENVIRONMENT_USED_MARKER, UNFINISHED_PREFIX};
 
-/// Remove each environment under `root` that no task process has started from for `unused`, and what an earlier prune left half removed. An environment a task process is preparing holds its lock and stays.
+/// Remove each environment under `root` that no run process has started from for `unused`, and what an earlier prune left half removed. An environment a run process is preparing holds its lock and stays.
 pub fn prune_environments(root: &Path, unused: Duration) -> std::io::Result<()> {
     if !root.exists() {
         return Ok(());
@@ -27,7 +27,7 @@ pub fn prune_environments(root: &Path, unused: Duration) -> std::io::Result<()> 
     Ok(())
 }
 
-/// Remove the environment at `path` under its lock, unless a task process holds the lock or started from it meanwhile; renamed unfinished first, so a task process waiting for the lock builds it again instead of starting from a half removed one.
+/// Remove the environment at `path` under its lock, unless a run process holds the lock or started from it meanwhile; renamed unfinished first, so a run process waiting for the lock builds it again instead of starting from a half removed one.
 fn remove_unused(
     root: &Path,
     path: &Path,

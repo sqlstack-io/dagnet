@@ -1,9 +1,9 @@
-//! One scheduler owns all local and container task processes through leadership changes.
+//! One scheduler owns all local and container run processes through leadership changes.
 use crate::declarations::models::ServerPoolCaps;
-use crate::runs::types::{AdmissionRequest, TaskProcessClaim};
+use crate::runs::types::{AdmissionRequest, RunProcessClaim};
 use crate::sandbox_workers::constants::{DEFAULT_UNUSED_ENVIRONMENT_HOURS, SLOW_SCHEDULER_CYCLE};
-use crate::sandbox_workers::models::{LaunchResult, SandboxWorker, SandboxWorkers, TaskProcesses};
-use crate::sandbox_workers::types::SupervisedTaskProcess;
+use crate::sandbox_workers::models::{LaunchResult, RunProcesses, SandboxWorker, SandboxWorkers};
+use crate::sandbox_workers::types::SupervisedRunProcess;
 use crate::scheduler::models::SchedulerCycle;
 use dagnet_control::scheduler::constants::RENEW_INTERVAL_SECONDS;
 use dagnet_control::scheduler::main::renew_lease::renew_lease;
@@ -12,15 +12,15 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 use std::io::Write;
 use std::time::{Duration, Instant};
-impl TaskProcesses<crate::scheduler::models::AssetTaskProcess> {
+impl RunProcesses<crate::scheduler::models::AssetRunProcess> {
     pub fn with_output(mut self, store: crate::run_output::models::OutputStore) -> Self {
-        self.output = Some((store, |task_process, output| {
-            task_process.output = Some(output)
+        self.output = Some((store, |run_process, output| {
+            run_process.output = Some(output)
         }));
         self
     }
 }
-impl<C> TaskProcesses<C> {
+impl<C> RunProcesses<C> {
     pub fn new(
         configuration: SandboxWorkers,
         control_variable: String,
@@ -37,7 +37,7 @@ impl<C> TaskProcesses<C> {
             max_cancel_grace,
         }
     }
-    /// Keep a task process environment `hours` after a run last started from it, instead of a day.
+    /// Keep a run process environment `hours` after a run last started from it, instead of a day.
     pub fn with_unused_environment_hours(mut self, hours: u16) -> Self {
         self.unused_environment_hours = hours;
         self
@@ -46,7 +46,7 @@ impl<C> TaskProcesses<C> {
         &self.configuration
     }
 }
-impl<C> TaskProcesses<C> {
+impl<C> RunProcesses<C> {
     /// Each sandbox worker's `pool_caps`, by its resolved location and target.
     pub fn pool_caps(&self) -> ServerPoolCaps {
         ServerPoolCaps {
@@ -65,7 +65,7 @@ impl<C> TaskProcesses<C> {
     }
 }
 
-impl<C: SupervisedTaskProcess> crate::scheduler::types::RunSandboxWorker for TaskProcesses<C> {
+impl<C: SupervisedRunProcess> crate::scheduler::types::RunSandboxWorker for RunProcesses<C> {
     async fn poll(
         &mut self,
         store: &ControlStore,
@@ -79,15 +79,15 @@ impl<C: SupervisedTaskProcess> crate::scheduler::types::RunSandboxWorker for Tas
                 C::advance((store, lease), scope, &eligible).await?;
             }
             self.recovered_epoch = Some(
-                crate::sandbox_workers::main::_recover_task_processes::recover_task_processes(
-                    (&self.configuration, C::TASK_PROCESS_NAMES),
+                crate::sandbox_workers::main::_recover_run_processes::recover_run_processes(
+                    (&self.configuration, C::RUN_PROCESS_NAMES),
                     (&mut self.active, self.recovered_epoch),
                     (store, lease),
                 )
                 .await?,
             );
             self.snapshot_files.1 =
-                crate::sandbox_workers::main::_prune_task_process_snapshots::prune_task_process_snapshots(
+                crate::sandbox_workers::main::_prune_run_process_snapshots::prune_run_process_snapshots(
                     (&self.configuration, C::SNAPSHOT_FILES_DIRECTORY),
                     (
                         self.snapshot_files,
@@ -99,7 +99,7 @@ impl<C: SupervisedTaskProcess> crate::scheduler::types::RunSandboxWorker for Tas
                 )
                 .await?;
         }
-        crate::sandbox_workers::main::_poll_task_processes::poll_task_processes(
+        crate::sandbox_workers::main::_poll_run_processes::poll_run_processes(
             (&mut self.active, self.max_cancel_grace),
             (&self.configuration, &self.control_variable),
             (store, lease),
@@ -117,7 +117,7 @@ impl<C: SupervisedTaskProcess> crate::scheduler::types::RunSandboxWorker for Tas
         store: &ControlStore,
         lease: Option<&SchedulerLease>,
     ) -> Result<(), ControlError> {
-        crate::sandbox_workers::main::_shutdown_task_processes::shutdown_task_processes(
+        crate::sandbox_workers::main::_shutdown_run_processes::shutdown_run_processes(
             (&mut self.active, self.max_cancel_grace),
             store,
             lease,
@@ -158,14 +158,14 @@ impl<C: SupervisedTaskProcess> crate::scheduler::types::RunSandboxWorker for Tas
     }
 }
 
-impl<C: SupervisedTaskProcess> TaskProcesses<C> {
-    /// Whether task processes start through the Docker or Podman API, whose health the server reports.
+impl<C: SupervisedRunProcess> RunProcesses<C> {
+    /// Whether run processes start through the Docker or Podman API, whose health the server reports.
     pub fn uses_container_api(&self) -> bool {
         !self.configuration.docker.is_empty()
     }
 }
 
-impl<C: SupervisedTaskProcess> TaskProcesses<C> {
+impl<C: SupervisedRunProcess> RunProcesses<C> {
     async fn launch_available(
         &mut self,
         store: &ControlStore,
@@ -178,20 +178,20 @@ impl<C: SupervisedTaskProcess> TaskProcesses<C> {
             let running = self
                 .active
                 .iter()
-                .filter(|task_process| {
-                    task_process.claim().request().admission().location_id == scope.location_id
-                        && task_process.claim().request().admission().target == scope.target
+                .filter(|run_process| {
+                    run_process.claim().request().admission().location_id == scope.location_id
+                        && run_process.claim().request().admission().target == scope.target
                 })
                 .count();
-            if running < scope.max_task_processes.get()
+            if running < scope.slots.get()
                 && let SandboxWorker::Docker(docker) = location
             {
                 docker.reachable().await?;
             }
-            for _ in running..scope.max_task_processes.get() {
+            for _ in running..scope.slots.get() {
                 crate::scheduler::types::RunSandboxWorker::entering(
                     self,
-                    "dispatching a task process",
+                    "dispatching a run process",
                     Some(lease),
                 );
                 if renewed.elapsed() >= Duration::from_secs(RENEW_INTERVAL_SECONDS) {

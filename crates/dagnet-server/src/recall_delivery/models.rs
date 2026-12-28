@@ -17,7 +17,7 @@ pub struct RecallDeliveryReport {
     pub oldest_missing_at: Option<DateTime<Utc>>,
     /// Invocations the pass copied.
     pub delivered: u64,
-    /// Of those, invocations whose task process never recorded their header, copied with a stand-in; absent when none.
+    /// Of those, invocations whose run process never recorded their header, copied with a stand-in; absent when none.
     #[serde(
         default,
         skip_serializing_if = "crate::recall_delivery::_helpers::report::is_zero"

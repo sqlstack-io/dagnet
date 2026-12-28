@@ -141,7 +141,7 @@ export function attentionView(item: AttentionItem, now: number): AttentionView {
 				key: `unresponsive:${item.run.id}`,
 				tone: 'warning',
 				title: `${runName(item.run)} is unresponsive`,
-				detail: item.run.statusReason ?? 'Its task process stopped reporting.',
+				detail: item.run.statusReason ?? 'Its run process stopped reporting.',
 				since: formatAgo(item.run.startedAt ?? item.run.queuedAt, now),
 				href: `/runs/${item.run.id}`,
 				action: 'View run',

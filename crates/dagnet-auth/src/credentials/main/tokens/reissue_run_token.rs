@@ -1,4 +1,4 @@
-//! A relaunched task process's credential is the run's only live one, so a task process of an earlier launch can't report for it.
+//! A relaunched run process's credential is the run's only live one, so a run process of an earlier launch can't report for it.
 
 use chrono::{DateTime, Utc};
 use uuid::Uuid;

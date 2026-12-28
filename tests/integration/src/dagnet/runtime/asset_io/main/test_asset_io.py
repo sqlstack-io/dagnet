@@ -1,4 +1,4 @@
-"""Exchange results between task processes with separate cache directories."""
+"""Exchange results between run processes with separate cache directories."""
 
 import operator
 import sqlite3
@@ -61,7 +61,7 @@ def test_given_two_targets_when_reusing_version_keys_then_stores_are_isolated(
 @pytest.mark.parametrize(
     "test_case", [PayloadCase("orders", 6)], ids=lambda case: case.description
 )
-def test_given_two_assets_when_task_processes_exchange_files_then_scratch_is_disposable(
+def test_given_two_assets_when_run_processes_exchange_files_then_scratch_is_disposable(
     tmp_path: Path, uri: str, test_case: PayloadCase
 ) -> None:
     scratch: list[Path] = []
@@ -128,7 +128,7 @@ def test_given_two_assets_when_task_processes_exchange_files_then_scratch_is_dis
     ],
     ids=lambda case: case.description,
 )
-def test_given_structured_data_when_published_then_task_processes_share_one_immutable_version(
+def test_given_structured_data_when_published_then_run_processes_share_one_immutable_version(
     tmp_path: Path, uri: str, test_case: CodecCase
 ) -> None:
     producer: BlobStore = BlobStore(

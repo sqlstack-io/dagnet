@@ -20,14 +20,14 @@ impl<'a> SandboxWorker<'a> {
                 location_id: location.location_id,
                 target: &location.target,
                 server_url: &location.server_url,
-                max_task_processes: location.max_task_processes,
+                slots: location.slots,
                 pool_caps: &location.pool_caps,
             },
             Self::Docker(location) => SandboxWorkerScope {
                 location_id: location.location_id,
                 target: &location.target,
                 server_url: &location.server_url,
-                max_task_processes: location.max_task_processes,
+                slots: location.slots,
                 pool_caps: &location.pool_caps,
             },
         }
@@ -35,10 +35,10 @@ impl<'a> SandboxWorker<'a> {
 }
 
 impl SandboxWorkers {
-    /// How many task processes all sandbox workers together may run at once.
-    pub fn max_task_processes(&self) -> usize {
+    /// How many run processes all sandbox workers together may run at once.
+    pub fn slots(&self) -> usize {
         self.locations()
-            .map(|sandbox_worker| sandbox_worker.scope().max_task_processes.get())
+            .map(|sandbox_worker| sandbox_worker.scope().slots.get())
             .sum()
     }
 

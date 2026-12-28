@@ -108,8 +108,8 @@ pub async fn project_state<E: StopEvent>(
             )
             .await?;
         }
-        Projection::TaskProcessLost { external, lost } => {
-            return lost_task_process::<E>(transaction, run_id, cursor, (external, lost)).await;
+        Projection::RunProcessLost { external, lost } => {
+            return lost_run_process::<E>(transaction, run_id, cursor, (external, lost)).await;
         }
         Projection::Finished {
             outcome,
@@ -174,7 +174,7 @@ async fn count_nodes(
     Ok((transaction, counts))
 }
 
-async fn lost_task_process<E: StopEvent>(
+async fn lost_run_process<E: StopEvent>(
     mut transaction: ControlTransaction,
     run_id: Uuid,
     cursor: i64,

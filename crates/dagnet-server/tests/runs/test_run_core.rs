@@ -8,7 +8,7 @@ use dagnet_control::scheduler::main::acquire_lease::acquire_lease;
 use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::models::{RunAuthority, RunOutcome};
-use dagnet_server::runs::types::TaskProcessClaim;
+use dagnet_server::runs::types::RunProcessClaim;
 use dagnet_store::store::testing::with_database_clock;
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -19,7 +19,7 @@ const STAMPS_CLOCK: &str = "2026-12-24T09:00:00.000Z";
 const STAMP_OFFSETS: &[i64] = &[0, 1, 2];
 
 #[test]
-fn given_a_queued_run_of_a_minimal_host_when_its_task_process_reports_then_the_run_core_claims_it_once_and_ends_it()
+fn given_a_queued_run_of_a_minimal_host_when_its_run_process_reports_then_the_run_core_claims_it_once_and_ends_it()
  {
     let test_cases = [
         RunCoreTestCase {
@@ -58,7 +58,7 @@ fn given_a_queued_run_of_a_minimal_host_when_its_task_process_reports_then_the_r
                 assert_eq!(claim.request.run_id, run_id, "{}", test_case.description);
                 assert!(
                     !stored_run(store, run_id).await["worker_instance"].is_null(),
-                    "{}: the claim names its task process",
+                    "{}: the claim names its run process",
                     test_case.description
                 );
                 assert!(
@@ -92,7 +92,7 @@ fn given_a_queued_run_of_a_minimal_host_when_its_task_process_reports_then_the_r
                 let applied = change_run_batch::<FakeHost>(
                     store,
                     (
-                        RunAuthority::TaskProcess {
+                        RunAuthority::RunProcess {
                             run_id,
                             claim_id: claim.claim_id(),
                         },
@@ -160,7 +160,7 @@ fn given_a_run_reported_in_two_batches_when_the_store_clock_stands_still_then_ea
                 .await
                 .expect("claim")
                 .expect("the queued run");
-                let task_process = RunAuthority::TaskProcess {
+                let run_process = RunAuthority::RunProcess {
                     run_id,
                     claim_id: claim.claim_id(),
                 };
@@ -179,7 +179,7 @@ fn given_a_run_reported_in_two_batches_when_the_store_clock_stands_still_then_ea
                         exit_code: None,
                     })],
                 ] {
-                    change_run_batch::<FakeHost>(store, (task_process, &batch), None)
+                    change_run_batch::<FakeHost>(store, (run_process, &batch), None)
                         .await
                         .expect("report");
                 }

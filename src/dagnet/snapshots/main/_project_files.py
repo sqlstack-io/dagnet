@@ -1,4 +1,4 @@
-"""Select checkout files without following links or including task process state."""
+"""Select checkout files without following links or including run process state."""
 
 import subprocess
 from collections.abc import Iterator

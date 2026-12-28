@@ -59,13 +59,13 @@ impl<'de> Deserialize<'de> for MemorySize {
 
 /// Physical ownership and stop evidence are independent of the scheduler's durable run state.
 #[derive(Debug)]
-pub enum TaskProcessChild {
+pub enum RunProcessChild {
     Local(Child),
     RecoveredLocal(dagnet_process::ownership::models::RecoveredOwnership),
-    Docker(DockerTaskProcess),
+    Docker(DockerRunProcess),
 }
 
-/// A local task process command with the claim ownership it must hold before running any code.
+/// A local run process command with the claim ownership it must hold before running any code.
 #[derive(Debug)]
 pub struct LocalSpawn {
     pub(super) command: tokio::process::Command,
@@ -87,7 +87,7 @@ pub struct SandboxWorkerScope<'a> {
     pub location_id: Uuid,
     pub target: &'a str,
     pub server_url: &'a str,
-    pub max_task_processes: NonZeroUsize,
+    pub slots: NonZeroUsize,
     pub pool_caps: &'a BTreeMap<String, NonZeroU32>,
 }
 
@@ -101,18 +101,18 @@ pub struct LocalSandboxWorker {
     pub location_id: Uuid,
     pub target: String,
     pub server_url: String,
-    pub max_task_processes: NonZeroUsize,
+    pub slots: NonZeroUsize,
     pub project_dir: PathBuf,
     pub executable: PathBuf,
     /// Lowers a project's pool limits for this location and target; never raises them.
     #[serde(default)]
     pub pool_caps: BTreeMap<String, NonZeroU32>,
-    /// What the development server hands each task process about the files it writes inside the project.
+    /// What the development server hands each run process about the files it writes inside the project.
     #[serde(skip)]
     pub written: Vec<(&'static str, PathBuf)>,
 }
 
-/// The installation chooses the daemon and location container; the snapshot pins the task process image.
+/// The installation chooses the daemon and location container; the snapshot pins the run process image.
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DockerSandboxWorker {
@@ -122,7 +122,7 @@ pub struct DockerSandboxWorker {
     pub location_id: Uuid,
     pub target: String,
     pub server_url: String,
-    pub max_task_processes: NonZeroUsize,
+    pub slots: NonZeroUsize,
     pub socket: PathBuf,
     pub location_container: String,
     pub executable: String,
@@ -160,7 +160,7 @@ impl Default for LaunchRetry {
     }
 }
 
-/// Why a Docker task process didn't start: the container API didn't answer and may on a later attempt, or anything else.
+/// Why a Docker run process didn't start: the container API didn't answer and may on a later attempt, or anything else.
 #[derive(Debug)]
 pub enum LaunchFailure {
     Unavailable(String),
@@ -178,7 +178,7 @@ pub struct Relaunch {
     pub reason: String,
 }
 
-/// Task process container limits for every run of a sandbox worker; a job's `resources` override them up to `max_memory`.
+/// Run process container limits for every run of a sandbox worker; a job's `resources` override them up to `max_memory`.
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RunDefaults {
@@ -197,7 +197,7 @@ pub enum SandboxWorker<'a> {
 
 /// Retain the deterministic identity before create/start, including uncertain HTTP responses.
 #[derive(Debug)]
-pub struct DockerTaskProcess {
+pub struct DockerRunProcess {
     pub(super) claim_label: &'static str,
     pub(super) client: reqwest::Client,
     pub name: String,
@@ -205,11 +205,11 @@ pub struct DockerTaskProcess {
     pub(super) image_id: String,
 }
 
-/// Physical task process state borrowed from the host during polling and shutdown.
+/// Physical run process state borrowed from the host during polling and shutdown.
 #[derive(Debug)]
-pub struct StoppingTaskProcess<'a> {
+pub struct StoppingRunProcess<'a> {
     pub run_id: Uuid,
-    pub child: &'a mut Option<TaskProcessChild>,
+    pub child: &'a mut Option<RunProcessChild>,
     pub stopping: &'a mut Option<(Instant, &'static str)>,
     pub exited: bool,
     pub forced: &'a mut bool,
@@ -220,17 +220,17 @@ pub struct StoppingTaskProcess<'a> {
 
 /// Physical ownership survives leadership loss; only the current fence changes durable lifecycle.
 #[derive(Debug)]
-pub struct TaskProcesses<C> {
+pub struct RunProcesses<C> {
     pub(super) configuration: SandboxWorkers,
     pub(super) active: Vec<C>,
-    pub(super) output: Option<crate::sandbox_workers::types::TaskProcessOutput<C>>,
+    pub(super) output: Option<crate::sandbox_workers::types::RunProcessOutput<C>>,
     pub(super) control_variable: String,
     pub(super) recovered_epoch: Option<i64>,
     /// Days a local location keeps an older snapshot's file copy, and when this owner last pruned them.
     pub(super) snapshot_files: (u16, Option<std::time::Instant>),
-    /// Hours a local location's task process environment stays after a run last started from it.
+    /// Hours a local location's run process environment stays after a run last started from it.
     pub(super) unused_environment_hours: u16,
-    /// `[server] max_cancel_grace`: the latest a stopping task process is killed, whatever grace its steps report.
+    /// `[server] max_cancel_grace`: the latest a stopping run process is killed, whatever grace its steps report.
     pub(super) max_cancel_grace: std::time::Duration,
 }
 

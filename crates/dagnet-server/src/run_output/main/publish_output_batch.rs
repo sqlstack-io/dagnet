@@ -1,4 +1,4 @@
-//! A task process's batch of output: one zstd chunk in the output store, indexed under the task process's active claim.
+//! A run process's batch of output: one zstd chunk in the output store, indexed under the run process's active claim.
 
 use uuid::Uuid;
 

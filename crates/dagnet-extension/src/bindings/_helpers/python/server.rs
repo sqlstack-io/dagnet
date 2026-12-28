@@ -76,7 +76,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
     };
     let pool = ControlPool::for_server(
         config.server.database_connections,
-        config.sandbox_workers.max_task_processes(),
+        config.sandbox_workers.slots(),
     );
     let target = url(args, &config)?;
     let shutdown = shutdown_signal();
@@ -140,10 +140,10 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         let variable=dagnet_commands::server_config::main::control_database_variable::control_database_variable(args,&config.server,"DAGNET_CONTROL_DATABASE_URL");
         let grace = config.server.max_cancel_grace.as_deref().map_or(
             Ok(std::time::Duration::from_secs(600)),
-            dagnet_server::task_process::main::parse_max_cancel_grace::parse_max_cancel_grace,
+            dagnet_server::run_process::main::parse_max_cancel_grace::parse_max_cancel_grace,
         )?;
-        let task_processes = dagnet_server::sandbox_workers::models::TaskProcesses::<
-            dagnet_server::scheduler::models::AssetTaskProcess,
+        let run_processes = dagnet_server::sandbox_workers::models::RunProcesses::<
+            dagnet_server::scheduler::models::AssetRunProcess,
         >::new(
             config.sandbox_workers,
             variable,
@@ -151,12 +151,12 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         )
         .with_unused_environment_hours(environment_hours(&config.retention)?)
         .with_output(output.clone());
-        let pool_caps = task_processes.pool_caps();
+        let pool_caps = run_processes.pool_caps();
         let state = SchedulerState::new(health.server_id()).with_health(health.clone());
         let control = store.clone();
         let signal = stopped.clone();
         roles.spawn(async move {
-            run_scheduler::<AssetScheduler>(&control, state, signal, task_processes).await
+            run_scheduler::<AssetScheduler>(&control, state, signal, run_processes).await
         });
         prune_output_hourly(
             &mut roles,

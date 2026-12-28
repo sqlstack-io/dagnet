@@ -90,7 +90,7 @@ async fn poll_sandbox_worker(
     })
 }
 
-/// Keep the physical task processes across elections, but stop re-electing a repeatedly stuck scheduler.
+/// Keep the physical run processes across elections, but stop re-electing a repeatedly stuck scheduler.
 fn restart_after_stall<H: SchedulerHost>(
     state: &SchedulerState,
     stalled: Progress,

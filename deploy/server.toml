@@ -9,6 +9,6 @@ artifact_store = "file:///objects"
 location = "orders"
 target = "local"
 server_url = "http://127.0.0.1:8000"
-max_task_processes = 1
+slots = 1
 project_dir = "/project"
 executable = "/usr/local/bin/dgn"

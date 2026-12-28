@@ -36,7 +36,7 @@ pub enum HealthComponent {
     Location,
     /// The server forwarding platform or security audit events to a webhook.
     EventForwarding,
-    /// The scheduler's sandbox worker, such as the Docker or Podman API it starts task processes through.
+    /// The scheduler's sandbox worker, such as the Docker or Podman API it starts run processes through.
     SandboxWorker,
 }
 
@@ -94,7 +94,7 @@ pub(crate) struct HealthState {
     pub(crate) locations: BTreeMap<Uuid, SeenLocation>,
     /// Each webhook this server forwards events to, by its name.
     pub(crate) forwarding: BTreeMap<String, ComponentState>,
-    /// `None` when this server's scheduler launches no task processes.
+    /// `None` when this server's scheduler launches no run processes.
     pub(crate) sandbox_worker: Option<ComponentState>,
     /// What refused the probe's own connection after the pool's wait ran out with room to spare; cleared once the database answers.
     pub(crate) pool_wait_cause: Option<ControlCause>,
@@ -401,7 +401,7 @@ impl ServerHealth {
             });
     }
 
-    /// This server's scheduler launches task processes, so the report shows its sandbox worker.
+    /// This server's scheduler launches run processes, so the report shows its sandbox worker.
     pub fn track_sandbox_worker(&self) {
         self.state().sandbox_worker.get_or_insert_default();
     }
@@ -648,7 +648,7 @@ impl crate::health::types::ControlProbe for Liveness {
         crate::health::main::diagnose_pool_wait::diagnose_pool_wait(&self.store, health).await;
     }
 }
-impl crate::api::types::TaskProcessTokenRead for Liveness {
+impl crate::api::types::RunProcessTokenRead for Liveness {
     async fn authenticate(
         &self,
         token: &str,

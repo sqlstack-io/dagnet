@@ -153,18 +153,16 @@ def main() -> None:
             "location_id"
         ]
         config = root / "server.toml"
-        for settings, remedy in (
-            ("[[launchers.local]]", "launchers.local is now sandbox_workers.local"),
-            ("[[launchers.docker]]", "launchers.docker is now sandbox_workers.docker"),
-            ("[[sandbox_workers.local]]\nmax_workers = 2", "max_workers is now max_task_processes"),
-            ("[[sandbox_workers.docker]]\nmax_workers = 3", "max_workers is now max_task_processes"),
+        for settings, unknown in (
+            ("[[launchers.local]]", "unknown field `launchers`"),
+            ("[[launchers.docker]]", "unknown field `launchers`"),
+            ("[[sandbox_workers.local]]\nmax_workers = 2", "unknown field `max_workers`"),
+            ("[[sandbox_workers.docker]]\nmax_workers = 3", "unknown field `max_workers`"),
             ("[server]\nmax_workers = 2", "unknown field `max_workers`"),
         ):
             config.write_text(settings)
             rejected = run("server", "--config", str(config))
-            assert rejected.returncode != 0 and remedy in rejected.stderr, rejected.stderr
-            if settings.startswith("[server]"):
-                assert "max_workers is now" not in rejected.stderr
+            assert rejected.returncode != 0 and unknown in rejected.stderr, rejected.stderr
         config.write_text(f'''[server]
 host = "127.0.0.1"
 port = {port}
@@ -177,7 +175,7 @@ allow_named_snapshots = true
 location = "orders"
 target = "local"
 server_url = "{origin}"
-max_task_processes = 1
+slots = 1
 project_dir = {json.dumps(str(project))}
 executable = {json.dumps(str(executable))}
 [trusted_proxy]

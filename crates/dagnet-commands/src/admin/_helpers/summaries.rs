@@ -98,9 +98,9 @@ pub(crate) fn summary_line<R>(done: &AdminDone<R>) -> Option<String> {
             run_id,
             applied: true,
             forced: true,
-        } => format!(
-            "Forced the cancel of run {run_id} ({event_id}); its task process is killed now"
-        ),
+        } => {
+            format!("Forced the cancel of run {run_id} ({event_id}); its run process is killed now")
+        }
         AdminDone::CancelRequested {
             event_id,
             run_id,

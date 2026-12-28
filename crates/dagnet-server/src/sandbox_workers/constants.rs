@@ -1,13 +1,13 @@
 /// Immutable Docker image identities use the full SHA-256 hexadecimal digest.
 pub(super) const IMAGE_ID_HEX_LENGTH: usize = 64;
-/// How often a supervisor shutting down re-reads when a stopping task process's Python steps reach the end of their grace.
+/// How often a supervisor shutting down re-reads when a stopping run process's Python steps reach the end of their grace.
 pub(super) const STOPPING_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
-/// The launches a run gets when each stops before its task process's container starts, as when the scheduler loses its lease or the server stops mid-launch; the run fails once the last is interrupted too.
+/// The launches a run gets when each stops before its run process's container starts, as when the scheduler loses its lease or the server stops mid-launch; the run fails once the last is interrupted too.
 pub const INTERRUPTED_LAUNCH_LIMIT: u32 = 3;
 /// The least time between two prunes of one location's copies.
 pub(super) const PRUNE_INTERVAL_SECONDS: u64 = 60 * 60;
 
-/// The keys the scheduler ends a run under, after its task process stopped or was stopped without ending it, taking the end's event ID from them under the run's claim.
+/// The keys the scheduler ends a run under, after its run process stopped or was stopped without ending it, taking the end's event ID from them under the run's claim.
 pub const UNREPORTED_END_KEYS: [&str; 2] = ["local-exit", "local-shutdown"];
 
 /// A scheduler cycle longer than this, half the lease, is a real overrun and is logged with its phase timings.
@@ -16,7 +16,7 @@ pub(super) const SLOW_SCHEDULER_CYCLE: std::time::Duration = std::time::Duration
 );
 /// How long a local sandbox worker's executable may take to name its version when the server opens.
 pub(super) const VERSION_CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
-/// Hours a task process environment stays after a run last started from it, unless `[retention] unused_environment_hours` says otherwise.
+/// Hours a run process environment stays after a run last started from it, unless `[retention] unused_environment_hours` says otherwise.
 pub const DEFAULT_UNUSED_ENVIRONMENT_HOURS: u16 = 24;
-/// Where a local location's task processes keep one environment per `uv.lock` hash.
+/// Where a local location's run processes keep one environment per `uv.lock` hash.
 pub(super) const ENVIRONMENTS_DIRECTORY: &str = ".dagnet/envs";

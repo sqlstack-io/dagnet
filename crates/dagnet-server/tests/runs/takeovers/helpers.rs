@@ -52,7 +52,7 @@ pub(crate) async fn setup(
     (lease, (location, snapshot), (context, administrator))
 }
 
-/// Queue run number `id` over `nodes`, claim it, and its task process reports it started.
+/// Queue run number `id` over `nodes`, claim it, and its run process reports it started.
 pub(crate) async fn start_run(
     store: &ControlStore,
     lease: &SchedulerLease,
@@ -68,28 +68,28 @@ pub(crate) async fn start_run(
     claim
 }
 
-/// The run's task process connects as `ETL`, sends two statements untagged and starts `orders`.
+/// The run process connects as `ETL`, sends two statements untagged and starts `orders`.
 pub(crate) async fn started_orders(store: &ControlStore, claim: &FakeClaim) {
-    let task_process = |key: &str, change: FakeChange| FakeChangeRequest {
+    let run_process = |key: &str, change: FakeChange| FakeChangeRequest {
         event_id: Uuid::new_v5(&claim.claim_id, key.as_bytes()),
         run_id: claim.request.run_id,
         claim_id: Some(claim.claim_id),
         change,
     };
     let changes = [
-        task_process(
+        run_process(
             WAREHOUSE_USER_KEY,
             FakeChange::WarehouseUser { user: "ETL".into() },
         ),
-        task_process(
+        run_process(
             "untagged-statements/1",
             FakeChange::UntaggedStatements { count: 1 },
         ),
-        task_process(
+        run_process(
             "untagged-statements/2",
             FakeChange::UntaggedStatements { count: 2 },
         ),
-        task_process(
+        run_process(
             "node-started/orders",
             FakeChange::NodeStarted {
                 node_key: "orders".into(),
@@ -99,7 +99,7 @@ pub(crate) async fn started_orders(store: &ControlStore, claim: &FakeClaim) {
     change_run_batch::<FakeHost>(
         store,
         (
-            RunAuthority::TaskProcess {
+            RunAuthority::RunProcess {
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id,
             },
@@ -108,7 +108,7 @@ pub(crate) async fn started_orders(store: &ControlStore, claim: &FakeClaim) {
         None,
     )
     .await
-    .expect("task process facts");
+    .expect("run process facts");
 }
 
 /// End the run as `ending` does, while `orders` is still running.
@@ -154,18 +154,18 @@ fn node_finished(node: &str, outcome: NodeOutcome, error_code: Option<&str>) -> 
     }
 }
 
-/// Its task process vanished; the scheduler failed its running nodes as lost and ended it.
-pub(crate) fn lost_task_process(
+/// Its run process vanished; the scheduler failed its running nodes as lost and ended it.
+pub(crate) fn lost_run_process(
     claim: &FakeClaim,
 ) -> (Vec<FakeChange>, Vec<(&'static str, FakeChange)>) {
-    let lost = FakeChange::TaskProcessLost {
-        task_process_id: claim.claim_id,
+    let lost = FakeChange::RunProcessLost {
+        run_process_id: claim.claim_id,
         exit_code: Some(137),
     };
     let failed = FakeChange::Finished {
         outcome: RunOutcome::Failed,
-        reason: "task process lost".into(),
-        reason_code: Some(RunReasonCode::TaskProcessLost),
+        reason: "run process lost".into(),
+        reason_code: Some(RunReasonCode::RunProcessLost),
         exit_code: Some(137),
     };
     (
@@ -174,7 +174,7 @@ pub(crate) fn lost_task_process(
     )
 }
 
-/// Its task process vanished while `orders` ran its cancel callbacks; the scheduler failed it as lost and ended the run.
+/// Its run process vanished while `orders` ran its cancel callbacks; the scheduler failed it as lost and ended the run.
 pub(crate) fn lost_while_stopping(
     claim: &FakeClaim,
 ) -> (Vec<FakeChange>, Vec<(&'static str, FakeChange)>) {
@@ -182,17 +182,17 @@ pub(crate) fn lost_while_stopping(
         node_key: "orders".into(),
         grace_seconds: 60,
     };
-    (vec![stopping], lost_task_process(claim).1)
+    (vec![stopping], lost_run_process(claim).1)
 }
 
-/// Its cancelled task process was killed for not stopping; the scheduler ended it cancelled.
+/// Its cancelled run process was killed for not stopping; the scheduler ended it cancelled.
 pub(crate) fn killed_after_cancel(
     _: &FakeClaim,
 ) -> (Vec<FakeChange>, Vec<(&'static str, FakeChange)>) {
     (Vec::new(), vec![(UNREPORTED_END_KEYS[0], cancelled())])
 }
 
-/// Its cancelled task process reported `orders` cancelled while it may still have been running, then was killed.
+/// Its cancelled run process reported `orders` cancelled while it may still have been running, then was killed.
 pub(crate) fn abandoned_then_killed(
     _: &FakeClaim,
 ) -> (Vec<FakeChange>, Vec<(&'static str, FakeChange)>) {
@@ -200,8 +200,8 @@ pub(crate) fn abandoned_then_killed(
     (vec![abandoned], vec![(UNREPORTED_END_KEYS[1], cancelled())])
 }
 
-/// Its task process stopped its statements and reported the run cancelled itself.
-pub(crate) fn task_process_cancelled(
+/// Its run process stopped its statements and reported the run cancelled itself.
+pub(crate) fn run_process_cancelled(
     _: &FakeClaim,
 ) -> (Vec<FakeChange>, Vec<(&'static str, FakeChange)>) {
     (vec![cancelled()], Vec::new())
@@ -295,7 +295,7 @@ pub(crate) async fn rebuild(
     }
 }
 
-/// Run number 4, which fails `orders` with `R015`, as a task process does when the lost run that started it can't be confirmed stopped, and ends.
+/// Run number 4, which fails `orders` with `R015`, as a run process does when the lost run that started it can't be confirmed stopped, and ends.
 pub(crate) async fn failed_for_lost_run(
     store: &ControlStore,
     (lease, scope): (&SchedulerLease, (Uuid, Uuid)),
@@ -315,7 +315,7 @@ pub(crate) async fn failed_for_lost_run(
     blocked
 }
 
-/// The run's task process reports that its warehouse stops every statement it sends at `at`; with no `at`, it reports nothing.
+/// The run process reports that its warehouse stops every statement it sends at `at`; with no `at`, it reports nothing.
 pub(crate) async fn warehouse_deadline(
     store: &ControlStore,
     claim: &FakeClaim,
@@ -333,7 +333,7 @@ pub(crate) async fn warehouse_deadline(
     change_run_batch::<FakeHost>(
         store,
         (
-            RunAuthority::TaskProcess {
+            RunAuthority::RunProcess {
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id,
             },

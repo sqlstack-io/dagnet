@@ -1,4 +1,4 @@
-//! Real child processes stand in for task processes; the launching scheduler's view of them is dropped.
+//! Real child processes stand in for run processes; the launching scheduler's view of them is dropped.
 
 #[path = "tests/helpers.rs"]
 mod helpers;

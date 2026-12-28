@@ -142,7 +142,7 @@ fn given_failures_during_claim_publication_when_retried_then_claims_slots_livene
                 run_id: input.run_id,
                 claim_id: Some(claim.claim_id),
                 change: FakeChange::Launched {
-                    container_id: Some("synthetic-orders-task-process".into()),
+                    container_id: Some("synthetic-orders-run-process".into()),
                 },
             };
             assert!(
@@ -167,7 +167,7 @@ fn given_failures_during_claim_publication_when_retried_then_claims_slots_livene
                     StaleClaimTimeout::default()
                 )
                 .await
-                .expect("task processes stay alive through scheduler failover")
+                .expect("run processes stay alive through scheduler failover")
                 .cancel_requested,
                 "{}",
                 test_case.description

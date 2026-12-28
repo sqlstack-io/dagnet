@@ -36,10 +36,10 @@ use dagnet_server::{
         models::{Liveness, ServerHealth},
     },
     process::main::application::application,
-    sandbox_workers::models::{LocalSandboxWorker, SandboxWorkers, TaskProcesses},
+    sandbox_workers::models::{LocalSandboxWorker, RunProcesses, SandboxWorkers},
     scheduler::{
         main::run_scheduler::run_scheduler,
-        models::{AssetScheduler, AssetTaskProcess, SchedulerState},
+        models::{AssetRunProcess, AssetScheduler, SchedulerState},
     },
 };
 use dagnet_store::{
@@ -146,13 +146,13 @@ pub(super) async fn serve(
             location_id,
             target,
             server_url: url.clone(),
-            max_task_processes: std::num::NonZeroUsize::MIN,
+            slots: std::num::NonZeroUsize::MIN,
             project_dir: root.clone(),
             executable,
             pool_caps: Default::default(),
             written: vec![],
         };
-        let task_processes = TaskProcesses::<AssetTaskProcess>::new(
+        let run_processes = RunProcesses::<AssetRunProcess>::new(
             SandboxWorkers {
                 local: vec![sandbox_worker],
                 docker: vec![],
@@ -164,7 +164,7 @@ pub(super) async fn serve(
         let control = store.clone();
         let shutdown = signal.clone();
         roles.spawn(Some("scheduler"), async move {
-            run_scheduler::<AssetScheduler>(&control, state, shutdown, task_processes).await
+            run_scheduler::<AssetScheduler>(&control, state, shutdown, run_processes).await
         });
         finish(DevStep::Scheduler, String::new());
     }

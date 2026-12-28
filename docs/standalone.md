@@ -1,8 +1,8 @@
 # Run a scheduled job with Docker Compose
 
 Run the [orders project](../crates/dagnet-cli/tests/dispatch/orders) on one machine.
-Every minute, the server's built-in sandbox worker starts a task process to read
-an order count and check that it equals 17. Each task process runs one job and exits.
+Every minute, the server's built-in sandbox worker starts a run process to read
+an order count and check that it equals 17. Each process handles one run and exits.
 
 Use a fresh checkout of a [DagNet release](https://github.com/sqlstack-io/dagnet/releases)
 with this guide. From the repository root, run the commands in one Bash shell with
@@ -15,17 +15,16 @@ docker compose build
 ```
 
 Both images install the matching wheel from PyPI. The [server](../deploy/server.toml)
-owns the SQLite database, snapshot files and task process directory. The location serves
+owns the SQLite database, snapshot files and run process directory. The location serves
 the project and reads snapshots. It shares the server's loopback network, so only
 use this setup with code you trust. The host port binds to `127.0.0.1`.
 
 ## Register the location
 
 Create `orders` once, before starting the server. The `[[sandbox_workers.local]]`
-entry in `server.toml` names this location. The `local` launch type runs the task
-process inside the server container, which serves as its sandbox. Set
-`max_task_processes` to limit how many runs can execute at once. Save the returned
-location ID for subsequent starts.
+entry in `server.toml` names this location. The `local` sandbox worker starts
+each run process inside the server container. Set `slots = 1` to allow one run
+at a time. Save the returned location ID for subsequent starts.
 
 ```bash
 location=$(docker compose run --rm -T --no-deps server admin create-location orders --json | jq -er .location_id)

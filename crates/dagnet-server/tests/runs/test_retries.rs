@@ -119,7 +119,7 @@ fn given_cancelled_nodes_when_a_job_retries_then_only_runs_nobody_cancelled_retr
             expected_retried: vec!["inventory", "orders"],
         },
         CancelledRetryTestCase {
-            description: "a stopped task process with only cancelled nodes left retries them",
+            description: "a stopped run process with only cancelled nodes left retries them",
             outcomes: [
                 NodeOutcome::Success,
                 NodeOutcome::Cancelled,

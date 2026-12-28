@@ -5,8 +5,8 @@ use uuid::Uuid;
 use crate::runs::_helpers::groups::lifecycle::live_group_counts;
 use crate::runs::_helpers::lifecycle::cancellations::with_cancellations;
 use crate::runs::_helpers::lifecycle::reason_codes::{reason_codes, scheduler_events};
+use crate::runs::_helpers::lifecycle::run_process_stops::run_process_stops;
 use crate::runs::_helpers::lifecycle::started_exclusions::started_exclusions;
-use crate::runs::_helpers::lifecycle::task_process_stops::task_process_stops;
 use crate::runs::_helpers::lifecycle::waits::{node_waits, queue_states};
 use crate::runs::types::RunHost;
 
@@ -25,7 +25,7 @@ pub(crate) async fn describe_runs<H: RunHost>(
     let mut runs = H::describe_events(runs, &events)?;
     reason_codes::<H::ChangeRequest, _>(&mut runs, &events);
     started_exclusions(&mut runs, &events);
-    task_process_stops::<H::Change, _>(&mut runs, &events);
+    run_process_stops::<H::Change, _>(&mut runs, &events);
     let transaction = with_cancellations::<H::ChangeRequest, _>(transaction, &mut runs).await?;
     let transaction = live_group_counts::<H, _>(transaction, &mut runs).await?;
     let transaction = if queue {

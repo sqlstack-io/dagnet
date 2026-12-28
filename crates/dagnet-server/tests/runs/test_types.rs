@@ -2,13 +2,19 @@ use crate::store_test_types::Backend;
 use dagnet_server::declarations::models::PoolSlots;
 use dagnet_server::groups::models::{JobGroupDefinition, RunStatus};
 use dagnet_server::lost_runs::models::ConfirmedFrom;
+use dagnet_server::run_process::models::RunProcessSignal;
 use dagnet_server::runs::models::{
-    NodeOutcome, NodeWait, RunOutcome, RunReasonCode, RunRetry, StaleRead, TaskProcessStop,
+    NodeOutcome, NodeWait, RunOutcome, RunProcessStop, RunReasonCode, RunRetry, StaleRead,
 };
-use dagnet_server::task_process::models::TaskProcessSignal;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
+
+pub(crate) struct StoredReasonTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) stored: &'static str,
+    pub(crate) expected_code: &'static str,
+}
 
 pub(crate) struct RunCoreTestCase {
     pub(crate) description: &'static str,
@@ -70,7 +76,7 @@ pub(crate) struct FakeRequest {
     pub(crate) origin: Option<dagnet_server::runs::models::RunOrigin>,
 }
 
-/// The changes the core itself makes, and the ones a task process reports in these tests.
+/// The changes the core itself makes, and the ones a run process reports in these tests.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum FakeChange {
@@ -118,12 +124,12 @@ pub(crate) enum FakeChange {
         from: ConfirmedFrom,
         node_keys: BTreeSet<String>,
     },
-    /// The scheduler's mark that the run's task process is gone.
-    TaskProcessLost {
-        task_process_id: Uuid,
+    /// The scheduler's mark that the run process is gone.
+    RunProcessLost {
+        run_process_id: Uuid,
         exit_code: Option<i64>,
     },
-    /// The warehouse user the run's task process connected as.
+    /// The warehouse user the run process connected as.
     WarehouseUser {
         user: String,
     },
@@ -138,8 +144,8 @@ pub(crate) enum FakeChange {
     ClaimsReleased {
         node_keys: BTreeSet<String>,
     },
-    TaskProcessSignalled {
-        signal: TaskProcessSignal,
+    RunProcessSignalled {
+        signal: RunProcessSignal,
         at: chrono::DateTime<chrono::Utc>,
         grace_seconds: u32,
     },
@@ -147,7 +153,7 @@ pub(crate) enum FakeChange {
         outcome: RunOutcome,
         reason: String,
         reason_code: Option<RunReasonCode>,
-        /// The task process's exit code, when the server ended the run after it exited.
+        /// The run process's exit code, when the server ended the run after it exited.
         #[serde(default)]
         exit_code: Option<i64>,
     },
@@ -178,9 +184,9 @@ pub(crate) struct FakeRecord {
     pub(crate) last_event_storage_id: i64,
     /// The run's frozen request; a row whose request no release reads is listed as unreadable.
     pub(crate) request_json: FakeRequest,
-    /// How the server stopped the run's task process, as listings describe it.
+    /// How the server stopped the run process, as listings describe it.
     #[serde(skip)]
-    pub(crate) task_process_stop: Option<TaskProcessStop>,
+    pub(crate) run_process_stop: Option<RunProcessStop>,
     /// The held nodes the run waits for, as listings describe them.
     #[serde(skip)]
     pub(crate) waiting_for: Vec<NodeWait>,
@@ -256,7 +262,7 @@ pub(crate) struct AtomicReportsTestCase {
     pub(crate) expected_status: &'static str,
 }
 
-pub(crate) struct TaskProcessStopTestCase {
+pub(crate) struct RunProcessStopTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: crate::store_test_types::Backend,
     pub(crate) expected_stop: serde_json::Value,
@@ -311,7 +317,7 @@ pub(crate) struct WaitEventsTestCase {
     pub(crate) expected_holder: Option<u128>,
 }
 
-/// How a run that started `orders` ends: the changes its task process reports, then those the scheduler records under fixed keys.
+/// How a run that started `orders` ends: the changes its run process reports, then those the scheduler records under fixed keys.
 pub(crate) type LostRunEnding =
     fn(&FakeClaim) -> (Vec<FakeChange>, Vec<(&'static str, FakeChange)>);
 

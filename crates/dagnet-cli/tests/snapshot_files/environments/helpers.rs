@@ -15,7 +15,7 @@ pub(crate) fn environment(root: &Path, name: &str, hours: u64) {
         .expect("age marker");
 }
 
-/// The environment's lock file, held as a preparing task process holds it when `held`.
+/// The environment's lock file, held as a preparing run process holds it when `held`.
 pub(crate) fn lock(path: &Path, held: bool) -> File {
     let lock = OpenOptions::new()
         .create(true)

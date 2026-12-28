@@ -3,7 +3,7 @@
 use std::sync::PoisonError;
 use std::time::Instant;
 
-use crate::run_output::_helpers::task_process::upload::attached;
+use crate::run_output::_helpers::run_process::upload::attached;
 
 /// Waits while too many batches are queued (only a sender stalled past its grace period loses output); call it holding no lock and no GIL.
 pub fn wait_for_output_room() {

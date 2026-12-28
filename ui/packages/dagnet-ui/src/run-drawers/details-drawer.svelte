@@ -25,7 +25,7 @@
 		host: DetailsDrawerHost<P>;
 		/** The run page's state, as far as this panel reads it. */
 		view: DetailsDrawerView<R, P>;
-		/** The app's own rows of Where, after the task process's: each a `dt` and a `dd`. */
+		/** The app's own rows of Where, after the run process's: each a `dt` and a `dd`. */
 		where?: Snippet;
 		/** The app's own rows at the head of the last section: each a `dt` and a `dd`. */
 		queue?: Snippet;
@@ -110,7 +110,7 @@
 
 		<InspectorSection title="Where">
 			<dl>
-				{#if d.run.lastHeartbeatAt}<dt>Task process</dt><dd>Last heartbeat {formatAgo(d.run.lastHeartbeatAt, host.now())}</dd>{/if}
+				{#if d.run.lastHeartbeatAt}<dt>Run process</dt><dd>Last heartbeat {formatAgo(d.run.lastHeartbeatAt, host.now())}</dd>{/if}
 				{@render where?.()}
 				{#if p}<dt>{p.imageId ? 'Image' : host.binary}</dt><dd>{#if p.imageId}{@render copyable(p.imageId, 'Copy image', shortImage(p.imageId))}<div class="muted">{host.binary} {host.version(p)}</div>{:else}{host.version(p)}{/if}</dd>{/if}
 			</dl>

@@ -15,7 +15,7 @@ use crate::store::constants::JSON_STATEMENT_BYTES;
 use crate::store::errors::ControlError;
 use crate::store::types::{AfterCommit, LogLine, LogLongHold, ResolveChanges, StopOverBudget};
 
-/// An installation's control store. Task processes and locations never receive this handle.
+/// An installation's control store. Run processes and locations never receive this handle.
 #[derive(Clone, Debug)]
 pub enum ControlStore {
     Sqlite(SqliteStore),
@@ -815,9 +815,9 @@ pub struct ControlPool {
 }
 
 impl ControlPool {
-    /// The size `configured` in `server.toml`, or else 10 connections plus 2 for each of the `task_processes` the server's sandbox workers may run at once.
+    /// The size `configured` in `server.toml`, or else 10 connections plus 2 for each of the `run_processes` the server's sandbox workers may run at once.
     #[must_use]
-    pub fn for_server(configured: Option<std::num::NonZeroU32>, task_processes: usize) -> Self {
+    pub fn for_server(configured: Option<std::num::NonZeroU32>, run_processes: usize) -> Self {
         match configured {
             Some(connections) => Self {
                 connections: connections.get(),
@@ -825,8 +825,8 @@ impl ControlPool {
             },
             None => Self {
                 connections: crate::store::constants::POOL_CONNECTIONS.saturating_add(
-                    crate::store::constants::POOL_CONNECTIONS_PER_TASK_PROCESS
-                        .saturating_mul(u32::try_from(task_processes).unwrap_or(u32::MAX)),
+                    crate::store::constants::POOL_CONNECTIONS_PER_RUN_PROCESS
+                        .saturating_mul(u32::try_from(run_processes).unwrap_or(u32::MAX)),
                 ),
                 configured: false,
             },

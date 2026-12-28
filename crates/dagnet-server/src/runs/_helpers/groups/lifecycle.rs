@@ -56,7 +56,7 @@ pub(crate) async fn group_change<H: RunHost>(
         (
             &H::ChangeRequest::server_change(
                 event_id,
-                (run_id, state.task_process_instance),
+                (run_id, state.run_process_instance),
                 change,
             ),
             &state,

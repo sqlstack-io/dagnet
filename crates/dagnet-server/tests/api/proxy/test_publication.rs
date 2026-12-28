@@ -370,7 +370,7 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
                 location_id,
                 target: "dev",
                 server_url: "http://localhost",
-                max_task_processes: std::num::NonZeroUsize::MIN,
+                slots: std::num::NonZeroUsize::MIN,
                 pool_caps: &Default::default(),
             };
             assert!(

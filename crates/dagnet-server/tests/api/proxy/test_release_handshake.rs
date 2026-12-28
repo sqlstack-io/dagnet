@@ -1,4 +1,4 @@
-//! A mismatched location or task process is refused before it can take work. Only location refusals enter the location audit.
+//! A mismatched location or run process is refused before it can take work. Only location refusals enter the location audit.
 use crate::proxy::{
     claims::claim_run,
     helpers::{owner, rows, start_api_with_authentication, stop_api},
@@ -21,7 +21,7 @@ use uuid::Uuid;
 const SERVER_RELEASE: &str = "0.0.0-test";
 
 #[test]
-fn given_a_location_and_a_task_process_when_they_name_another_release_or_none_then_the_server_refuses_them_before_any_work_is_claimed_and_audits_location_refusals()
+fn given_a_location_and_a_run_process_when_they_name_another_release_or_none_then_the_server_refuses_them_before_any_work_is_claimed_and_audits_location_refusals()
  {
     let older = "this location runs SQLBuild 0.330.0 and the server runs SQLBuild 0.0.0-test; run the same SQLBuild version on both";
     let unnamed = "this location runs an older SQLBuild that doesn't name its version and the server runs SQLBuild 0.0.0-test; run the same SQLBuild version on both";
@@ -31,7 +31,7 @@ fn given_a_location_and_a_task_process_when_they_name_another_release_or_none_th
             backend: Backend::Sqlite,
             sent: Some(SERVER_RELEASE),
             expected_poll: (200, None, None, true),
-            expected_task_process_status: 200,
+            expected_run_process_status: 200,
             expected_refusal_recorded: false,
         },
         ReleaseHandshakeTestCase {
@@ -39,7 +39,7 @@ fn given_a_location_and_a_task_process_when_they_name_another_release_or_none_th
             backend: Backend::Sqlite,
             sent: Some("0.330.0"),
             expected_poll: (409, Some("release_mismatch"), Some(older), false),
-            expected_task_process_status: 409,
+            expected_run_process_status: 409,
             expected_refusal_recorded: true,
         },
         ReleaseHandshakeTestCase {
@@ -47,7 +47,7 @@ fn given_a_location_and_a_task_process_when_they_name_another_release_or_none_th
             backend: Backend::Sqlite,
             sent: None,
             expected_poll: (409, Some("release_mismatch"), Some(unnamed), false),
-            expected_task_process_status: 409,
+            expected_run_process_status: 409,
             expected_refusal_recorded: true,
         },
         ReleaseHandshakeTestCase {
@@ -55,7 +55,7 @@ fn given_a_location_and_a_task_process_when_they_name_another_release_or_none_th
             backend: Backend::Postgres,
             sent: Some(SERVER_RELEASE),
             expected_poll: (200, None, None, true),
-            expected_task_process_status: 200,
+            expected_run_process_status: 200,
             expected_refusal_recorded: false,
         },
         ReleaseHandshakeTestCase {
@@ -63,7 +63,7 @@ fn given_a_location_and_a_task_process_when_they_name_another_release_or_none_th
             backend: Backend::Postgres,
             sent: Some("0.330.0"),
             expected_poll: (409, Some("release_mismatch"), Some(older), false),
-            expected_task_process_status: 409,
+            expected_run_process_status: 409,
             expected_refusal_recorded: true,
         },
     ];
@@ -90,10 +90,10 @@ fn given_a_location_and_a_task_process_when_they_name_another_release_or_none_th
                 .await
                 .expect("location token");
 
-            let task_process = CredentialScope::Run { run_id, claim_id };
-            let task_process_token = issue_token(store, &audit, task_process, expires)
+            let run_process = CredentialScope::Run { run_id, claim_id };
+            let run_process_token = issue_token(store, &audit, run_process, expires)
                 .await
-                .expect("task process token");
+                .expect("run process token");
             let api = start_api_with_authentication(store, Default::default()).await;
             let client = client_builder().build().expect("HTTP client");
             let named: reqwest::header::HeaderMap = test_case
@@ -122,9 +122,9 @@ fn given_a_location_and_a_task_process_when_they_name_another_release_or_none_th
                 .expect("poll");
             let status = polled.status().as_u16();
             let body: Value = polled.json().await.unwrap_or(Value::Null);
-            let task_process_status = client
+            let run_process_status = client
                 .get(format!("{}/api/runs/{run_id}/execution", api.url))
-                .bearer_auth(&task_process_token.bearer)
+                .bearer_auth(&run_process_token.bearer)
                 .headers(named.clone())
                 .send()
                 .await
@@ -166,7 +166,7 @@ fn given_a_location_and_a_task_process_when_they_name_another_release_or_none_th
                         refusal("error"),
                         !claimed[0]["claim_id"].is_null()
                     ),
-                    task_process_status,
+                    run_process_status,
                     reason,
                     audited
                 ),
@@ -177,7 +177,7 @@ fn given_a_location_and_a_task_process_when_they_name_another_release_or_none_th
                         test_case.expected_poll.2.map(str::to_owned),
                         test_case.expected_poll.3
                     ),
-                    test_case.expected_task_process_status,
+                    test_case.expected_run_process_status,
                     test_case.expected_poll.2.map(str::to_owned),
                     usize::from(test_case.expected_refusal_recorded)
                 ),

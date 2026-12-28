@@ -48,8 +48,8 @@ pub trait RerunExecution: AdmissionRequest + serde::Serialize {
     fn job_key(&self) -> Option<&str>;
 }
 
-/// A task process's claim carries the host's pinned request on the wire.
-pub trait TaskProcessClaim: serde::Serialize {
+/// A run process's claim carries the host's pinned request on the wire.
+pub trait RunProcessClaim: serde::Serialize {
     type Request: AdmissionRequest;
     fn claimed(claim_id: Uuid, request: Self::Request, job_group_key: Option<String>) -> Self;
     fn claim_id(&self) -> Uuid;
@@ -129,13 +129,13 @@ pub trait RunChangeKind:
     fn cancel_requested(actor: String, reason: String) -> Self;
     /// The run started.
     fn started() -> Self;
-    /// The scheduler's mark that the run's task process went silent.
+    /// The scheduler's mark that the run process went silent.
     fn unresponsive() -> Self;
-    /// The run's task process reported in again after going silent.
+    /// The run process reported in again after going silent.
     fn recovered() -> Self;
     /// The run's members ignored `count` audit failures between them.
     fn audit_failures_ignored(count: u32) -> Self;
-    /// A person's cancel that kills the run's task process now.
+    /// A person's cancel that kills the run process now.
     fn force_cancel_requested(actor: String, reason: String) -> Self;
     /// A person's confirmation that a lost run's statements stopped, clearing `node_keys`.
     fn statements_confirmed_stopped(
@@ -152,7 +152,7 @@ pub trait RunChangeKind:
     ) -> Self;
 }
 
-/// A task process's or the server's change to one run, as the run core reads it.
+/// A run process's or the server's change to one run, as the run core reads it.
 pub trait ChangeRequestFields:
     crate::runs::types::StopEvent + serde::Serialize + Clone + Send + Sync
 {
@@ -186,11 +186,11 @@ pub trait RunRecordFields: Send + Sync {
     fn set_queue(&mut self, queue: crate::runs::models::RunQueueState);
     /// The nodes the run waits to write, with the runs holding them.
     fn set_waiting_for(&mut self, waits: Vec<crate::runs::models::NodeWait>);
-    /// Record how the server stopped the run's task process.
-    fn set_task_process_stop(&mut self, stop: Option<crate::runs::models::TaskProcessStop>);
+    /// Record how the server stopped the run process.
+    fn set_run_process_stop(&mut self, stop: Option<crate::runs::models::RunProcessStop>);
     /// Record what a group member read without waiting for when it started.
     fn set_not_waited_for(&mut self, facts: Vec<crate::group_outcomes::models::NotWaitedFor>);
-    /// Record why the run ended as it did and the help its task process sent on its failure.
+    /// Record why the run ended as it did and the help its run process sent on its failure.
     fn set_reason(
         &mut self,
         reason_code: Option<crate::runs::models::RunReasonCode>,
@@ -209,7 +209,7 @@ pub trait ListedNodeFields: Send + Sync {
     fn warning_count(&self) -> i64;
     fn started_at(&self) -> Option<chrono::DateTime<chrono::Utc>>;
     fn error_code(&self) -> Option<&str>;
-    /// Record the task process's message for a node that failed unstarted for a missing secret.
+    /// Record the run process's message for a node that failed unstarted for a missing secret.
     fn set_missing_secret(&mut self, message: Option<String>);
 }
 
@@ -230,10 +230,10 @@ pub trait RunHost: Send + Sync + 'static {
     type Request: RunRequestFields + std::fmt::Debug + serde::de::DeserializeOwned;
     /// A change to a run, as its events store it.
     type Change: RunChangeKind;
-    /// A task process's or the server's change to one run.
+    /// A run process's or the server's change to one run.
     type ChangeRequest: ChangeRequestFields<Change = Self::Change>;
-    /// A task process's claim on a run.
-    type Claim: crate::runs::types::TaskProcessClaim<Request = Self::Request>;
+    /// A run process's claim on a run.
+    type Claim: crate::runs::types::RunProcessClaim<Request = Self::Request>;
     /// The reason a run whose snapshot can't be read ends failed.
     const UNREADABLE_SNAPSHOT: &'static str;
     /// How the reason of a run whose stored record can't be read starts.
@@ -253,7 +253,7 @@ pub trait RunHost: Send + Sync + 'static {
     const DEFAULT_SNAPSHOT_NAME: Option<&'static str> = None;
     /// A run's listed nodes.
     type RunNodes: ListedRunNodesFields<Node = Self::NodeRecord>;
-    /// The tables a task process invocation's rows are stored in, each with an `invocation_id` and an `invocation_started_at`.
+    /// The tables a run process invocation's rows are stored in, each with an `invocation_id` and an `invocation_started_at`.
     fn invocation_tables() -> Vec<&'static str>;
     /// Add to listed `runs` what the host reads about them from its own stores.
     fn describe_records(
