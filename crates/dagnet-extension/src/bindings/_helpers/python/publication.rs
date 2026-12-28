@@ -20,6 +20,7 @@ pub(crate) struct PublicationClient {
     runtime: Runtime,
     base: Url,
     caller: Caller,
+    default_publisher: Option<String>,
 }
 
 enum Caller {
@@ -29,26 +30,19 @@ enum Caller {
     Session(PersonClient, Box<PersonCredential>),
 }
 
-#[pymethods]
 impl PublicationClient {
-    #[new]
-    #[pyo3(signature=(origin, credential, location, target))]
-    fn new(origin: &str, credential: Option<&str>, location: &str, target: &str) -> PyResult<Self> {
-        Self::for_target(origin, credential, (location, target), false)
-    }
-
-    #[staticmethod]
-    #[pyo3(signature=(origin, credential, scope, allow_http_login))]
-    fn for_target(
-        origin: &str,
-        credential: Option<&str>,
+    fn open(
+        (origin, credential): (&str, Option<&str>),
         scope: (&str, &str),
         allow_http_login: bool,
+        default_publisher: Option<(&str, &str)>,
     ) -> PyResult<Self> {
         let (location, target) = scope;
         let key = match credential {
             Some(token) => Some(token.to_owned()),
-            None => environment_api_key(LOGIN_HOST.key_env)?,
+            None => {
+                environment_api_key(default_publisher.map_or(LOGIN_HOST.key_env, |(_, env)| env))?
+            }
         };
         let (mut base, caller) = if let Some(key) = key {
             let connection = connect_client(
@@ -56,7 +50,9 @@ impl PublicationClient {
                 &key,
                 ClientRelease {
                     header: "x-dagnet-version",
-                    version: Some(env!("CARGO_PKG_VERSION")),
+                    version: default_publisher
+                        .is_none()
+                        .then_some(env!("CARGO_PKG_VERSION")),
                 },
             )
             .map_err(invalid)?;
@@ -101,10 +97,45 @@ impl PublicationClient {
             runtime,
             base,
             caller,
+            default_publisher: default_publisher.map(|(program, _)| program.into()),
         })
+    }
+}
+
+#[pymethods]
+impl PublicationClient {
+    #[new]
+    #[pyo3(signature=(origin, credential, location, target))]
+    fn new(origin: &str, credential: Option<&str>, location: &str, target: &str) -> PyResult<Self> {
+        Self::for_target(origin, credential, (location, target), false)
+    }
+
+    #[staticmethod]
+    #[pyo3(signature=(origin, credential, scope, allow_http_login))]
+    fn for_target(
+        origin: &str,
+        credential: Option<&str>,
+        scope: (&str, &str),
+        allow_http_login: bool,
+    ) -> PyResult<Self> {
+        Self::open((origin, credential), scope, allow_http_login, None)
+    }
+
+    /// Publish only default with the host's program name and API key environment variable.
+    #[staticmethod]
+    fn for_default(
+        connection: (&str, Option<&str>),
+        scope: (&str, &str),
+        allow_http_login: bool,
+        host: (&str, &str),
+    ) -> PyResult<Self> {
+        Self::open(connection, scope, allow_http_login, Some(host))
     }
 
     fn prepare(&mut self, py: Python<'_>, name: &str, confirmation: (bool, &str)) -> PyResult<()> {
+        if self.default_publisher.is_some() && name != dagnet_store::snapshots::constants::DEFAULT {
+            return Err(invalid("This publisher supports only the default snapshot"));
+        }
         let Caller::Person(client, location, target) = &self.caller else {
             return Ok(());
         };
@@ -113,10 +144,11 @@ impl PublicationClient {
             let details: Value = serde_json::from_str(checkout).map_err(invalid)?;
             let body =
                 serde_json::json!({"location_id":location,"target":target,"checkout":details});
-            let secret = py.detach(|| {
-                self.runtime.block_on(
+            let secret =
+                py.detach(|| {
+                    self.runtime.block_on(
                     dagnet_commands::person_login::main::confirm_publication::confirm_publication(
-                        LOGIN_HOST.program,
+                        self.default_publisher.as_deref().unwrap_or(LOGIN_HOST.program),
                         client,
                         (no_browser, body),
                         &|message| {
@@ -126,7 +158,7 @@ impl PublicationClient {
                         },
                     ),
                 )
-            })?;
+                })?;
             self.caller = Caller::Confirmed(client.client.clone(), secret);
         } else {
             let credential = load_credential(LOGIN_HOST, &client.origin)?
@@ -149,6 +181,12 @@ impl PublicationClient {
         body: Option<&str>,
         upload: Option<Vec<u8>>,
     ) -> PyResult<String> {
+        if self.default_publisher.is_some()
+            && segments.first().map(String::as_str)
+                != Some(dagnet_store::snapshots::constants::DEFAULT)
+        {
+            return Err(invalid("This publisher supports only the default snapshot"));
+        }
         let mut url = self.base.clone();
         url.path_segments_mut()
             .map_err(|()| invalid("Invalid server origin"))?

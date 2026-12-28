@@ -1,6 +1,8 @@
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 
+API_KEY_ENV: str = "DAGNET_API_KEY"
+
 
 @dataclass(frozen=True)
 class CheckoutCase:
@@ -8,6 +10,13 @@ class CheckoutCase:
     branch: str | None
     typed: str | None
     expected_value: str
+
+
+@dataclass(frozen=True)
+class PublisherCase:
+    description: str
+    credential: str | None
+    expected_key: str
 
 
 @dataclass(frozen=True)

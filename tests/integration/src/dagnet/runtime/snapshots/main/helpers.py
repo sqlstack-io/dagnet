@@ -1,7 +1,7 @@
 """A scripted HTTP peer for the installed publication client."""
 
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
@@ -9,7 +9,10 @@ from threading import Thread
 
 @contextmanager
 def replies(
-    values: list, *, headers: tuple[tuple[str, str], ...] = ()
+    values: list,
+    *,
+    headers: tuple[tuple[str, str], ...] = (),
+    receive: Callable = lambda headers: None,
 ) -> Iterator[tuple[str, list]]:
     requests: list = []
 
@@ -17,6 +20,7 @@ def replies(
         def answer(self) -> None:
             body: bytes = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             requests.append((self.command, self.path, body))
+            receive(self.headers)
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             for name, value in headers:

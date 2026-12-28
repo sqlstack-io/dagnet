@@ -6,9 +6,11 @@ use crate::store_test_types::Backend;
 use dagnet_core::snapshot::models::{PreparedNode, PreparedSnapshot};
 use dagnet_store::snapshots::main::{
     complete_publication::complete_publication, pending_publication::pending_publication,
-    publication_status::publication_status, request_publication::request_publication,
+    publication_status::publication_status, record_publication::record_publication,
+    request_publication::request_publication,
 };
 use dagnet_store::snapshots::models::{Source, Target};
+use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::{query::query, read_records::read_records, write::write};
 use dagnet_store::store::models::Parameter;
 use dagnet_store::store::types::Row;
@@ -163,6 +165,41 @@ fn given_two_names_when_compilation_fails_or_repeats_then_generations_stay_indep
             assert_eq!(changes.len(), 2);
             assert_eq!(changes[0]["snapshot_id"], ids[1].to_string());
             assert_eq!(changes[0]["change_kind"], "added");
+            let id = request_publication(store, &disabled, "default", &source)
+                .await
+                .expect("host checkout");
+            let scope = (&disabled, "default", id);
+            let rollback = write::<(), _, _>(store, |tx| async {
+                let (_tx, stored) = record_publication(tx, scope, Ok(42)).await?;
+                assert_eq!(stored.branch, source.branch);
+                Err(ControlError::Invalid("projection failed".into()))
+            })
+            .await;
+            assert_eq!(
+                rollback.expect_err("rolled back").to_string(),
+                ControlError::Invalid("projection failed".into()).to_string()
+            );
+            assert_eq!(
+                pending_publication(store, &disabled)
+                    .await
+                    .expect("pending")
+                    .expect("retry")["snapshot_id"],
+                id.to_string()
+            );
+            write(store, |tx| record_publication(tx, scope, Ok(42)))
+                .await
+                .expect("commit host generation");
+            assert!(matches!(
+                write(store, |tx| record_publication(tx, scope, Err("late"))).await,
+                Err(ControlError::Fenced(_))
+            ));
+            assert_eq!(
+                publication_status(store, &disabled, "default", id)
+                    .await
+                    .expect("status")
+                    .expect("committed")["generation"],
+                42
+            );
             close_test_store(fixture).await;
         });
     }

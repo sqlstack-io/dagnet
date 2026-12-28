@@ -1,6 +1,7 @@
 //! Fence a location response against its original request under the publication lock.
 use crate::snapshots::_helpers::generations::{publish, stage};
 use crate::snapshots::constants::DEFAULT;
+use crate::snapshots::main::record_publication::record_publication;
 use crate::snapshots::models::{Source, Target};
 use crate::store::errors::ControlError;
 use crate::store::main::{begin::begin, commit::commit, query::query};
@@ -18,32 +19,34 @@ pub async fn complete_publication<F: Future<Output = Result<ControlTransaction, 
     args.push(Parameter::Id(id));
     let (tx, staged) = open_publication(store, target, outcome).await?;
     let (mut tx,mut rows) = query(tx,"SELECT source,generation,completed_at FROM {prefix}publications WHERE location_id=$1 AND target=$2 AND name=$3 AND snapshot_id=$4", args).await?;
-    let mut row = rows
+    let row = rows
         .pop()
         .ok_or_else(|| ControlError::Invalid("Unknown snapshot request".into()))?;
     if !row["completed_at"].is_null() {
         commit(tx).await?;
         return Ok(row["generation"].as_i64());
     }
-    let now = tx.now;
-    let generation = if let Some(staged) = staged {
-        let source: Source = serde_json::from_value(row.remove("source").unwrap_or_default())
-            .map_err(|e| ControlError::Invalid(e.to_string()))?;
-        tx = header(tx, target, id, (&source, &staged.prepared.manifest_digest)).await?;
-        tx = publish(tx, id, staged, (name != DEFAULT).then_some(name)).await?;
-        let result = query(tx,"SELECT COALESCE(MAX(generation),0)+1 AS next_generation FROM {prefix}publications WHERE location_id=$1 AND target=$2 AND name=$3",target.key(name)?).await?;
-        tx = result.0;
-        let generation = result.1[0]["next_generation"]
-            .as_i64()
-            .ok_or_else(|| ControlError::Invalid("Invalid snapshot generation".into()))?;
-        if name == DEFAULT {
-            tx = project(tx, generation).await?;
+    let generation = match staged {
+        Ok(staged) => {
+            let source = crate::snapshots::_helpers::publication::checkout_source(row)?;
+            tx = header(tx, target, id, (&source, &staged.prepared.manifest_digest)).await?;
+            tx = publish(tx, id, staged, (name != DEFAULT).then_some(name)).await?;
+            let result = query(tx,"SELECT COALESCE(MAX(generation),0)+1 AS next_generation FROM {prefix}publications WHERE location_id=$1 AND target=$2 AND name=$3",target.key(name)?).await?;
+            tx = result.0;
+            let generation = result.1[0]["next_generation"]
+                .as_i64()
+                .ok_or_else(|| ControlError::Invalid("Invalid snapshot generation".into()))?;
+            if name == DEFAULT {
+                tx = project(tx, generation).await?;
+            }
+            (tx, _) = record_publication(tx, (target, name, id), Ok(generation)).await?;
+            Some(generation)
         }
-        Some(generation)
-    } else {
-        None
+        Err(message) => {
+            (tx, _) = record_publication(tx, (target, name, id), Err(message)).await?;
+            None
+        }
     };
-    let (tx,_) = query(tx,"UPDATE {prefix}publications SET completed_at=$2,generation=$3,error=$4 WHERE snapshot_id=$1",vec![Parameter::Id(id),Parameter::Time(now),generation.map_or(Parameter::Null(crate::store::models::NullKind::Integer),Parameter::Integer),Parameter::OptionalText(outcome.err().map(str::to_owned))]).await?;
     commit(tx).await?;
     Ok(generation)
 }
@@ -65,11 +68,11 @@ async fn header(
 async fn open_publication<'a>(
     store: &ControlStore,
     target: &'a Target,
-    outcome: Result<&'a PreparedSnapshot, &str>,
+    outcome: Result<&'a PreparedSnapshot, &'a str>,
 ) -> Result<
     (
         ControlTransaction,
-        Option<crate::snapshots::models::StagedSnapshot<'a>>,
+        Result<crate::snapshots::models::StagedSnapshot<'a>, &'a str>,
     ),
     ControlError,
 > {
@@ -77,8 +80,8 @@ async fn open_publication<'a>(
         Ok(prepared) => {
             let (tx, staged) =
                 stage(store, (target.location_id, &target.target), None, prepared).await?;
-            (tx, Some(staged))
+            (tx, Ok(staged))
         }
-        Err(_) => (begin(store, TransactionMode::Write).await?, None),
+        Err(message) => (begin(store, TransactionMode::Write).await?, Err(message)),
     })
 }

@@ -1,15 +1,8 @@
 //! The machine half checks location scope and release. A publisher needs a scoped host grant.
 use crate::api::_helpers::transport::publications;
-use crate::api::main::machine::_authenticate::authenticate;
 use crate::api::models::MachineRelease;
 use crate::api::types::PublicationTargets;
-use crate::health::models::Liveness;
-use axum::{
-    Extension, Router,
-    extract::DefaultBodyLimit,
-    middleware,
-    routing::{get, post},
-};
+use axum::{Router, routing::post};
 use dagnet_store::store::models::ControlStore;
 
 pub fn publication_routes(
@@ -18,22 +11,18 @@ pub fn publication_routes(
     targets: PublicationTargets,
 ) -> Router<ControlStore> {
     let location = Router::new()
-        .route("/pending", get(publications::pending))
         .route("/work", post(publications::poll))
         .route("/work/{id}", post(publications::answer))
-        .route("/{name}/requests/{id}", post(publications::complete))
-        .layer(DefaultBodyLimit::max(
-            dagnet_api::api::constants::BODY_BYTES,
-        ))
-        .route_layer(middleware::from_fn_with_state(
-            (store.clone(), release),
-            authenticate::<Liveness>,
-        ));
-    let publisher = crate::api::main::transport::publisher_routes::publisher_routes(store);
-    Router::new()
-        .nest(
-            "/api/v1/locations/{location_id}/targets/{target}/snapshots",
-            location.merge(publisher),
-        )
-        .layer(Extension(targets))
+        .route("/{name}/requests/{id}", post(publications::complete));
+    super::host_publication_routes::host_publication_routes(
+        store,
+        (
+            release,
+            crate::api::constants::STANDALONE_LOGIN_PAGE
+                .browser
+                .key_prefix,
+        ),
+        targets,
+        location,
+    )
 }

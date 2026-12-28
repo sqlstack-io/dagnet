@@ -9,10 +9,11 @@ from tempfile import TemporaryDirectory
 from uuid import UUID
 
 from dagnet._native import PublicationClient
+from dagnet.snapshots.constants import LAYOUT
 from dagnet.snapshots.exceptions import SnapshotError
 from dagnet.snapshots.main.pack_bundle import pack_bundle
 from dagnet.snapshots.main.read_checkout import read_checkout
-from dagnet.snapshots.models import Bundle, Checkout
+from dagnet.snapshots.models import Bundle, Checkout, ProjectLayout
 
 
 def publish_checkout(
@@ -22,12 +23,13 @@ def publish_checkout(
     client: PublicationClient,
     no_browser: bool = False,
     pin_queued: bool = False,
+    layout: ProjectLayout = LAYOUT,
 ) -> int:
     checkout: Checkout = read_checkout(root=root, typed=typed)
     print(f"Publishing snapshot {checkout.name}...", file=sys.stderr)
     with TemporaryDirectory() as scratch:
         archive: Path = Path(scratch) / "project.tar.zst"
-        bundle: Bundle = pack_bundle(root=root, output=archive)
+        bundle: Bundle = pack_bundle(root=root, output=archive, layout=layout)
         source: dict = {
             **asdict(bundle),
             "branch": checkout.branch,
