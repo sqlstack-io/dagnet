@@ -176,7 +176,7 @@ trusted_peers = ["127.0.0.1"]
 [retention]
 scheduler_event_days = 30
 ''')
-        if group_case and group_case != "between":
+        if group_case and group_case not in {"between", "retry"}:
             launched = config.read_text()
             config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
         server, _ = start("server", "--config", str(config))
@@ -246,6 +246,12 @@ scheduler_event_days = 30
         )["bearer"]
         location_process, _ = start("location", "serve", *scope)
         del env[LOCATION_TOKEN_ENV]
+        base = f"{origin}/api/control/locations/{location}/targets/local"
+
+        def read(path):
+            with urlopen(Request(base + path, headers=headers), timeout=5) as reply:
+                return json.loads(reply.read())
+
         def publish_default():
             publish, report = start(
                 "publish", "--snapshot", "default", "--no-browser", *scope
@@ -300,6 +306,12 @@ scheduler_event_days = 30
             started = root / "started"
             verify = consumer.read_text()
             outcome = "return count == 17"
+            if group_case == "retry":
+                verify = verify.replace("    count =", f'''    import os, time
+    if not os.path.exists({str(started)!r}):
+        with open({str(started)!r}, 'w'): pass
+        time.sleep(120)
+    count =''')
             if group_case == "warm":
                 # This check passes only if it reads the unrelated build.
                 outcome = "return count == 99"
@@ -324,7 +336,7 @@ scheduler_event_days = 30
     return ctx.result'''))
             publish_default()
             assert launch(nightly)[1]["applied"]
-            if group_case == "between":
+            if group_case in {"between", "retry"}:
                 wait_for(started.exists, server, seconds=90)
             if group_case in {"cold", "warm", "asset"}:
                 group = project / "orchestration/job_groups/nightly_job_group.toml"
@@ -335,9 +347,13 @@ scheduler_event_days = 30
             if group_case == "intact":
                 consumer.write_text(consumer.read_text().replace("return count == 17", "return count == 99"))
             publish_default()
-            if group_case in {"warm", "asset"}:
+            if group_case in {"warm", "asset", "retry"}:
                 assert launch({**manual, "job_key": "orders_only_job", "exclude": [], "priority": 10})[1]["applied"]
-            if group_case == "between":
+            if group_case == "retry":
+                retry = {"run_id": str(uuid4()), "job_group_run_id": nightly["run_id"], "job_key": "counted_job", "scope": "unfinished_nodes", "reason": "readiness"}
+                reply = launch(retry, "/api/control/runs/retry-member")
+                assert reply == (200, {"applied": True}), reply
+            elif group_case == "between":
                 gate.touch()
             else:
                 stop(location_process)
@@ -346,7 +362,7 @@ scheduler_event_days = 30
                 server, _ = start("server", "--config", str(config))
                 wait_for(lambda: serving(origin), server)
             wait_for(lambda: db.execute("SELECT 1 FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", (nightly["run_id"],)).fetchone(), server, seconds=150)
-            if group_case in {"warm", "asset"}:
+            if group_case in {"warm", "asset", "retry"}:
                 assert db.execute(
                     "SELECT status, generation FROM dgn_runs JOIN dgn_publications USING(snapshot_id) WHERE run_id=?",
                     (manual["run_id"],),
@@ -355,6 +371,17 @@ scheduler_event_days = 30
                 "SELECT job_key, status, p.generation FROM dgn_runs JOIN dgn_publications p USING(snapshot_id) WHERE parent_run_id=? ORDER BY job_key",
                 (nightly["run_id"],),
             ).fetchall()
+            if group_case == "retry":
+                count = seen.read_text().strip()
+                assert count == "17", (count, rows)
+                family = read(f"/runs/{nightly['run_id']}/family")
+                runs = {run["run_id"]: run for run in family["runs"]}
+                retried = runs[retry["run_id"]]
+                assert retried["rerun_of_run_id"] and (retried["status"], retried["name_generation"]) == ("success", 1), retried
+                skips = runs[nightly["run_id"]]["skipped_versions"]
+                assert any((s["job_key"], s["generation"], s["reason_code"]) == ("counted_job", 2, "group_retry") for s in skips), skips
+                print("PASS grouped checkout", group_case)
+                return
             generation = 2 if group_case == "intact" else 1
             status = "failed" if group_case == "warm" else "success"
             assert rows == [("counted_job", status, generation), ("orders_only_job", "success", generation)], (group_case, rows)
@@ -462,12 +489,6 @@ scheduler_event_days = 30
         run_record = json.loads(invoke("runs", "show", run_id, *scope, "--json"))["run"]
         assert run_record["run_id"] == run_id and run_record["status"] == "success"
         print("PASS run record")
-        base = f"{origin}/api/control/locations/{location}/targets/local"
-
-        def read(path):
-            with urlopen(Request(base + path, headers=headers), timeout=5) as reply:
-                return json.loads(reply.read())
-
         listed = read("/runs?limit=5")
         (row,) = [row for row in listed["runs"] if row["run_id"] == run_id]
         assert row["kind"] == "job" and row["origin"] == "schedule"
@@ -1193,5 +1214,5 @@ scheduler_event_days = 30
 
 if __name__ == "__main__":
     main()
-    for case in ("cold", "warm", "asset", "intact", "between", "selection"):
+    for case in ("cold", "warm", "asset", "intact", "between", "selection", "retry"):
         main(case)

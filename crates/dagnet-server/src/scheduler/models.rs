@@ -659,6 +659,8 @@ pub struct AssetRunRecord {
     /// The generation of that name the run was queued on, when it started on a newer one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queued_generation: Option<i64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped_versions: Vec<crate::runs::models::SkippedVersion>,
     #[serde(default)]
     pub git_revision: Option<String>,
     #[serde(default)]

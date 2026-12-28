@@ -18,6 +18,7 @@ export type RunWire = {
 	snapshot_name?: string | null;
 	name_generation?: number | null;
 	queued_generation?: number | null;
+	skipped_versions?: { generation: number; job_key?: string; reason_code: string; message: string }[];
 	git_branch?: string | null;
 	git_dirty?: boolean | null;
 	git_revision?: string | null;
@@ -146,7 +147,7 @@ export function toRun(wire: RunWire, locationId: string, childRunCount: number):
 		lastHeartbeatAt: wire.last_heartbeat_at ?? null,
 		nodeCounts: countsOf(wire),
 		versionPolicy: null,
-		skippedVersions: [],
+		skippedVersions: (wire.skipped_versions ?? []).map((s) => ({ generation: s.generation, job: s.job_key ?? '', reason: s.reason_code, message: s.message })),
 		staleReads: [],
 		notWaitedFor: (wire.not_waited_for ?? []).map((n) => ({ jobKey: n.job_key, runId: n.run_id ?? null, status: n.status ?? null }))
 	};

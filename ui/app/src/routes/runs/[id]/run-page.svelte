@@ -119,6 +119,8 @@
 	if (linkedNode) view.openDrawer(linkedNode);
 
 	const detail = $derived(view.detail);
+	const skipped = $derived(view.run?.skippedVersions.findLast((s) => s.reason === 'group_retry') ?? view.run?.skippedVersions.at(-1));
+	const retryVersion = $derived(skipped?.reason === 'group_retry' ? detail?.children.find((c) => c.jobKey === skipped?.job && c.rerunOfRunId)?.snapshotGeneration : null);
 	/** A run as a read's error names it: a job run by its job, the page's own run as this run. */
 	function runName(id: string): string {
 		if (id === runId) return 'this run';
@@ -180,6 +182,13 @@
 			details={{ open: view.showDetails, title: 'Where and how this run ran', toggle: () => view.toggleDetails() }}
 			actionError={view.actionError}
 		>
+			{#snippet note()}
+				{#if skipped && retryVersion != null}
+					<span>Retry uses v{retryVersion}. Start a new group run to use v{skipped.generation}.</span>
+				{:else if skipped}
+					<span>Skipped v{skipped.generation}: {skipped.message}</span>
+				{/if}
+			{/snippet}
 			{#snippet actions()}
 				{#if view.run && !view.active}
 					<RerunButton

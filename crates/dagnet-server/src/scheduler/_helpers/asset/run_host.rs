@@ -515,9 +515,24 @@ impl RunHost for AssetRunHost {
         with_generations(transaction, runs).await
     }
     fn describe_events(
-        runs: Vec<AssetRunRecord>,
-        _: &[SchedulerEvent],
+        mut runs: Vec<AssetRunRecord>,
+        events: &[SchedulerEvent],
     ) -> Result<Vec<AssetRunRecord>, ControlError> {
+        let mut skipped: BTreeMap<Uuid, BTreeSet<SkippedVersion>> = BTreeMap::new();
+        for (kind, run, payload) in events {
+            if kind == Self::VERSION_SKIPPED_EVENT
+                && let Ok(skip) = crate::runs::main::groups::recorded_skip::recorded_skip(payload)
+            {
+                skipped.entry(*run).or_default().insert(skip);
+            }
+        }
+        for run in &mut runs {
+            if run.kind == RunKind::JobGroup
+                && let Some(versions) = skipped.remove(&run.run_id)
+            {
+                run.skipped_versions = versions.into_iter().collect();
+            }
+        }
         Ok(runs)
     }
     type NodeRecord = AssetNodeRecord;
@@ -571,7 +586,11 @@ impl RunHost for AssetRunHost {
             return Ok((
                 transaction,
                 VersionFit::Skipped(
-                    "group_started",
+                    if member.member_attempt.unwrap_or(1) > 1 {
+                        "group_retry"
+                    } else {
+                        "group_started"
+                    },
                     "The group started on another checkout.".into(),
                 ),
             ));
@@ -989,12 +1008,55 @@ impl crate::runs::types::RunReadHost for AssetRunHost {
         Ok((transaction, paths))
     }
     async fn shown_runs(
-        transaction: ControlTransaction,
+        mut transaction: ControlTransaction,
         _: Uuid,
-        _: (Uuid, &str, BTreeSet<String>),
-        runs: Vec<AssetRunRecord>,
+        (location_id, target, _): (Uuid, &str, BTreeSet<String>),
+        mut runs: Vec<AssetRunRecord>,
     ) -> Result<(ControlTransaction, Vec<AssetRunRecord>), ControlError> {
-        with_generations(transaction, runs).await
+        let skipped: BTreeSet<_> = runs
+            .iter()
+            .flat_map(|run| &run.skipped_versions)
+            .map(|skip| skip.generation)
+            .collect();
+        let mut versions: BTreeMap<i64, i64> = BTreeMap::new();
+        for chunk in skipped
+            .into_iter()
+            .collect::<Vec<_>>()
+            .chunks(crate::runs::constants::NODES_PER_STATEMENT)
+        {
+            let rows;
+            (transaction, rows) = query(
+                transaction,
+                &format!(
+                    "SELECT s.generation, p.generation AS version FROM {{prefix}}snapshots s \
+                    JOIN {{prefix}}publications p ON p.snapshot_id=s.snapshot_id \
+                    WHERE s.location_id=$1 AND s.target=$2 AND s.generation IN ({})",
+                    Parameter::placeholders(3..=chunk.len() + 2)
+                ),
+                [Parameter::Id(location_id), Parameter::Text(target.into())]
+                    .into_iter()
+                    .chain(chunk.iter().copied().map(Parameter::Integer))
+                    .collect(),
+            )
+            .await?;
+            for row in rows {
+                if let (Some(generation), Some(version)) =
+                    (row["generation"].as_i64(), row["version"].as_i64())
+                {
+                    versions.insert(generation, version);
+                }
+            }
+        }
+        for run in &mut runs {
+            run.skipped_versions.retain_mut(|skip| {
+                let Some(version) = versions.get(&skip.generation) else {
+                    return false;
+                };
+                skip.generation = *version;
+                true
+            });
+        }
+        Ok((transaction, runs))
     }
 
     async fn run_edges(

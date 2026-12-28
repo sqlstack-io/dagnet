@@ -19,6 +19,13 @@ const run = (id: number, status: RunWire['status'], parent: string | null = null
 });
 
 describe('runRowPageOver', () => {
+	it('keeps the skipped publication and the member that retried', () => {
+		const skip = { generation: 7, job_key: 'orders', reason_code: 'group_retry', message: 'The group started on another checkout.' };
+		expect(toRun({ ...run(1, 'success'), kind: 'job_group', skipped_versions: [skip] }, 'loc', 2).skippedVersions).toEqual([
+			{ generation: 7, job: 'orders', reason: 'group_retry', message: skip.message }
+		]);
+	});
+
 	it('filters by publication name and shows its generation rather than the target sequence', () => {
 		const branch = { ...run(2, 'success'), snapshot_name: 'review', queued_generation: 1, name_generation: 2, snapshot_generation: 19, git_branch: 'orders', git_dirty: true };
 		const listing = { runs: [run(1, 'success'), branch], unreadable: [] };
