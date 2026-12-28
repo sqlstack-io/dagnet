@@ -25,33 +25,30 @@ export const NODE_FIELDS: NodeField[] = [
 	{ key: 'columns', label: 'Column count' }
 ];
 
-const DEFAULTS: Record<NodeFieldKey, boolean> = {
-	status: true,
-	checks: true,
-	lastBuilt: true,
-	description: false,
-	kind: true,
-	jobPools: true,
-	tags: true,
-	columns: false
-};
-
 const STORAGE_KEY = 'sqlbuild.lineage.nodeFields';
 
-function load(): Record<NodeFieldKey, boolean> {
-	if (typeof localStorage === 'undefined') return { ...DEFAULTS };
+function load(): Partial<Record<NodeFieldKey, boolean>> {
 	try {
-		const raw = localStorage.getItem(STORAGE_KEY);
-		if (!raw) return { ...DEFAULTS };
-		const saved = JSON.parse(raw) as Partial<Record<string, boolean>>;
-		return Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, saved[k] ?? DEFAULTS[k as NodeFieldKey]])) as Record<NodeFieldKey, boolean>;
+		const raw = typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY);
+		return raw ? JSON.parse(raw) ?? {} : {};
 	} catch {
-		return { ...DEFAULTS };
+		return {};
 	}
 }
 
 class NodeFieldsState {
-	value = $state<Record<NodeFieldKey, boolean>>(load());
+	private defaults: readonly NodeFieldKey[] = ['status', 'checks', 'lastBuilt', 'kind', 'jobPools', 'tags'];
+	value = $state(this.fields(load()));
+
+	/** Call once at app startup. A person's saved choices take precedence over the host's list. */
+	setDefaults(keys: readonly NodeFieldKey[]) {
+		this.defaults = keys;
+		this.value = this.fields(load());
+	}
+
+	private fields(saved: Partial<Record<NodeFieldKey, boolean>>) {
+		return Object.fromEntries(NODE_FIELDS.map(({ key }) => [key, saved[key] ?? this.defaults.includes(key)])) as Record<NodeFieldKey, boolean>;
+	}
 
 	toggle(key: NodeFieldKey) {
 		this.value = { ...this.value, [key]: !this.value[key] };
@@ -59,7 +56,7 @@ class NodeFieldsState {
 	}
 
 	reset() {
-		this.value = { ...DEFAULTS };
+		this.value = this.fields({});
 		this.persist();
 	}
 
