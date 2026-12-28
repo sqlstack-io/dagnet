@@ -22,7 +22,7 @@
 </script>
 
 <section>
-	<h3>Recent publications{#if history.data && !history.error} ({rows.length}){/if}<span>{location.name} · {location.target}</span></h3>
+	<h3>Recent publications{history.data && !history.error ? ` (${rows.length})` : ''}<span>{location.name} · {location.target}</span></h3>
 	{#if history.error}
 		<p role="alert">{history.error}</p>
 	{:else if !history.data}
