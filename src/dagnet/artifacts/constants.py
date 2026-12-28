@@ -1,5 +1,9 @@
 """Artifact storage protocol."""
 
+import platform
+from importlib.metadata import version
+
+RESULT_RUNTIME: tuple[str, str, str] = (platform.python_implementation(), platform.python_version(), version("dagnet"))
 KEEP: str = "keep"
 TRANSIENT: str = "transient"
 ARTIFACTS: str = "artifacts"

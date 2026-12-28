@@ -1,11 +1,12 @@
 //! Python's `inspect.cleandoc`, which SQL test and scenario bodies go through.
 
-use crate::text::_helpers::cleandoc::{expand_tabs, skip_chars};
+use crate::text::_helpers::cleandoc::skip_chars;
+use crate::text::models::TabColumn;
 
 /// `inspect.cleandoc(text)`: expand tabs, dedent later lines and drop outer empty lines.
 pub fn python_cleandoc(text: &str) -> String {
     let is_margin: fn(char) -> bool = char::is_whitespace;
-    let expanded: String = expand_tabs(text);
+    let expanded: String = TabColumn::expand(text.chars(), String::with_capacity(text.len()));
     let mut lines: Vec<&str> = expanded.split('\n').collect();
     let margin: Option<usize> = lines[1..]
         .iter()

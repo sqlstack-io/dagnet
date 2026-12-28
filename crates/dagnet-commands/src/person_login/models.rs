@@ -60,6 +60,8 @@ pub struct PersonClient {
 #[derive(Clone, Copy, Debug)]
 pub struct LoginHost {
     pub key_env: &'static str,
+    /// Project setting to suggest when no server was supplied.
+    pub server_key: &'static str,
     pub product: &'static str,
     pub program: &'static str,
     pub credentials: dagnet_cli::person_login::models::CredentialStore,

@@ -26,7 +26,7 @@ use uuid::Uuid;
 pub(super) fn run(args: &Namespace, python: &Path) -> Option<i32> {
     run_sensor_invocation(
         SensorHost {
-            program: "dgn",
+            login: LOGIN_HOST,
             store: ".dagnet/control.sqlite3",
             effective_target: target,
             trial_events: read,
@@ -47,11 +47,12 @@ fn read(trial: &SensorTrialArguments) -> Result<(Uuid, TrialEvents<Value>), Stri
         EventSource::Server {
             origin,
             ca,
+            allow_http_login,
             location_id,
         } => {
             let response: Value = with_person_session(
                 LOGIN_HOST,
-                (origin, ca.as_deref()),
+                (origin, ca.as_deref(), *allow_http_login),
                 async |client, credential| {
                     let path = target_path(
                         client,

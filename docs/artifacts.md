@@ -45,7 +45,17 @@ dgn build --vars quantity=3 --json
 dgn build --no-cache --json
 ```
 
-The third build changes `quantity` in `ctx.vars`, so `orders` writes a new directory. The fourth bypasses reuse for the whole run. A change to the asset's file, or to any project module it reaches through calls and imports, runs it again; comments, docstrings and formatting don't. DagNet skips archived, missing and expired results. Use `cache=True` only when the asset's code, inputs, variables and configuration determine its output. Avoid caching assets with side effects or unversioned external inputs.
+The third build changes `quantity` in `ctx.vars`, so `orders` writes a new directory. The fourth bypasses reuse for the whole run. DagNet skips archived, missing and expired results.
+
+Use `cache=True` only when the same inputs give the same output and skipping the work has no side effects. DagNet compares input content, variables, project configuration, Python implementation and version, DagNet version and the project's `uv.lock` if present. Keep installed packages in sync with the lockfile. Without it, changing an installed package alone can leave an old result in use.
+
+DagNet checks the asset and its project imports, including the code and resolved settings of providers injected by parameter name. Comments, docstrings and formatting don't count. If DagNet can't compare a provider setting, it runs the asset.
+
+Leave caching off if the result depends on:
+
+* Environment variables read directly, files outside declared inputs, live services or mutable provider state.
+* The clock, time zone, Python hash seed, dynamic imports or inspecting docstrings.
+* The order of keys in `ctx.vars` or metadata, upstream run IDs, timestamps or result history.
 
 ## Preview cleanup before deleting anything
 

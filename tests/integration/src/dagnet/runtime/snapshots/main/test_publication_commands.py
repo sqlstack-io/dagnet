@@ -106,7 +106,7 @@ def test_given_uploaded_checkout_when_location_compiles_then_only_default_suppli
             "size": len(bad),
         },
     }
-    with replies([invalid, None, pending, 1, None, None]) as (origin, requests):
+    with replies([True, invalid, None, pending, 1, None, None]) as (origin, requests):
         process: subprocess.Popen = subprocess.Popen(
             [executable, "location", "serve", *scope, origin],
             cwd=tmp_path,
@@ -115,16 +115,17 @@ def test_given_uploaded_checkout_when_location_compiles_then_only_default_suppli
         try:
             end: float = time.monotonic() + 30
             while (
-                len(requests) < 5 and process.poll() is None and time.monotonic() < end
+                len(requests) < 6 and process.poll() is None and time.monotonic() < end
             ):
                 time.sleep(0.05)
-            assert len(requests) >= 5
+            assert len(requests) >= 6
         finally:
             process.terminate()
             process.wait(timeout=5)
-    assert "Err" in json.loads(requests[1][2])
-    assert requests[3][1].endswith(f"/{test_case.typed}/requests/{identity}")
-    result: dict = json.loads(requests[3][2])
+    assert requests[0][0] == "GET" and requests[0][1].endswith("/uploads")
+    assert "Err" in json.loads(requests[2][2])
+    assert requests[4][1].endswith(f"/{test_case.typed}/requests/{identity}")
+    result: dict = json.loads(requests[4][2])
     assert "Ok" in result, result
     graph: dict = result["Ok"]
     nodes: dict = {node["id"]: node for node in graph["nodes"]}

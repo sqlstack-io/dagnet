@@ -6,7 +6,7 @@
 	import DiscoveredFacts from '@sqlstack/dagnet-ui/discovered-facts.svelte';
 	import { itemOf, type DiscoveredSet } from '@sqlstack/dagnet-ui/discovered';
 	import { shortName } from '@sqlstack/dagnet-ui/discovered-labels';
-	import { onFailureText, overlapHelp, overlapPlain } from '@sqlstack/dagnet-ui/jobs';
+	import { onFailureText, overlapHelp, overlapPlain, poolText } from '@sqlstack/dagnet-ui/jobs';
 	import { shortRunId } from '@sqlstack/dagnet-ui/run-id';
 	import { runStatusLabel, runStatusTone } from '@sqlstack/dagnet-ui/run-status';
 	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '@sqlstack/dagnet-ui/trigger-changes.svelte';
@@ -315,7 +315,7 @@
 								{#snippet poolList()}
 									<ul class="pools">
 										{#each pools as use (use.pool)}
-											{@const text = host.poolText(use)}
+											{@const text = poolText(use)}
 											<li class="pool" class:clamped={text.clamped}>
 												<span
 													>{#if text.clamped}<TriangleAlertIcon size={12} class="inline-icon" />{/if}{text.text}{#if text.detail}&nbsp;<span class:muted={!text.clamped}>({text.detail})</span>{/if}{#if text.shared.length}, shared with {#each text.shared as other, i (other)}{i ? ', ' : ''}<a href={host.to(`/jobs/${other}`)}>{other}</a>{/each}{#if text.more}&nbsp;+{text.more} more{/if}{/if}</span

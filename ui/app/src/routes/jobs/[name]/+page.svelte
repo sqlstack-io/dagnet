@@ -26,7 +26,7 @@
 	import { useCatalog, VOCABULARY } from '$lib/catalog';
 	import { readDiscovered } from '$lib/discovered';
 	import { groupHistory, jobRuns, listJobs, listTriggers, readJob, type DagJob } from '$lib/jobs';
-	import { TRIGGER_CHANGES_REFUSED, poolText } from '$lib/labels';
+	import { TRIGGER_CHANGES_REFUSED } from '$lib/labels';
 	import { useNow } from '$lib/now.svelte';
 	import { person } from '$lib/person.svelte';
 	import { place } from '$lib/place.svelte';
@@ -118,7 +118,6 @@
 		openNode: 'Open in Catalog ↗',
 		toggle: () => {},
 		narrowingTag: (narrowing, jobKey) => ({ text: 'partial', title: `Ran part of ${jobKey ?? 'the job'}: dgn build ${[...narrowing.select.map((s) => `-s ${s}`), ...narrowing.exclude.map((s) => `--exclude ${s}`)].join(' ')}` }),
-		poolText,
 		concurrencyHelp: (kind) => (kind === 'job_group' ? 'Members without their own limit run at most this many nodes together.' : "At most this many of the job's nodes run together in one run."),
 		concurrency: { help: "How this job's runs share the location's task processes with other runs." },
 		exclusive: { label: 'Never alongside', value: 'A run building the same assets', help: 'A run waits while another run is building one of its assets.' },

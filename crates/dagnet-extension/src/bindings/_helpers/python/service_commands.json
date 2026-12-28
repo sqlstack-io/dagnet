@@ -1738,11 +1738,14 @@
             "--server"
           ],
           "dest": "login_server",
-          "help": "HTTPS DagNet server origin used by dgn login; without it, the local dgn dev store",
+          "help": "DagNet server origin used by dgn login; without it, the local dgn dev store",
           "group": 1
         },
         {
           "shared": "login_ca"
+        },
+        {
+          "shared": "allow_http_login"
         },
         {
           "kind": "store",
