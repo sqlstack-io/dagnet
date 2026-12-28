@@ -226,7 +226,8 @@
 							<div class="empty">{#if pending}<Loading />{:else}Nothing deployed yet.{/if}</div>
 						{/each}
 						{#if folders.total > folders.rows.length}
-							<a class="all-folders" href={to(folders.allHref)} data-testid="all-folders">All {folders.total} folders ({folders.attention} need attention) →</a>
+							{@const remaining = folders.total - folders.rows.length}
+							<a class="all-folders" href={to(folders.allHref)} data-testid="all-folders">{remaining} more {remaining === 1 ? 'folder' : 'folders'} · View all {folders.total} →</a>
 						{/if}
 					</div>
 					{/if}
@@ -354,7 +355,7 @@
 	.metric-strip :global(.metric .success-note) { color: var(--sb-success); }
 	.metric-strip :global(.metric .warning-note) { color: var(--sb-warning); }
 	.metric-strip :global(.stale-value) { color: var(--sb-stale); }
-	.lower-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 0.9fr); gap: 14px; align-items: stretch; }
+	.lower-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 0.9fr); gap: 14px; align-items: start; }
 	.lower-grid.single { grid-template-columns: minmax(0, 1fr); }
 	.panel-heading { display: flex; min-height: 53px; align-items: center; padding: 0 14px 0 16px; border-bottom: 1px solid var(--border); }
 	.panel-heading > div:first-child { margin-right: auto; }
