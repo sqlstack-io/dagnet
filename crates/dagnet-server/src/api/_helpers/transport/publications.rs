@@ -138,14 +138,18 @@ pub(crate) async fn authorize(
     Ok(response)
 }
 
+pub(crate) fn missing_store(target: &str) -> ControlError {
+    ControlError::Invalid(format!(
+        "Target {target} does not accept uploads. Set artifact_store under [targets.{target}] in server.toml."
+    ))
+}
+
 fn scope(
     targets: &PublicationTargets,
     location_id: Uuid,
     target: String,
 ) -> Result<Target, ControlError> {
-    let settings = targets
-        .get(&target)
-        .ok_or_else(|| ControlError::Invalid("Unknown publication target".into()))?;
+    let settings = targets.get(&target).ok_or_else(|| missing_store(&target))?;
     Ok(Target {
         location_id,
         target,
@@ -224,6 +228,15 @@ pub(crate) async fn status(
     Ok(Json(
         publication_status(&store, &target, &path.name, path.id).await?,
     ))
+}
+
+pub(crate) async fn uploads(
+    Path((location, target)): Path<(Uuid, String)>,
+    Extension(identity): Extension<TokenIdentity>,
+    Extension(targets): Extension<PublicationTargets>,
+) -> Result<Json<bool>, ApiError> {
+    require_location(&identity, location)?;
+    Ok(Json(targets.contains_key(&target)))
 }
 
 pub(crate) async fn pending(

@@ -54,8 +54,8 @@ pub const CORE: Component<'static> = Component {
     leading_statements: |_| Vec::new(),
 };
 
-/// Only the standalone host accepts checkout uploads. SQLBuild uses the core component alone here.
-const PUBLICATIONS: Component<'static> = Component {
+/// Hosts accepting checkout uploads register publication requests and approvals alongside core.
+pub const PUBLICATIONS: Component<'static> = Component {
     name: "publications",
     schema: concat!(
         include_str!("publications.sql"),

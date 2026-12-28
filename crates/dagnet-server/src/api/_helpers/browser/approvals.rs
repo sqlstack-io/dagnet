@@ -47,7 +47,9 @@ pub(crate) async fn start(
         return Ok(StatusCode::NOT_FOUND.into_response());
     };
     if !targets.contains_key(&request.target) {
-        return Err(ControlError::Invalid("Unknown publication target".into()).into());
+        return Err(
+            crate::api::_helpers::transport::publications::missing_store(&request.target).into(),
+        );
     }
     if !reserve_authentication_attempt(&store, &context, AuthenticationAttempt::IdentityProvider)
         .await?

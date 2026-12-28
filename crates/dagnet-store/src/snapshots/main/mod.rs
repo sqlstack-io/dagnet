@@ -1,4 +1,5 @@
 pub mod complete_publication;
+pub mod default_source;
 pub mod pending_publication;
 pub mod publication_status;
 pub mod queue_publication;

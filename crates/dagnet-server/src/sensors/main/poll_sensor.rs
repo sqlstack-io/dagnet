@@ -7,11 +7,8 @@ use crate::platform::{
     models::{LocationWorkPoll, LocationWorkScope},
 };
 use crate::sensors::models::{SensorHeartbeat, SensorWork};
-use dagnet_store::store::{
-    errors::ControlError,
-    main::read_records::read_records,
-    models::{ControlStore, Parameter},
-};
+use dagnet_store::snapshots::main::default_source::default_source;
+use dagnet_store::store::{errors::ControlError, models::ControlStore};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -38,9 +35,10 @@ pub async fn poll_sensor(
         return Ok(None);
     };
     let evaluation = record.request_json.evaluation;
-    let rows:Vec<Value>=read_records(store,"SELECT source FROM {prefix}publications WHERE location_id=$1 AND target=$2 AND snapshot_id=$3 AND generation IS NOT NULL AND name='default'",vec![Parameter::Id(location),Parameter::Text(target.into()),Parameter::Id(evaluation.snapshot_id)]).await?;
-    let row = rows.first().ok_or(ControlError::Fenced(None))?;
+    let source = default_source(store, (location, target, evaluation.snapshot_id))
+        .await?
+        .ok_or(ControlError::Fenced(None))?;
     Ok(Some(
-        json!({"evaluation":evaluation,"claim_id":claim_id,"source":row["source"]}),
+        json!({"evaluation":evaluation,"claim_id":claim_id,"source":source}),
     ))
 }

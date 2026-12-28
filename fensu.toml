@@ -866,6 +866,7 @@ paths = [
     "crates/dagnet-server/src/platform/main/maintenance/silent_targets.rs",
     "crates/dagnet-server/src/platform/main/publication/next_remote_generation.rs",
     "crates/dagnet-server/src/platform/main/publication/publish_remote_snapshot.rs",
+    "crates/dagnet-server/src/platform/main/publication/send_snapshot.rs",
     "crates/dagnet-server/src/platform/main/republish/call_remote_republish.rs",
     "crates/dagnet-server/src/platform/main/republish/join_republish.rs",
     "crates/dagnet-server/src/platform/main/republish/joined_republish.rs",
