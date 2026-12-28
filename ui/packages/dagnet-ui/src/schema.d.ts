@@ -666,6 +666,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/publication-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonPublications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/republish": {
         parameters: {
             query?: never;
@@ -3294,6 +3310,23 @@ export interface components {
             providers: components["schemas"]["ProviderRecord"][];
             /** Format: uuid */
             snapshot_id?: string | null;
+        };
+        /** @description A checkout version within its name, or a folder snapshot's generation. */
+        PublicationSummary: {
+            /** Format: int64 */
+            generation: number;
+            git_author?: string | null;
+            git_dirty: boolean;
+            git_revision?: string | null;
+            /** Format: date-time */
+            published_at: string;
+            serving: boolean;
+            /** Format: uuid */
+            snapshot_id: string;
+            snapshot_name?: string | null;
+            /** Format: int64 */
+            upload_bytes?: number | null;
+            version: string;
         };
         /** @description A changed subject, such as `asset:orders`, or `role:analyst` (`role:` for those who can't assign roles). */
         PublishedChange: {
@@ -6089,6 +6122,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProvidersRead"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    listPersonPublications: {
+        parameters: {
+            query?: {
+                /** @description Served snapshot first, then newest publications; defaults to 20, capped at 100 */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationSummary"][];
                 };
             };
             /** @description Session rejected */

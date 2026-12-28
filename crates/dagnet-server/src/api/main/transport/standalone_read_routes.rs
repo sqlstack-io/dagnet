@@ -11,6 +11,10 @@ use std::sync::Arc;
 pub fn standalone_read_routes() -> Router<ControlStore> {
     Router::new()
         .route(
+            "/api/control/locations/{location_id}/targets/{target}/publication-history",
+            get(crate::api::_helpers::transport::asset_reads::publication_history),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/nodes/{node_key}/code",
             get(node_code),
         )

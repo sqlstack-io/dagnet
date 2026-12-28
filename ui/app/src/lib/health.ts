@@ -19,19 +19,15 @@ export type TargetHealth = LocationFacts & {
 	version: string | null;
 };
 
-/** How far back the page looks for the served publication. */
+/** Maximum number of rows, including the served publication. */
 const SNAPSHOTS = 100;
 
 const base = (scope: Scope) => `/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}`;
 
 /** The served version and bounded publication history, not an inventory of store objects. */
 export async function readPublications(scope: Scope) {
-	const [current, snapshots] = await Promise.all([
-		// The smallest read that names the served publication.
-		read<{ snapshot_id?: string | null }>(`${base(scope)}/selection/variables`),
-		read<Wire['PublishedSnapshot_AssetDocument'][]>(`${base(scope)}/snapshots?limit=${SNAPSHOTS}`)
-	]);
-	return { served: snapshots.find((s) => s.snapshot_id === current.snapshot_id) ?? null, count: snapshots.length, limit: SNAPSHOTS };
+	const snapshots = await read<Wire['PublicationSummary'][]>(`${base(scope)}/publication-history?limit=${SNAPSHOTS}`);
+	return { served: snapshots.find((s) => s.serving) ?? null, snapshots };
 }
 
 export async function readTargetHealth(scope: Scope, name: string, now: number): Promise<TargetHealth> {

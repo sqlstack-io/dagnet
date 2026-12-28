@@ -36,6 +36,27 @@ use uuid::Uuid;
 
 type Person = (State<ControlStore>, Extension<AuditContext>);
 
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/publication-history", operation_id = "listPersonPublications",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("limit" = Option<u32>, Query, description = "Served snapshot first, then newest publications; defaults to 20, capped at 100")),
+    responses((status = 200, body = [crate::snapshots::models::PublicationSummary]), (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn publication_history(
+    (State(store), Extension(context)): Person,
+    Extension(default_role): Extension<DefaultRole>,
+    (Path((location_id, target)), Query(options)): (Path<(Uuid, String)>, Query<ReadQuery>),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<Vec<crate::snapshots::models::PublicationSummary>>, ApiError> {
+    crate::snapshots::main::list_person_publications::list_person_publications(
+        &store,
+        (&context, principal),
+        ((location_id, &target), options.limit.unwrap_or(20)),
+        default_role,
+    )
+    .await
+    .map(Json)
+    .map_err(Into::into)
+}
+
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/jobs", operation_id = "listPersonJobs",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
     responses((status = 200, body = [JobRecord<AssetDocument>]), (status = 401, description = "Session rejected"),

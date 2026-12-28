@@ -4,7 +4,7 @@
 	import CopyButton from '@sqlstack/dagnet-ui/copy-button.svelte';
 	import type { ServerSettingsWire } from '@sqlstack/dagnet-ui/settings';
 	import { formatBytes } from '@sqlstack/ui-kit/counts';
-	import { formatStamp } from '@sqlstack/ui-kit/time';
+	import Publications from './publications.svelte';
 	import { readPublications } from '$lib/health';
 	import { readAt } from '$lib/runs';
 	import ConnectionList from '@sqlstack/dagnet-ui/connection-list.svelte';
@@ -30,12 +30,17 @@
 
 <Topbar title="Artifact Store" {publications} />
 
+{#snippet recent(target: string)}
+	{#each place.choices.filter((l) => l.target === target) as location (location.location_id)}
+		<Publications {location} current={location.location_id === place.current?.location_id && location.target === place.current?.target ? publications : undefined} />
+	{/each}
+{/snippet}
+
 {#if !admin}
 	<p class="refused">Only an administrator sees where the server keeps its files.</p>
 {:else if rows.length === 1}
 	{@const s = rows[0].connection}
 	{@const path = s.kind === 's3' ? `s3://${s.bucket}/${s.prefix}` : s.prefix}
-	{@const history = place.current?.target === s.target && !publications.error ? publications.data : undefined}
 	<section class="store">
 		<header>
 			{#if s.kind === 's3'}<CloudIcon size={22} />{:else}<FolderIcon size={22} />{/if}
@@ -50,16 +55,7 @@
 			{#if s.kind === 'file' && s.available_bytes != null}<div><dt>Free on filesystem</dt><dd>{formatBytes(s.available_bytes)}</dd></div>{/if}
 			{#if retention.data !== undefined && !retention.error}<div><dt>Versions kept per target</dt><dd>{retention.data ?? 'Until removed'}</dd></div>{/if}
 		</dl>
-		{#if history}
-			<h3>{place.current?.name} · {s.target}</h3>
-			<dl>
-				{#if history.served}
-					<div><dt>Serving</dt><dd>v{history.served.generation}</dd></div>
-					<div><dt>Published</dt><dd>{formatStamp(history.served.published_at)}</dd></div>
-				{/if}
-				<div><dt>Recent publications{history.count === history.limit ? ` (up to ${history.limit})` : ''}</dt><dd>{history.count}</dd></div>
-			</dl>
-		{/if}
+		{@render recent(s.target)}
 	</section>
 {:else}
 	<ConnectionList all={rows} resource={stores} now={now.value} label="Target" noun="artifact store" searchPlaceholder="Search targets">
@@ -75,17 +71,17 @@
 		{#snippet facts(s)}
 			<KeyValues rows={sourceRows(s)} />
 			{#if s.problem}<KeyValues rows={[{ label: 'Problem', value: s.problem, tone: 'var(--sb-error)' }]} />{/if}
+			{@render recent(s.target)}
 		{/snippet}
 	</ConnectionList>
 {/if}
 
 <style>
-	.store { margin: 24px; max-width: 960px; border: 1px solid var(--panel-border); border-radius: var(--radius); box-shadow: var(--panel-shadow); background: var(--card); font-size: 13px; }
+	.store { margin: 24px; overflow: auto; border: 1px solid var(--panel-border); border-radius: var(--radius); box-shadow: var(--panel-shadow); background: var(--card); font-size: 13px; }
 	header, .path { display: flex; align-items: center; gap: 12px; padding: 18px 20px; }
 	header, dt { color: var(--muted-foreground); font-size: 12px; }
 	header div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-	h2, h3 { color: var(--foreground); font-size: 15px; font-weight: 600; }
-	h3 { border-top: 1px solid var(--border); padding: 16px 20px 0; font-size: 13px; }
+	h2 { color: var(--foreground); font-size: 15px; font-weight: 600; }
 	.path { margin: 0 20px; padding: 10px 12px; background: var(--sb-hover); border-radius: var(--radius); }
 	code { overflow-wrap: anywhere; flex: 1; min-width: 0; }
 	p[role='alert'] { padding: 12px 20px 0; color: var(--sb-error); overflow-wrap: anywhere; }
