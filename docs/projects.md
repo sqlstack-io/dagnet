@@ -82,6 +82,20 @@ confirmation and `snapshot.publish` permission. Check the location and target
 before approving. A pipeline uses a publisher key in `DAGNET_API_KEY` instead.
 Give it the server URL separately from the project and never pass the key as a flag.
 
+## Try a job without changing the schedule
+
+If the target allows named snapshots, publish your checkout under a name such
+as `review`. Schedules and sensors continue to use `default`.
+
+```bash
+dgn publish --location-id "$DAGNET_LOCATION_ID" --target local --snapshot review
+```
+
+Open **Locations**, choose the location and check **Last compile** under
+**Snapshots**. Select `review` in the snapshot menu and check the name and
+version in the top bar before running a job from **Jobs**. To try part of a
+job group, open a member job. The whole group runs only on `default`.
+
 ## Inspect a scheduled check
 
 Set `RUN_ID` to the `run_id` from `dgn runs`. Read the run before interpreting

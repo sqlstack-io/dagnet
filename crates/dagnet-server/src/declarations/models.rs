@@ -6,6 +6,31 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 use uuid::Uuid;
+
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct NamedNode {
+    pub code: Option<NodeCode>,
+    pub runs: Vec<crate::runs::models::NodeRunRecord>,
+}
+
+/// Only definitions and results of the chosen name. No schedule or sensor state is active here.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct NamedProject {
+    pub snapshot_id: Uuid,
+    pub vocabulary: crate::scheduler::models::AssetVocabulary,
+    pub nodes: Vec<crate::scheduler::models::AssetNode>,
+    pub states: BTreeMap<String, crate::scheduler::models::AssetNodeState>,
+    pub providers: Vec<ProviderRecord>,
+    pub jobs: Vec<
+        JobDetailRecord<
+            crate::scheduler::models::AssetDocument,
+            Vec<crate::scheduler::models::AssetDocument>,
+        >,
+    >,
+    pub schedules: BTreeMap<String, TriggerDefinition>,
+    pub sensors: BTreeMap<String, crate::sensors::models::AssetSensor>,
+}
+
 /// Selections have already been resolved by the code location against the compiled snapshot.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

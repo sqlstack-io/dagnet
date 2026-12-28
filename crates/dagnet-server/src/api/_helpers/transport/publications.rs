@@ -2,7 +2,7 @@
 use crate::api::main::machine::require_location::require_location;
 use crate::api::main::transport::_private_cache_control::private_cache_control;
 use crate::api::models::{
-    BundlePath, CompilePath, PublicationApproval, PublicationGrant, PublicationPath,
+    BundlePath, CompilePath, PublicationApproval, PublicationGrant, PublicationPath, Publisher,
 };
 use crate::api::types::PublicationTargets;
 use crate::declarations::{
@@ -73,6 +73,7 @@ pub(crate) async fn authorize(
 ) -> Result<Response, ApiError> {
     let grant = request.extensions().get::<PublicationGrant>();
     let location_id = resolve_location(&store, &path.location_id).await?;
+    let mut publisher = Publisher(None);
     let allowed = if let Some(secret) = crate::api::main::transport::_single_header::single_header(
         request.headers(),
         "authorization",
@@ -94,11 +95,11 @@ pub(crate) async fn authorize(
             false
         }
     } else if crate::api::main::browser::_session_header::session_header(request.headers()) {
-        path.name != DEFAULT
-            && request
-                .extensions()
-                .get::<dagnet_auth::credentials::models::SessionIdentity>()
-                .is_some()
+        publisher.0 = request
+            .extensions()
+            .get::<dagnet_auth::credentials::models::SessionIdentity>()
+            .map(|identity| identity.principal_id);
+        path.name != DEFAULT && publisher.0.is_some()
     } else if request
         .headers()
         .contains_key(axum::http::header::AUTHORIZATION)
@@ -115,6 +116,7 @@ pub(crate) async fn authorize(
             && let ServiceKeyCheck::Accepted(identity) =
                 check_key(&store, key, now, Some((location_id, &path.target))).await?
         {
+            publisher.0 = Some(identity.principal_id);
             drop(record_service_key_use(&store, identity, now).await);
             true
         } else {
@@ -132,6 +134,7 @@ pub(crate) async fn authorize(
     }
     let target = scope(&targets, location_id, path.target)?;
     target.key(&path.name)?;
+    request.extensions_mut().insert(publisher);
     request.extensions_mut().insert(target);
     let mut response = next.run(request).await;
     private_cache_control(&mut response);
@@ -179,7 +182,7 @@ pub(crate) async fn bundle(
 
 pub(crate) async fn submit(
     (State(store), Path(path)): (State<ControlStore>, Path<PublicationPath>),
-    Extension(target): Extension<Target>,
+    (Extension(target), Extension(publisher)): (Extension<Target>, Extension<Publisher>),
     (Extension(targets), approval): (
         Extension<PublicationTargets>,
         Option<Extension<PublicationApproval>>,
@@ -208,7 +211,7 @@ pub(crate) async fn submit(
         ControlError::Invalid("Upload the snapshot bundle before requesting compilation".into())
     })?;
     Ok(Json(
-        queue_publication(&store, (&target, &path.name), &source, flow).await?,
+        queue_publication(&store, (&target, &path.name), &source, (flow, publisher.0)).await?,
     ))
 }
 

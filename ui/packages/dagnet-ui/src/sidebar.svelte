@@ -52,7 +52,7 @@
 	}
 </script>
 
-<aside class="app-sidebar bg-sidebar flex h-full w-56 shrink-0 flex-col border-r border-[var(--sidebar-border)] px-3 py-4">
+<aside class="app-sidebar bg-sidebar flex h-full w-56 has-[.sizer]:w-max has-[.sizer]:min-w-56 has-[.sizer]:max-w-72 shrink-0 flex-col border-r border-[var(--sidebar-border)] px-3 py-4">
 	{@render header()}
 
 	{#if inSettings}

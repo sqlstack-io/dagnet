@@ -24,13 +24,15 @@
 		<a href={to('/triggers')} class="back">← Schedules and sensors</a>
 		{#if t}
 			<span class="name">{t.name}</span>
-			<span class="faint" title={triggerKindHelp[t.kind]}>{t.state === 'running' ? 'On' : 'Paused'} · {triggerKindLabel[t.kind]} · {t.cadence}</span>
+			<span class="faint" title={triggerKindHelp[t.kind]}>{t.inactive ? 'Not active on this snapshot' : t.state === 'running' ? 'On' : 'Paused'} · {triggerKindLabel[t.kind]} · {t.cadence}</span>
 		{/if}
 	</div>
 	{#if res.error}
 		<div class="msg err">Couldn't load this: {res.error}</div>
 	{:else if res.data === null}
 		<div class="msg">No schedule or sensor <code>{id}</code> in {place.current?.name}.</div>
+	{:else if t?.inactive}
+		<div class="msg">{t.description} {#if t.jobKey}Job: <a href={to(`/jobs/${t.jobKey}`)}>{t.jobKey}</a>.{/if} Only default runs schedules and sensors.</div>
 	{:else if t}
 		<TriggerDetail trigger={t} full={t} loading={false} now={now.value} {to} kindHelp={triggerKindHelp[t.kind]} kindLabel={triggerKindLabel[t.kind]}>
 			{#snippet sensor(trigger)}

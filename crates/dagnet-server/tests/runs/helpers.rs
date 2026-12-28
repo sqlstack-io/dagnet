@@ -1079,8 +1079,9 @@ pub(crate) async fn shown_asset_run(
             (transaction, _) = query(
                 transaction,
                 "INSERT INTO {prefix}publications(snapshot_id,location_id,target,name,source,requested_at,completed_at,generation) \
-                 VALUES($1,$2,'local','nightly','{}',$3,$3,$4)",
-                vec![Parameter::Id(snapshot_id), Parameter::Id(location_id), Parameter::Time(now), Parameter::Integer(generation)],
+                 VALUES($1,$2,'local','nightly',$5,$3,$3,$4)",
+                vec![Parameter::Id(snapshot_id), Parameter::Id(location_id), Parameter::Time(now), Parameter::Integer(generation),
+                    Parameter::Json(if generation == 1 { serde_json::json!({}) } else { serde_json::json!({"branch":"reports", "commit":"cafe1234", "dirty":true}) })],
             )
             .await?;
         }

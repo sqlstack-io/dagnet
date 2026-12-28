@@ -17,7 +17,7 @@
 
 	type FactRow = { label: string; value?: string; title?: string; help?: string; tone?: string; mono?: boolean; content?: Snippet };
 
-	let { id, location, problems, history, back = { href: '/locations', label: 'Locations' }, notRunning = 'no runs can start', now, to, verdictOf, targetLabel, targetDetail, deployedWith, reloadHelp, problemsHelp, extraFacts, actions, alerts, detailsNote, problemList }: {
+	let { id, location, problems, history, back = { href: '/locations', label: 'Locations' }, notRunning = 'no runs can start', now, to, verdictOf, targetLabel, targetDetail, deployedWith, reloadHelp, problemsHelp, extraFacts, actions, alerts, detailsNote, snapshots, problemList }: {
 		id: string;
 		/** `null` once the server says there is no such location. */
 		location: Resource<L | null>;
@@ -49,6 +49,7 @@
 		alerts?: Snippet<[L]>;
 		/** A fact worth showing without opening Details, after the word itself. */
 		detailsNote?: Snippet<[L]>;
+		snapshots?: Snippet;
 		problemList: Snippet<[P[], string]>;
 	} = $props();
 
@@ -193,6 +194,7 @@
 		</header>
 
 		<PageBody padding="24px">
+			{@render snapshots?.()}
 			<div id="problems">
 				<Panel
 					title="Problems"

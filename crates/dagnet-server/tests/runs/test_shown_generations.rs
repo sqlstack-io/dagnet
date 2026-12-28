@@ -27,6 +27,9 @@ fn given_an_asset_run_on_a_named_snapshot_when_it_is_listed_then_it_shows_the_ge
                 let store = &test_store.store;
                 migrate_store(store).await.expect("migrate");
                 let shown = shown_asset_run(store, test_case.queued_on).await;
+                assert_eq!(shown.git_branch.as_deref(), Some("reports"));
+                assert_eq!(shown.git_revision.as_deref(), Some("cafe1234"));
+                assert_eq!(shown.git_dirty, Some(true));
                 assert_eq!(
                     (
                         shown.snapshot_name.as_deref(),

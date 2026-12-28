@@ -651,6 +651,8 @@ pub struct AssetRunRecord {
     /// The name the run's snapshot was published under, such as `default` or a branch's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snapshot_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_branch: Option<String>,
     /// The generation of that name the run builds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name_generation: Option<i64>,
@@ -828,4 +830,21 @@ pub enum AssetLocationState {
     Healthy,
     /// The agent that publishes and evaluates sensors stopped checking in; the server still runs scheduled jobs.
     NotCheckingIn,
+}
+
+/// The immutable checkout a run used, even after a newer publish of its name.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RunPublication {
+    pub snapshot_id: Uuid,
+    pub name: String,
+    pub generation: i64,
+    pub source: RunSource,
+}
+
+/// Historical runs can lack checkout metadata.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RunSource {
+    pub branch: Option<String>,
+    pub commit: Option<String>,
+    pub dirty: Option<bool>,
 }

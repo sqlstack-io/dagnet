@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 use crate::runs::types::RunHost;
-use crate::scheduler::models::{AssetRunHost, AssetRunRecord};
+use crate::scheduler::models::{AssetRunHost, AssetRunRecord, RunPublication};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -54,14 +54,17 @@ pub(crate) async fn with_generations(
         .collect();
     let (transaction, published) = publications(transaction, &snapshots).await?;
     for run in &mut runs {
-        if let Some((name, generation)) = published.get(&run.snapshot_id) {
-            run.snapshot_name = Some(name.clone());
-            run.name_generation = Some(*generation);
+        if let Some(publication) = published.get(&run.snapshot_id) {
+            run.snapshot_name = Some(publication.name.clone());
+            run.name_generation = Some(publication.generation);
+            run.git_branch = publication.source.branch.clone();
+            run.git_revision = publication.source.commit.clone();
+            run.git_dirty = publication.source.dirty;
         }
         run.queued_generation = queued_on
             .get(&run.run_id)
             .and_then(|snapshot_id| published.get(snapshot_id))
-            .map(|(_, generation)| *generation);
+            .map(|publication| publication.generation);
     }
     Ok((transaction, runs))
 }
@@ -70,28 +73,18 @@ pub(crate) async fn with_generations(
 async fn publications(
     transaction: ControlTransaction,
     snapshots: &BTreeSet<Uuid>,
-) -> Result<(ControlTransaction, BTreeMap<Uuid, (String, i64)>), ControlError> {
-    let (transaction, rows) = query(
-        transaction,
-        &format!(
-            "SELECT snapshot_id, name, generation FROM {{prefix}}publications \
+) -> Result<(ControlTransaction, BTreeMap<Uuid, RunPublication>), ControlError> {
+    let (transaction, rows) =
+        dagnet_store::store::main::query_records::query_records::<RunPublication>(
+            transaction,
+            &format!(
+                "SELECT snapshot_id, name, generation, source FROM {{prefix}}publications \
              WHERE generation IS NOT NULL AND snapshot_id IN ({})",
-            Parameter::placeholders(1..=snapshots.len())
-        ),
-        snapshots.iter().map(|id| Parameter::Id(*id)).collect(),
-    )
-    .await?;
-    let mut published: BTreeMap<Uuid, (String, i64)> = BTreeMap::new();
-    for row in rows {
-        let snapshot_id: Uuid = serde_json::from_value(row["snapshot_id"].clone())
-            .map_err(|error| ControlError::Invalid(error.to_string()))?;
-        published.insert(
-            snapshot_id,
-            (
-                row["name"].as_str().unwrap_or_default().to_owned(),
-                row["generation"].as_i64().unwrap_or_default(),
+                Parameter::placeholders(1..=snapshots.len())
             ),
-        );
-    }
+            snapshots.iter().map(|id| Parameter::Id(*id)).collect(),
+        )
+        .await?;
+    let published: BTreeMap<_, _> = rows.into_iter().map(|row| (row.snapshot_id, row)).collect();
     Ok((transaction, published))
 }

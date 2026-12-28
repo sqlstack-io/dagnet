@@ -9,8 +9,7 @@ use crate::runs::types::RunHost;
 use dagnet_auth::access::types::{AccessAction, AmbientGrant};
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::main::query_records::query_records;
-use dagnet_store::store::models::{ControlStore, Parameter};
+use dagnet_store::store::models::ControlStore;
 
 /// The runs that built one node in this target, newest first, at most `limit` (capped at 1000); a key no run built returns an empty list.
 pub async fn read_person_node_runs<H: RunHost, A: AccessAction + Send + Sync>(
@@ -27,13 +26,13 @@ where
         (credentials, default_role),
         (location_id, target),
         |transaction, _| async move {
-            let sql = format!("SELECT r.run_id, r.job_key, r.queued_at, n.status, n.started_at, n.ended_at, n.rows_affected, n.table_rows, \
-                 n.error_code, n.skipped_because_of FROM {{prefix}}run_nodes n JOIN {{prefix}}runs r ON r.run_id=n.run_id \
-                 WHERE r.location_id=$1 AND r.target=$2 AND n.node_key=$3 AND n.kind IN ({kinds}) \
-                 ORDER BY r.queued_at DESC, r.run_id DESC LIMIT $4", kinds = H::LISTED_NODE_KINDS);
-            query_records(transaction, &sql,
-                vec![Parameter::Id(location_id), Parameter::Text(target.into()), Parameter::Text(node_key.into()),
-                    Parameter::Integer(i64::from(limit.min(1000)))]).await
+            crate::runs::main::person::node_runs::node_runs::<H>(
+                transaction,
+                (location_id, target, node_key),
+                limit,
+                H::DEFAULT_SNAPSHOT_NAME,
+            )
+            .await
         },
     )
     .await

@@ -15,6 +15,10 @@ export type RunWire = {
 	target: string;
 	snapshot_id: string;
 	snapshot_generation?: number | null;
+	snapshot_name?: string | null;
+	name_generation?: number | null;
+	git_branch?: string | null;
+	git_dirty?: boolean | null;
 	git_revision?: string | null;
 	job_key?: string | null;
 	kind: RunKind;
@@ -128,7 +132,10 @@ export function toRun(wire: RunWire, locationId: string, childRunCount: number):
 		locationId,
 		target: wire.target,
 		snapshotId: wire.snapshot_id,
-		snapshotGeneration: wire.snapshot_generation ?? null,
+		snapshotName: wire.snapshot_name,
+		snapshotGeneration: wire.name_generation ?? wire.snapshot_generation ?? null,
+		gitBranch: wire.git_branch,
+		gitDirty: wire.git_dirty,
 		gitRevision: wire.git_revision ?? null,
 		queuedAt: wire.queued_at,
 		launchedAt: wire.launched_at ?? null,
@@ -214,6 +221,7 @@ export function runMatches(run: Run, query: RunRowQuery): boolean {
 	if (ids && !ids.some((id) => run.id.toLowerCase().startsWith(id))) return false;
 	const jobs = lower(f.jobKeys);
 	if (jobs && !jobs.includes((run.jobKey ?? '').toLowerCase())) return false;
+	if (f.snapshotNames?.length && !f.snapshotNames.includes(run.snapshotName ?? 'default')) return false;
 	const trigger = (run.triggerName ?? '').toLowerCase();
 	const schedules = lower(f.schedules);
 	if (schedules && !(run.origin === 'schedule' && schedules.includes(trigger))) return false;

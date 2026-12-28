@@ -1,4 +1,5 @@
 import { person } from '$lib/person.svelte';
+import type { components } from '@sqlstack/dagnet-ui/schema';
 
 /** Where this browser remembers the location the person last chose. */
 const KEY = 'dgn-location';
@@ -17,7 +18,11 @@ class Place {
 		return [...(person.bootstrap?.access.actions ?? []), ...(this.current?.actions ?? [])].includes(action as never);
 	}
 
-	choose(locationId: string) {
+	/** Never restore a branch view on a new visit or carry it to another location. */
+	snapshot = $state.raw<components['schemas']['SnapshotChoice'] | null>(null);
+
+	choose(locationId: string, snapshot: typeof this.snapshot = null) {
+		this.snapshot = snapshot;
 		this.#chosen = locationId;
 		localStorage.setItem(KEY, locationId);
 	}

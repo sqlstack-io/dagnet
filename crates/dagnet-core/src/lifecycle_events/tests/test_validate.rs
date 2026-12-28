@@ -3,6 +3,55 @@ use crate::lifecycle_events::tests::helpers::{event, int, skipped, text};
 use crate::lifecycle_events::tests::test_types::ValidateTestCase;
 
 #[test]
+fn given_failure_events_when_validating_then_failure_details_are_optional() {
+    let test_cases = [
+        ValidateTestCase {
+            description: "failed resource attempt",
+            event: event(
+                "resource_attempt_failed",
+                vec![("error_message", text("Invalid order date"))],
+            ),
+            expected_result: Ok(()),
+        },
+        ValidateTestCase {
+            description: "failed statement",
+            event: event(
+                "statement_failed",
+                vec![("error_message", text("Invalid order date"))],
+            ),
+            expected_result: Ok(()),
+        },
+        ValidateTestCase {
+            description: "failed invocation",
+            event: event(
+                "invocation_failed",
+                vec![
+                    ("error_message", text("Invalid order date")),
+                    ("failed_count", int(2)),
+                    ("failed_resource", text("model:orders")),
+                ],
+            ),
+            expected_result: Ok(()),
+        },
+    ];
+    for test_case in test_cases {
+        assert_eq!(
+            validate_known_event(&test_case.event),
+            test_case.expected_result.map_err(str::to_owned),
+            "{}",
+            test_case.description
+        );
+        let legacy = event(&test_case.event.event_type, Vec::new());
+        assert_eq!(
+            validate_known_event(&legacy),
+            test_case.expected_result.map_err(str::to_owned),
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
 fn given_lifecycle_event_when_validating_then_first_contract_violation_is_reported() {
     let test_cases = [
         ValidateTestCase {
