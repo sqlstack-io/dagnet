@@ -70,6 +70,15 @@ def test_given_a_new_store_when_serving_then_health_answers_and_shutdown_drains(
             client: PublicationClient = PublicationClient(
                 f"http://{address}", bearer, location, "dev"
             )
+            assert json.loads(client.request(["uploads"])) is True
+            other: PublicationClient = PublicationClient(
+                f"http://{address}", bearer, location, "orders"
+            )
+            assert json.loads(other.request(["uploads"])) is False
+            with pytest.raises(
+                ValueError, match=r"artifact_store under \[targets.orders\]"
+            ):
+                other.request(["pending"])
             assert json.loads(client.request(["pending"])) is None
             with pytest.raises(ValueError, match="403|Publishing default"):
                 client.request(["default", "bundles", "a" * 64, "6"])

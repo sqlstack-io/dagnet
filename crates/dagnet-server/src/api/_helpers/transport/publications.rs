@@ -145,7 +145,7 @@ fn scope(
 ) -> Result<Target, ControlError> {
     let settings = targets
         .get(&target)
-        .ok_or_else(|| ControlError::Invalid("Unknown publication target".into()))?;
+        .ok_or_else(|| crate::api::main::transport::missing_store::missing_store(&target))?;
     Ok(Target {
         location_id,
         target,
@@ -224,6 +224,15 @@ pub(crate) async fn status(
     Ok(Json(
         publication_status(&store, &target, &path.name, path.id).await?,
     ))
+}
+
+pub(crate) async fn uploads(
+    Path((location, target)): Path<(Uuid, String)>,
+    Extension(identity): Extension<TokenIdentity>,
+    Extension(targets): Extension<PublicationTargets>,
+) -> Result<Json<bool>, ApiError> {
+    require_location(&identity, location)?;
+    Ok(Json(targets.contains_key(&target)))
 }
 
 pub(crate) async fn pending(
