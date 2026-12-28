@@ -131,6 +131,7 @@
 							<FittingItems items={jobTriggers} label="schedules and sensors">
 								{#snippet item(t)}
 									<span class="trigger">
+					{#if t.inactive}<span class="muted">Not active here</span>{:else}
 										<span title={canToggle ? (t.state === 'running' ? `Pause ${t.name}: it stops starting runs` : `Turn ${t.name} on`) : refusal}>
 											<button
 												class="sb-toggle"
@@ -144,6 +145,7 @@
 												aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"
 											></button>
 										</span>
+					{/if}
 										<a class:muted={t.state === 'paused'} class="one-line" href={to(`/triggers/${t.id}`)} title="{t.name} · {t.cadence}">{t.name}</a>
 									</span>
 								{/snippet}

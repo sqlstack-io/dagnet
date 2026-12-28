@@ -25,18 +25,18 @@ export type RecentSelection = Selection & { count: number | null };
 
 // ---- vocabulary: one read per location and snapshot, shared ----
 
-type Held = { snapshotId: string | null; data: Promise<SelectionVocabulary> };
+type Held = { publicationId?: string | null; snapshotId: string | null; data: Promise<SelectionVocabulary> };
 const vocabularies = new Map<string, Held>();
 
 /** The location's vocabulary; read again only when `snapshotId` names a newer snapshot than the one held. */
 export function vocabularyFor(host: SelectionHost, scope: Scope, snapshotId: string | null): Promise<SelectionVocabulary> {
 	const held = vocabularies.get(scope.locationId);
-	if (held && (snapshotId === null || held.snapshotId === null || held.snapshotId === snapshotId)) return held.data;
-	const entry: Held = { snapshotId, data: host.selectionVocabulary(scope) };
+	if (held && held.publicationId === scope.publicationId && (snapshotId === null || held.snapshotId === null || held.snapshotId === snapshotId)) return held.data;
+	const entry: Held = { publicationId: scope.publicationId, snapshotId, data: host.selectionVocabulary(scope) };
 	vocabularies.set(scope.locationId, entry);
 	entry.data.then(
 		(v) => (entry.snapshotId = v.snapshotId),
-		() => vocabularies.delete(scope.locationId)
+		() => vocabularies.get(scope.locationId) === entry && vocabularies.delete(scope.locationId)
 	);
 	return entry.data;
 }

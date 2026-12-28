@@ -44,6 +44,7 @@
 	/** Live updates dropped while the server is up: the page may be behind, so the bar offers to read it again. */
 	const dropped = $derived(!serverState && (state === 'reconnecting' || state === 'offline') ? {} : null);
 	const deployed = $derived.by(() => {
+		if (place.snapshot) return { text: `${place.snapshot.name} v${place.snapshot.generation}`, title: place.snapshot.snapshot_id ?? '' };
 		const data = (publications ?? history).data;
 		if (!place.scope || !data) return null;
 		const s = data.served;

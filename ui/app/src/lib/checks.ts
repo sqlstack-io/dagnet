@@ -2,6 +2,8 @@
 import type { components } from '@sqlstack/dagnet-ui/schema';
 import type { CheckEvaluation, CheckOutcome, CheckRow } from '@sqlstack/dagnet-ui/checks';
 import { read } from '$lib/runs';
+import { place } from '$lib/place.svelte';
+import { namedNode, namedProject } from '$lib/snapshots';
 
 type Wire = components['schemas'];
 type Scope = { locationId: string; target: string };
@@ -39,7 +41,8 @@ function evaluation(wire: Wire['DecidedNode']): CheckEvaluation {
 
 /** Every check of the current snapshot with its newest result, by name; a check that never ran has none. */
 export async function listChecks(scope: Scope): Promise<AssetCheck[]> {
-	const [nodes, latest] = await Promise.all([
+	const project = place.snapshot ? await namedProject(scope, place.snapshot.name) : null;
+	const [nodes, latest] = project ? [project.nodes, Object.entries(project.states).map(([node_key, state]): Wire['DecidedNode'] => ({ node_key, ...state }))] as const : await Promise.all([
 		read<Wire['AssetNode'][]>(`${base(scope)}/nodes`),
 		read<Wire['DecidedNode'][]>(`${base(scope)}/checks`)
 	]);
@@ -67,7 +70,9 @@ export async function listChecks(scope: Scope): Promise<AssetCheck[]> {
 export async function readCheck(scope: Scope, key: string): Promise<{ check: AssetCheck; results: CheckEvaluation[] } | null> {
 	const [checks, history] = await Promise.all([
 		listChecks(scope),
-		read<Wire['DecidedNode'][]>(`${base(scope)}/checks/${encodeURIComponent(key)}?limit=50`)
+		place.snapshot ? namedNode(scope, place.snapshot.name, key).then(({ runs }) => runs
+			.filter((r) => r.status === 'success' || r.status === 'failed')
+			.map((r) => ({ ...r, node_key: key }))) : read<Wire['DecidedNode'][]>(`${base(scope)}/checks/${encodeURIComponent(key)}?limit=50`)
 	]);
 	const check = checks.find((c) => c.id === key);
 	if (!check) return null;

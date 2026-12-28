@@ -3,7 +3,7 @@
 import type { selectorSuggestions, SelectorIcons } from '../selector-suggest';
 import type { SelectionEvaluation, SelectionVocabulary } from './types';
 
-export type SelectionScope = { locationId: string; target?: string };
+export type SelectionScope = { locationId: string; target?: string; publicationId?: string | null };
 
 export type SelectionHost = {
 	/** The page's address now; read inside effects, so a reactive getter. */

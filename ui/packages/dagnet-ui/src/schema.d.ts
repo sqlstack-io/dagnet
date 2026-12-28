@@ -1098,6 +1098,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/snapshot-names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSnapshotNames"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/snapshot-names/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readNamedProject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/snapshot-names/{name}/nodes/{node_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readNamedNode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/locations/{location_id}/targets/{target}/snapshot-names/{name}/selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["evaluateNamedSelection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/snapshots": {
         parameters: {
             query?: never;
@@ -1669,6 +1733,7 @@ export interface components {
             canceller_name?: string | null;
             /** Format: date-time */
             ended_at?: string | null;
+            git_branch?: string | null;
             git_dirty?: boolean | null;
             git_revision?: string | null;
             job_key?: string | null;
@@ -1734,6 +1799,27 @@ export interface components {
             trigger_name?: string | null;
             waiting_for?: components["schemas"]["NodeWait"][];
             worker_stop?: null | components["schemas"]["WorkerStop"];
+        };
+        /** @description A sensor: the function the location runs, and the condition that wakes it. */
+        AssetSensor: {
+            code_hash: string;
+            declared_at?: null | components["schemas"]["DeclaredAt"];
+            default_status?: components["schemas"]["TriggerStatus"];
+            description: string;
+            /** @description The decorated function's name, such as `orders_failed`. */
+            function: string;
+            /** Format: int32 */
+            minimum_interval_seconds: number;
+            on_resume?: null | components["schemas"]["SensorResume"];
+            /** @description The targets the declaration is limited to; empty for every target. */
+            targets?: string[];
+            /**
+             * Format: int32
+             * @description How long one call of the function may take before its tick fails.
+             */
+            timeout_seconds: number;
+            /** @description `None` polls every `minimum_interval_seconds`. */
+            when?: unknown;
         };
         /** @description The values asset selectors take in one snapshot, with how many nodes each selects. */
         AssetVocabulary: {
@@ -2122,6 +2208,7 @@ export interface components {
                 canceller_name?: string | null;
                 /** Format: date-time */
                 ended_at?: string | null;
+                git_branch?: string | null;
                 git_dirty?: boolean | null;
                 git_revision?: string | null;
                 job_key?: string | null;
@@ -2492,6 +2579,27 @@ export interface components {
         };
         MutationResponse: {
             applied: boolean;
+        };
+        NamedNode: {
+            code?: null | components["schemas"]["NodeCode"];
+            runs: components["schemas"]["NodeRunRecord"][];
+        };
+        /** @description Only definitions and results of the chosen name. No schedule or sensor state is active here. */
+        NamedProject: {
+            jobs: components["schemas"]["JobDetailRecord_AssetDocument_Vec_AssetDocument"][];
+            nodes: components["schemas"]["AssetNode"][];
+            schedules: {
+                [key: string]: components["schemas"]["TriggerDefinition"];
+            };
+            sensors: {
+                [key: string]: components["schemas"]["AssetSensor"];
+            };
+            /** Format: uuid */
+            snapshot_id: string;
+            states: {
+                [key: string]: components["schemas"]["AssetNodeState"];
+            };
+            vocabulary: components["schemas"]["AssetVocabulary"];
         };
         /** @description A service account to add: its name, what uses it, and its built-in role everywhere. */
         NewServiceAccount: {
@@ -3320,6 +3428,7 @@ export interface components {
             git_revision?: string | null;
             /** Format: date-time */
             published_at: string;
+            published_by?: string | null;
             serving: boolean;
             /** Format: uuid */
             snapshot_id: string;
@@ -3570,6 +3679,7 @@ export interface components {
                 canceller_name?: string | null;
                 /** Format: date-time */
                 ended_at?: string | null;
+                git_branch?: string | null;
                 git_dirty?: boolean | null;
                 git_revision?: string | null;
                 job_key?: string | null;
@@ -3742,6 +3852,18 @@ export interface components {
         RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "supervisor_stopped" | "launch_rejected" | "launch_failed" | "launcher_unavailable" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "release_mismatch" | "other";
         /** @enum {string} */
         RunStatus: "queued" | "launched" | "running" | "unresponsive" | "success" | "warn" | "failed" | "cancelled" | "skipped" | "blocked";
+        Schedule: {
+            expression: string;
+            /** @enum {string} */
+            kind: "cron";
+            timezone: string;
+        } | {
+            /** @enum {string} */
+            kind: "calendar";
+            /** Format: date-time */
+            refresh_at: string;
+            times: string[];
+        };
         /** @description Durable security facts with an exclusive storage-order cursor. */
         SecurityAuditEvent: {
             action: string;
@@ -4084,6 +4206,26 @@ export interface components {
             /** Format: uuid */
             trigger_id: string;
         };
+        /** @description The runnable version stays put when a newer checkout fails to compile. */
+        SnapshotChoice: {
+            branch?: string | null;
+            commit?: string | null;
+            dirty: boolean;
+            environment_hash: string;
+            /** Format: int64 */
+            generation?: number | null;
+            last_error?: string | null;
+            name: string;
+            /** Format: date-time */
+            published_at: string;
+            published_by?: string | null;
+            /** Format: uuid */
+            snapshot_id?: string | null;
+        };
+        SnapshotNames: {
+            allow_named_snapshots: boolean;
+            snapshots: components["schemas"]["SnapshotChoice"][];
+        };
         /** @description Immutable publication metadata. Generations increase independently per location and target. */
         SnapshotRecord: {
             /** Format: int64 */
@@ -4204,6 +4346,17 @@ export interface components {
         TriggerChoiceNeededBody: {
             error: string;
             sensors: components["schemas"]["SensorChoiceNeeded"][];
+        };
+        TriggerDefinition: {
+            declared_at?: null | components["schemas"]["DeclaredAt"];
+            default_status?: components["schemas"]["TriggerStatus"];
+            description: string;
+            job_key: string;
+            schedule: components["schemas"]["Schedule"];
+            /** Format: date-time */
+            starts_at?: string | null;
+            /** @description The targets the declaration is limited to; empty for every target. */
+            targets?: string[];
         };
         /** @description A published trigger and its state. */
         TriggerRecord_AssetDocument: {
@@ -7531,6 +7684,170 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listSnapshotNames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnapshotNames"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readNamedProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamedProject"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    readNamedNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                name: string;
+                node_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamedNode"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description No such node in this snapshot */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    evaluateNamedSelection: {
+        parameters: {
+            query?: {
+                select?: string;
+                exclude?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelectionEvaluation"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
             };
         };
     };

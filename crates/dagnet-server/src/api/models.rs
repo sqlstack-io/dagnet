@@ -815,6 +815,9 @@ pub struct PublicationGrant {
     pub scheduled: bool,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Publisher(pub Option<Uuid>);
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PublicationSettings {
@@ -827,6 +830,14 @@ pub struct PublicationSettings {
 pub struct PublicationStore {
     pub objects: crate::run_output::models::OutputStore,
     pub allow_named_snapshots: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct NamedNodePath {
+    pub location_id: Uuid,
+    pub target: String,
+    pub name: String,
+    pub node_key: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -902,6 +913,10 @@ pub(crate) struct PublicationApproval {
         crate::api::_helpers::transport::asset_reads::node_code,
         crate::api::_helpers::transport::asset_reads::publication_history,
         crate::api::_helpers::transport::asset_reads::snapshots,
+        crate::api::_helpers::transport::asset_reads::snapshot_names,
+        crate::api::_helpers::transport::asset_reads::named_project,
+        crate::api::_helpers::transport::asset_reads::named_node,
+        crate::api::_helpers::transport::asset_reads::named_selection,
         crate::api::_helpers::transport::asset_reads::snapshot_document,
         crate::api::_helpers::transport::asset_reads::triggers,
         crate::api::_helpers::transport::asset_reads::sensor_state,

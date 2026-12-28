@@ -40,6 +40,7 @@
 	import { appPath, health, healthReads, PRODUCT, to } from '$lib/app';
 	import { person } from '$lib/person.svelte';
 	import { place } from '$lib/place.svelte';
+	import { listNames } from '$lib/snapshots';
 
 	let { children } = $props();
 
@@ -50,6 +51,14 @@
 
 	// What every page's graphs and selection bar read of the app.
 	const now = useNow();
+	const names = createResource(listNames, ['snapshot'], { everyMs: 30_000 });
+	const snapshot = $derived(place.snapshot);
+	$effect(() => {
+		if (person.signedOut) place.snapshot = null;
+		if (!snapshot || !names.data) return;
+		const active = names.data.snapshots.find(s => s.name === snapshot.name && s.generation != null);
+		if (active?.snapshot_id !== snapshot.snapshot_id) place.snapshot = active ?? null;
+	});
 	setGraphHost({
 		get now() {
 			return now.value;
@@ -135,7 +144,9 @@
 					{#snippet header()}
 						<ProductMark product={PRODUCT} logo={{ light: logoForLight, dark: logoForDark }} version={toolVersion} />
 						{#if place.current}
-							<ScopeSwitcher current={scopeOf(place.current)} choices={place.choices.map(scopeOf)} onchoose={(id) => place.choose(id)} />
+							<ScopeSwitcher current={scopeOf(place.current)} choices={place.choices.map(scopeOf)} onchoose={(id) => place.choose(id)}
+								onlocations={() => goto(to('/locations'))} snapshots={names.data} selected={snapshot?.name} now={now.value}
+								onpick={(name) => { place.snapshot = name === 'default' ? null : names.data?.snapshots.find(s => s.name === name && s.generation != null) ?? null; navDrawer.open = false; }} />
 						{/if}
 					{/snippet}
 					{#snippet account()}
@@ -153,7 +164,13 @@
 		</AppNav>
 		<div class="flex min-w-0 flex-1 flex-col">
 			{#if statusPage || person.bootstrap}
-				{@render children()}
+				{#if snapshot}
+					<div class="bg-primary/10 text-primary flex items-center gap-2 px-4 py-1 text-xs">
+						<GitBranchIcon size={14} /><span class="min-w-0 truncate"><code>{snapshot.name}</code> · v{snapshot.generation} · {snapshot.branch ?? 'No branch'} {snapshot.commit?.slice(0, 8) ?? ''}{snapshot.dirty ? ' (dirty)' : ''}</span>
+						<Button variant="ghost" size="bar" class="ml-auto" onclick={() => (place.snapshot = null)}>Back to default</Button>
+					</div>
+				{/if}
+				{#key snapshot?.snapshot_id}{@render children()}{/key}
 			{:else if person.failure}
 				<div class="grid flex-1 place-items-center p-8">
 					<div class="max-w-md text-center">

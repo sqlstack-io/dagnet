@@ -8,8 +8,10 @@ import type { PageJob, PagePlan, PlanAnswer, PlanCheck, PlanPageClient } from '@
 import { refusalReader } from '@sqlstack/dagnet-ui/refusal';
 import type { components } from '@sqlstack/dagnet-ui/schema';
 import { selectorSuggestions } from '@sqlstack/dagnet-ui/selector-suggest';
-import { readJob } from '$lib/jobs';
+import { jobDefinitions, readJob } from '$lib/jobs';
+import { selectionPath } from '$lib/snapshots';
 import { place } from '$lib/place.svelte';
+import { person } from '$lib/person.svelte';
 import { post } from '$lib/run-page';
 import { read } from '$lib/runs';
 
@@ -82,7 +84,6 @@ export function planHref(selection: { select: string; exclude: string }): string
 	return `/plan?cmd=${encodeURIComponent(grammar.buildCommand(parts))}`;
 }
 
-const base = (scope: Scope, target: string) => `/locations/${scope.locationId}/targets/${encodeURIComponent(target)}`;
 const targetOf = (scope: Scope) => (place.scope?.locationId === scope.locationId ? place.scope.target : '');
 
 /** The command's run request, or why the command isn't one. */
@@ -101,8 +102,8 @@ export type PlanJob = { key: string; group: boolean; nodes: string[] };
 
 /** The location's published jobs and groups, which `job:` takes. */
 export async function listPlanJobs(scope: Scope): Promise<PlanJob[]> {
-	const jobs = await read<Wire['JobRecord_AssetDocument'][]>(`${base(scope, targetOf(scope))}/jobs`);
-	return jobs.map((j) => ({ key: j.job_key, group: j.kind === 'job_group', nodes: j.selection }));
+	const jobs = await jobDefinitions({ locationId: scope.locationId, target: targetOf(scope) });
+	return jobs.filter((j) => !place.snapshot || j.kind !== 'job_group').map((j) => ({ key: j.job_key, group: j.kind === 'job_group', nodes: j.selection }));
 }
 
 /** Why a selection with no job can't run, naming the published jobs that hold all of it. */
@@ -115,8 +116,8 @@ function noJobProblem(selection: string[], jobs: PlanJob[] | null): string {
 /** One answer per command and snapshot, which the dry run and the plan share. */
 let held: { key: string; answer: Promise<Wire['JobPlanResponse']> } | null = null;
 function planned(scope: Scope, run: { job: string; select: string[]; exclude: string[] }): Promise<Wire['JobPlanResponse']> {
-	const body = { run_id: crypto.randomUUID(), location_id: scope.locationId, target: targetOf(scope), job_key: run.job, reason: 'Plan page', priority: 0, select: run.select, exclude: run.exclude };
-	const key = JSON.stringify([scope.locationId, body.target, run]);
+	const body = { run_id: crypto.randomUUID(), location_id: scope.locationId, target: targetOf(scope), snapshot: place.snapshot?.name, job_key: run.job, reason: 'Plan page', priority: 0, select: run.select, exclude: run.exclude };
+	const key = JSON.stringify([person.bootstrap?.access.principal_id, scope.locationId, body.target, place.snapshot?.snapshot_id, run]);
 	if (held?.key !== key) {
 		const answer = post<Wire['JobPlanResponse']>('/runs/plan', body);
 		held = { key, answer };
@@ -148,7 +149,7 @@ export function planClient(jobs: () => PlanJob[] | null): PlanPageClient<Verb, A
 				// A selection with no job yet: what it selects, and the jobs that could run it.
 				const query = new URLSearchParams({ limit: '1000', select: run.parts.select.join(' ') });
 				if (run.parts.exclude.length) query.set('exclude', run.parts.exclude.join(' '));
-				const picked = await read<Wire['SelectionEvaluation']>(`${base(scope, targetOf(scope))}/selection?${query}`);
+				const picked = await read<Wire['SelectionEvaluation']>(`${selectionPath({ locationId: scope.locationId, target: targetOf(scope) })}?${query}`);
 				return check(picked.keys, picked.error ? picked.error.message : noJobProblem(picked.keys, jobs()));
 			}
 			try {
@@ -181,6 +182,7 @@ export function planClient(jobs: () => PlanJob[] | null): PlanPageClient<Verb, A
 				run_id: options.runId ?? crypto.randomUUID(),
 				location_id: scope.locationId,
 				target: targetOf(scope),
+				snapshot: place.snapshot?.name,
 				job_key: key,
 				reason: 'Started from the Plan page',
 				priority: 0,

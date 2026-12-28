@@ -15,7 +15,7 @@ pub async fn request_publication(
         store,
         (target, name),
         source,
-        None,
+        (None, None),
     )
     .await
 }
