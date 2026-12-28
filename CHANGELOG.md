@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.2](https://github.com/sqlstack-io/dagnet/compare/v0.29.1...v0.29.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* include providers and runtime in result keys; upgrading recomputes every cached asset once ([#118](https://github.com/sqlstack-io/dagnet/issues/118)) ([649032f](https://github.com/sqlstack-io/dagnet/commit/649032f00849fa3b36431588ab7b14e022528fa2))
+
 ## [0.29.1](https://github.com/sqlstack-io/dagnet/compare/v0.29.0...v0.29.1) (2026-12-28)
 
 

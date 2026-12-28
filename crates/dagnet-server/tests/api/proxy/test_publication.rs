@@ -268,9 +268,9 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
             );
             for (name, job, selection, expected) in [
                 ("default", "orders_job", "asset:orders", json!(1)),
-                ("review", "review_job", "asset:orders", json!(2)),
                 ("default", "orders_job", "asset:missing", Value::Null),
                 ("default", "orders_job", "asset:orders", json!(2)),
+                ("review", "review_job", "asset:orders", json!(2)),
             ] {
                 let submit = format!("{base}/{name}/requests");
                 let (status, id) = send(
@@ -308,6 +308,40 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
                 assert_eq!(
                     rows[0]["snapshot_id"] == id,
                     name == "default" && selection == "asset:orders"
+                );
+            }
+            let viewer =
+                dagnet_auth::credentials::main::identities::create_principal::create_principal(
+                    store,
+                    &owner(),
+                    "reader",
+                )
+                .await
+                .expect("reader");
+            for limit in [1, 2] {
+                let history = dagnet_server::snapshots::main::list_person_publications::list_person_publications(
+                    store,
+                    (&owner(), viewer),
+                    ((location_id, "dev"), limit),
+                    dagnet_server::api::models::DefaultRole::Viewer,
+                )
+                .await
+                .expect("recent publications");
+                let expected = [
+                    (Some("default"), 2, true, Some(6)),
+                    (Some("review"), 2, false, Some(6)),
+                ];
+                assert_eq!(
+                    history
+                        .iter()
+                        .map(|row| (
+                            row.snapshot_name.as_deref(),
+                            row.generation,
+                            row.serving,
+                            row.upload_bytes
+                        ))
+                        .collect::<Vec<_>>(),
+                    &expected[..limit as usize]
                 );
             }
             let state = SchedulerState::new(uuid::Uuid::now_v7());

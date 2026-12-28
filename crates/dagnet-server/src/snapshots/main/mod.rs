@@ -1,4 +1,5 @@
 pub mod current_snapshot_record;
+pub mod list_person_publications;
 pub mod list_person_snapshots;
 pub mod read_bodies;
 pub mod read_current_record;

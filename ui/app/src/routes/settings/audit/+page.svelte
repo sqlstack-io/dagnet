@@ -31,7 +31,7 @@
 	const locations = $derived(place.choices.map((l) => ({ id: locationKey({ locationId: l.location_id, target: l.target }), name: l.name })));
 </script>
 
-<Topbar title="Audit log" />
+<Topbar title="Audit Log" />
 {#if allowed}
 	<AuditLog {entries} {everyone} bind:actor bind:action bind:outcome bind:evidenceOnly now={now.value} {auditActionLabel} scopeLabel={(scope) => scopeWords(scope.locationId, locations)}>
 		{#snippet copyDecision(id: string)}<CopyButton value={id} label="Copy decision ID" />{/snippet}

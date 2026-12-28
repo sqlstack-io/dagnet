@@ -17,6 +17,20 @@ pub async fn describe_output_store(target: &str, store: &OutputStore) -> Artifac
     let started: Instant = Instant::now();
     let checked_at: chrono::DateTime<chrono::Utc> = chrono::Utc::now();
     let problem: Option<String> = probe_problem(store).await;
+    let check_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
+    #[cfg(unix)]
+    let available_bytes = if bucket.is_none() && problem.is_none() {
+        let path = prefix.clone();
+        let query = tokio::task::spawn_blocking(move || rustix::fs::statvfs(path));
+        match tokio::time::timeout(crate::run_output::constants::PROBE_TIMEOUT, query).await {
+            Ok(Ok(Ok(stats))) => stats.f_bavail.checked_mul(stats.f_frsize),
+            Ok(Ok(Err(_)) | Err(_)) | Err(_) => None,
+        }
+    } else {
+        None
+    };
+    #[cfg(not(unix))]
+    let available_bytes = None;
     ArtifactStoreSource {
         target: target.to_owned(),
         kind: kind.to_owned(),
@@ -24,9 +38,10 @@ pub async fn describe_output_store(target: &str, store: &OutputStore) -> Artifac
         region,
         bucket,
         prefix,
+        available_bytes,
         reachable: problem.is_none(),
         problem,
         checked_at,
-        check_ms: i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX),
+        check_ms,
     }
 }

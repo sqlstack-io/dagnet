@@ -1,9 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { acknowledgementOf, clearedAcknowledgements, clearedWithdrawalId, CLEARED_REASON, snoozeWords } from '@sqlstack/dagnet-ui/attention-conditions';
-	import { countStatus } from '@sqlstack/dagnet-ui/catalog/build-status';
-	import { cappedFolders } from '@sqlstack/dagnet-ui/catalog/folders';
-	import type { GroupStatus } from '@sqlstack/dagnet-ui/catalog/types';
+	import { buildGroups, cappedFolders } from '@sqlstack/dagnet-ui/catalog/folders';
 	import { recentDeployRows } from '@sqlstack/dagnet-ui/changes';
 	import OverviewView from '@sqlstack/dagnet-ui/overview.svelte';
 	import type { FolderRows } from '@sqlstack/dagnet-ui/overview';
@@ -183,14 +181,24 @@
 	const folders = $derived.by<FolderRows | null>(() => {
 		const nodes = catalogNodes;
 		if (!nodes?.length) return null;
-		const groups = new Map<string, GroupStatus>();
+		const { groups, by, byKey } = buildGroups(nodes);
+		const capped = cappedFolders(groups, by === 'Folder' ? undefined : groups.length);
+		const links = new Map(capped.rows.map(({ group }) => [group, { select: [] as string[], exclude: [] as string[] }]));
 		for (const n of nodes) {
-			const g = groups.get(n.folder) ?? { group: n.folder, total: 0, current: 0, changed: 0, behind: 0, failed: 0 };
-			countStatus(g, n);
-			groups.set(n.folder, g);
+			const group = byKey.get(n.key)!;
+			links.get(group)?.select.push(n.key);
+			// Selecting every input also selects the check, even when it belongs to another group.
+			if (n.kind !== 'check') continue;
+			const parent = byKey.get(n.upstream[0]);
+			if (parent && parent !== group && n.upstream.every((key) => byKey.get(key) === parent)) links.get(parent)?.exclude.push(n.key);
 		}
-		const capped = cappedFolders([...groups.values()]);
-		return { ...capped, rows: capped.rows.map((g) => ({ ...g, href: '/catalog?view=folders' })), allHref: '/catalog?view=folders' };
+		const rows = capped.rows.map((g) => {
+			const { select, exclude } = links.get(g.group)!;
+			const query = new URLSearchParams({ select: select.join(' ') });
+			if (exclude.length) query.set('exclude', exclude.join(' '));
+			return { ...g, href: `/catalog?${query}` };
+		});
+		return { ...capped, by, rows, allHref: '/catalog?view=folders' };
 	});
 	const deployRows = $derived(recentDeployRows(snapshots.data ?? []));
 

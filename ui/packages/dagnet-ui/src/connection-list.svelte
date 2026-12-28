@@ -102,7 +102,7 @@
 		{#if isOpen(c)}
 			<tr class="expansion">
 				<td colspan={columns.length}>
-					<div class="expanded">
+					<div class="expanded" class:single={!history}>
 						<div class="facts">
 							{@render facts(c.connection)}
 						</div>
@@ -153,6 +153,9 @@
 			grid-template-columns: repeat(2, minmax(0, 360px));
 			gap: 0 40px;
 		}
+	}
+	.expanded.single, .single .facts {
+		grid-template-columns: minmax(0, 1fr);
 	}
 	.facts :global(.key-values) {
 		grid-template-columns: 116px minmax(0, 1fr);

@@ -551,6 +551,9 @@ pub struct ArtifactStoreSource {
     pub bucket: Option<String>,
     /// The key prefix inside the bucket, or the local folder's path.
     pub prefix: String,
+    /// Bytes available to the server on the local filesystem, when known. Not a store quota.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub available_bytes: Option<u64>,
     /// Whether listing the store's prefix answered within the probe's time limit.
     pub reachable: bool,
     /// Why the probe failed, as the store said it; null when it answered.

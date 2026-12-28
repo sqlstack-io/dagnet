@@ -199,11 +199,15 @@
 			<div class="lower-grid" class:single={!folders}>
 				{#if folders}<section class="surface-panel">
 					<div class="panel-heading">
-						<div><h2>Build status by folder</h2></div>
+						<div><h2>Build status{folders.total === 1 ? '' : ` by ${(folders.by ?? 'Folder').toLowerCase()}`}</h2></div>
 						<a href={to(`/catalog`)}>Open catalog →</a>
 					</div>
+					{#if folders.total === 1}
+						{@const row = folders.rows[0]}
+						<p class="summary"><b>{row.current} of {row.total} current</b> · {row.changed} changed · {row.behind} behind · {row.failed} failed</p>
+					{:else}
 					<div class="groups">
-						<div class="group-row head"><span>Folder</span><span></span><span>Current</span><span>Changed</span><span>Behind</span><span>Failed</span></div>
+						<div class="group-row head"><span>{folders.by ?? 'Folder'}</span><span></span><span>Current</span><span>Changed</span><span>Behind</span><span>Failed</span></div>
 						{#each folders.rows as g (g.group)}
 							<!-- A folder the host gives no link, as in a demo that selects nothing, opens no catalog of it. -->
 							<a class="group-row" href={g.href === undefined ? undefined : to(g.href)} title={g.href === undefined ? undefined : `Open ${g.group} in the catalog`}>
@@ -222,9 +226,11 @@
 							<div class="empty">{#if pending}<Loading />{:else}Nothing deployed yet.{/if}</div>
 						{/each}
 						{#if folders.total > folders.rows.length}
-							<a class="all-folders" href={to(folders.allHref)} data-testid="all-folders">All {folders.total} folders ({folders.attention} need attention) →</a>
+							{@const remaining = folders.total - folders.rows.length}
+							<a class="all-folders" href={to(folders.allHref)} data-testid="all-folders">{remaining} more {remaining === 1 ? 'folder' : 'folders'} · View all {folders.total} →</a>
 						{/if}
 					</div>
+					{/if}
 				</section>{/if}
 				<section class="surface-panel">
 					<div class="panel-heading">
@@ -349,7 +355,7 @@
 	.metric-strip :global(.metric .success-note) { color: var(--sb-success); }
 	.metric-strip :global(.metric .warning-note) { color: var(--sb-warning); }
 	.metric-strip :global(.stale-value) { color: var(--sb-stale); }
-	.lower-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 0.9fr); gap: 14px; align-items: stretch; }
+	.lower-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 0.9fr); gap: 14px; align-items: start; }
 	.lower-grid.single { grid-template-columns: minmax(0, 1fr); }
 	.panel-heading { display: flex; min-height: 53px; align-items: center; padding: 0 14px 0 16px; border-bottom: 1px solid var(--border); }
 	.panel-heading > div:first-child { margin-right: auto; }
@@ -364,7 +370,8 @@
 	.group-row { display: grid; grid-template-columns: 110px minmax(80px, 1fr) 60px 64px 56px 52px; align-items: center; gap: 12px; padding: 7px 16px; font-size: 12.5px; }
 	a.group-row[href]:hover { background: var(--sb-hover); }
 	.group-row.head { color: var(--sb-text-faint); font-size: 11.5px; }
-	.group-row > span:first-child { color: var(--muted-foreground); }
+	.summary { padding: 12px 16px; font-size: 13px; }
+	.group-row > span:first-child { color: var(--muted-foreground); overflow-wrap: anywhere; }
 	.group-row b { color: var(--foreground); font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
 	.group-row.head span:not(:first-child) { text-align: right; }
 	.group-bar { display: flex; height: 7px; overflow: hidden; border-radius: var(--radius); background: var(--sb-hover); }

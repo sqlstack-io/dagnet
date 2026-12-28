@@ -35,6 +35,7 @@
 		lastBuiltAt?: string;
 		description?: string;
 		tags?: string[];
+		jobPools?: string[];
 		columnCount?: number;
 	};
 
@@ -74,8 +75,6 @@
 		upstream: 'Stale · changed (upstream): an upstream definition changed since the last build',
 		behind: 'Stale · behind: upstream has newer data than the last build'
 	};
-	// No kind word on the card: the icon tells the kinds and incremental strategies apart, and the full
-	// materialization is in the tooltip and the side panel.
 	const Glyph = $derived(graph.icons[d.icon ?? ''] ?? graph.icons.default);
 	// Zoomed out to the name-only stage, the name is fitted to the card at its enlarged size: a
 	// discovered step's shared prefix gives way first, any other name loses its end.
@@ -111,6 +110,8 @@
 	const hasDetail = $derived(
 		!!(
 			(f.description && d.description) ||
+			(f.kind && d.kind) ||
+			(f.jobPools && d.jobPools?.length) ||
 			(f.tags && d.tags?.length) ||
 			(f.columns && d.columnCount != null)
 		)
@@ -127,9 +128,15 @@
 
 	{#if hasDetail}
 		<div class="detail">
+			{#if (f.kind && d.kind) || (f.jobPools && d.jobPools?.length)}
+				<div class="facts">
+					{#if f.kind && d.kind}<b title={d.kind}>{d.kind}</b>{/if}
+					{#if f.jobPools && d.jobPools?.length}<span title={`Job pools: ${d.jobPools.join(", ")}`}>Job pools: {d.jobPools.join(", ")}</span>{/if}
+				</div>
+			{/if}
 			{#if f.description && d.description}<p>{d.description}</p>{/if}
 			{#if f.columns && d.columnCount != null}<span><Columns3 size={11} /> {d.columnCount} columns</span>{/if}
-			{#if f.tags && d.tags?.length}<span>{d.tags.join(', ')}</span>{/if}
+			{#if f.tags && d.tags?.length}<span class="tags" title={d.tags.join(", ")}>{d.tags.map((t) => `#${t}`).join("  ")}</span>{/if}
 		</div>
 	{/if}
 
@@ -253,6 +260,9 @@
 		color: var(--muted-foreground);
 		font-size: 11px;
 	}
+	.facts { display: flex; gap: 6px; align-items: center; }
+	.facts b { padding: 1px 5px; border-radius: 4px; background: var(--muted); color: var(--foreground); font-weight: 500; }
+	.facts b, .detail .facts span, .detail .tags { min-width: 0; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.detail p {
 		margin: 0;
 		line-height: 1.35;
