@@ -54,7 +54,7 @@
 				{@const locationId = shown.location_id}
 				<div class="overflow-x-auto">
 					<table class="w-full text-left text-[13px]">
-						<thead class="text-muted-foreground"><tr><th>Snapshot</th><th>Version</th><th>Branch</th><th>Published by</th><th>Published</th><th>Last compile</th></tr></thead>
+						<thead class="text-muted-foreground"><tr><th>Snapshot</th><th>Version</th><th>Branch</th><th>Published by</th><th>Published</th><th>Environment</th><th>Last compile</th></tr></thead>
 						<tbody>
 							{#each names.data.snapshots as row (row.name)}
 								<tr class="border-t" class:selectable={row.generation != null}>
@@ -67,9 +67,17 @@
 									<td><code>{row.branch ?? '—'}</code></td>
 									<td>{row.published_by ?? '—'}</td>
 									<td title={formatStamp(row.published_at)}>{formatAgo(row.published_at, now.value)}</td>
-									<td>{#if row.last_error}<span class="text-[var(--sb-error)]">Didn't compile: {row.last_error}</span>{:else}Compiled{/if}</td>
+									<td><code title={row.environment_hash ?? undefined}>{row.environment_hash?.slice(0, 10) ?? '—'}</code></td>
+									<td>
+										{#if row.last_error}
+											<details class="relative z-10">
+												<summary class="cursor-pointer whitespace-nowrap text-[var(--sb-error)]">Didn't compile</summary>
+												<pre class="max-h-48 w-72 overflow-auto whitespace-pre-wrap py-2 text-xs">{row.last_error}</pre>
+											</details>
+										{:else}Compiled{/if}
+									</td>
 								</tr>
-							{:else}<tr><td colspan="6">Nothing published yet.</td></tr>{/each}
+							{:else}<tr><td colspan="7">Nothing published yet.</td></tr>{/each}
 						</tbody>
 					</table>
 				</div>

@@ -11,6 +11,7 @@ import { selectorSuggestions } from '@sqlstack/dagnet-ui/selector-suggest';
 import { jobDefinitions, readJob } from '$lib/jobs';
 import { selectionPath } from '$lib/snapshots';
 import { place } from '$lib/place.svelte';
+import { person } from '$lib/person.svelte';
 import { post } from '$lib/run-page';
 import { read } from '$lib/runs';
 
@@ -102,7 +103,7 @@ export type PlanJob = { key: string; group: boolean; nodes: string[] };
 /** The location's published jobs and groups, which `job:` takes. */
 export async function listPlanJobs(scope: Scope): Promise<PlanJob[]> {
 	const jobs = await jobDefinitions({ locationId: scope.locationId, target: targetOf(scope) });
-	return jobs.map((j) => ({ key: j.job_key, group: j.kind === 'job_group', nodes: j.selection }));
+	return jobs.filter((j) => !place.snapshot || j.kind !== 'job_group').map((j) => ({ key: j.job_key, group: j.kind === 'job_group', nodes: j.selection }));
 }
 
 /** Why a selection with no job can't run, naming the published jobs that hold all of it. */
@@ -116,7 +117,7 @@ function noJobProblem(selection: string[], jobs: PlanJob[] | null): string {
 let held: { key: string; answer: Promise<Wire['JobPlanResponse']> } | null = null;
 function planned(scope: Scope, run: { job: string; select: string[]; exclude: string[] }): Promise<Wire['JobPlanResponse']> {
 	const body = { run_id: crypto.randomUUID(), location_id: scope.locationId, target: targetOf(scope), snapshot: place.snapshot?.name, job_key: run.job, reason: 'Plan page', priority: 0, select: run.select, exclude: run.exclude };
-	const key = JSON.stringify([scope.locationId, body.target, place.snapshot?.snapshot_id, run]);
+	const key = JSON.stringify([person.bootstrap?.access.principal_id, scope.locationId, body.target, place.snapshot?.snapshot_id, run]);
 	if (held?.key !== key) {
 		const answer = post<Wire['JobPlanResponse']>('/runs/plan', body);
 		held = { key, answer };

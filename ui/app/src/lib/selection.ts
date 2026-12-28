@@ -38,7 +38,7 @@ export function startSelection() {
 		},
 		goto: (url, options) => goto(url, options),
 		get scope() {
-			return place.scope;
+			return place.scope && { ...place.scope, publicationId: place.snapshot?.snapshot_id ?? null };
 		},
 		readOnly: false,
 		recentKey: 'dagnet.selection.recent',

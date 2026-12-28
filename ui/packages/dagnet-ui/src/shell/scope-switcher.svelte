@@ -99,7 +99,7 @@
 				<span class="badge" class:named={!!viewed}><GitBranchIcon size={12} /></span>
 				<span class="copy">
 					<span data-testid="viewed-snapshot" class="contents">{@render name(selected, !!viewed)}</span>
-					<small>{viewed ? `version ${viewed.generation} · branch ${viewed.branch ?? "unknown"}` : `Snapshot · ${named.length} named`}</small>
+					<small title={viewed?.branch ?? undefined}>{viewed ? `version ${viewed.generation} · branch ${viewed.branch ?? "unknown"}` : `Snapshot · ${named.length} named`}</small>
 				</span>
 				<ChevronsUpDownIcon size={13} class="chev" />
 			</DropdownMenu.Trigger>
@@ -120,7 +120,7 @@
 							{#if deployed?.generation}<span class="ver">v{deployed.generation}</span>{/if}
 						</DropdownMenu.RadioItem>
 						{#each shown as s (s.name)}
-							<DropdownMenu.RadioItem value={s.name} class={ROW} disabled={s.generation == null} title={s.generation == null ? `Its only publish didn't compile, so there is nothing to show: ${s.last_error}` : `Published from branch ${s.branch ?? "unknown"}`}>
+							<DropdownMenu.RadioItem value={s.name} class={`${ROW} data-[disabled]:opacity-100 data-[disabled]:text-muted-foreground`} disabled={s.generation == null} title={s.generation == null ? `Its only publish didn't compile, so there is nothing to show: ${s.last_error}` : `Published from branch ${s.branch ?? "unknown"}`}>
 								<span class="badge" class:named={viewed?.name === s.name}><GitBranchIcon size={12} /></span>
 								<span class="flex min-w-0 flex-1 flex-col">
 									{@render name(s.name, false, true)}
@@ -211,6 +211,7 @@
 		font-weight: 600;
 	}
 	.switchers :global(.snap) {
+		gap: 7px;
 		border-top: 1px solid var(--sidebar-border);
 	}
 	.switchers :global(.snap .value) {

@@ -12,6 +12,8 @@ export type Launch = {
 	back: string;
 	/** Whether the server took the run: the run page then reads it, and shows what that read finds. */
 	started: boolean;
+	/** A waiting run the server joined instead of creating the requested run. */
+	joined?: string;
 	/** The server's refusal, once it refused. */
 	error: string | null;
 };
@@ -42,9 +44,12 @@ export function noteLaunched(id: string, at: number = Date.now()): void {
 export function trackLaunch(runId: string, launch: Omit<Launch, 'started' | 'error'>, start: Promise<unknown>, startedDespite: (error: unknown) => boolean = () => false): void {
 	launches.set(runId, { ...launch, started: false, error: null });
 	noteLaunched(runId, launch.at);
-	const settle = (settled: Pick<Launch, 'started' | 'error'>) => launches.has(runId) && launches.set(runId, { ...launch, ...settled });
+	const settle = (settled: Pick<Launch, 'started' | 'error' | 'joined'>) => launches.has(runId) && launches.set(runId, { ...launch, ...settled });
 	start.then(
-		() => settle({ started: true, error: null }),
+		(answer) => {
+			const id = answer && typeof answer === 'object' && 'run_id' in answer ? answer.run_id : null;
+			settle({ started: true, error: null, joined: typeof id === 'string' && id !== runId ? id : undefined });
+		},
 		(e: unknown) => settle(startedDespite(e) ? { started: true, error: null } : { started: false, error: e instanceof Error ? e.message : String(e) })
 	);
 }
