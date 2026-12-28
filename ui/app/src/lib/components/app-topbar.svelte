@@ -44,6 +44,7 @@
 	/** Live updates dropped while the server is up: the page may be behind, so the bar offers to read it again. */
 	const dropped = $derived(!serverState && (state === 'reconnecting' || state === 'offline') ? {} : null);
 	const deployed = $derived.by(() => {
+		if (place.snapshot) return { text: `${place.snapshot.name} v${place.snapshot.generation}`, title: place.snapshot.snapshot_id ?? '' };
 		if (!place.scope || served.data === undefined) return null;
 		const s = served.data;
 		if (!s) return { text: 'Not deployed', title: 'Nothing deployed to this location yet' };

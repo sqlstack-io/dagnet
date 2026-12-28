@@ -4,6 +4,38 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct SnapshotNames {
+    pub allow_named_snapshots: bool,
+    pub snapshots: Vec<SnapshotChoice>,
+}
+
+/// The runnable version stays put when a newer checkout fails to compile.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct SnapshotChoice {
+    pub name: String,
+    pub snapshot_id: Option<Uuid>,
+    pub generation: Option<i64>,
+    pub branch: Option<String>,
+    pub commit: Option<String>,
+    pub dirty: bool,
+    pub environment_hash: String,
+    pub published_at: DateTime<Utc>,
+    pub published_by: Option<String>,
+    pub last_error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct SnapshotAttempt {
+    pub name: String,
+    pub snapshot_id: Option<Uuid>,
+    pub generation: Option<i64>,
+    pub source: dagnet_store::snapshots::models::Source,
+    pub published_at: DateTime<Utc>,
+    pub published_by: Option<String>,
+    pub last_error: Option<String>,
+}
+
 /// One publication as people browse it: its commit, environment and changed definitions.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct PublishedSnapshot<C> {

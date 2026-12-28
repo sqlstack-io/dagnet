@@ -60,7 +60,8 @@ pub const PUBLICATIONS: Component<'static> = Component {
     schema: concat!(
         include_str!("publications.sql"),
         "\n",
-        include_str!("publication_approvals.sql")
+        include_str!("publication_approvals.sql"),
+        include_str!("publication_publisher.sql")
     ),
     indexes: "",
     concurrent_indexes: "",
@@ -79,6 +80,13 @@ pub const PUBLICATIONS: Component<'static> = Component {
             step: None,
             rebuilds_views: false,
         },
+        Migration {
+            name: "publication_publisher",
+            sqlite: include_str!("publication_publisher.sql"),
+            postgres: include_str!("publication_publisher.sql"),
+            step: None,
+            rebuilds_views: false,
+        },
     ],
     leading_statements: |_| Vec::new(),
 };
@@ -93,7 +101,8 @@ const STANDALONE_PUBLICATIONS: Component<'static> = Component {
         include_str!("publications.sql"),
         include_str!("development_locations.sql"),
         "\n",
-        include_str!("publication_approvals.sql")
+        include_str!("publication_approvals.sql"),
+        include_str!("publication_publisher.sql")
     ),
     migrations: &[
         Migration {
@@ -102,6 +111,7 @@ const STANDALONE_PUBLICATIONS: Component<'static> = Component {
             ..PUBLICATIONS.migrations[0]
         },
         PUBLICATIONS.migrations[1],
+        PUBLICATIONS.migrations[2],
     ],
     ..PUBLICATIONS
 };

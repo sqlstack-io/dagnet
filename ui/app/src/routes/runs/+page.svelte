@@ -76,7 +76,7 @@
 <Topbar title="Runs">
 	<Button size="bar" variant="default" disabled={!place.can('job.run')} title={place.can('job.run') ? undefined : 'Requires job.run'} onclick={() => goto(to('/plan'))}><PlayIcon class="size-3.5 fill-current stroke-none" />New run</Button>
 </Topbar>
-<RunsToolbar {list} queued={queue.data ? queue.data.length : queue.error ? null : undefined} />
+<RunsToolbar {list} namedSnapshots queued={queue.data ? queue.data.length : queue.error ? null : undefined} />
 {#if p.view === 'timeline'}
 	<div class="timeline-page"><RunTimeline read={readTimeline} {to} bind:query={timelineQuery} /></div>
 {:else if p.view === 'queue'}

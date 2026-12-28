@@ -9,6 +9,8 @@ import { to } from '$lib/app';
 import type { AssetCheck } from '$lib/checks';
 import { post } from '$lib/run-page';
 import { read } from '$lib/runs';
+import { place } from '$lib/place.svelte';
+import { namedNode } from '$lib/snapshots';
 
 type Wire = components['schemas'];
 type Scope = { locationId: string; target: string };
@@ -30,7 +32,7 @@ function durationOf(r: Wire['NodeRunRecord']): number | null {
 
 /** The node's runs, newest first. */
 export async function readNodeRuns(scope: Scope, key: string): Promise<AssetNodeRun[]> {
-	const runs = await read<Wire['NodeRunRecord'][]>(`${base(scope)}/nodes/${encodeURIComponent(key)}/runs?limit=${RUNS}`);
+	const runs = place.snapshot ? (await namedNode(scope, place.snapshot.name, key)).runs : await read<Wire['NodeRunRecord'][]>(`${base(scope)}/nodes/${encodeURIComponent(key)}/runs?limit=${RUNS}`);
 	return runs.map((r) => {
 		const status = r.status as RunNodeStatus;
 		return {
@@ -68,6 +70,7 @@ export type NodeCode = Wire['NodeCode'];
 /** The node's own lines in its file; null when the snapshot published none, as before sources were published. */
 export async function readNodeCode(scope: Scope, key: string): Promise<NodeCode | null> {
 	try {
+		if (place.snapshot) return (await namedNode(scope, place.snapshot.name, key)).code ?? null;
 		return await read<NodeCode>(`${base(scope)}/nodes/${encodeURIComponent(key)}/code`);
 	} catch (e) {
 		if (e instanceof ApiError && e.status === 404) return null;

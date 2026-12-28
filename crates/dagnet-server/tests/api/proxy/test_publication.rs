@@ -145,16 +145,17 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
             }
             let upload = format!("{base}/review/{key}");
             assert_eq!(
-                host.oneshot(
-                    Request::get(&upload)
-                        .extension(publisher.clone())
-                        .body(Body::empty())
-                        .expect("request")
-                )
-                .await
-                .expect("named disabled")
-                .status()
-                .as_u16(),
+                host.clone()
+                    .oneshot(
+                        Request::get(&upload)
+                            .extension(publisher.clone())
+                            .body(Body::empty())
+                            .expect("request")
+                    )
+                    .await
+                    .expect("named disabled")
+                    .status()
+                    .as_u16(),
                 400
             );
             assert_eq!(
@@ -360,6 +361,116 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
                     .expect("claimed")
                     .is_none()
             );
+            let person =
+                dagnet_auth::credentials::main::identities::create_principal::create_principal(
+                    store,
+                    &owner(),
+                    "ada",
+                )
+                .await
+                .expect("person");
+            let submission = |name: &str| {
+                Request::post(format!("{base}/{name}/requests"))
+                    .header("content-type", "application/json")
+            };
+            let (status, failed_id) = send(
+                submission("draft")
+                    .header("authorization", "Session signed-in")
+                    .extension(dagnet_auth::credentials::models::SessionIdentity {
+                        session_id: uuid::Uuid::now_v7(),
+                        principal_id: person,
+                        expires_at: Utc::now() + Duration::hours(1),
+                    })
+                    .body(Body::from(source.to_string()))
+                    .expect("person request"),
+            )
+            .await;
+            assert_eq!(status, 200);
+            let response = host
+                .oneshot(
+                    submission("default")
+                        .header("authorization", format!("Bearer {}", scoped.key.0))
+                        .body(Body::from(source.to_string()))
+                        .expect("service request"),
+                )
+                .await
+                .expect("service publication");
+            assert_eq!(response.status(), 200);
+            let publishers: Vec<Value> = read_records(store,
+                "SELECT name,published_by FROM dgn_publications WHERE published_by IS NOT NULL ORDER BY name",vec![]).await.expect("publishers");
+            assert_eq!(
+                publishers,
+                [
+                    json!({"name":"default", "published_by": scoped.account.principal_id}),
+                    json!({"name":"draft", "published_by": person}),
+                ]
+            );
+            let failed = machine(Request::post(format!(
+                "{base}/draft/requests/{}",
+                failed_id.as_str().expect("id")
+            )))
+            .header("content-type", "application/json")
+            .body(Body::from(json!({"Err":"missing orders"}).to_string()))
+            .expect("failure");
+            assert_eq!(send(failed).await, (200, Value::Null));
+            use dagnet_server::api::models::DefaultRole;
+            use dagnet_server::snapshots::main::list_snapshot_names::list_snapshot_names;
+            let mut target = dagnet_store::snapshots::models::Target {
+                location_id,
+                target: "dev".into(),
+                allow_named_snapshots: true,
+            };
+            let reader = (&owner(), person);
+            assert!(
+                list_snapshot_names(store, reader, &target, DefaultRole::None)
+                    .await
+                    .is_err()
+            );
+            let choices = list_snapshot_names(store, reader, &target, DefaultRole::Viewer)
+                .await
+                .expect("names");
+            assert_eq!(choices.snapshots.len(), 3);
+            let draft = &choices.snapshots[0];
+            assert_eq!(draft.name, "draft");
+            assert_eq!(draft.published_by.as_deref(), Some("ada"));
+            assert_eq!(draft.last_error.as_deref(), Some("missing orders"));
+            assert!(draft.snapshot_id.is_none() && draft.generation.is_none());
+            assert!(
+                choices
+                    .snapshots
+                    .iter()
+                    .any(|row| row.name == "review" && row.generation == Some(2))
+            );
+            use dagnet_server::declarations::main::read_named_project::read_named_project;
+            let caps = Default::default();
+            let project = read_named_project(
+                store,
+                reader,
+                (&target, "review"),
+                (DefaultRole::Viewer, &caps),
+            )
+            .await
+            .expect("named project");
+            assert_eq!(project.jobs.len(), 1);
+            assert_eq!(project.jobs[0].job_key, "review_job");
+            assert!(project.schedules.contains_key("review_job"));
+            assert_eq!(project.nodes[0].key, "asset:orders");
+            target.allow_named_snapshots = false;
+            assert!(
+                read_named_project(
+                    store,
+                    reader,
+                    (&target, "review"),
+                    (DefaultRole::Viewer, &caps)
+                )
+                .await
+                .is_err()
+            );
+            let locked = list_snapshot_names(store, reader, &target, DefaultRole::Viewer)
+                .await
+                .expect("locked");
+            assert_eq!(locked.snapshots.len(), 1);
+            assert_eq!(locked.snapshots[0].name, "default");
             close_test_store(fixture).await;
         });
     }

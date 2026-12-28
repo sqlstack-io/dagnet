@@ -16,13 +16,16 @@ use crate::declarations::models::{
     JobDetailRecord, JobRecord, NodeCode, PersonTriggerRecord, ProvidersRead, ServerPoolCaps,
 };
 use crate::node_states::models::NodeStateCache;
+use crate::runs::models::{SelectionEvaluation, SelectionQuery};
+use crate::runs::types::SelectionHost;
 use crate::scheduler::models::AssetDocument;
+use crate::scheduler::models::AssetRunHost;
 use crate::scheduler::models::{SensorEventChoice, SensorEventsQuery};
 use crate::sensors::main::read_person_sensor::read_person_sensor;
 use crate::sensors::main::read_person_sensor_events::read_person_sensor_events;
 use crate::sensors::models::PersonSensorState;
 use crate::snapshots::main::list_person_snapshots::list_person_snapshots;
-use crate::snapshots::models::PublishedSnapshot;
+use crate::snapshots::models::{PublishedSnapshot, SnapshotNames};
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
@@ -35,6 +38,155 @@ use dagnet_store::store::models::ControlStore;
 use uuid::Uuid;
 
 type Person = (State<ControlStore>, Extension<AuditContext>);
+
+fn snapshot_target(
+    targets: &crate::api::types::PublicationTargets,
+    location_id: Uuid,
+    target: String,
+) -> dagnet_store::snapshots::models::Target {
+    dagnet_store::snapshots::models::Target {
+        location_id,
+        allow_named_snapshots: targets
+            .get(&target)
+            .is_some_and(|config| config.allow_named_snapshots),
+        target,
+    }
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/snapshot-names/{name}", operation_id = "readNamedProject",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("name" = String, Path)),
+    responses((status = 200, body = crate::declarations::models::NamedProject), (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn named_project(
+    (State(store), Extension(context)): Person,
+    (Extension(default_role), Extension(targets), Extension(caps)): (
+        Extension<DefaultRole>,
+        Extension<crate::api::types::PublicationTargets>,
+        Extension<ServerPoolCaps>,
+    ),
+    Path((location_id, target, name)): Path<(Uuid, String, String)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<crate::declarations::models::NamedProject>, ApiError> {
+    let scope = snapshot_target(&targets, location_id, target);
+    Ok(Json(
+        crate::declarations::main::read_named_project::read_named_project(
+            &store,
+            (&context, principal),
+            (&scope, &name),
+            (default_role, &caps),
+        )
+        .await?,
+    ))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/snapshot-names/{name}/nodes/{node_key}", operation_id = "readNamedNode",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("name" = String, Path), ("node_key" = String, Path)),
+    responses((status = 200, body = crate::declarations::models::NamedNode), (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody), (status = 404, description = "No such node in this snapshot")), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn named_node(
+    (State(store), Extension(context)): Person,
+    (Extension(default_role), Extension(targets)): (
+        Extension<DefaultRole>,
+        Extension<crate::api::types::PublicationTargets>,
+    ),
+    Path(path): Path<crate::api::models::NamedNodePath>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<crate::declarations::models::NamedNode>, ApiError> {
+    let crate::api::models::NamedNodePath {
+        location_id,
+        target,
+        name,
+        node_key: key,
+    } = path;
+    let target = snapshot_target(&targets, location_id, target);
+    let (tx, id, keys) =
+        crate::snapshots::main::authorized_named_snapshot::authorized_named_snapshot(
+            &store,
+            (&context, principal),
+            (&target, &name),
+            default_role,
+        )
+        .await?;
+    if !keys.contains(&key) {
+        return Err(not_found("node"));
+    }
+    let (tx, code) = crate::declarations::main::node_code::node_code(tx, id, &key).await?;
+    let (tx, runs) = crate::runs::main::person::node_runs::node_runs::<AssetRunHost>(
+        tx,
+        (location_id, &target.target, &key),
+        50,
+        Some(&name),
+    )
+    .await?;
+    dagnet_store::store::main::commit::commit(tx).await?;
+    Ok(Json(crate::declarations::models::NamedNode { code, runs }))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/snapshot-names/{name}/selection", operation_id = "evaluateNamedSelection",
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("name" = String, Path),
+        ("select" = Option<String>, Query), ("exclude" = Option<String>, Query),
+        ("offset" = Option<u32>, Query), ("limit" = Option<u32>, Query)),
+    responses((status = 200, body = SelectionEvaluation), (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn named_selection(
+    (State(store), Extension(context)): Person,
+    (Extension(default_role), Extension(targets)): (
+        Extension<DefaultRole>,
+        Extension<crate::api::types::PublicationTargets>,
+    ),
+    (Path((location_id, target, name)), Query(query)): (
+        Path<(Uuid, String, String)>,
+        Query<SelectionQuery>,
+    ),
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<SelectionEvaluation>, ApiError> {
+    let target = snapshot_target(&targets, location_id, target);
+    let (tx, id, _) = crate::snapshots::main::authorized_named_snapshot::authorized_named_snapshot(
+        &store,
+        (&context, principal),
+        (&target, &name),
+        default_role,
+    )
+    .await?;
+    let scope = (location_id, target.target.as_str());
+    let (tx, publication) = AssetRunHost.publication(tx, (scope, id)).await?;
+    let (tx, keys) = AssetRunHost
+        .evaluate(tx, (scope, &publication), (&query.select, &query.exclude))
+        .await?;
+    dagnet_store::store::main::commit::commit(tx).await?;
+    Ok(Json(
+        crate::runs::main::requests::selection_page::selection_page::<AssetRunHost>(
+            Some(id),
+            keys,
+            &query,
+        )?,
+    ))
+}
+
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/snapshot-names", operation_id = "listSnapshotNames",
+    params(("location_id" = Uuid, Path), ("target" = String, Path)),
+    responses((status = 200, body = SnapshotNames), (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn snapshot_names(
+    (State(store), Extension(context)): Person,
+    (Extension(default_role), Extension(targets)): (
+        Extension<DefaultRole>,
+        Extension<crate::api::types::PublicationTargets>,
+    ),
+    Path((location_id, target)): Path<(Uuid, String)>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+) -> Result<Json<SnapshotNames>, ApiError> {
+    let scope = snapshot_target(&targets, location_id, target);
+    Ok(Json(
+        crate::snapshots::main::list_snapshot_names::list_snapshot_names(
+            &store,
+            (&context, principal),
+            &scope,
+            default_role,
+        )
+        .await?,
+    ))
+}
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/jobs", operation_id = "listPersonJobs",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),

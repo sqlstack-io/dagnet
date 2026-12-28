@@ -129,9 +129,11 @@
 			{#each jobTriggers as t (t.id)}
 				<span class="chip" class:off={t.state === 'paused'}>
 					<a href={host.to(`/triggers/${t.id}`)} title={t.name}>{t.cadence}</a>
+					{#if t.inactive}<span class="muted">Not active here</span>{:else}
 					<span title={canToggle ? (t.state === 'running' ? 'Pause' : 'Turn on') : refusal}>
 						<button class="sb-toggle small" class:on={t.state === 'running'} disabled={!canToggle} aria-busy={changePending(t.id)} onclick={() => host.toggle(changes, t)} aria-label="{t.state === 'running' ? 'Pause' : 'Turn on'} {t.name}"></button>
 					</span>
+					{/if}
 				</span>
 			{/each}
 			{#if latest}
@@ -287,7 +289,7 @@
 									{#each jobTriggers as t (t.id)}
 										<div>
 											<dt><a href={host.to(`/triggers/${t.id}`)}>{t.name}</a></dt>
-											<dd class:faint={t.state === 'paused'}>{t.state === 'paused' ? 'Paused' : t.nextDueAt ? `Next ${formatIn(t.nextDueAt, now)}` : t.cadence}</dd>
+											<dd class:faint={t.state === 'paused'}>{t.inactive ? 'Not active here' : t.state === 'paused' ? 'Paused' : t.nextDueAt ? `Next ${formatIn(t.nextDueAt, now)}` : t.cadence}</dd>
 										</div>
 									{/each}
 								</dl>

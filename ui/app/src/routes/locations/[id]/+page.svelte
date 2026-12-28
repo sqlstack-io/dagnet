@@ -10,6 +10,10 @@
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
 	import { locationKey } from '$lib/settings';
+	import { listNames } from '$lib/snapshots';
+	import { goto } from '$app/navigation';
+	import Panel from '@sqlstack/ui-kit/panel.svelte';
+	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 
 	const TOPICS = ['location_health', 'snapshot', 'ticks', 'runs'];
 	/** A location that goes quiet sends no change, so these read again well inside the 90 s it takes to count as quiet. */
@@ -20,6 +24,7 @@
 	const scope = () => (shown ? { locationId: shown.location_id, target: shown.target } : null);
 	const location = createResource((s) => readTargetHealth(s, shown?.name ?? s.locationId, Date.now()), TOPICS, { everyMs: STALE_CHECK_MS, scope });
 	const problems = createResource((s) => listProblems(s, Date.now()), TOPICS, { everyMs: STALE_CHECK_MS, scope });
+	const names = createResource(listNames, ['snapshot'], { everyMs: STALE_CHECK_MS, scope });
 </script>
 
 <Topbar title="Locations" subject={shown ? `${shown.name} · Locations` : null} />
@@ -39,5 +44,45 @@
 	problemsHelp="What the server sees wrong now: a stopped scheduler, a location that went quiet, late schedules and triggers that need attention. Each clears once its cause does."
 >
 	{#snippet actions()}{/snippet}
+	{#snippet snapshots()}
+		<Panel title="Snapshots">
+			{#if names.error}
+				<p class="text-[var(--sb-error)]">Couldn't load snapshots: {names.error}</p>
+			{:else if names.data && !names.data.allow_named_snapshots}
+				<p class="text-muted-foreground">Only default can be published on {shown?.target}.</p>
+			{:else if names.data && shown}
+				{@const locationId = shown.location_id}
+				<div class="overflow-x-auto">
+					<table class="w-full text-left text-[13px]">
+						<thead class="text-muted-foreground"><tr><th>Snapshot</th><th>Version</th><th>Branch</th><th>Published by</th><th>Published</th><th>Last compile</th></tr></thead>
+						<tbody>
+							{#each names.data.snapshots as row (row.name)}
+								<tr class="border-t" class:selectable={row.generation != null}>
+									<td><code>{#if row.generation != null}<a href={to('/jobs')} onclick={(event) => {
+										event.preventDefault();
+										place.choose(locationId, row.name === 'default' ? null : row);
+										void goto(to('/jobs'));
+									}}>{row.name}</a>{:else}{row.name}{/if}</code></td>
+									<td>{row.generation == null ? '—' : `v${row.generation}`}</td>
+									<td><code>{row.branch ?? '—'}</code></td>
+									<td>{row.published_by ?? '—'}</td>
+									<td title={formatStamp(row.published_at)}>{formatAgo(row.published_at, now.value)}</td>
+									<td>{#if row.last_error}<span class="text-[var(--sb-error)]">Didn't compile: {row.last_error}</span>{:else}Compiled{/if}</td>
+								</tr>
+							{:else}<tr><td colspan="6">Nothing published yet.</td></tr>{/each}
+						</tbody>
+					</table>
+				</div>
+			{/if}
+		</Panel>
+	{/snippet}
 	{#snippet problemList(rows: Problem[], empty: string)}<ProblemRows {rows} {empty} now={now.value} />{/snippet}
 </LocationDetail>
+
+<style>
+	th, td { padding: 8px 12px 8px 0; overflow-wrap: anywhere; }
+	th { font-weight: 500; white-space: nowrap; }
+	.selectable { position: relative; }
+	.selectable:hover, .selectable:focus-within { background: var(--muted); }
+	.selectable a::after { content: ''; position: absolute; inset: 0; }
+</style>

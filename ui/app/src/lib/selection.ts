@@ -14,10 +14,11 @@ import { to } from '$lib/app';
 import { planHref } from '$lib/plan';
 import { place } from '$lib/place.svelte';
 import { read } from '$lib/runs';
+import { selectionPath, vocabularyOf } from '$lib/snapshots';
 
 type Wire = components['schemas'];
 
-const base = (scope: SelectionScope) => `/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target ?? '')}`;
+const targetScope = (scope: SelectionScope) => ({ locationId: scope.locationId, target: scope.target ?? '' });
 
 /** DagNet's selector types, as `dgn build -s` reads them. */
 export const SELECTORS = selectorSuggestions<string>([
@@ -47,10 +48,10 @@ export function startSelection() {
 			if (request.select) query.set('select', request.select);
 			if (request.exclude) query.set('exclude', request.exclude);
 			if (request.offset) query.set('offset', String(request.offset));
-			return toSelectionEvaluation(await read<Wire['SelectionEvaluation']>(`${base(scope)}/selection?${query}`));
+			return toSelectionEvaluation(await read<Wire['SelectionEvaluation']>(`${selectionPath(targetScope(scope))}?${query}`));
 		},
 		async selectionVocabulary(scope): Promise<SelectionVocabulary> {
-			const v = await read<Wire['AssetVocabulary']>(`${base(scope)}/selection/vocabulary`);
+			const v = await vocabularyOf(targetScope(scope));
 			// The shared type indexes its lists by any name, which a literal with `snapshotId` beside them can't state.
 			return { snapshotId: v.snapshot_id ?? null, tags: v.tags, kinds: v.kinds, names: v.names } as unknown as SelectionVocabulary;
 		},

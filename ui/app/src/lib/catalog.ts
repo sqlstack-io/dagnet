@@ -10,6 +10,8 @@ import type { CheckCounts, NodeOutcome } from '@sqlstack/dagnet-ui/runs';
 import type { components } from '@sqlstack/dagnet-ui/schema';
 import { createResource } from '$lib/resource.svelte';
 import { read } from '$lib/runs';
+import { place } from '$lib/place.svelte';
+import { namedProject } from '$lib/snapshots';
 
 type Wire = components['schemas'];
 type Scope = { locationId: string; target: string };
@@ -110,6 +112,10 @@ export function toCatalogNodes(nodes: readonly Wire['AssetNode'][], states: Read
 }
 
 export async function listCatalog(scope: Scope): Promise<AssetCatalogNode[]> {
+	if (place.snapshot) {
+		const { nodes, states } = await namedProject(scope, place.snapshot.name);
+		return toCatalogNodes(nodes, states);
+	}
 	const [nodes, states] = await Promise.all([
 		read<Wire['AssetNode'][]>(`${base(scope)}/nodes`),
 		read<{ states: Record<string, Wire['AssetNodeState']> }>(`${base(scope)}/node-states`)

@@ -58,6 +58,7 @@ export type RunFilter = {
 	origins?: RunOrigin[];
 	statuses?: RunStatus[];
 	jobKeys?: string[];
+	snapshotNames?: string[];
 	/** Schedule names (trigger type `schedule`). */
 	schedules?: string[];
 	/** Sensor names (trigger type `sensor`). */
@@ -347,6 +348,9 @@ export type Run = RunRef & {
 	locationId: string;
 	target: string;
 	snapshotId: string;
+	snapshotName?: string | null;
+	gitBranch?: string | null;
+	gitDirty?: boolean | null;
 	/** The version the run was pinned to (`v12`), null once its snapshot is pruned; a group's members can differ from the group's own. */
 	snapshotGeneration: number | null;
 	/** Null where the server does not report the commit. */
