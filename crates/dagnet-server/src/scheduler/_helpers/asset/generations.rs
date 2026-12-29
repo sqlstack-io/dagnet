@@ -41,6 +41,9 @@ pub(crate) async fn with_generations(
             serde_json::Value::String(text) => serde_json::from_str(text).map_err(invalid)?,
             other => other.clone(),
         };
+        if payload["version"].get("group_generation").is_some() {
+            continue;
+        }
         queued_on.insert(
             serde_json::from_value(row["run_id"].clone()).map_err(invalid)?,
             serde_json::from_value(payload["version"]["queued_snapshot_id"].clone())

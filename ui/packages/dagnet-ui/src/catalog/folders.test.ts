@@ -10,6 +10,11 @@ describe('build status by folder', () => {
 	it('skips common directories, retaining nodes directly under the common parent', () => {
 		const nodes = [asset('orders', 'python/nodes/marts/core'), asset('feed', 'python/nodes/ingest'), asset('returns')];
 		expect(buildGroups(nodes).byKey).toEqual(new Map([['orders', 'marts'], ['feed', 'ingest'], ['returns', '.']]));
+		const mixed = buildGroups([
+			...nodes, { ...asset('items', 'marts'), status: 'failed' },
+			{ ...asset('input', 'python/raw'), kind: 'source' }
+		]);
+		expect(mixed.groups).toEqual([folder('marts', 1, 1), folder('python', 1), folder('python/ingest', 1), folder('python/marts', 1)]);
 	});
 
 	it('counts overlapping selections once per node before falling back to kind and a single summary', () => {

@@ -125,6 +125,7 @@
 		border-bottom: 0;
 		border-radius: var(--radius) var(--radius) 0 0;
 		background: var(--card);
+		font-size: 12.5px;
 		transform: scale(var(--sb-unzoom, 1));
 		transform-origin: bottom left;
 	}
@@ -151,7 +152,7 @@
 		overflow: hidden;
 		white-space: nowrap;
 		border-bottom: 1px solid var(--border);
-		font-size: 12px;
+		font-size: var(--sb-box-text);
 	}
 	.name {
 		font-family: var(--font-mono);
@@ -212,7 +213,6 @@
 	}
 	.mono-faint {
 		font-family: var(--font-mono);
-		font-size: 11.5px;
 	}
 	.name:hover,
 	.last:hover {

@@ -19,7 +19,7 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
 
-/// The group run of `parent_id` when its version policy is `newest`, with the versions its member `request` could move to, newest first: the location's current snapshot and every one published after the member's own and before it.
+/// The group run of `parent_id` when its version policy is `newest`, with the current and intervening default snapshots its member `request` could move to, newest first.
 pub(crate) async fn newest_group<H: RunHost>(
     transaction: ControlTransaction,
     (parent_id, request): (Uuid, &H::Request),
@@ -42,20 +42,27 @@ pub(crate) async fn newest_group<H: RunHost>(
     if policy != Some(VersionPolicy::Newest) {
         return Ok((transaction, None));
     }
+    let mut parameters = vec![
+        Parameter::Id(request.location_id()),
+        Parameter::Text(request.target().to_owned()),
+        Parameter::Id(request.snapshot_id()),
+        Parameter::Id(parent.snapshot_id()),
+    ];
+    let publication = if let Some(name) = H::DEFAULT_SNAPSHOT_NAME {
+        parameters.push(Parameter::Text(name.to_owned()));
+        "JOIN {prefix}publications p ON p.snapshot_id=s.snapshot_id AND p.name=$5"
+    } else {
+        ""
+    };
     let (transaction, versions) = query(
         transaction,
-        "SELECT s.snapshot_id, s.image_id, s.generation, o.generation AS own_generation, g.generation AS group_generation \
-         FROM {prefix}current_snapshots c JOIN {prefix}snapshots n ON n.snapshot_id=c.snapshot_id \
-         JOIN {prefix}snapshots o ON o.snapshot_id=$3 JOIN {prefix}snapshots g ON g.snapshot_id=$4 \
-         JOIN {prefix}snapshots s ON s.location_id=c.location_id AND s.target=c.target \
+        &format!("SELECT s.snapshot_id, s.image_id, s.generation, o.generation AS own_generation, g.generation AS group_generation \
+         FROM {{prefix}}current_snapshots c JOIN {{prefix}}snapshots n ON n.snapshot_id=c.snapshot_id \
+         JOIN {{prefix}}snapshots o ON o.snapshot_id=$3 JOIN {{prefix}}snapshots g ON g.snapshot_id=$4 \
+         JOIN {{prefix}}snapshots s ON s.location_id=c.location_id AND s.target=c.target \
          AND (s.snapshot_id=c.snapshot_id OR (s.generation>o.generation AND s.generation<n.generation)) \
-         WHERE c.location_id=$1 AND c.target=$2 ORDER BY s.generation DESC",
-        vec![
-            Parameter::Id(request.location_id()),
-            Parameter::Text(request.target().to_owned()),
-            Parameter::Id(request.snapshot_id()),
-            Parameter::Id(parent.snapshot_id()),
-        ],
+         {publication} WHERE c.location_id=$1 AND c.target=$2 ORDER BY s.generation DESC"),
+        parameters,
     )
     .await?;
     Ok((transaction, Some((parent, versions))))

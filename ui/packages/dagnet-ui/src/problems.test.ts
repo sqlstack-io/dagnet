@@ -20,6 +20,13 @@ describe('toProblems', () => {
 	it('lists nothing while the scheduler runs and nothing is wrong', () => {
 		expect(toProblems(none, NOW)).toEqual([]);
 	});
+	it('distinguishes a low calendar from an exhausted or empty one, independently of refresh time', () => {
+		const calendar = { ...tick(A, 'orders', ''), refresh_at: '2026-12-25T04:00:00Z', horizon_end: '2026-12-25T05:00:00Z' };
+		const low = { ...none, low_calendars: [calendar] };
+		expect(toProblems(low, NOW - 1)[0].message).toContain('running low');
+		expect(toProblems(low, NOW)[0].message).toContain('out of times');
+		expect(toProblems({ ...none, low_calendars: [{ ...calendar, horizon_end: null }] }, NOW)[0].message).toContain('out of times');
+	});
 
 	it('reports a missing scheduler leader as a server-wide critical problem that does not stop runs', () => {
 		const [row] = toProblems({ ...none, scheduler_leader: false, scheduler_lease_expires_at: '2026-12-25T04:59:00Z' }, NOW);

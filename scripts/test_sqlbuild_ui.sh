@@ -16,3 +16,10 @@ done
 npm run check
 npm test
 npm run build
+
+# Exercise the shared canvas in Chromium using the consumer's layout fixtures and preview.
+spec=$(mktemp e2e/lineage-text-XXXXXXXX.spec.ts)
+trap 'rm -f "$spec"' EXIT
+cp "$dagnet/scripts/lineage-text.spec.ts" "$spec"
+if [[ -z ${CHROME_PATH:-} ]]; then npx playwright install chromium --only-shell; fi
+npx playwright test --project=layout "$spec"

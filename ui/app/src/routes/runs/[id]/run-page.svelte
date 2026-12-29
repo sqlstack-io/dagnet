@@ -3,7 +3,6 @@
 	// the selection bar and its narrowed rerun, the Log tab and the node's panel. `dgn server` doesn't draw a run's lineage yet.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import RootCauses from '@sqlstack/dagnet-ui/run-head/root-causes.svelte';
 	import RunHeader from '@sqlstack/dagnet-ui/run-head/run-header.svelte';
 	import RunCounts from '@sqlstack/dagnet-ui/run-head/run-counts.svelte';
 	import { nodeCounts } from '@sqlstack/dagnet-ui/run-head/node-counts';
@@ -18,6 +17,7 @@
 	import Pane from '@sqlstack/dagnet-ui/run-pane/run-tabs.svelte';
 	import type { LogPart } from '@sqlstack/dagnet-ui/run-pane/log';
 	import { jobTree, runTree } from '@sqlstack/dagnet-ui/run-tree/run-tree';
+	import { latestAttempts } from '@sqlstack/dagnet-ui/run-tree/members';
 	import { rootCauses } from '@sqlstack/dagnet-ui/run-tree/job-outcomes';
 	import { runTerms } from '@sqlstack/dagnet-ui/run-tree/run-terms';
 	import type { Run, RunNode } from '@sqlstack/dagnet-ui/runs';
@@ -25,7 +25,9 @@
 	import { to } from '$lib/app';
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
-	import { jobRuns } from '$lib/jobs';
+	import { jobDefinitions, jobRuns } from '$lib/jobs';
+	import { live } from '$lib/live.svelte';
+	import type { components } from '@sqlstack/dagnet-ui/schema';
 	import { follower, post, runPageClient, type DagDetail, type DagEvent } from '$lib/run-page';
 	import RerunButton from '@sqlstack/dagnet-ui/run-menus/rerun-button.svelte';
 	import SelectionActions from '@sqlstack/dagnet-ui/run-menus/selection-actions.svelte';
@@ -33,9 +35,26 @@
 	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
 	import { planHref } from '$lib/plan';
 	import { nodeLabel } from '@sqlstack/dagnet-ui/run-labels';
-	import { DETAILS_DRAWER, LOG_TAB, NODE_DRAWER, NODE_MENU, PREPARATION, TREE_VIEW, clock, jobDrawer, logParts, type DagLine } from '$lib/run-log.svelte';
+	import { DETAILS_DRAWER, LOG_TAB, NODE_DRAWER, NODE_MENU, PREPARATION, TREE_VIEW, clock, jobDrawer, logParts, retryRefusals, type DagLine } from '$lib/run-log.svelte';
 
-	let { runId }: { runId: string } = $props();
+	let { runId, served }: { runId: string; served: components['schemas']['PublicationSummary'] | null } = $props();
+
+	type RetryPlan = components['schemas']['RetryPlan'];
+	let approval = $state<{ plan: RetryPlan; resolve: (accepted: boolean) => void } | null>(null);
+	const client: typeof runPageClient = {
+		...runPageClient,
+		async retryGroupMember(scope, group, job, kind) {
+			if (kind !== 'unfinished_nodes') return runPageClient.retryGroupMember(scope, group, job, kind);
+			const request = { run_id: crypto.randomUUID(), job_group_run_id: group, job_key: job, scope: kind, reason: 'Retried from the web UI' };
+			const plan = await post<RetryPlan | null>('/runs/retry-member/plan', request);
+			if (plan) {
+				const accepted = await new Promise<boolean>((resolve) => (approval = { plan, resolve }));
+				if (!accepted) return '';
+				await post('/runs/retry-member/confirm', { request, plan });
+			} else await post('/runs/retry-member', request);
+			return request.run_id;
+		}
+	};
 
 	const app = {
 		get scope() {
@@ -47,7 +66,7 @@
 		snapshot: null,
 		// dgn server checks view on each read it answers, so the page asks for every node's error and shows a refusal.
 		can: (capability: string) => capability === 'view.evidence',
-		client: runPageClient
+		client
 	};
 	const NO_CATALOG = new Map<string, { path: string; tags?: string[] }>();
 	const TREE_HOST = { folderOf: () => '', canSelectByPath: () => false };
@@ -59,7 +78,22 @@
 		tree: TREE_VIEW,
 		jobDrawer: jobDrawer((jobKey, limit) => createResource(async (scope) => (await jobRuns(scope, jobKey())).slice(0, limit), ['runs'])),
 		detailsDrawer: DETAILS_DRAWER,
-		nodeMenu: NODE_MENU,
+		nodeMenu: {
+			...NODE_MENU,
+			get approval() {
+				if (!approval) return null;
+				const { plan, resolve } = approval;
+				return {
+					title: `Retry on v${plan.generation}?`,
+					body: plan.rebuild.length ? `To use v${plan.generation}, the retry also rebuilds ${plan.rebuild.map(nodeLabel).join(', ')}. This gives the remaining jobs their inputs on the new version.` : 'The retry and remaining jobs will use this version.',
+					confirm: 'Retry',
+					answer(accepted: boolean) {
+						approval = null;
+						resolve(accepted);
+					}
+				};
+			}
+		},
 		keys: { groupSplit: 'dagnet.run.groupSplit', jobSplit: 'dagnet.run.jobSplit', treeColumn: 'dagnet.run.treeColumn' },
 		doneWord: () => 'built',
 		preparation: PREPARATION.preparation,
@@ -119,6 +153,46 @@
 	if (linkedNode) view.openDrawer(linkedNode);
 
 	const detail = $derived(view.detail);
+	const rebuilt = $derived.by(() => {
+		const results = new Map<number, Set<string>>();
+		if (!detail?.children.some((child) => child.rerunOfRunId)) return results;
+		const children = new Map(detail.children.map((child) => [child.id, child]));
+		const finished = new Map<string, Set<string>>();
+		for (const node of detail.nodes) {
+			if (node.status !== 'success' && node.status !== 'warn') continue;
+			const keys = finished.get(node.runId) ?? new Set<string>();
+			keys.add(node.nodeKey);
+			finished.set(node.runId, keys);
+		}
+		for (const child of detail.children) {
+			const version = child.snapshotGeneration;
+			if (version == null || !child.rerunOfRunId) continue;
+			let prior = children.get(child.rerunOfRunId);
+			if (!prior || prior.snapshotGeneration === version) continue;
+			while (prior) {
+				for (const key of finished.get(prior.id) ?? []) {
+					if (!finished.get(child.id)?.has(key)) continue;
+					const names = results.get(version) ?? new Set<string>();
+					names.add(nodeLabel(key));
+					results.set(version, names);
+				}
+				prior = prior.rerunOfRunId ? children.get(prior.rerunOfRunId) : undefined;
+			}
+		}
+		return results;
+	});
+	const skipped = $derived(view.run?.skippedVersions.findLast((s) => s.reason === 'group_retry') ?? view.run?.skippedVersions.at(-1));
+	const memberVersion = $derived(latestAttempts(detail?.children ?? []).find((c) => c.jobKey === skipped?.job && (skipped?.reason !== 'group_retry' || c.rerunOfRunId))?.snapshotGeneration);
+	const currentJobs = createResource(jobDefinitions, ['snapshot'], {
+		scope: () => skipped?.reason === 'group_retry' && !place.snapshot ? place.scope : null
+	});
+	const current = $derived.by(() => {
+		const scope = place.scope;
+		const jobs = currentJobs.data;
+		if (!scope || !served || !jobs || currentJobs.loading || currentJobs.error || live.of(`${scope.locationId}/${scope.target}`) !== 'live') return null;
+		if (jobs.some((job) => job.snapshot_id !== served.snapshot_id)) return null;
+		return { version: served.generation, exists: jobs.some((job) => job.kind === 'job_group' && job.job_key === view.run?.jobKey) };
+	});
 	/** A run as a read's error names it: a job run by its job, the page's own run as this run. */
 	function runName(id: string): string {
 		if (id === runId) return 'this run';
@@ -153,9 +227,15 @@
 	const parts = $derived(logParts(view.runLogs, { nodes: view.nodes, skipCause, edges: view.edges }, held));
 	const logCount = $derived(parts.reduce((sum, p) => sum + p.length, 0));
 	let printed = $state(false);
+	const attempts = $derived(!detail ? [] : isGroup ? latestAttempts(detail.children) : [detail.run]);
+	const refusals = $derived(retryRefusals(attempts, view.currentNodes, view.runLogs));
+	const causes = $derived(rootCauses(detail?.children ?? [], detail?.rootFailures ?? [], view.currentNodes).map(cause => {
+		const refusal = refusals.get(cause.run.id);
+		return refusal && !cause.failedNodes.length ? { ...cause, failedNodes: [refusal.nodeKey] } : cause;
+	}));
 </script>
 
-<RunView host={HOST} {view} {runId} {tree} grouped {terms} tagsOf={() => []} hasBottom {launch} onback={back}>
+<RunView host={HOST} {view} {runId} {tree} grouped {terms} groupCauses={causes} tagsOf={() => []} hasBottom {launch} onback={back}>
 	{#snippet header()}
 		<RunHeader
 			run={view.run}
@@ -180,6 +260,19 @@
 			details={{ open: view.showDetails, title: 'Where and how this run ran', toggle: () => view.toggleDetails() }}
 			actionError={view.actionError}
 		>
+			{#snippet note()}
+				{#if skipped?.reason === 'group_retry' && memberVersion != null}
+					<span>Retry uses v{memberVersion}.
+						{#if current?.version === memberVersion}This is the current version.
+						{:else if current?.exists}Start a new group run to use the current version (v{current.version}).
+						{:else if current}The current version (v{current.version}) no longer includes this group.
+						{:else if skipped.generation > memberVersion}Skipped v{skipped.generation}.{/if}</span>
+				{:else if skipped?.reason === 'group_started' && memberVersion != null}
+					<span>Skipped v{skipped.generation}: the group started on v{memberVersion}.</span>
+				{:else if skipped}
+					<span>Skipped v{skipped.generation}: {skipped.message}</span>
+				{/if}
+			{/snippet}
 			{#snippet actions()}
 				{#if view.run && !view.active}
 					<RerunButton
@@ -195,12 +288,20 @@
 			<RunCounts {view} counts={nodeCounts(view.countedNodes, view.active)} />
 		</RunHeader>
 	{/snippet}
-	{#snippet failure()}
-		{#if detail?.rootFailures.length}
-			<RootCauses causes={rootCauses(detail.children, detail.rootFailures, view.nodes)} {clock} onopen={(id) => goto(to(`/runs/${id}`))} onmore={() => view.openDrawer(null)} onblocked={() => {}} />
-		{/if}
+	{#snippet failure()}{/snippet}
+	{#snippet notices()}
+		{#each attempts as attempt}
+			{@const refusal = refusals.get(attempt.id)}
+			{#if refusal}
+				<p class="rebuilt" role="alert"><strong>From Output:</strong> {refusal.message}</p>
+			{:else if attempt.status === 'failed' && attempt.parentRunId && attempt.rerunOfRunId && !view.runLogs.some(log => log.id === attempt.id && log.output.length)}
+				<p class="rebuilt"><a href={to(`/runs/${attempt.id}/output/run`)}>See Output for {attempt.jobKey}</a></p>
+			{/if}
+		{/each}
+		{#each [...rebuilt] as [version, inputs]}
+			<p class="rebuilt">The retry rebuilt {[...inputs].join(', ')} on v{version} because the remaining jobs need those results.</p>
+		{/each}
 	{/snippet}
-	{#snippet notices()}{/snippet}
 	{#snippet toolbar(leading, onrerun)}
 		<SelectionBar selection={view.selection} {names} runs={runSelectors} total={view.currentNodes.length} build={false} copy={false} {leading}>
 			{#snippet trailing()}
@@ -235,6 +336,7 @@
 </RunView>
 
 <style>
+	.rebuilt { padding: 8px 24px; font-size: 13px; overflow-wrap: anywhere; }
 	.faint {
 		color: var(--muted-foreground);
 	}

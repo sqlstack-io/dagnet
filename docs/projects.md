@@ -20,6 +20,7 @@ reads `ORDER_COUNT`. The [asset](../crates/dagnet-cli/tests/dispatch/orders/pyth
 requests `order_source` by name and saves the count in its result. The
 [check](../crates/dagnet-cli/tests/dispatch/orders/python/nodes/verify.py) depends
 on that asset and reads its result with `ctx.result_of(orders)`.
+`ctx.results_of(orders, limit=3)` returns the newest results first, but when a group retry pins the input, it starts with the pinned result and includes only older results after it.
 
 Both use the `daily` tag. In `orchestration/jobs/orders_job.toml`, `select`
 chooses the tagged nodes and `schedule` sets the frequency independently of the tag:

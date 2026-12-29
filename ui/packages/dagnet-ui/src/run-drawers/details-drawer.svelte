@@ -99,6 +99,9 @@
 					<dt>Snapshot</dt><dd>{@render copyable(p.snapshotId, 'Copy snapshot ID')}</dd>
 				{:else if d.run.snapshotName}
 					<dt>Snapshot</dt><dd><code>{d.run.snapshotName}</code>{d.run.snapshotGeneration != null ? ` · v${d.run.snapshotGeneration}` : ''}</dd>
+					{#if d.run.queuedGeneration != null && d.run.queuedGeneration !== d.run.snapshotGeneration}
+						<dt>Queued on</dt><dd>v{d.run.queuedGeneration}</dd>
+					{/if}
 					{#if d.run.gitBranch}<dt>Branch</dt><dd>{@render copyable(d.run.gitBranch, 'Copy branch')}</dd>{/if}
 					{#if d.run.gitRevision}<dt>Commit</dt><dd>{@render copyable(d.run.gitRevision, 'Copy commit')}</dd>{/if}
 					{#if d.run.gitDirty != null}<dt>Uncommitted changes</dt><dd>{d.run.gitDirty ? 'Yes' : 'No'}</dd>{/if}

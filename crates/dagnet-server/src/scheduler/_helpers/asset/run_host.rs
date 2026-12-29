@@ -26,7 +26,8 @@ use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::access::models::PermissionScope;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::models::{ControlStore, ControlTransaction};
+use dagnet_store::store::main::query::query;
+use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter};
 use dagnet_store::store::types::Row;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
@@ -514,9 +515,24 @@ impl RunHost for AssetRunHost {
         with_generations(transaction, runs).await
     }
     fn describe_events(
-        runs: Vec<AssetRunRecord>,
-        _: &[SchedulerEvent],
+        mut runs: Vec<AssetRunRecord>,
+        events: &[SchedulerEvent],
     ) -> Result<Vec<AssetRunRecord>, ControlError> {
+        let mut skipped: BTreeMap<Uuid, BTreeSet<SkippedVersion>> = BTreeMap::new();
+        for (kind, run, payload) in events {
+            if kind == Self::VERSION_SKIPPED_EVENT
+                && let Ok(skip) = crate::runs::main::groups::recorded_skip::recorded_skip(payload)
+            {
+                skipped.entry(*run).or_default().insert(skip);
+            }
+        }
+        for run in &mut runs {
+            if run.kind == RunKind::JobGroup
+                && let Some(versions) = skipped.remove(&run.run_id)
+            {
+                run.skipped_versions = versions.into_iter().collect();
+            }
+        }
         Ok(runs)
     }
     type NodeRecord = AssetNodeRecord;
@@ -530,20 +546,54 @@ impl RunHost for AssetRunHost {
             .then(|| definitions.job_groups.get(&request.job_key))
             .flatten()
     }
-    type FitCache = ();
+    type FitCache = Option<(AssetDefinitions, Option<Uuid>)>;
     const VERSION_SKIPPED_EVENT: &'static str = "run_version_skipped";
     const MEMBER_NEWER_VERSION_EVENT: &'static str = "run_member_newer_version";
 
-    /// A member moves to a newer version that still has it in its group: it keeps the nodes it was queued with, such as a retry's narrowed ones, and adds those the newer job newly selects, within what the group run selects. A version whose job drops one of its nodes can't serve it.
+    /// Keep checkout-local results together by following the first claim, even if its worker failed to start.
     async fn refit_member(
-        transaction: ControlTransaction,
+        mut transaction: ControlTransaction,
         (parent, member): (&AssetRun, &AssetRun),
-        (version, _): (&Row, &mut ()),
+        (version, cache): (&Row, &mut Self::FitCache),
     ) -> Result<(ControlTransaction, VersionFit<AssetRun>), ControlError> {
         let snapshot_id: Uuid = serde_json::from_value(version["snapshot_id"].clone())
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
         if snapshot_id == member.snapshot_id {
             return Ok((transaction, VersionFit::Own));
+        }
+        let (queued, chosen) = if let Some(known) = cache {
+            known
+        } else {
+            let (tx, rows) = query(
+                transaction,
+                "SELECT r.snapshot_id FROM {prefix}runs r LEFT JOIN {events} e \
+                 ON e.invocation_id='scheduler/' || CAST(r.run_id AS TEXT) AND e.event_type=$2 \
+                 WHERE r.parent_run_id=$1 AND (e.storage_id IS NOT NULL OR r.started_at IS NOT NULL) \
+                 ORDER BY e.storage_id NULLS FIRST, r.run_id LIMIT 1",
+                vec![Parameter::Id(parent.run_id), Parameter::Text(crate::runs::constants::RUN_CLAIMED_EVENT.into())],
+            )
+            .await?;
+            let chosen = rows
+                .first()
+                .map(|row| serde_json::from_value(row["snapshot_id"].clone()))
+                .transpose()
+                .map_err(|error| ControlError::Invalid(error.to_string()))?;
+            let queued;
+            (transaction, queued) = Self::definitions(tx, parent.snapshot_id).await?;
+            cache.insert((queued, chosen))
+        };
+        if chosen.is_some_and(|id| id != snapshot_id) {
+            return Ok((
+                transaction,
+                VersionFit::Skipped(
+                    if member.member_attempt.unwrap_or(1) > 1 {
+                        "group_retry"
+                    } else {
+                        "group_started"
+                    },
+                    "The group started on another checkout.".into(),
+                ),
+            ));
         }
         let (transaction, definitions) = Self::definitions(transaction, snapshot_id).await?;
         let job = definitions
@@ -575,7 +625,37 @@ impl RunHost for AssetRunHost {
                 ),
             ));
         }
-        let (transaction, queued) = Self::definitions(transaction, member.snapshot_id).await?;
+        let group = &definitions.job_groups[&parent.job_key];
+        if queued
+            .job_groups
+            .get(&parent.job_key)
+            .is_none_or(|old| old.jobs != group.jobs)
+        {
+            return Ok((
+                transaction,
+                VersionFit::Skipped(
+                    "group_changed",
+                    "It changes the group's members or their order.".into(),
+                ),
+            ));
+        }
+        for name in group.jobs.keys() {
+            if let Some((old, new)) = queued.jobs.get(name).zip(definitions.jobs.get(name))
+                && old
+                    .selection
+                    .intersection(&parent.selection)
+                    .all(|key| new.selection.contains(key))
+            {
+                continue;
+            }
+            return Ok((
+                transaction,
+                VersionFit::Skipped(
+                    "selection_removed",
+                    format!("It no longer serves the selection of {name}."),
+                ),
+            ));
+        }
         let queued_job: &BTreeSet<String> = queued
             .jobs
             .get(&member.job_key)
@@ -928,12 +1008,58 @@ impl crate::runs::types::RunReadHost for AssetRunHost {
         Ok((transaction, paths))
     }
     async fn shown_runs(
-        transaction: ControlTransaction,
+        mut transaction: ControlTransaction,
         _: Uuid,
-        _: (Uuid, &str, BTreeSet<String>),
-        runs: Vec<AssetRunRecord>,
+        (location_id, target, _): (Uuid, &str, BTreeSet<String>),
+        mut runs: Vec<AssetRunRecord>,
     ) -> Result<(ControlTransaction, Vec<AssetRunRecord>), ControlError> {
-        with_generations(transaction, runs).await
+        if runs.iter().any(|run| run.name_generation.is_none()) {
+            (transaction, runs) = with_generations(transaction, runs).await?;
+        }
+        let skipped: BTreeSet<_> = runs
+            .iter()
+            .flat_map(|run| &run.skipped_versions)
+            .map(|skip| skip.generation)
+            .collect();
+        let mut versions: BTreeMap<i64, i64> = BTreeMap::new();
+        for chunk in skipped
+            .into_iter()
+            .collect::<Vec<_>>()
+            .chunks(crate::runs::constants::NODES_PER_STATEMENT)
+        {
+            let rows;
+            (transaction, rows) = query(
+                transaction,
+                &format!(
+                    "SELECT s.generation, p.generation AS version FROM {{prefix}}snapshots s \
+                    JOIN {{prefix}}publications p ON p.snapshot_id=s.snapshot_id \
+                    WHERE s.location_id=$1 AND s.target=$2 AND s.generation IN ({})",
+                    Parameter::placeholders(3..=chunk.len() + 2)
+                ),
+                [Parameter::Id(location_id), Parameter::Text(target.into())]
+                    .into_iter()
+                    .chain(chunk.iter().copied().map(Parameter::Integer))
+                    .collect(),
+            )
+            .await?;
+            for row in rows {
+                if let (Some(generation), Some(version)) =
+                    (row["generation"].as_i64(), row["version"].as_i64())
+                {
+                    versions.insert(generation, version);
+                }
+            }
+        }
+        for run in &mut runs {
+            run.skipped_versions.retain_mut(|skip| {
+                let Some(version) = versions.get(&skip.generation) else {
+                    return false;
+                };
+                skip.generation = *version;
+                true
+            });
+        }
+        Ok((transaction, runs))
     }
 
     async fn run_edges(

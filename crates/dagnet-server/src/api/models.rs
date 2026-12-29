@@ -906,6 +906,8 @@ pub(crate) struct PublicationApproval {
         crate::api::_helpers::transport::asset_run_changes::cancel_run,
         crate::api::_helpers::transport::asset_run_changes::rerun,
         crate::api::_helpers::transport::asset_run_changes::retry_member,
+        crate::api::_helpers::transport::asset_run_changes::plan_retry,
+        crate::api::_helpers::transport::asset_run_changes::confirm_retry,
         crate::api::_helpers::transport::asset_run_changes::cancel_member,
         crate::api::_helpers::transport::asset_reads::jobs,
         crate::api::_helpers::transport::asset_reads::roles,

@@ -567,6 +567,31 @@ pub struct AssetRun {
     pub member_attempt: Option<u8>,
 }
 
+/// A member's durable claim, including the time cleared from the live run on exit.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RetryArtifactClaim {
+    pub request_json: AssetRun,
+    pub event_id: Uuid,
+    pub occurred_at: DateTime<Utc>,
+}
+
+/// The exact extra work a person saw before confirming a member retry.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RetryPlan {
+    pub snapshot_id: Uuid,
+    pub generation: i64,
+    pub rebuild: std::collections::BTreeSet<String>,
+    pub selections: BTreeMap<String, std::collections::BTreeSet<String>>,
+}
+
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ConfirmRetry {
+    pub request: crate::runs::models::RetryMemberRequest,
+    pub plan: RetryPlan,
+}
+
 /// A change to an asset run, as its events store it.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AssetChangeRequest {
@@ -659,6 +684,8 @@ pub struct AssetRunRecord {
     /// The generation of that name the run was queued on, when it started on a newer one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queued_generation: Option<i64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped_versions: Vec<crate::runs::models::SkippedVersion>,
     #[serde(default)]
     pub git_revision: Option<String>,
     #[serde(default)]

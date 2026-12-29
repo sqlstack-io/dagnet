@@ -139,6 +139,43 @@ impl SupervisedRunProcess for AssetRunProcess {
             }
         };
         let mut command = std::process::Command::new(&local.executable);
+        let rebuild = if let Some(parent) = run.parent_run_id {
+            !read_records::<Value>(session.0,
+                "SELECT 1 AS moved FROM {prefix}runs r JOIN {prefix}runs prior ON prior.run_id=r.rerun_of_run_id \
+                 WHERE r.parent_run_id=$1 AND prior.parent_run_id=$1 AND r.snapshot_id=$2 AND prior.snapshot_id<>$2 LIMIT 1",
+                vec![Parameter::Id(parent), Parameter::Id(run.snapshot_id)]).await?.is_empty()
+        } else {
+            false
+        };
+        let mut request = json!(run);
+        if let Some(parent) = run.parent_run_id.filter(|_| rebuild) {
+            let mut claims = read_records::<crate::scheduler::models::RetryArtifactClaim>(session.0,
+                "SELECT r.request_json, e.event_id, e.occurred_at FROM {prefix}runs r JOIN {events} e \
+                 ON e.invocation_id='scheduler/' || CAST(r.run_id AS TEXT) AND e.event_type=$3 \
+                 WHERE r.parent_run_id=$1 AND r.snapshot_id=$2",
+                vec![Parameter::Id(parent), Parameter::Id(run.snapshot_id),
+                     Parameter::Text(crate::runs::constants::RUN_CLAIMED_EVENT.into())]).await?;
+            claims.sort_by_key(|claim| claim.request_json.member_attempt.unwrap_or(1));
+            let mut inputs: std::collections::BTreeMap<String, Uuid> = Default::default();
+            for claim in claims {
+                let mut entropy = [0; 10];
+                entropy[..6].copy_from_slice(&claim.event_id.as_bytes()[..6]);
+                entropy[6..].copy_from_slice(&claim.event_id.as_bytes()[12..]);
+                let version = uuid::Builder::from_unix_timestamp_millis(
+                    claim.occurred_at.timestamp_millis() as u64,
+                    &entropy,
+                )
+                .into_uuid();
+                if claim.request_json.run_id == run.run_id {
+                    request["artifact_run_id"] = json!(version);
+                } else {
+                    for key in claim.request_json.write_set {
+                        inputs.insert(key, version);
+                    }
+                }
+            }
+            request["pinned_inputs"] = json!(inputs);
+        }
         command
             .current_dir(&local.project_dir)
             .args([
@@ -148,11 +185,12 @@ impl SupervisedRunProcess for AssetRunProcess {
                 "--select",
                 &format!("job:{}", run.job_key),
             ])
+            .args(rebuild.then_some("--no-cache"))
             .env_remove(control)
             .env_remove(format!("{control}_FILE"))
             .env(
                 "DAGNET_RUN_PROCESS_REQUEST",
-                json!({"run":run,"source":source["source"],"upstream":upstream}).to_string(),
+                json!({"run":request,"source":source["source"],"upstream":upstream}).to_string(),
             );
         for name in [
             "DAGNET_CONTROL_DATABASE_URL",

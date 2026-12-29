@@ -36,6 +36,7 @@
 
 	type Menu = { x: number; y: number; label: string; keys: string[]; jobs: string[] };
 	let menu = $state<Menu | null>(null);
+	let returnTo: HTMLElement | null = null;
 	/** `retrying`: the jobs a retry runs again, whose versions the dialog names; `restarting`: whether it stops them first. */
 	type Ask = { title: string; body: string; retrying?: string[]; restarting?: boolean; confirm: string; destructive?: boolean; go: () => Promise<unknown> };
 	let ask = $state<Ask | null>(null);
@@ -68,6 +69,7 @@
 			if (t.keys.length) view.tick(t.row ? t.row.selector : [nodeLabel(t.keys[0])], onSelection);
 			return;
 		}
+		returnTo = (e.target as Element).closest('button, [tabindex]');
 		if (!onSelection) {
 			view.clearSelection();
 			view.tick(t.row ? t.row.selector : [nodeLabel(t.keys[0])], false);
@@ -84,17 +86,20 @@
 	/** The selection bar's Rerun: the menu for the selection, under the button. */
 	export function openSelection(el: HTMLElement) {
 		if (host.off) return;
+		returnTo = el;
 		const keys = view.selected.filter((k) => inRun.has(k));
 		menu = { ...below(el), label: `${plural(keys.length, 'node')} selected`, keys, jobs: jobsOf(keys) };
 	}
 	/** The job panel's Rerun: the menu for one job of a group run and its nodes, under the button. */
 	export function openJob(job: string, el: HTMLElement) {
 		if (host.off) return;
+		returnTo = el;
 		menu = { ...below(el), label: job, keys: view.countedNodes.filter((n) => jobOfNode.get(n.nodeKey) === job).map((n) => n.nodeKey), jobs: [job] };
 	}
 
 	/** A running job's row or panel: the same confirm as the menu's "Rerun (stops this job first)", without the menu. */
 	export function restartJob(job: string) {
+		returnTo = document.activeElement as HTMLElement;
 		if (!host.off) restart([job]);
 	}
 
@@ -159,7 +164,7 @@
 	function restart(jobs: string[]) {
 		ask = {
 			title: `Stop and rerun ${names(jobs)}?`,
-			body: 'Only unfinished nodes will rerun.',
+			body: host.words.restart ?? 'Only unfinished nodes will rerun.',
 			retrying: jobs,
 			restarting: true,
 			confirm: 'Rerun',
@@ -240,4 +245,7 @@
 	</DropdownMenu.Content>
 </DropdownMenu.Root>
 
-<ConfirmDialog open={ask !== null} title={shown?.title ?? ''} body={shown?.body ?? ''} note={versionNote} icon={shown?.restarting ? RotateCcwIcon : undefined} confirm={shown?.confirm ?? ''} destructive={shown?.destructive} onconfirm={() => ask!.go()} onclose={() => (ask = null)} />
+<ConfirmDialog open={ask !== null || !!host.approval} approval={host.approval} title={shown?.title ?? ''} body={shown?.body ?? ''} note={versionNote} icon={shown?.restarting ? RotateCcwIcon : undefined} confirm={shown?.confirm ?? ''} destructive={shown?.destructive} onconfirm={() => ask!.go()} onclose={() => {
+	if (ask) returnTo?.focus({ preventScroll: true });
+	ask = null;
+}} />

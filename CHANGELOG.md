@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.31.7](https://github.com/sqlstack-io/dagnet/compare/v0.31.6...v0.31.7) (2026-12-29)
+
+
+### Bug Fixes
+
+* warn when a calendar runs out of scheduled times ([#138](https://github.com/sqlstack-io/dagnet/issues/138)) ([076c8bc](https://github.com/sqlstack-io/dagnet/commit/076c8bc78724b6d32c7f5d75519345b3fbb0f4b5))
+
+## [0.31.6](https://github.com/sqlstack-io/dagnet/compare/v0.31.5...v0.31.6) (2026-12-29)
+
+
+### Bug Fixes
+
+* keep Lineage card and box text readable through full zoom ([#136](https://github.com/sqlstack-io/dagnet/issues/136)) ([8003752](https://github.com/sqlstack-io/dagnet/commit/80037527c6516d0b6abb91399d521d5442512bea))
+
+## [0.31.5](https://github.com/sqlstack-io/dagnet/compare/v0.31.4...v0.31.5) (2026-12-29)
+
+
+### Bug Fixes
+
+* rebuild required group inputs on confirmed version changes ([#134](https://github.com/sqlstack-io/dagnet/issues/134)) ([24fe2a4](https://github.com/sqlstack-io/dagnet/commit/24fe2a4c5c4579d55cad38a558d7e4595f5364a3))
+
+## [0.31.4](https://github.com/sqlstack-io/dagnet/compare/v0.31.3...v0.31.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* keep grouped runs on one checkout and restore Runs after version changes ([#132](https://github.com/sqlstack-io/dagnet/issues/132)) ([71d907a](https://github.com/sqlstack-io/dagnet/commit/71d907a983595d62b9b752dd2569179b1be0a8c8))
+
+## [0.31.3](https://github.com/sqlstack-io/dagnet/compare/v0.31.2...v0.31.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* keep queued default job groups on default snapshots ([#130](https://github.com/sqlstack-io/dagnet/issues/130)) ([738c571](https://github.com/sqlstack-io/dagnet/commit/738c5713926939e2107780cf7d7c94de9497843b))
+
+## [0.31.2](https://github.com/sqlstack-io/dagnet/compare/v0.31.1...v0.31.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* show the generation a named run queued on ([#127](https://github.com/sqlstack-io/dagnet/issues/127)) ([9cdbb8c](https://github.com/sqlstack-io/dagnet/commit/9cdbb8cff455dddd92dd6c5b6d567308bb243463))
+* trim location-only sidebars and Overview grouping work ([#129](https://github.com/sqlstack-io/dagnet/issues/129)) ([d99de13](https://github.com/sqlstack-io/dagnet/commit/d99de13436fcaaeffa0a717710431ed70294911a))
+
 ## [0.31.1](https://github.com/sqlstack-io/dagnet/compare/v0.31.0...v0.31.1) (2026-12-28)
 
 

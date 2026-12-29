@@ -334,7 +334,11 @@ pub(crate) async fn finish(
         store,
         (target, name, id),
         prepared.as_ref().map_err(String::as_str),
-        |tx, generation| async move {
+        |mut tx, generation| async move {
+            tx.changes.insert(crate::changes::models::Change::Snapshot(
+                target.location_id,
+                target_name.clone(),
+            ));
             let snapshot = SnapshotRecord {
                 snapshot_id: id,
                 location_id: target.location_id,

@@ -1404,6 +1404,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/runs/retry-member/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmAssetRetry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/runs/retry-member/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["planAssetRetry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/runs/{run_id}/confirm-stopped": {
         parameters: {
             query?: never;
@@ -1780,6 +1812,7 @@ export interface components {
             run_process_stop?: null | components["schemas"]["RunProcessStop"];
             /** @description The nodes the run selected when it was queued. */
             selection?: string[];
+            skipped_versions?: components["schemas"]["SkippedVersion"][];
             /** Format: int64 */
             snapshot_generation?: number | null;
             /** Format: uuid */
@@ -2004,6 +2037,10 @@ export interface components {
              */
             since?: string | null;
             status: components["schemas"]["HealthStatus"];
+        };
+        ConfirmRetry: {
+            plan: components["schemas"]["RetryPlan"];
+            request: components["schemas"]["RetryMemberRequest"];
         };
         /** @description A person's confirmation that a lost run's warehouse statements stopped, which clears every node it still blocks. */
         ConfirmStoppedRequest: {
@@ -2255,6 +2292,7 @@ export interface components {
                 run_process_stop?: null | components["schemas"]["RunProcessStop"];
                 /** @description The nodes the run selected when it was queued. */
                 selection?: string[];
+                skipped_versions?: components["schemas"]["SkippedVersion"][];
                 /** Format: int64 */
                 snapshot_generation?: number | null;
                 /** Format: uuid */
@@ -3616,6 +3654,17 @@ export interface components {
          * @enum {string}
          */
         RetryMemberScope: "unfinished_nodes" | "whole_job";
+        /** @description The exact extra work a person saw before confirming a member retry. */
+        RetryPlan: {
+            /** Format: int64 */
+            generation: number;
+            rebuild: string[];
+            selections: {
+                [key: string]: string[];
+            };
+            /** Format: uuid */
+            snapshot_id: string;
+        };
         RoleAssignmentRequest: {
             /** Format: uuid */
             location_id?: string | null;
@@ -3727,6 +3776,7 @@ export interface components {
                 run_process_stop?: null | components["schemas"]["RunProcessStop"];
                 /** @description The nodes the run selected when it was queued. */
                 selection?: string[];
+                skipped_versions?: components["schemas"]["SkippedVersion"][];
                 /** Format: int64 */
                 snapshot_generation?: number | null;
                 /** Format: uuid */
@@ -4226,6 +4276,17 @@ export interface components {
             tier: components["schemas"]["ProblemTier"];
             /** Format: uuid */
             trigger_id: string;
+        };
+        /** @description A published version a member of a group run passed over as it started, because that version can't serve it; the member ran the newest version that could. */
+        SkippedVersion: {
+            /** Format: int64 */
+            generation: number;
+            /** @description The member job that passed over the version. */
+            job_key?: string;
+            /** @description The reason as one plain sentence, such as `removes support_job from the group`. */
+            message: string;
+            /** @description Why: `group_removed`, `member_removed`, `group_changed`, `selection_removed`, `access_denied`, `database_file_changed` or `unreadable`; runs recorded before access was checked again also show `writes_more` and `rewrites_history`. */
+            reason_code: string;
         };
         /** @description The runnable version stays put when a newer checkout fails to compile. */
         SnapshotChoice: {
@@ -8519,6 +8580,98 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiErrorBody"];
                 };
+            };
+        };
+    };
+    confirmAssetRetry: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmRetry"];
+            };
+        };
+        responses: {
+            /** @description Whether the retry was new */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    planAssetRetry: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description The retry on the current version, or null to keep its checkout */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["RetryPlan"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

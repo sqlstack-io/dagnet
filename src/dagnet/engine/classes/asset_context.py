@@ -29,10 +29,11 @@ class AssetContext(BasePythonNodeContext, SkipResults[SkipMode, PythonNodeSkipRe
         store: BlobStore,
         inputs: Mapping[str, ArtifactVersion],
         downloads: ExitStack,
+        pinned: bool = False,
     ) -> None:
         self._root = root
         self.cancel_scope = cancel_scope
-        super().__init__(vars=vars, store=store, inputs=inputs, downloads=downloads)
+        super().__init__(vars=vars, store=store, inputs=inputs, downloads=downloads, pinned=pinned)
 
     def on_cancel(self, callback: Callable[[], object]) -> AbstractContextManager[None]:
         return self.cancel_scope.on_cancel(callback)

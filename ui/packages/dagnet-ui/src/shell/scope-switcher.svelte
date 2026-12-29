@@ -4,9 +4,9 @@
 </script>
 <script lang="ts">
 	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
+	import PanelNote from '@sqlstack/ui-kit/panel-note.svelte';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import GitBranchIcon from '@lucide/svelte/icons/git-branch';
-	import LockIcon from '@lucide/svelte/icons/lock';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import ArrowRightIcon from '@lucide/svelte/icons/arrow-right';
 	import type { components } from '../schema';
@@ -18,12 +18,15 @@
 		onchoose: (id: string) => void;
 		onlocations?: () => void;
 		snapshots?: components['schemas']['SnapshotNames'];
+		snapshotError?: string | null;
 		selected?: string;
 		onpick?: (name: string) => void;
 		now?: number;
 	};
 	const DEFAULT = 'default';
-	let { current, choices, note = () => '', onchoose, onlocations, snapshots, selected = DEFAULT, onpick, now }: Props = $props();
+	// Mount the portal on first use, then leave focus restoration and closing transitions to the menu.
+	let opened = $state(false);
+	let { current, choices, note = () => '', onchoose, onlocations, snapshots, snapshotError, selected = DEFAULT, onpick, now }: Props = $props();
 	const deployed = $derived(snapshots?.snapshots.find(s => s.name === DEFAULT));
 	const named = $derived((snapshots?.snapshots ?? []).filter(s => s.name !== DEFAULT).sort((a, b) => Number(b.name === selected) - Number(a.name === selected)));
 	const viewed = $derived(named.find(s => s.name === selected));
@@ -54,22 +57,25 @@
 	<span class="value" class:snapshot={named} title={text}><span class="head">{head}</span>{#if tail}<span class="tail">{tail}</span>{/if}</span>
 {/snippet}
 
+{#if choices.length > 1 || onlocations || snapshots || onpick}
 <div class="switchers">
 	<!-- Sizes the sidebar to the longest location name, up to its limit. Snapshot names don't count: they come and go with
 	     every publish, and a sidebar that moved with them would move under the reader. -->
-	<div class="sizer" aria-hidden="true">
-		{#each choices as location (location.id)}<span>{location.name}</span>{/each}
-	</div>
-	<DropdownMenu.Root>
-		<!-- raw-button: the sidebar's two-line location selector sizes to the longest location -->
-		<DropdownMenu.Trigger class="switch" aria-label="Switch location" data-testid="location-picker">
-			<span class="badge">{current?.name.slice(0, 1).toUpperCase() ?? '·'}</span>
+	{#if onpick || snapshots}
+		<div class="sizer" aria-hidden="true">
+			{#each choices as location (location.id)}<span>{location.name}</span>{/each}
+		</div>
+	{/if}
+	<DropdownMenu.Root onOpenChange={(open) => { if (open) opened = true; }}>
+		<!-- raw-button: the sidebar's two-line location selector -->
+		<DropdownMenu.Trigger class="switch" data-initial={current?.name.slice(0, 1).toUpperCase() ?? '·'} aria-label="Switch location" data-testid="location-picker">
 			<span class="copy">
 				{@render name(current?.name ?? '—', false)}
 				<small>{current ? current.detail : 'Location'}</small>
 			</span>
 			<ChevronsUpDownIcon size={13} class="chev" />
 		</DropdownMenu.Trigger>
+		{#if opened}
 		<DropdownMenu.Content class={MENU}>
 			<DropdownMenu.Label>Locations</DropdownMenu.Label>
 			<DropdownMenu.RadioGroup value={current?.id} onValueChange={(id) => id && onchoose(id)}>
@@ -93,8 +99,18 @@
 			</DropdownMenu.Item>
 			{/if}
 		</DropdownMenu.Content>
+		{/if}
 	</DropdownMenu.Root>
-	{#if snapshots?.allow_named_snapshots}
+	{#if onpick && !snapshots}
+		<div class="switch snap off">
+			<span class="badge"><GitBranchIcon size={12} /></span>
+			{#if snapshotError}
+				<PanelNote error>Couldn't load snapshots: {snapshotError}</PanelNote>
+			{:else}
+				<PanelNote>Loading snapshots…</PanelNote>
+			{/if}
+		</div>
+	{:else if snapshots?.allow_named_snapshots}
 		<DropdownMenu.Root onOpenChange={() => (find = '')}>
 			<!-- raw-button: match the adjacent two-line location selector without widening the sidebar -->
 			<DropdownMenu.Trigger class="switch snap" aria-label="Switch snapshot" data-testid="snapshot-switch">
@@ -142,16 +158,21 @@
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	{:else if snapshots && current}
-		<div class="switch snap off" data-testid="snapshot-off" title={`${current.detail} runs only default: named snapshots are off for this target.`}>
+		<div class="switch snap off" data-testid="snapshot-off">
 			<span class="badge"><GitBranchIcon size={12} /></span>
 			<span class="copy">
 				<span class="value">{DEFAULT}</span>
-				<small>Locked on {current.detail}</small>
+				<small>Named snapshots are off for {current.detail}.</small>
 			</span>
-			<LockIcon size={12} class="chev" />
+			<!-- Keep the locked indicator local: location-only shells never need a lock module. -->
+			<svg class="chev" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor">
+				<rect x="1.5" y="5.5" width="9" height="5.5" rx="1" />
+				<path d="M3.5 5.5V3.5a2.5 2.5 0 0 1 5 0v2" />
+			</svg>
 		</div>
 	{/if}
 </div>
+{/if}
 
 <style>
 	.switchers {
@@ -180,6 +201,10 @@
 		flex-shrink: 0;
 		color: var(--muted-foreground);
 	}
+	.switchers :global(.switch[data-initial])::before {
+		content: attr(data-initial);
+	}
+	.switchers :global(.switch[data-initial])::before,
 	.badge {
 		display: grid;
 		width: 20px;
@@ -213,6 +238,7 @@
 		font-weight: 600;
 	}
 	.switchers :global(.snap) {
+		min-height: 55px;
 		gap: 7px;
 		border-top: 1px solid var(--sidebar-border);
 	}
@@ -222,6 +248,10 @@
 	}
 	.switchers :global(.snap.off) {
 		cursor: default;
+	}
+	.off .copy small {
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	.switchers :global(.snap.off .value) {
 		color: var(--muted-foreground);

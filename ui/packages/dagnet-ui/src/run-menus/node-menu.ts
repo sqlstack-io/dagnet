@@ -1,7 +1,10 @@
+import type { Approval } from '../confirm-dialog.svelte';
 import type { GroupRootFailure, MemberRetryScope, Run, RunNode } from '../runs';
 
 /** What an app adds to the run page's right-click menu: what the reader may do, and its own words and rules. */
 export type NodeMenuHost<R extends Run = Run> = {
+	/** A retry plan awaiting an answer, including retries started directly from a job row. */
+	readonly approval?: Approval | null;
 	/** Whether the menu is off altogether, as in a demo, where nothing can be run. */
 	off: boolean;
 	/** Whether the reader holds one of the permissions the menu's actions need. */
@@ -13,6 +16,8 @@ export type NodeMenuHost<R extends Run = Run> = {
 	/** An ad-hoc build's own flags, which its rerun keeps. */
 	carriedFlags: (command: readonly string[] | null) => string[];
 	words: {
+		/** What a restart may rebuild in addition to unfinished nodes. */
+		restart?: string;
 		/** What a cancel does to a job, as a sentence. */
 		cancels: string;
 		/** What a forced cancel doesn't wait for, ending "Stops its run process now, …". */
