@@ -5,6 +5,24 @@
 @import "@fontsource/ibm-plex-mono/600.css";
 /* Refined light theme: crisp white chrome over a restrained cool-grey canvas. */
 :root {
+	--type-caption: 10px;
+	--type-label: 11px;
+	--type-small: 12px;
+	--type-body: 13px;
+	--type-control: 14px;
+	--type-heading: 16px;
+	--type-title: 20px;
+	--type-display: 24px;
+	--space-1: 2px;
+	--space-2: 4px;
+	--space-3: 6px;
+	--space-4: 8px;
+	--space-5: 10px;
+	--space-6: 12px;
+	--space-7: 16px;
+	--space-8: 20px;
+	--space-9: 24px;
+	--space-10: 32px;
 	/* Zoomed-out graph pills' names, at weight 500: one line to change the font. */
 	--font-node-compact: var(--font-mono);
 	/* experiment: panels are outlined in light mode, filled (borderless) in dark mode */
