@@ -44,3 +44,23 @@ test('one reason covers one exact declaration only', () => {
 		[{ oldLine: 3, removed: 1, newLine: 2, added: 0 }]);
 	assert.match(stale.errors[0], /stale/);
 });
+
+test('removing an exception exposes its declaration, not the next unchanged neighbour', () => {
+	const before = '.a {\n/* ui-literal: gap: 3px; reason: align */\ngap: 3px;\npadding: 5px;\n}';
+	for (const removed of [1, 2]) {
+		const lines = before.split('\n');
+		lines.splice(1, removed);
+		const result = checkFile('card.css', before, lines.join('\n'),
+			[{ oldLine: 2, removed, newLine: 1, added: 0 }]);
+		assert.equal(result.errors.length, 2 - removed);
+	}
+});
+
+test('inline exceptions follow element boundaries and text utilities accept percentage sizes', () => {
+	const source = `<!-- ui-literal: gap: 3px; reason: align -->
+		<div class={cls} style="gap: 3px"><span class="text-[120%]"></span></div>`;
+	const result = checkFile('card.svelte', '', source, added);
+	assert.equal(result.exceptions.length, 1);
+	assert.equal(result.errors.length, 1);
+	assert.match(result.errors[0], /font-size: 120%/);
+});

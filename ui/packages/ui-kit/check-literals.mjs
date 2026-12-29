@@ -36,6 +36,7 @@ function suggestion(prop, literal, theme) {
 
 function declarations(file, text) {
 	const entries = [];
+	const tags = new Map();
 	const starts = [0];
 	for (const match of text.matchAll(/\n/g)) starts.push(match.index + 1);
 	function add(start, end, property, value, theme) {
@@ -64,6 +65,7 @@ function declarations(file, text) {
 		if (ast.css) css(ast.css.content.styles, ast.css.content.start);
 		function visit(node) {
 			if (!node || typeof node !== 'object') return;
+			if (node.attributes?.length) tags.set(node.start, node.attributes.at(-1).end);
 			if (node.type === 'StyleDirective') add(node.start, node.end, node.name, text.slice(node.start, node.end));
 			if (node.type === 'Attribute' && node.name === 'style') {
 				const raw = text.slice(node.start, node.end);
@@ -78,7 +80,7 @@ function declarations(file, text) {
 	const utility = /(?<![\w-])(text|bg|border|fill|stroke|outline|ring|gap(?:-[xy])?|space-[xy]|[pm][trblxyse]?|tracking)-\[([^\]]+)\]|\[([\w-]+):([^\]]+)\]/g;
 	for (const m of text.matchAll(utility)) {
 		const key = m[1];
-		const prop = m[3] ?? (key === 'text' ? (/\d(?:px|em|rem|%)\b/.test(m[2]) ? 'font-size' : 'color') :
+		const prop = m[3] ?? (key === 'text' ? (m[2].match(length) ? 'font-size' : 'color') :
 			key === 'tracking' ? 'letter-spacing' : key.startsWith('p') ? 'padding' : key.startsWith('m') ? 'margin' : /^(space|gap)/.test(key) ? 'gap' : 'color');
 		add(m.index, m.index + m[0].length, prop, (m[2] ?? m[4]).replaceAll('_', ' '));
 	}
@@ -88,9 +90,11 @@ function declarations(file, text) {
 		const body = (comment[1] ?? comment[2]).trim();
 		const match = /^([\w-]+):\s*(.+?);\s*reason:\s*(\S.*)$/s.exec(body);
 		const after = comment.index + comment[0].length;
-		const next = entries.find(d => d.start >= after && /^\s*(?:<[^<>;{}]*)?$/.test(text.slice(after, d.start)));
+		const start = after + text.slice(after).match(/^\s*/)[0].length;
+		const next = entries.find(d => d.start === start || (d.start > start && d.end <= tags.get(start)));
 		if (match && next && next.prop === match[1] && next.literals.includes(match[2]) && !next.exception) {
 			next.exception = body;
+			next.declarationLine = starts.findLastIndex(n => n <= next.start) + 1;
 			next.start = comment.index;
 			next.literals = next.literals.filter(value => value !== match[2]);
 		} else entries.push({start: comment.index, end: after, invalid: body});
@@ -107,13 +111,25 @@ export function checkFile(file, before, after, hunks) {
 	const old = declarations(file, before);
 	const current = declarations(file, after);
 	const overlaps = (d, line, count) => count && d.first < line + count && d.last >= line;
+	// A removed comment can leave the declaration itself outside every added line.
+	const uncovered = new Set();
+	for (const p of old) {
+		if (!p.exception) continue;
+		let line = p.declarationLine;
+		for (const h of hunks) {
+			if (h.oldLine + h.removed <= p.declarationLine) line += h.added - h.removed;
+		}
+		if (hunks.some(h => overlaps(p, h.oldLine, h.removed) && h.oldLine + h.removed <= p.declarationLine)) {
+			uncovered.add(`${line}:${p.prop}:${p.value}`);
+		}
+	}
 	for (const d of current) {
 		const edits = hunks.filter(h => overlaps(d, h.newLine, h.added) ||
 			(!h.added && h.removed && d.first <= h.newLine && d.last > h.newLine));
 		if (!edits.length && d.invalid !== undefined && old.some(p => p.exception === d.invalid)) {
 			errors.push(`${file}:${d.first} stale ui-literal: ${d.invalid}`);
 		}
-		if (!edits.length) continue;
+		if (!edits.length && (d.exception || !uncovered.has(`${d.first}:${d.prop}:${d.value}`))) continue;
 		const same = old.findIndex(p => edits.some(h => overlaps(p, h.oldLine, h.removed)) &&
 			p.prop === d.prop && p.value === d.value && p.exception === d.exception && p.invalid === d.invalid);
 		if (same !== -1) { old.splice(same, 1); continue; }
