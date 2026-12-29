@@ -15,3 +15,12 @@ it('rechecks the queue when reopening the same named snapshot plan', async () =>
 	expect((await open()).plan?.joins).toBe('waiting');
 	expect((await open()).plan?.joins).toBeNull();
 });
+
+it('shows selected resource amounts and only blocks a plan that needs them', async () => {
+	const resources = { 'asset:orders': { gpu: 0.5, gpu_memory: '8Gi' } };
+	post.mockResolvedValueOnce({ selection: ['asset:orders'], resources }).mockResolvedValueOnce({ selection: ['asset:items'] });
+	const client = planClient(() => []);
+	const open = (name: string) => client.planBuild({ locationId: 'shop' }, ['build', '--select', `job:${name}`]);
+	expect((await open('daily')).plan).toMatchObject({ resources, blockedReason: expect.stringContaining('cannot run') });
+	expect((await open('items')).plan).toMatchObject({ resources: {}, blockedReason: undefined });
+});

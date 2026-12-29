@@ -59,7 +59,7 @@ export type PlanAnswer<P> = {
 };
 
 /** What the page reads of a plan document itself; the app's plan browser reads the rest. */
-export type PagePlan = { cant_run?: PlanCantRun[]; loaded?: Partial<Record<string, number>> };
+export type PagePlan = { cant_run?: PlanCantRun[]; blockedReason?: string; loaded?: Partial<Record<string, number>> };
 
 /** What the page reads of the job a command names. */
 export type PageJob = { key: string; cursorType: CursorWindow['type'] | null; groupMembers?: JobGroupMember[] | null };

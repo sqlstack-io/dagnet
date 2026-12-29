@@ -422,6 +422,16 @@ pub struct JobRunResponse {
     pub run_id: Uuid,
 }
 
+/// The authorized selection and its declared requirements, before queueing.
+#[derive(Debug)]
+pub(crate) struct RequestedJob {
+    pub snapshot_id: Uuid,
+    pub kind: crate::runs::models::RunKind,
+    pub job: crate::declarations::models::JobDefinition<serde_json::Value>,
+    pub selection: std::collections::BTreeSet<String>,
+    pub resources: BTreeMap<String, serde_json::Value>,
+}
+
 /// What a job run request would run if it were sent now, without queuing anything.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct JobPlanResponse {
@@ -431,6 +441,9 @@ pub struct JobPlanResponse {
     pub generation: Option<i64>,
     /// The nodes the run would build, in key order.
     pub selection: Vec<String>,
+    /// Requests declared by selected assets, keyed by node.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub resources: BTreeMap<String, serde_json::Value>,
     /// The run still waiting on the same named snapshot that the same build request would join instead of queuing its own.
     pub joins: Option<Uuid>,
 }
@@ -448,6 +461,8 @@ pub(crate) struct NamedPublication {
 pub struct AssetNode {
     pub key: String,
     pub check: bool,
+    #[serde(skip)]
+    pub(crate) resources: Option<serde_json::Value>,
     /// Its upstream node keys.
     pub depends_on: Vec<String>,
     pub tags: Vec<String>,

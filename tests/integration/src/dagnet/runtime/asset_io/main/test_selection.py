@@ -11,6 +11,75 @@ from tests.integration.src.dagnet.runtime.asset_io.main._test_types import Paylo
 
 
 @pytest.mark.parametrize(
+    "test_case", [PayloadCase("orders", 4)], ids=lambda case: case.description
+)
+def test_given_resource_requests_when_planning_then_only_selected_steps_need_capacity(
+    tmp_path: Path, test_case: PayloadCase
+) -> None:
+    nodes: Path = tmp_path / "python/nodes"
+    nodes.mkdir(parents=True)
+    project: Path = tmp_path / "dagnet_project.toml"
+    config: str = (
+        'default_target = "dev"\n[targets.dev]\nartifact_store = "file://outputs"\n'
+    )
+    project.write_text(config)
+    (nodes / "orders.py").write_text("""
+from dagnet.assets import Resources, asset
+
+@asset(resources="small_gpu")
+def orders(ctx):
+    return 1
+
+@asset(resources=Resources(cpu=2, memory="4Gi"))
+def items(ctx):
+    return 2
+
+@asset()
+def customers(ctx):
+    return 3
+""")
+    command: list[str] = [
+        str(Path(sys.executable).with_name("dgn")),
+        "--project-dir",
+        str(tmp_path),
+    ]
+    missing: subprocess.CompletedProcess[str] = subprocess.run(
+        [*command, "plan"], capture_output=True, text=True
+    )
+    assert (
+        missing.returncode != 0
+        and "Unknown resource profile for orders: small_gpu" in missing.stderr
+    )
+    project.write_text(
+        config
+        + '[resource_profiles.small_gpu]\ncpu = 4\ngpu = 0.5\ngpu_memory = "8Gi"\n'
+    )
+    plan: dict = json.loads(subprocess.check_output([*command, "plan", "--json"]))
+    assert plan["resources"] == {
+        test_case.description: {
+            "cpu": test_case.expected_size,
+            "gpu": 0.5,
+            "gpu_memory": "8Gi",
+        },
+        "items": {"cpu": 2, "memory": "4Gi"},
+    }
+    refused: subprocess.CompletedProcess[str] = subprocess.run(
+        [*command, "build"], capture_output=True, text=True
+    )
+    assert refused.returncode != 0 and "requests resources" in refused.stderr
+    assert not (tmp_path / "outputs").exists()
+    assert "resources" not in json.loads(
+        subprocess.check_output([*command, "plan", "customers", "--json"])
+    )
+    assert (
+        "customers"
+        in json.loads(
+            subprocess.check_output([*command, "build", "customers", "--json"])
+        )["assets"]
+    )
+
+
+@pytest.mark.parametrize(
     "test_case", [PayloadCase("orders", 2)], ids=lambda case: case.description
 )
 def test_given_a_job_when_planning_then_building_then_only_selected_nodes_run(
