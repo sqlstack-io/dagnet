@@ -1,12 +1,12 @@
-//! Check physical fit independently for each node, without reserving a device.
+//! Plan uses total units; admission supplies the unreserved portion of each unit.
 
 use std::collections::BTreeMap;
 
 use crate::inventory::constants::WHOLE;
-use crate::inventory::models::Unit;
+use crate::inventory::models::{Allocation, Unit};
 use serde_json::Value;
 
-pub(crate) fn fits(request: &Value, units: &[&Unit]) -> bool {
+pub(crate) fn place<'a>(request: &Value, units: &[&'a Unit]) -> Option<Vec<Allocation<'a>>> {
     let mut amounts: BTreeMap<&str, Option<i64>> = BTreeMap::new();
     if request.get("cpu").is_some() || request.get("memory").is_some() {
         amounts.insert("cpu", request.get("cpu").map_or(Some(0), micros));
@@ -19,50 +19,68 @@ pub(crate) fn fits(request: &Value, units: &[&Unit]) -> bool {
             amounts.insert(kind.as_str(), micros(amount));
         }
     }
-    if amounts.is_empty() {
-        return false;
-    }
+    let mut allocations = Vec::new();
     for (kind, amount) in amounts {
-        let Some(amount) = amount else { return false };
         let memory = match kind {
             "cpu" => bytes(request.get("memory")),
             "gpu" => bytes(request.get("gpu_memory")),
             _ => Some(0),
-        };
-        let Some(memory) = memory else { return false };
-        if !enough(units, (kind, amount, memory), &request["selector"]) {
-            return false;
-        }
+        }?;
+        allocate(
+            units,
+            (kind, amount?, memory),
+            &request["selector"],
+            &mut allocations,
+        )?;
     }
-    true
+    (!allocations.is_empty()).then_some(allocations)
 }
 
 /// Prefer a fractional tail that does not consume a whole slot.
-fn enough(units: &[&Unit], (kind, amount, memory): (&str, i64, i64), selector: &Value) -> bool {
-    let mut whole = 0_i64;
+fn allocate<'a>(
+    units: &[&'a Unit],
+    (kind, amount, memory): (&str, i64, i64),
+    selector: &Value,
+    allocations: &mut Vec<Allocation<'a>>,
+) -> Option<()> {
+    let eligible = units.iter().copied().filter(|unit| {
+        unit.kind == kind && unit.memory_bytes >= memory && matches_selector(unit, selector)
+    });
     let fraction = amount % WHOLE;
-    let mut fraction_cost = None;
-    for unit in units
-        .iter()
-        .filter(|unit| unit.kind == kind && unit.memory_bytes >= memory)
-    {
-        if !matches_selector(unit, selector) {
-            continue;
-        }
-        if amount == 0 {
-            return true;
-        }
-        whole = whole.saturating_add(unit.capacity_microunits / WHOLE);
-        if unit.divisible && unit.capacity_microunits >= fraction {
-            let cost = i64::from(unit.capacity_microunits % WHOLE < fraction);
-            fraction_cost = Some(fraction_cost.map_or(cost, |prior: i64| prior.min(cost)));
-        }
-    }
-    if fraction == 0 {
-        whole >= amount / WHOLE
+    let tail = if fraction > 0 {
+        Some(
+            eligible
+                .clone()
+                .filter(|unit| unit.divisible && unit.capacity_microunits >= fraction)
+                .min_by_key(|unit| unit.capacity_microunits % WHOLE < fraction)?
+                .unit_id
+                .as_str(),
+        )
     } else {
-        fraction_cost.is_some_and(|cost| whole - cost >= amount / WHOLE)
+        None
+    };
+    let mut remaining = amount;
+    for unit in eligible {
+        let part = if tail == Some(unit.unit_id.as_str()) {
+            fraction
+        } else {
+            0
+        };
+        let take =
+            part + (remaining / WHOLE).min((unit.capacity_microunits - part) / WHOLE) * WHOLE;
+        if take > 0 || amount == 0 {
+            allocations.push(Allocation {
+                unit_id: &unit.unit_id,
+                amount_microunits: take,
+                memory_bytes: memory,
+            });
+            remaining -= take;
+            if remaining == 0 {
+                return Some(());
+            }
+        }
     }
+    None
 }
 
 fn matches_selector(unit: &Unit, selector: &Value) -> bool {

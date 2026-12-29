@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::inventory::_helpers::placement::fits;
+use crate::inventory::_helpers::placement::place;
 use crate::inventory::models::{Reading, Unit};
 use serde_json::Value;
 use uuid::Uuid;
@@ -16,7 +16,7 @@ pub fn unplaceable(requests: &BTreeMap<String, Value>, readings: &[Reading]) -> 
     }
     let mut missing: Vec<String> = Vec::new();
     for (key, request) in requests {
-        if !hosts.values().any(|units| fits(request, units)) {
+        if !hosts.values().any(|units| place(request, units).is_some()) {
             missing.push(key.clone());
         }
     }

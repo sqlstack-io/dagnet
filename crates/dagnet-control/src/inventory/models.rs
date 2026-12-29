@@ -25,3 +25,11 @@ pub struct Reading {
     #[serde(flatten)]
     pub unit: Unit,
 }
+
+/// A single unit's contribution to an all-or-nothing placement.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Allocation<'a> {
+    pub unit_id: &'a str,
+    pub amount_microunits: i64,
+    pub memory_bytes: i64,
+}
