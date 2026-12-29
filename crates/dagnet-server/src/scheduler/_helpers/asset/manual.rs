@@ -1,6 +1,6 @@
 //! Read, refuse and narrow the published job a person asks `dgn server` to run.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use uuid::Uuid;
 
@@ -12,19 +12,14 @@ use crate::runs::main::history::record_authored::record_authored;
 use crate::runs::models::RunKind;
 use crate::runs::types::RunHost;
 use crate::scheduler::constants::{CHECK_KIND, MANUAL_JOB_AUDIT_TAG};
-use crate::scheduler::models::{AssetJobRunRequest, AssetNode, AssetRun, AssetRunHost};
-use dagnet_planner::plan::models::JobNodes;
-
-/// A requested job's or group's snapshot ID and which of the two it is, its definition and the nodes its run builds.
-pub(crate) type RequestedJob = (
-    (Uuid, RunKind),
-    JobDefinition<serde_json::Value>,
-    BTreeSet<String>,
-);
+use crate::scheduler::models::{
+    AssetJobRunRequest, AssetNode, AssetRun, AssetRunHost, RequestedJob,
+};
 use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::access::models::PermissionScope;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_planner::plan::models::JobNodes;
 use dagnet_store::snapshots::{constants::DEFAULT, models::Target};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::{decompress::decompress, query::query};
@@ -54,12 +49,30 @@ pub(crate) async fn requested_job(
     let Some((snapshot_id, job, kind)) = published else {
         return Ok((transaction, None));
     };
+    let (transaction, nodes) = asset_nodes(transaction, snapshot_id).await?;
     let (transaction, selection) = if narrowed {
-        narrowed_selection(transaction, (snapshot_id, &job), request).await?
+        let (transaction, jobs) = job_nodes(transaction, snapshot_id).await?;
+        let selection = narrow(
+            (&nodes, &jobs),
+            &job.selection,
+            (&request.select.join(" "), &request.exclude.join(" ")),
+        )
+        .map_err(ControlError::Invalid)?;
+        (transaction, selection)
     } else {
         (transaction, job.selection.clone())
     };
-    Ok((transaction, Some(((snapshot_id, kind), job, selection))))
+    let resources = selected_resources(nodes, &selection);
+    Ok((
+        transaction,
+        Some(RequestedJob {
+            snapshot_id,
+            kind,
+            job,
+            selection,
+            resources,
+        }),
+    ))
 }
 
 /// The job or group as the target's current snapshot publishes it, with that snapshot's ID.
@@ -126,21 +139,16 @@ pub(crate) async fn refuse_unknown_job<T>(
     )))
 }
 
-/// The job's nodes `request`'s selectors keep, resolved over every asset and check of the job's snapshot.
-async fn narrowed_selection(
-    transaction: ControlTransaction,
-    (snapshot_id, job): (Uuid, &JobDefinition<serde_json::Value>),
-    request: &AssetJobRunRequest,
-) -> Result<(ControlTransaction, BTreeSet<String>), ControlError> {
-    let (transaction, nodes) = asset_nodes(transaction, snapshot_id).await?;
-    let (transaction, jobs) = job_nodes(transaction, snapshot_id).await?;
-    let selection = narrow(
-        (&nodes, &jobs),
-        &job.selection,
-        (&request.select.join(" "), &request.exclude.join(" ")),
-    )
-    .map_err(ControlError::Invalid)?;
-    Ok((transaction, selection))
+/// Only a selected asset can require placement or disclose its request in Plan.
+pub(crate) fn selected_resources(
+    nodes: Vec<AssetNode>,
+    selection: &BTreeSet<String>,
+) -> BTreeMap<String, serde_json::Value> {
+    nodes
+        .into_iter()
+        .filter(|node| selection.contains(&node.key))
+        .filter_map(|node| Some((node.key, node.resources?)))
+        .collect()
 }
 
 /// The nodes of `job_selection` that `select` (or everything) less `exclude` keeps, as `dgn build` resolves them over `nodes`; refused when that leaves nothing. A node whose upstream asset is left out reads that asset's latest result when it runs.
@@ -266,6 +274,7 @@ pub(crate) fn decode_asset_nodes(rows: Vec<Row>) -> Result<Vec<AssetNode>, Contr
         let text = |field: &str| definition[field].as_str().map(str::to_owned);
         nodes.push(AssetNode {
             check: row["node_kind"] == CHECK_KIND,
+            resources: definition.get("resources").cloned(),
             depends_on: strings("depends_on"),
             tags: strings("tags"),
             path: text("path"),
@@ -295,9 +304,16 @@ pub(crate) fn bare_name(key: &str) -> String {
 pub(crate) async fn queue_own(
     transaction: ControlTransaction,
     context: &AuditContext,
-    (request, ((snapshot_id, kind), job, selection)): (&AssetJobRunRequest, RequestedJob),
+    (request, requested): (&AssetJobRunRequest, RequestedJob),
     authored: &serde_json::Value,
 ) -> Result<ControlTransaction, ControlError> {
+    let RequestedJob {
+        snapshot_id,
+        kind,
+        job,
+        selection,
+        ..
+    } = requested;
     let run = AssetRun {
         run_id: request.run_id,
         location_id: request.location_id,
@@ -325,7 +341,7 @@ pub(crate) async fn queue_own(
         parent_run_id: None,
         member_attempt: None,
     };
-    let transaction = run.enqueue(transaction).await?;
+    let transaction = run.enqueue_checked(transaction).await?;
     let transaction = record_authored(transaction, context, (request.run_id, authored)).await?;
     let transaction = append_audit(
         transaction,
@@ -399,7 +415,7 @@ pub(crate) async fn authorized_job(
 ) -> Result<(ControlTransaction, (AuditContext, RequestedJob)), ControlError> {
     let narrowed = !request.select.is_empty() || !request.exclude.is_empty();
     let (transaction, published) = requested_job(transaction, request, narrowed).await?;
-    let Some(((snapshot_id, kind), job, selection)) = published else {
+    let Some(job) = published else {
         return refuse_unknown_job(transaction, (context, principal), (request, default_role))
             .await;
     };
@@ -407,7 +423,7 @@ pub(crate) async fn authorized_job(
         transaction,
         (context, principal),
         &PermissionScope {
-            nodes: selection.clone(),
+            nodes: job.selection.clone(),
             ..PermissionScope::action(
                 Action::JobRun,
                 Some((request.location_id, request.target.as_str())),
@@ -416,8 +432,5 @@ pub(crate) async fn authorized_job(
         default_role,
     )
     .await?;
-    Ok((
-        transaction,
-        (context, ((snapshot_id, kind), job, selection)),
-    ))
+    Ok((transaction, (context, job)))
 }

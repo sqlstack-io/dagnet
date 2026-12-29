@@ -61,7 +61,8 @@ def main(group_case=None, *, postgres=None) -> None:
     missing = group_case == "missing_rebuild"
     concurrent = missing or group_case == "concurrent_writer"
     rebuild = concurrent or group_case in {"rebuild", "failed_rebuild", "changed_plan"}
-    if rebuild:
+    retry_resources = group_case == "retry_resources"
+    if rebuild or retry_resources:
         group_case = "retry"
     import dagnet
     from dagnet import _native
@@ -333,7 +334,7 @@ scheduler_event_days = 30
             if group_case == "warm":
                 # This check passes only if it reads the unrelated build.
                 outcome = "return count == 99"
-            if group_case == "asset":
+            if group_case in {"asset", "resources"}:
                 spec = jobs / "counted_job.toml"
                 spec.write_text(spec.read_text().replace("check:counted", "asset:counted"))
                 verify = verify.replace("from dagnet.checks import check", "from dagnet.assets import asset").replace("@check(", "@asset(")
@@ -399,10 +400,16 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
     Path({str(history)!r}).write_text(str([item.payload["rows"] for item in prior]))
     assert len(first) == 1 and first[0] is prior[0] is current
     return count == 55'''))
+            if group_case == "resources" or retry_resources:
+                # Check a later member before moving its producer, and a rebuilt producer before moving a retry.
+                sized_node = producer if retry_resources else consumer
+                sized_node.write_text(sized_node.read_text().replace("import asset", "import Resources, asset").replace(
+                    "@asset(", "@asset(resources=Resources(cpu=2),"
+                ))
             if group_case == "intact":
                 consumer.write_text(consumer.read_text().replace("return count == 17", "return count == 99"))
             publish_default()
-            if group_case in {"warm", "asset", "retry"}:
+            if group_case in {"warm", "asset", "retry"} and not retry_resources:
                 assert launch({**manual, "job_key": "orders_only_job", "exclude": [], "priority": 10})[1]["applied"]
             if group_case == "retry":
                 if rebuild:
@@ -410,6 +417,8 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
                     assert warmed.exists()
                 retry = {"run_id": str(uuid4()), "job_group_run_id": nightly["run_id"], "job_key": "counted_job", "scope": "unfinished_nodes", "reason": "readiness"}
                 route = "/api/control/runs/retry-member"
+                if retry_resources:
+                    assert launch(retry, route + "/plan") == (200, None)
                 if rebuild:
                     status, plan = launch(retry, route + "/plan")
                     assert status == 200 and plan["generation"] == 2 and plan["rebuild"] == ["asset:orders"], (status, plan)
@@ -454,7 +463,7 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
                 server, _ = start("server", "--config", str(config))
                 wait_for(lambda: serving(origin), server)
             wait_for(lambda: query("SELECT 1 FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", nightly["run_id"]).fetchone(), server, seconds=150)
-            if group_case in {"warm", "asset", "retry"}:
+            if group_case in {"warm", "asset", "retry"} and not retry_resources:
                 assert query(
                     "SELECT status, generation FROM dgn_runs JOIN dgn_publications USING(snapshot_id) WHERE run_id=?",
                     manual["run_id"],
@@ -1324,10 +1333,25 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         waiting_group = {**nightly, "run_id": str(uuid4())}
         assert launch(waiting_group)[1]["applied"]
         invoke("publish", "--snapshot", "my_branch", "--pin-queued", *scope)
-        # Only the intervening named publication still has the group after this change.
+        (project / "python/nodes/returns.py").write_text(
+            "from dagnet.assets import Resources, asset\n\n\n"
+            '@asset(tags=["daily"], resources=Resources(gpu=0.5, gpu_memory="8Gi"))\n'
+            'def returns(ctx):\n    """Count returns."""\n    return 5\n'
+        )
+        invoke("publish", "--snapshot", "sized", *scope)
+        # Only the intervening named publications still have the group after this change.
         (project / "orchestration/job_groups/nightly_job_group.toml").unlink()
         publish_default()
         stop(location_process)
+        sized = ("job:orders_job", "--snapshot", "sized", "--json", *scope)
+        needs = json.loads(invoke("plan", *sized))
+        assert needs["resources"] == {"asset:returns": {"gpu": 0.5, "gpu_memory": "8Gi"}}, needs
+        refused = run("build", *sized)
+        assert refused.returncode and "requests resources" in refused.stderr, refused
+        assert not db.execute("SELECT 1 FROM dgn_runs WHERE snapshot_id=?", (needs["snapshot_id"],)).fetchone()
+        narrow = json.loads(invoke("plan", *sized, "--exclude", "asset:returns"))
+        assert "asset:orders" in narrow["selection"] and not narrow.get("resources"), narrow
+        print("PASS selected resource requests before enqueue")
         newest = json.loads(invoke(*same))
         assert not newest["joined"] and newest["run_id"] != pinned["run_id"], newest
         plan = json.loads(invoke("plan", *same[1:]))
@@ -1368,5 +1392,5 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
 
 if __name__ == "__main__":
     main()
-    for case in ("cold", "warm", "asset", "intact", "between", "selection", "retry", "rebuild", "failed_rebuild", "changed_plan", "concurrent_writer", "missing_rebuild"):
+    for case in ("cold", "warm", "asset", "intact", "between", "selection", "retry", "rebuild", "failed_rebuild", "changed_plan", "concurrent_writer", "missing_rebuild", "resources", "retry_resources"):
         main(case)

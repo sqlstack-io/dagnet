@@ -40,6 +40,41 @@ A selection can leave out a node's upstream assets. `dgn build check:counted`
 runs only the check, which reads the latest successful result of `orders`. If
 `orders` has never succeeded, the check fails and says to build it first.
 
+## Plan an asset's resource request
+
+Use `dgn plan orders` to see the capacity an asset needs. **An asset with a
+resource request can be planned but cannot run.** Exclude it from a build to
+run the other steps. DagNet refuses a build that includes it before starting
+any step or adding a run to the queue.
+
+```python
+from dagnet.assets import Resources, asset
+
+@asset(resources=Resources(cpu=4, memory="16Gi", gpu=0.5, gpu_memory="8Gi"))
+def orders(ctx):
+    """Count orders."""
+    return 17
+```
+
+To share a request, define a profile in `dagnet_project.toml` and use
+`@asset(resources="small_gpu")`. A profile supplies the entire request.
+An unknown profile name stops compilation.
+
+```toml
+[resource_profiles.small_gpu]
+cpu = 4
+memory = "16Gi"
+gpu = 0.5
+gpu_memory = "8Gi"
+selector = { "gpu.model" = ["T4", "L4"] }
+extra = { fpga = 1 }
+```
+
+Use whole CPU counts and positive device amounts. `gpu = 0.5` requests half
+a GPU. `gpu_memory` requires `gpu`. Memory sizes use binary units (`Ki`, `Mi`,
+`Gi`). `selector` lists acceptable values for a requested device's attribute,
+and `extra` requests devices by name.
+
 ## Run jobs in order
 
 `orchestration/job_groups/nightly_job_group.toml` runs two jobs as one group:

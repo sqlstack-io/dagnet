@@ -16,7 +16,12 @@ from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.cli._helpers.capture import capture_command
 from dagnet.cli._helpers.check_report import report_checks
 from dagnet.cli._helpers.discovery import project_imports
-from dagnet.cli._helpers.run_outcomes import node_reporter, record_outcomes, reported_plan
+from dagnet.cli._helpers.run_outcomes import (
+    node_reporter,
+    print_plan,
+    record_outcomes,
+    reported_plan,
+)
 from dagnet.cli.classes.worker_output import WorkerOutput
 from dagnet.cli.constants import CHECK, DAG, PLAN
 from dagnet.cli.main._dag import render_dag
@@ -45,26 +50,18 @@ def build_assets(args: SimpleNamespace) -> int:
         if args.command == DAG:
             return render_dag(args=args, plan=plan, providers=providers)
         print(f"Plan complete: {len(plan.order)} assets.", file=sys.stderr)
+        requests: dict[str, dict[str, object]] = {
+            key: plan.resources[key]
+            for key in plan.order
+            if key in plan.resources and key not in plan.off_target
+        }
         if args.command == PLAN:
-            for key in plan.order + plan.check_order:
-                if key in plan.off_target:
-                    print(f"{key}: {plan.off_target[key]}", file=sys.stderr)
-            print(
-                json.dumps(
-                    {
-                        "assets": plan.order,
-                        "checks": plan.check_order,
-                        "skipped": {
-                            k: plan.off_target[k]
-                            for k in plan.order + plan.check_order
-                            if k in plan.off_target
-                        },
-                    }
-                )
-                if args.json
-                else "\n".join(plan.order + plan.check_order)
-            )
+            print_plan(plan=plan, requests=requests, as_json=args.json)
             return 0
+        if requests:
+            raise SnapshotError(
+                f"{min(requests)} requests resources. This build cannot run sized assets yet."
+            )
         claim: dict | None = getattr(args, "claim", None)
         if claim is not None:
             selected: set[str] = {f"asset:{key}" for key in plan.order} | {

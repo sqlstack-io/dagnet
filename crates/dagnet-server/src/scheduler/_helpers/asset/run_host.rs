@@ -17,6 +17,7 @@ use crate::runs::types::{
 use crate::scheduler::_helpers::asset::changes::{authorize_asset_run, freeze_rerun, rerun_writes};
 use crate::scheduler::_helpers::asset::events::append;
 use crate::scheduler::_helpers::asset::generations::with_generations;
+use crate::scheduler::_helpers::asset::manual::{asset_nodes, selected_resources};
 use crate::scheduler::models::{
     AssetChange, AssetChangeRequest, AssetClaim, AssetNodeRecord, AssetRun, AssetRunEvent,
     AssetRunHost, AssetRunNodes, AssetRunOutput, AssetRunRecord,
@@ -679,6 +680,16 @@ impl RunHost for AssetRunHost {
             .cloned()
             .collect();
         fitted.selection = member.selection.union(&added).cloned().collect();
+        let (transaction, nodes) = asset_nodes(transaction, snapshot_id).await?;
+        if !selected_resources(nodes, &parent.selection).is_empty() {
+            return Ok((
+                transaction,
+                VersionFit::Skipped(
+                    "resources_unsupported",
+                    "requires resource placement".into(),
+                ),
+            ));
+        }
         Ok((transaction, VersionFit::Serves(Box::new(fitted))))
     }
     async fn start_on_newest(

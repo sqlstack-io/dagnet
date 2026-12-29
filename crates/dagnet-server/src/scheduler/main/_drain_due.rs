@@ -44,7 +44,10 @@ pub(crate) async fn drain_due<H: SchedulerHost>(
             Err(ControlError::UnreadableSnapshot { .. }) => {
                 H::skip(store, &lease, trigger_id, None).await?;
             }
-            Err(error) if kind == DueKind::Sensor && !error.ends_cycle() => {
+            Err(error)
+                if matches!(error, ControlError::ResourcesUnsupported(_))
+                    || (kind == DueKind::Sensor && !error.ends_cycle()) =>
+            {
                 H::skip(store, &lease, trigger_id, Some(&error)).await?;
             }
             Err(error) => return Err(error),

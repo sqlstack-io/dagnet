@@ -23,16 +23,21 @@ pub async fn plan_person_job_run(
     write(store, |transaction| async move {
         let (transaction, context) =
             authorize_launch(transaction, (context, principal), (request, default_role)).await?;
-        let (transaction, (_, ((snapshot_id, _), _, selection))) =
+        let (transaction, (_, job)) =
             authorized_job(transaction, (&context, principal), (request, default_role)).await?;
-        let (transaction, generation) = generation_of(transaction, snapshot_id).await?;
-        let (transaction, joins) = waiting_twin(transaction, request).await?;
+        let (transaction, generation) = generation_of(transaction, job.snapshot_id).await?;
+        let (transaction, joins) = if job.resources.is_empty() {
+            waiting_twin(transaction, request).await?
+        } else {
+            (transaction, None)
+        };
         Ok((
             transaction,
             JobPlanResponse {
-                snapshot_id,
+                snapshot_id: job.snapshot_id,
                 generation,
-                selection: selection.into_iter().collect(),
+                selection: job.selection.into_iter().collect(),
+                resources: job.resources,
                 joins,
             },
         ))

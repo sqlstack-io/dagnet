@@ -11,6 +11,7 @@ use crate::runs::{
 };
 use crate::scheduler::{
     _helpers::asset::events::{append, unresponsive},
+    _helpers::asset::manual::{asset_nodes, selected_resources},
     models::{AssetRun, AssetRunHost, AssetScheduler},
     types::{PublishedSchedule, SchedulerHost},
 };
@@ -55,6 +56,21 @@ impl AdmissionRequest for AssetRun {
 impl AssetRun {
     /// Queue the run, and a group run's members with it.
     pub(crate) async fn enqueue(
+        &self,
+        tx: ControlTransaction,
+    ) -> Result<ControlTransaction, ControlError> {
+        let (tx, nodes) = asset_nodes(tx, self.snapshot_id).await?;
+        if let Some(key) = selected_resources(nodes, &self.selection)
+            .into_keys()
+            .next()
+        {
+            return Err(ControlError::ResourcesUnsupported(key));
+        }
+        self.enqueue_checked(tx).await
+    }
+
+    /// Manual requests already checked the same pinned selection before looking for a waiting twin.
+    pub(super) async fn enqueue_checked(
         &self,
         tx: ControlTransaction,
     ) -> Result<ControlTransaction, ControlError> {
