@@ -3,7 +3,6 @@
 	// the selection bar and its narrowed rerun, the Log tab and the node's panel. `dgn server` doesn't draw a run's lineage yet.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import ConfirmDialog from '@sqlstack/dagnet-ui/confirm-dialog.svelte';
 	import RootCauses from '@sqlstack/dagnet-ui/run-head/root-causes.svelte';
 	import RunHeader from '@sqlstack/dagnet-ui/run-head/run-header.svelte';
 	import RunCounts from '@sqlstack/dagnet-ui/run-head/run-counts.svelte';
@@ -80,7 +79,22 @@
 		tree: TREE_VIEW,
 		jobDrawer: jobDrawer((jobKey, limit) => createResource(async (scope) => (await jobRuns(scope, jobKey())).slice(0, limit), ['runs'])),
 		detailsDrawer: DETAILS_DRAWER,
-		nodeMenu: NODE_MENU,
+		nodeMenu: {
+			...NODE_MENU,
+			get approval() {
+				if (!approval) return null;
+				const { plan, resolve } = approval;
+				return {
+					title: `Retry on v${plan.generation}?`,
+					body: plan.rebuild.length ? `To use v${plan.generation}, the retry also rebuilds ${plan.rebuild.map(nodeLabel).join(', ')}. This gives the remaining jobs their inputs on the new version.` : 'The retry and remaining jobs will use this version.',
+					confirm: 'Retry',
+					answer(accepted: boolean) {
+						approval = null;
+						resolve(accepted);
+					}
+				};
+			}
+		},
 		keys: { groupSplit: 'dagnet.run.groupSplit', jobSplit: 'dagnet.run.jobSplit', treeColumn: 'dagnet.run.treeColumn' },
 		doneWord: () => 'built',
 		preparation: PREPARATION.preparation,
@@ -215,13 +229,6 @@
 	const logCount = $derived(parts.reduce((sum, p) => sum + p.length, 0));
 	let printed = $state(false);
 </script>
-
-{#if approval}
-	{@const plan = approval.plan}
-	<ConfirmDialog open title={`Retry on v${plan.generation}?`}
-		body={plan.rebuild.length ? `To use v${plan.generation}, the retry also rebuilds ${plan.rebuild.map(nodeLabel).join(', ')}. This gives the remaining jobs their inputs on the new version.` : 'The retry and remaining jobs will use this version.'}
-		confirm="Retry" onconfirm={async () => approval?.resolve(true)} onclose={() => { approval?.resolve(false); approval = null; }} />
-{/if}
 
 <RunView host={HOST} {view} {runId} {tree} grouped {terms} tagsOf={() => []} hasBottom {launch} onback={back}>
 	{#snippet header()}

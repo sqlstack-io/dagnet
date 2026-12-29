@@ -1,7 +1,10 @@
+import type { Approval } from '../confirm-dialog.svelte';
 import type { GroupRootFailure, MemberRetryScope, Run, RunNode } from '../runs';
 
 /** What an app adds to the run page's right-click menu: what the reader may do, and its own words and rules. */
 export type NodeMenuHost<R extends Run = Run> = {
+	/** A retry plan awaiting an answer, including retries started directly from a job row. */
+	readonly approval?: Approval | null;
 	/** Whether the menu is off altogether, as in a demo, where nothing can be run. */
 	off: boolean;
 	/** Whether the reader holds one of the permissions the menu's actions need. */

@@ -180,6 +180,7 @@ class AssetBuild:
                 vars=deepcopy(self.vars),
                 config_fingerprint=self.config_fingerprint,
                 reuse=self.reuse,
+                pinned=self.pinned_inputs is not None,
                 snapshot=self.snapshot,
             )
         )

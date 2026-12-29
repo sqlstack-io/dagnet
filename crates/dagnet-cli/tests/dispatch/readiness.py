@@ -383,6 +383,7 @@ scheduler_event_days = 30
                 if concurrent:
                     paused = root / "paused"
                     resume = root / "resume"
+                    history = root / "history"
                     consumer.write_text(f'''import time
 from pathlib import Path
 if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
@@ -391,7 +392,12 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         if Path({str(resume)!r}).exists(): break
         time.sleep(0.1)
     else: raise TimeoutError('independent writer did not finish')
-''' + consumer.read_text())
+''' + consumer.read_text().replace("    return count == 55", f'''    current = ctx.result_of(orders)
+    first = ctx.results_of(orders, limit=1)
+    prior = ctx.results_of(orders, limit=3)
+    Path({str(history)!r}).write_text(str([item.payload["rows"] for item in prior]))
+    assert len(first) == 1 and first[0] is prior[0] is current
+    return count == 55'''))
             if group_case == "intact":
                 consumer.write_text(consumer.read_text().replace("return count == 17", "return count == 99"))
             publish_default()
@@ -463,6 +469,8 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
                 return
             if rebuild:
                 assert seen.read_text().strip() == "55", rows
+                if concurrent:
+                    assert history.read_text() == "[55, 99]", history.read_text()
                 assert ("orders_only_job", "success", 2) in rows and ("counted_job", "success", 2) in rows, rows
                 if concurrent:
                     # A standalone check still sees the newest committed result, not the group's.
@@ -471,6 +479,7 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
                     assert launch({**manual, "run_id": standalone, "job_key": "counted_job", "exclude": []})[1]["applied"]
                     wait_for(lambda: query("SELECT 1 FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", standalone).fetchone(), server)
                     assert seen.read_text().strip() == "77"
+                    assert history.read_text() == "[77, 55, 99]", history.read_text()
                 print("PASS grouped checkout rebuild")
                 return
             if group_case == "retry":
