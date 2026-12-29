@@ -49,6 +49,18 @@ for (const [width, stage] of [[1280, 'name'], [390, 'pill']] as const) {
 	}
 }
 
+test('Compact Lineage keeps totals inside a narrower canvas without a pan', async ({ page }) => {
+	await page.setViewportSize({ width: 430, height: 1000 });
+	await page.goto('/lineage?mock&awkward');
+	const totals = page.locator('.graph-canvas:not(.unfitted) .folder-head .faint').first();
+	await expect(totals).toContainText('57 failed');
+	await page.evaluate(() => document.fonts.ready);
+	const right = () => totals.evaluate(el => el.getBoundingClientRect().right);
+	await expect.poll(right).toBeLessThanOrEqual(430);
+	await page.setViewportSize({ width: 390, height: 1000 });
+	await expect.poll(right).toBeLessThanOrEqual(390);
+});
+
 // Run in the pinned consumer's layout project. The open folder uses the job box component.
 for (const [width, stage] of [[1916, 'name'], [1920, 'full']] as const) {
 	test(`Lineage at ${width}px keeps box headings readable in the ${stage} stage`, async ({ page }) => {
