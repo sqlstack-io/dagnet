@@ -23,7 +23,6 @@ async fn required_inputs(
     selected: &BTreeSet<String>,
 ) -> Result<(ControlTransaction, Option<BTreeSet<String>>), ControlError> {
     let (tx, nodes) = super::manual::asset_nodes(tx, snapshot).await?;
-    // A plan cannot move if any node it visits needs unsupported placement.
     let parents: BTreeMap<_, _> = nodes
         .into_iter()
         .filter(|n| n.resources.is_none())
