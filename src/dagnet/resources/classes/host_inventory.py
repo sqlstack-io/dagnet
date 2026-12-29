@@ -15,6 +15,7 @@ from dagnet.python_nodes.constants import GPU
 from dagnet.resources._helpers.devices import cpu, nvidia
 from dagnet.resources.classes.lease_binder import LeaseBinder
 from dagnet.resources.classes.resource_probe import ResourceProbe
+from dagnet.resources.constants import ENV_SEPARATOR, NUL
 from dagnet.resources.exceptions import InventoryError
 from dagnet.resources.models import BoundEnvironment, ResourceLease, ResourceUnit
 
@@ -118,6 +119,16 @@ class HostInventory:
                 cleanup.callback(binder.cleanup, lease)
                 bound: BoundEnvironment = binder.bind(lease)
                 for name, value in bound.env.items():
+                    if (
+                        not isinstance(name, str)
+                        or not name
+                        or ENV_SEPARATOR in name
+                        or not isinstance(value, str)
+                        or NUL in name + value
+                    ):
+                        raise InventoryError(f"Invalid environment for {lease.kind}")
+                    name.encode("utf-8")
+                    value.encode("utf-8")
                     if env.setdefault(name, value) != value:
                         raise InventoryError(
                             f"Conflicting device environment variable: {name}"

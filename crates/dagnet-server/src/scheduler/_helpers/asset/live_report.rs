@@ -239,11 +239,19 @@ impl AssetWorker {
         if told.is_empty() {
             return Ok(());
         }
+        for line in &told {
+            if let Told::Release(key) | Told::Finished(key, _, _) = line {
+                self.clean_device(key).await;
+            }
+        }
         let mut tx = self.claim.project_told(session, &told).await?;
         if let Some((session_id, _)) = &self.placement {
             for line in &told {
                 let (key, update) = match line {
                     Told::Started(key) => (key, LeaseUpdate::Renew),
+                    Told::Release(key) if self.cleanup_failed.contains(key) => {
+                        (key, LeaseUpdate::Finished(RunOutcome::Failed))
+                    }
                     Told::Release(key) => (key, LeaseUpdate::Finished(RunOutcome::Success)),
                     Told::Finished(key, status, _) => (key, LeaseUpdate::Finished(*status)),
                     _ => continue,
@@ -276,7 +284,11 @@ impl AssetWorker {
             if let Told::Release(key) = line
                 && let Some(sender) = &self.replies
             {
-                let reply = json!({"node_key":key,"released":true});
+                let reply = if self.cleanup_failed.contains(key) {
+                    json!({"node_key":key,"released":false,"reason":"Device cleanup failed"})
+                } else {
+                    json!({"node_key":key,"released":true})
+                };
                 let _ = sender.send(format!("{reply}\n").into_bytes());
             }
             if let Told::Finished(key, _, _) | Told::Release(key) = line {

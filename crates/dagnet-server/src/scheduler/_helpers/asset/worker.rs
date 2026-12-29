@@ -75,6 +75,8 @@ impl SupervisedWorker for AssetWorker {
             waiting: Default::default(),
             renewed: std::time::Instant::now(),
             held: Default::default(),
+            cleanup: Default::default(),
+            cleanup_failed: Default::default(),
             child,
             report: None,
             output: None,
@@ -313,6 +315,21 @@ impl SupervisedWorker for AssetWorker {
                 tokio::time::sleep(std::time::Duration::from_millis(10)).await;
             }
         }
+        for key in self.cleanup.keys().cloned().collect::<Vec<_>>() {
+            self.clean_device(&key).await;
+        }
+        let reason = if self.cleanup_failed.is_empty() {
+            reason
+        } else {
+            format!(
+                "{reason}. Device cleanup failed for {}",
+                self.cleanup_failed
+                    .iter()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        };
         self.update_capacity(session, Some(result)).await?;
         self.claim
             .progress(session, Some(result), &reason, &outcomes)

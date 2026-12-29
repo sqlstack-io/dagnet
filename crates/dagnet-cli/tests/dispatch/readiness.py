@@ -190,12 +190,30 @@ scheduler_event_days = 30
         if group_case == "inventory":
             hardware = root / "hardware"
             hardware.mkdir(mode=0o700)
+            driver = hardware / "nvidia-smi"
+            driver.write_text("#!/bin/sh\necho '0, GPU-left, local, 4096, 3072'\necho '1, GPU-right, local, 4096, 3072'\n")
+            driver.chmod(0o700)
+            env["PATH"] = str(hardware) + os.pathsep + env["PATH"]
             probe = hardware / "board.py"
-            probe.write_text('''from dagnet.hardware import ResourceProbe, ResourceUnit
+            probe.write_text('''from pathlib import Path
+from dagnet.hardware import BoundEnvironment, LeaseBinder, ResourceProbe, ResourceUnit
 class Board(ResourceProbe):
     kind = "fpga"
     def probe(self):
         return [ResourceUnit(unit_id="board", kind=self.kind, divisible=True, total_capacity=0.123457)]
+
+class BoardBinder(LeaseBinder):
+    kind = "fpga"
+    def bind(self, lease):
+        if lease.amount_microunits == 100000:
+            raise ValueError("cannot configure board")
+        if lease.amount_microunits == 90000:
+            return BoundEnvironment(env={"BOARD": 42})
+        return BoundEnvironment(env={"BOARD": lease.unit_id})
+    def cleanup(self, lease):
+        Path(__file__).with_name(str(lease.amount_microunits)).touch()
+        if lease.amount_microunits == 110000:
+            raise ValueError("cannot reset board")
 ''')
             probe.chmod(0o600)
             configured = config.read_text() + f'\n[hardware]\npaths = [{json.dumps(str(hardware))}]\n'
@@ -466,7 +484,7 @@ def delayed(ctx):
                     "busy": 'gpu=1, gpu_memory="8Gi", selector={"gpu.model":["first"]}',
                     "fraction": 'gpu=0.5',
                     "large": 'gpu=1, gpu_memory="9Gi"',
-                    "split": 'gpu=1, extra={"fpga":0.123457}',
+                    "split": 'gpu=1, selector={"gpu.model":["first"]}, extra={"fpga":0.123457}',
                     "wrong_model": 'gpu=1, selector={"gpu.model":["third"]}',
                     "inline": 'extra={"fpga":0.123457}',
                     "over": 'extra={"fpga":0.123458}',
@@ -500,6 +518,71 @@ def {key}(ctx):
                 assert narrow["selection"] == ["asset:orders", "check:counted"], narrow
                 assert status == 200 and not narrow.get("resources") and not narrow.get("unplaceable"), narrow
                 print("PASS scoped inventory, physical placement and refusal before enqueue")
+                (nodes / "devices.py").write_text(f'''import os
+from pathlib import Path
+from dagnet.assets import Resources, asset
+devices = os.getenv("CUDA_VISIBLE_DEVICES")
+board = os.getenv("BOARD")
+
+@asset(tags=["daily"], resources=Resources(gpu=2, gpu_memory="1Gi", extra={{"fpga":0.123457}}))
+def packed(ctx):
+    """Use both local GPUs and the board."""
+    assert devices == "GPU-left,GPU-right" and board == "board"
+    assert ctx.resources.gpu == 2 and ctx.resources.gpu_memory == 1 << 30
+    assert ctx.resources.extra == {{"fpga": 0.123457}} and ctx.resources.cpu == 0
+    return 7
+
+@asset(tags=["daily"], resources=Resources(extra={{"fpga":0.1}}))
+def rejected(ctx):
+    """Never start when binding fails."""
+    Path({str(marker)!r}).touch()
+    return 1
+
+@asset(tags=["daily"], resources=Resources(extra={{"fpga":0.11}}))
+def reset(ctx):
+    """Do not publish if cleanup fails."""
+    return 2
+
+@asset(tags=["daily"], resources=Resources(extra={{"fpga":0.09}}))
+def invalid(ctx):
+    """Reject malformed device environments before launch."""
+    Path({str(marker)!r}).touch()
+    return 4
+
+@asset(tags=["daily"], resources=Resources(extra={{"fpga":0.12}}))
+def interrupted(ctx):
+    """Hold the board until cancellation."""
+    import time
+    Path({str(root / 'running')!r}).touch()
+    time.sleep(120)
+    return 5
+''')
+                publish_default()
+                for name, amount, expected in [
+                    ("invalid", 90000, "failed"),
+                    ("rejected", 100000, "failed"),
+                    ("reset", 110000, "failed"),
+                    ("interrupted", 120000, "cancelled"),
+                    ("packed", 123457, "success"),
+                ]:
+                    run_id = str(uuid4())
+                    assert launch({**manual, "run_id": run_id, "select": [f"asset:{name}"], "exclude": []})[0] == 200
+                    if name == "interrupted":
+                        wait_for((root / "running").exists, server, 60)
+                        assert not (hardware / str(amount)).exists()
+                        assert launch({"event_id": str(uuid4()), "run_id": run_id, "reason": "Stop device job"}, "/api/control/runs/cancel")[0] == 200
+                    row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", run_id).fetchone(), server, 60)
+                    events = read(f"/runs/{run_id}/events")
+                    assert row == (expected,), (name, row, events, (root / "server.log").read_text()[-1200:])
+                    if name == "reset":
+                        assert "Device cleanup failed" in json.dumps(events), events
+                    assert (hardware / str(amount)).exists() and not marker.exists()
+                    assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
+                    assert bool(list(root.rglob(f"{name}/v=*/_manifest.json"))) == (expected == "success")
+                    if name == "packed":
+                        for kind in ("node_resource_leased", "node_resource_released"):
+                            assert {e["unit_id"] for e in events if e["event_type"] == kind} == {"GPU-left", "GPU-right", "board"}
+                print("PASS device binding before imports, cleanup and failed publication fencing")
                 return
             producer = nodes / "orders.py"
             original = producer.read_text()

@@ -94,15 +94,26 @@ class NodeReporter:
             config_fingerprint=config_fingerprint,
             cpu=lease["cpu"],
             memory=lease["memory"],
+            gpu=lease["gpu"],
+            gpu_memory=lease["gpu_memory"],
+            extra=lease["extra"],
         )
         with store.index.upload_lock(request.owner):
-            result: Manifest | PythonNodeSkipResult = sized_asset(request)
+            result: Manifest | PythonNodeSkipResult = sized_asset(
+                request=request, env=lease["env"]
+            )
             if isinstance(result, PythonNodeSkipResult):
                 return result
-            if self._exchange(key=key, action="release").get("released") is not True:
-                raise ArtifactError("The supervisor did not accept the lease release")
+            reply: dict = self._exchange(key=key, action="release")
+            if reply.get("released") is not True:
+                raise ArtifactError(
+                    reply.get("reason")
+                    or "The supervisor did not accept the lease release"
+                )
             store.commit_manifest(result)
             if store.manifest(version_prefix(version)) != result:
-                raise ArtifactError("Published manifest does not match the asset output")
+                raise ArtifactError(
+                    "Published manifest does not match the asset output"
+                )
             store.index.record_result(version=version, key=cache_key)
             return version
