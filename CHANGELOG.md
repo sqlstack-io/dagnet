@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/sqlstack-io/dagnet/compare/v0.31.9...v0.32.0) (2026-12-29)
+
+
+### Features
+
+* renew serving calendars without publishing another version ([#142](https://github.com/sqlstack-io/dagnet/issues/142)) ([5df915c](https://github.com/sqlstack-io/dagnet/commit/5df915c97e7d9a33b961ad001ef01b71df637e56))
+
 ## [0.31.9](https://github.com/sqlstack-io/dagnet/compare/v0.31.8...v0.31.9) (2026-12-29)
 
 
