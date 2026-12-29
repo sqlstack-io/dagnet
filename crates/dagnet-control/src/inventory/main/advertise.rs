@@ -3,6 +3,7 @@
 use chrono::TimeDelta;
 use uuid::Uuid;
 
+use crate::inventory::constants::SESSION_TTL;
 use crate::inventory::models::Unit;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::{query::query, write::write};
@@ -16,7 +17,7 @@ pub async fn advertise(
 ) -> Result<Uuid, ControlError> {
     write(store, |mut tx| async move {
         let now = tx.now;
-        let expires = now + TimeDelta::seconds(30);
+        let expires = now + TimeDelta::seconds(SESSION_TTL.as_secs() as i64);
         let id = session.unwrap_or_else(Uuid::now_v7);
         let sql = if session.is_some() {
             "UPDATE {prefix}sandbox_worker_sessions SET last_seen_at=$3,expires_at=$4 \
