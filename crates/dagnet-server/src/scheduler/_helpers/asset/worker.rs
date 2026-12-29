@@ -138,6 +138,14 @@ impl SupervisedWorker for AssetWorker {
             }
         };
         let mut command = std::process::Command::new(&local.executable);
+        let rebuild = if let Some(parent) = run.parent_run_id {
+            !read_records::<Value>(session.0,
+                "SELECT 1 AS moved FROM {prefix}runs r JOIN {prefix}runs prior ON prior.run_id=r.rerun_of_run_id \
+                 WHERE r.parent_run_id=$1 AND prior.parent_run_id=$1 AND r.snapshot_id=$2 AND prior.snapshot_id<>$2 LIMIT 1",
+                vec![Parameter::Id(parent), Parameter::Id(run.snapshot_id)]).await?.is_empty()
+        } else {
+            false
+        };
         command
             .current_dir(&local.project_dir)
             .args([
@@ -147,6 +155,7 @@ impl SupervisedWorker for AssetWorker {
                 "--select",
                 &format!("job:{}", run.job_key),
             ])
+            .args(rebuild.then_some("--no-cache"))
             .env_remove(control)
             .env_remove(format!("{control}_FILE"))
             .env(
