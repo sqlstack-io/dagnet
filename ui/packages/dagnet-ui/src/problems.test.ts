@@ -31,6 +31,9 @@ describe('calendarNotice', () => {
 		expect(failed.warning).toBe(true);
 		expect(failed.title).toContain('failed for v8');
 		expect(failed.detail).toMatch(/Upgrade.*Next retry/);
+		const retry = { ...scheduled, failure: 'unsupported', retry_at: date } as const;
+		expect(calendarNotice(retry, Date.parse(date) - 9700).detail).toContain('Next retry in 10s');
+		expect(calendarNotice(retry, Date.parse(date)).detail).not.toContain('Next retry');
 	});
 });
 

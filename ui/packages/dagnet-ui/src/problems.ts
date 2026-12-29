@@ -89,8 +89,9 @@ export function calendarNotice(c: Wire['CalendarProgress'] | Wire['LowCalendar']
 			calendar_full: 'The calendar is full. Let pending runs start before the next retry.'
 		};
 		const action = remedy[c.failure] ?? 'The dates were invalid. Fix the callback and publish the corrected default snapshot.';
+		const seconds = c.retry_at ? Math.ceil((Date.parse(c.retry_at) - now) / 1000) : 0;
 		return { warning: true, title: `Calendar renewal failed for ${version}. ${last}`,
-			detail: `${action}${c.retry_at ? ` Next retry: ${formatStamp(c.retry_at)}.` : ''}` };
+			detail: `${action}${seconds > 0 ? ` Next retry in ${seconds}s.` : ''}` };
 	}
 	if (c.pending_since) return c.recent_heartbeat
 		? { warning: !c.next_due_at, title: `Renewing calendar for ${version}. ${last}`, detail: c.next_due_at ? 'Existing dates still run while the location checks for new times.' : 'The location is checking for new times.' }

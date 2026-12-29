@@ -22,3 +22,16 @@ Use the location credential and release header for both POSTs under
 The server returns the stored outcome (`renewed`, `failed`, `expired` or `superseded`)
 on redelivery. Only the scheduler creates another attempt. Neither endpoint publishes
 a snapshot. The standalone Python project API does not define calendar callbacks.
+
+## Check the next run and renewal
+
+In **Triggers**, select the default snapshot. **Next run** shows when the schedule
+will run. **Renews** shows when the location should look for more dates. Open the
+schedule to see how far ahead the calendar was evaluated. A successful evaluation
+can return no dates, so the evaluation end is not a promised run time.
+
+An amber **On** dot means the schedule is enabled but needs attention. Follow the
+notice above the table. If a renewal fails, existing dates still run. **Next retry**
+counts down to the next attempt, not the next scheduled run. Check **Status** while
+signed in for location problems across the targets you can see. The public health
+report does not include these calendar details.
