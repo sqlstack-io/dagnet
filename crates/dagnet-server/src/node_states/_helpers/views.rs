@@ -54,25 +54,28 @@ pub(crate) fn held_view<H: NodeStateHost>(entry: &TargetCache<H>) -> Option<Arc<
         .clone()
 }
 
-/// Hold the entry through a first load or snapshot change so late signals cannot split readers across two refresh locks.
+/// Return the hold with the view so a late signal cannot evict the entry while the reader builds its response.
 pub(crate) async fn current_view<H: NodeStateHost>(
     cache: &NodeStateCache<H>,
     scope: (Uuid, &str),
     expected: Option<Option<Uuid>>,
-) -> Result<Arc<TargetView<H>>, ControlError> {
+) -> Result<(Arc<TargetView<H>>, NodeStatesWatch<H>), ControlError> {
     let hold = watch_target(cache, scope);
     let entry = &hold.entry;
     let usable = |view: &Arc<TargetView<H>>| {
         expected.is_none_or(|snapshot_id| view.catalog.snapshot_id == snapshot_id)
     };
     if let Some(view) = held_view(entry).filter(usable) {
-        return Ok(view);
+        return Ok((view, hold));
     }
-    let _refreshing = entry.refresh.lock().await;
-    if let Some(view) = held_view(entry).filter(usable) {
-        return Ok(view);
-    }
-    refresh_view(cache, scope, (entry, false)).await
+    let view = {
+        let _refreshing = entry.refresh.lock().await;
+        match held_view(entry).filter(usable) {
+            Some(view) => view,
+            None => refresh_view(cache, scope, (entry, false)).await?,
+        }
+    };
+    Ok((view, hold))
 }
 
 /// Replace the view when states or the host's extra differ and push the difference, or an empty one when `announced`; a new extra is pushed as `full`, so clients read it with the states. The caller holds `entry.refresh`.

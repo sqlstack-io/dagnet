@@ -20,5 +20,6 @@ pub async fn list_person_catalog_nodes<A: AccessAction + Send + Sync, H: NodeSta
 where
     DefaultRole: AmbientGrant<A>,
 {
-    nodes_json(&authorized_view::<A, H>(cache, credentials, scope, default_role).await?).await
+    let (view, _hold) = authorized_view::<A, H>(cache, credentials, scope, default_role).await?;
+    nodes_json(&view).await
 }

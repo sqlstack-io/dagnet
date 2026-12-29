@@ -20,5 +20,6 @@ pub async fn read_person_node_states<A: AccessAction + Send + Sync, H: NodeState
 where
     DefaultRole: AmbientGrant<A>,
 {
-    states_json(&authorized_view::<A, H>(cache, credentials, scope, default_role).await?).await
+    let (view, _hold) = authorized_view::<A, H>(cache, credentials, scope, default_role).await?;
+    states_json(&view).await
 }

@@ -30,7 +30,7 @@ fn given_held_node_states_when_people_revalidate_and_builds_land_then_only_chang
                 start_node_states::<SetStates>(&store, &tokio::sync::broadcast::channel(1).0);
             let mut updates = cache.updates.subscribe();
             let entry = target_cache(&cache, (location, scope));
-            let held = current_view(&cache, (location, scope), None)
+            let (held, _) = current_view(&cache, (location, scope), None)
                 .await
                 .expect("first view");
             let first_tag = nodes_json(&held).await.expect("node list").etag;
@@ -47,7 +47,7 @@ fn given_held_node_states_when_people_revalidate_and_builds_land_then_only_chang
             let pushed: Value =
                 serde_json::from_str(&updates.recv().await.expect("update").data).expect("JSON");
             set_snapshot(location, second);
-            let published = current_view(&cache, (location, scope), Some(Some(second)))
+            let (published, _) = current_view(&cache, (location, scope), Some(Some(second)))
                 .await
                 .expect("new snapshot");
             let published_tag = nodes_json(&published).await.expect("node list").etag;
