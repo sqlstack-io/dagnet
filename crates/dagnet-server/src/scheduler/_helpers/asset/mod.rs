@@ -3,6 +3,7 @@ pub(crate) mod claims;
 pub(crate) mod events;
 pub(crate) mod generations;
 pub(crate) mod jobs;
+mod leases;
 pub(crate) mod live_report;
 pub(crate) mod manual;
 pub(crate) mod named;

@@ -4,6 +4,14 @@ use dagnet_api::api::errors::ApiError;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use uuid::Uuid;
+
+/// Only the supervisor that has stopped the entire process tree may confirm a fence.
+pub enum LeaseUpdate {
+    Renew,
+    Finished(crate::runs::models::RunOutcome),
+    Fenced,
+}
+
 /// What a sensor turned back on does with the events from while it was paused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -186,6 +194,7 @@ use dagnet_control::scheduler::models::SchedulerLease;
 pub struct SchedulerState {
     pub(crate) holder: Uuid,
     pub(crate) lease: Option<SchedulerLease>,
+    pub(crate) placement_timeout: chrono::TimeDelta,
     pub(crate) pruned_at: Option<std::time::Instant>,
     /// The address people reach the UI at, which sensor events link runs under.
     pub(crate) origin: Option<String>,
@@ -204,6 +213,7 @@ impl SchedulerState {
         Self {
             holder,
             lease: None,
+            placement_timeout: crate::scheduler::constants::DEFAULT_PLACEMENT_TIMEOUT,
             pruned_at: None,
             origin: None,
             health: None,

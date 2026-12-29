@@ -19,6 +19,8 @@ pub struct ServerSection {
     pub default_role: Option<String>,
     pub scheduler: Option<bool>,
     pub attention_snooze: Option<String>,
+    /// How long a ready node may wait for capacity, measured from its first request.
+    pub placement_timeout: Option<String>,
     /// How long a lost run blocks the nodes it may still write, such as `30m`.
     pub stale_claim_timeout: Option<String>,
     /// The longest a stopping worker's Python steps get to run their cancel callbacks, whatever grace they report, such as `10m`.

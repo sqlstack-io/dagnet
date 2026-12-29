@@ -143,6 +143,9 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
             Ok(std::time::Duration::from_secs(600)),
             dagnet_server::worker::main::parse_max_cancel_grace::parse_max_cancel_grace,
         )?;
+        let state = SchedulerState::new(health.server_id())
+            .with_health(health.clone())
+            .with_placement_timeout(config.server.placement_timeout.as_deref())?;
         if !config.launchers.local.is_empty() {
             roles.spawn(
                 super::inventory::register(
@@ -164,7 +167,6 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         .with_unused_environment_hours(hours)
         .with_output(output.clone());
         let pool_caps = workers.pool_caps();
-        let state = SchedulerState::new(health.server_id()).with_health(health.clone());
         let control = store.clone();
         let signal = stopped.clone();
         roles.spawn(async move {

@@ -20,6 +20,10 @@ pub fn machine_routes<
 ) -> Router<ControlStore> {
     routes
         .route(
+            "/api/runs/{run_id}/leases",
+            get(crate::api::_helpers::machine::leases::leases),
+        )
+        .route(
             "/api/runs/{run_id}/output/batches",
             axum::routing::post(crate::api::_helpers::machine::output::output_batch::<P>),
         )

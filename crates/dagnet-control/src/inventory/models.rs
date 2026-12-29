@@ -35,7 +35,7 @@ pub(crate) struct Allocation {
 }
 
 /// One grant to a node attempt. The session, not the unit name, identifies its owner.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, utoipa::ToSchema)]
 pub struct Lease {
     pub lease_id: Uuid,
     pub node_key: String,

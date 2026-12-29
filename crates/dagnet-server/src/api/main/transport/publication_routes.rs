@@ -25,4 +25,17 @@ pub fn publication_routes(
         targets,
         location,
     )
+    .merge(
+        Router::new()
+            .route(
+                "/api/runs/{run_id}/leases",
+                axum::routing::get(crate::api::_helpers::machine::leases::leases),
+            )
+            .route_layer(axum::middleware::from_fn_with_state(
+                (store.clone(), release),
+                crate::api::main::machine::_authenticate::authenticate::<
+                    crate::health::models::Liveness,
+                >,
+            )),
+    )
 }

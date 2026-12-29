@@ -24,6 +24,8 @@ mod test_definition_changes;
 mod test_external_sessions;
 #[path = "test_keys.rs"]
 mod test_keys;
+#[path = "test_leases.rs"]
+mod test_leases;
 #[path = "test_login.rs"]
 mod test_login;
 #[path = "test_password_people.rs"]
