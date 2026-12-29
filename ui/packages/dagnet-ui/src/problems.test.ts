@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { problemsAt, toProblems, type PlatformProblemsWire } from './problems';
+import { calendarNotice, problemsAt, toProblems, type PlatformProblemsWire } from './problems';
 
 const A = '01a2a893-e87f-75e3-9476-e98fede868b4';
 const B = '01a2a893-e87f-75e3-9476-e98fede868b5';
@@ -14,6 +14,27 @@ const tick = (location_id: string, name: string, scheduled_for: string, tier: 's
 	scheduled_for,
 	tier,
 	trigger_id: `trigger-${name}`
+});
+
+describe('calendarNotice', () => {
+	const date = '2026-12-25T06:00:00Z';
+	const calendar = { ...tick(A, 'orders', ''), generation: 8, refresh_at: date, evaluated_through: date };
+	it('distinguishes a disconnected location from one checking for more times', () => {
+		const pending = { ...calendar, pending_since: date };
+		expect(calendarNotice(pending, NOW).detail).toContain('Reconnect');
+		expect(calendarNotice({ ...pending, recent_heartbeat: date }, NOW)).toMatchObject({ warning: true, detail: 'The location is checking for new times.' });
+	});
+	it('keeps a failed renewal visible even with a scheduled run', () => {
+		const scheduled = { ...calendar, next_due_at: date, horizon_end: date };
+		expect(calendarNotice(scheduled, NOW).warning).toBe(false);
+		const failed = calendarNotice({ ...scheduled, failure: 'unsupported', retry_at: date }, NOW);
+		expect(failed.warning).toBe(true);
+		expect(failed.title).toContain('failed for v8');
+		expect(failed.detail).toMatch(/Upgrade.*Next retry/);
+		const retry = { ...scheduled, failure: 'unsupported', retry_at: date } as const;
+		expect(calendarNotice(retry, Date.parse(date) - 9700).detail).toContain('Next retry in 10s');
+		expect(calendarNotice(retry, Date.parse(date)).detail).not.toContain('Next retry');
+	});
 });
 
 describe('toProblems', () => {

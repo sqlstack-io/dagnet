@@ -27,8 +27,9 @@
 	import { shortRunId } from './run-id';
 	import type { Resource } from '@sqlstack/ui-kit/list/resource';
 
-	let { triggers, openRow, to, now, canToggle, refusal = "You don't have permission to pause or turn on schedules and sensors (trigger.toggle)", canSkip, triggerKindHelp, triggerKindLabel, setStates, resetDefault }: {
+	let { triggers, renewals, openRow, to, now, canToggle, refusal = "You don't have permission to pause or turn on schedules and sensors (trigger.toggle)", canSkip, triggerKindHelp, triggerKindLabel, setStates, resetDefault }: {
 		triggers: Resource<Trigger[]>;
+		renewals?: ReadonlyMap<string, { warning: boolean; refresh: string | null }>;
 		openRow: (event: MouseEvent, path: string) => void;
 		to: (path: string) => string;
 		now: number;
@@ -98,6 +99,7 @@
 	const runningCount = $derived(all.filter((t) => t.state === 'running').length);
 	const setInUiTotal = $derived(setInUiCount(all));
 	const exhausted = (t: Trigger) => t.kind === 'calendar_schedule' && t.state === 'running' && !t.inactive && !t.nextDueAt;
+	const needsAttention = (t: Trigger) => exhausted(t) || renewals?.get(t.id)?.warning;
 
 	function nextDue(t: Trigger): string {
 		if (t.state === 'paused') return '—';
@@ -114,7 +116,7 @@
 		{ id: 'kind', label: 'Kind', width: '190px' },
 		{ id: 'runs', label: 'Runs', minWidth: 150 },
 		{ id: 'status', label: 'Status', width: '120px' },
-		{ id: 'next', label: 'Next run', width: '190px', truncate: false },
+		{ id: 'next', label: 'Next run', width: renewals?.size ? '220px' : '190px', truncate: false },
 		{ id: 'tick', label: 'Last tick', width: '170px', truncate: false, title: 'What happened the last time it was due (its last tick)' },
 		{ id: 'last', label: 'Last run', width: '140px' }
 	]);
@@ -142,7 +144,7 @@
 	placeholder="Search schedules, sensors and jobs"
 	total="{filtered.length} of {all.length} schedules and sensors"
 	counts={inactive ? [{ count: all.length, label: 'inactive here' }] : [
-		{ tone: all.some(exhausted) ? 'var(--sb-warning)' : 'var(--sb-success)', count: runningCount, label: 'on', reserve: true },
+		{ tone: all.some(needsAttention) ? 'var(--sb-warning)' : 'var(--sb-success)', count: runningCount, label: 'on', reserve: true },
 		{ tone: 'var(--sb-text-faint)', count: all.length - runningCount, label: 'paused', reserve: true },
 		{
 			count: setInUiTotal,
@@ -192,6 +194,7 @@
 		{#if c.id === 'sel' && !inactive}<input type="checkbox" checked={allSelected} onchange={toggleAll} class="sb-check" aria-label="Select all" disabled={!canToggle} />{/if}
 	{/snippet}
 	{#snippet row(t)}
+				{@const renewal = renewals?.get(t.id)}
 				<tr onclick={(e) => openRow(e, `/triggers/${t.id}`)}>
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -232,11 +235,16 @@
 					</td>
 					<td class="status-col">
 						<span class="status-cell">
-							<StatusLabel tone={exhausted(t) ? 'var(--sb-warning)' : t.state === 'running' ? 'var(--sb-success)' : 'var(--sb-text-faint)'} label={t.inactive ? 'Not active' : t.state === 'running' ? 'On' : 'Paused'} />
+							<StatusLabel tone={needsAttention(t) ? 'var(--sb-warning)' : t.state === 'running' ? 'var(--sb-success)' : 'var(--sb-text-faint)'} label={t.inactive ? 'Not active' : t.state === 'running' ? 'On' : 'Paused'} />
 							{#if !t.inactive && setInUi(t)}<SetInUiPin trigger={t} canReset={canToggle} onreset={() => reset(t)} />{/if}
 						</span>
 					</td>
-					<td class="muted" title={t.state === 'running' && t.nextDueAt ? formatStamp(t.nextDueAt) : undefined}>{nextDue(t)}</td>
+					<td class="muted" title={t.state === 'running' && t.nextDueAt ? formatStamp(t.nextDueAt) : undefined}>
+						{nextDue(t)}
+						{#if renewal?.refresh && t.nextDueAt && !t.inactive && t.state === 'running'}
+							<div class="text-xs">Renews {formatStamp(renewal.refresh)}</div>
+						{/if}
+					</td>
 					<td class="muted" title={t.lastTick ? tickOutcomeHelp[t.lastTick.outcome] : undefined}>
 						{#if t.lastTick}
 							<StatusLabel muted tone={tickOutcomeTone[t.lastTick.outcome]} label={tickOutcomeText[t.lastTick.outcome]} />

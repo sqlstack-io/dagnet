@@ -45,9 +45,50 @@ pub(crate) async fn scan_problems<A: AcknowledgementHost, H: ProblemHost>(
         recent_servers::<A::LocationState, A::RunFailure>(transaction).await?;
     let (transaction, (failing, live)) = failing_locations::<H>(transaction).await?;
     let (transaction, scoped) = location_problems::<A, H>(transaction, host, (None, &live)).await?;
+    let dates = if transaction.is_postgres() {
+        "a.checkpoint_json #>> '{renewal,evaluated_through}' AS evaluated_through, \
+         a.checkpoint_json #>> '{definition,schedule,times,-1}' AS horizon_end"
+    } else {
+        "json_extract(a.checkpoint_json,'$.renewal.evaluated_through') AS evaluated_through, \
+         json_extract(a.checkpoint_json,'$.definition.schedule.times[#-1]') AS horizon_end"
+    };
+    let (transaction, active) = query(
+        transaction,
+        "SELECT 1 FROM {prefix}calendar_results WHERE acceptance IS NOT NULL LIMIT 1",
+        vec![],
+    )
+    .await?;
+    let (transaction, calendar_renewals) = if active.is_empty() {
+        (transaction, Vec::new())
+    } else {
+        dagnet_store::store::main::query_records::query_records(
+        transaction,
+        &format!("SELECT t.trigger_id,t.name,t.location_id,l.name AS location_name,t.target,COALESCE(p.generation,v.generation) AS generation, \
+          s.next_due_at,a.refresh_at,{dates},f.failure,f.retry_at, \
+          CASE WHEN f.request_id IS NULL THEN q.requested_at END AS pending_since, \
+          (SELECT MAX(i.last_seen_at) FROM {{prefix}}location_instances i WHERE i.location_id=t.location_id \
+           AND i.target=t.target AND i.last_seen_at>=$1 AND CAST(i.health_json->>'calendar_renewal' AS TEXT) IN ('1','true')) AS recent_heartbeat, \
+          (SELECT MAX(r.completed_at) FROM {{prefix}}calendar_results r WHERE r.trigger_id=t.trigger_id \
+           AND r.snapshot_id=t.snapshot_id AND r.acceptance IS NOT NULL AND r.outcome='renewed') AS renewed_at \
+          FROM {{prefix}}triggers t JOIN {{prefix}}trigger_state s ON s.trigger_id=t.trigger_id \
+          JOIN {{prefix}}locations l ON l.location_id=t.location_id AND l.archived_at IS NULL \
+          JOIN {{prefix}}snapshots v ON v.snapshot_id=t.snapshot_id \
+          LEFT JOIN {{prefix}}publications p ON p.snapshot_id=t.snapshot_id \
+          JOIN {{prefix}}calendar_results a ON a.request_id=(SELECT r.request_id FROM {{prefix}}calendar_results r \
+           WHERE r.trigger_id=t.trigger_id AND r.snapshot_id=t.snapshot_id AND r.acceptance IS NOT NULL \
+           ORDER BY r.acceptance DESC LIMIT 1) \
+          LEFT JOIN {{prefix}}calendar_requests q ON q.request_id=(SELECT b.request_id FROM {{prefix}}calendar_requests b \
+           WHERE b.trigger_id=t.trigger_id AND b.activation=a.activation AND b.refresh_at=a.refresh_at \
+           ORDER BY b.attempt DESC LIMIT 1) \
+          LEFT JOIN {{prefix}}calendar_results f ON f.request_id=q.request_id \
+          WHERE t.removed_in_snapshot_id IS NULL AND s.status='running' ORDER BY l.name,t.target,t.name"),
+        vec![Parameter::Time(now - TimeDelta::seconds(LOCATION_SILENCE_SECONDS))],
+    ).await?
+    };
     commit(transaction).await?;
     let silent = H::Fact::from(ProblemFact::NotCheckingIn).problem_tier();
     Ok(ProblemScan {
+        calendar_renewals,
         now,
         lease: leases.into_iter().next().map(decode_row).transpose()?,
         servers,

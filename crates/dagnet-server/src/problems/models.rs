@@ -39,6 +39,9 @@ pub struct PlatformProblems<S, E> {
     /// Running calendar schedules whose dates run out within a day.
     #[serde(default)]
     pub low_calendars: Vec<LowCalendar>,
+    /// Renewal progress for visible running calendars, including healthy ones.
+    #[serde(default)]
+    pub calendar_renewals: Vec<CalendarProgress>,
     /// Triggers skipped because their stored job or pinned snapshot can't be read, until their location publishes again.
     #[serde(default)]
     pub skipped_triggers: Vec<SkippedTrigger>,
@@ -94,6 +97,26 @@ pub struct SkippedTrigger {
     pub reason: String,
     /// Always `needs_attention`.
     pub tier: ProblemTier,
+}
+
+/// Calendar timing only. The callback, source and raw errors stay private.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct CalendarProgress {
+    pub trigger_id: Uuid,
+    pub name: String,
+    pub location_id: Uuid,
+    pub location_name: String,
+    pub target: String,
+    pub generation: i64,
+    pub evaluated_through: DateTime<Utc>,
+    pub refresh_at: DateTime<Utc>,
+    pub next_due_at: Option<DateTime<Utc>>,
+    pub horizon_end: Option<DateTime<Utc>>,
+    pub renewed_at: Option<DateTime<Utc>>,
+    pub pending_since: Option<DateTime<Utc>>,
+    pub recent_heartbeat: Option<DateTime<Utc>>,
+    pub failure: Option<String>,
+    pub retry_at: Option<DateTime<Utc>>,
 }
 
 /// A running calendar schedule whose last date is at most a day away, or which has none left.
@@ -210,6 +233,7 @@ pub(crate) struct LiveRow {
 /// Every open problem the scan found, before anyone's access is checked.
 #[derive(Debug)]
 pub(crate) struct ProblemScan<S, P> {
+    pub(crate) calendar_renewals: Vec<CalendarProgress>,
     pub(crate) now: DateTime<Utc>,
     pub(crate) lease: Option<dagnet_control::scheduler::models::SchedulerLease>,
     pub(crate) servers: Vec<ServerCheckIn>,

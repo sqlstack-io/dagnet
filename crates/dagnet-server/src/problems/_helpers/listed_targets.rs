@@ -31,6 +31,11 @@ where
                 .map(|location| (location.location_id, location.target.clone())),
         )
         .chain(scoped.host.targets())
+        .chain(
+            scan.calendar_renewals
+                .iter()
+                .map(|calendar| (calendar.location_id, calendar.target.clone())),
+        )
         .chain(scoped.late_targets.iter().cloned())
         .chain(
             scoped

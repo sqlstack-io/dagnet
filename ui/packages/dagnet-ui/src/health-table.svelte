@@ -29,7 +29,7 @@
 					{#if part.component === 'server'}<span class="faint">v{report.server.version}</span>{/if}
 				</td>
 				<td><span class="state"><i style:background={tone[part.status]}></i>{label[part.status]}</span></td>
-				<td title={formatStamp(part.since)}>{part.since ? `${formatClock(part.since, now)} · ${formatAgo(part.since, now)}` : '—'}</td>
+				<td title={formatStamp(part.since)}>{#if part.since}{formatClock(part.since, now)}<span class="age">{formatAgo(part.since, now)}</span>{:else}—{/if}</td>
 				<td class="reason">
 					{part.reason ?? '—'}
 					{#if detail && (detail.host || detail.writerHold || detail.errorChain.length || detail.requestIds.length)}
@@ -50,6 +50,11 @@
 <style>
 	.health {
 		font-size: 13px;
+	}
+	.age::before { content: ' · '; }
+	@media (max-width: 520px) {
+		.age { display: block; }
+		.age::before { content: none; }
 	}
 	.state {
 		display: inline-flex;

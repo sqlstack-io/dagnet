@@ -4,8 +4,19 @@
 	import { formatMs, formatStamp } from '@sqlstack/ui-kit/time';
 	import type { HealthView } from './health';
 
-	let { health, now }: { health: HealthView; now: number } = $props();
+	let { health, now, faults }: { health: HealthView; now: number; faults?: ReadonlyMap<string, Set<string>> } = $props();
 
+	const report = $derived(health.report);
+	const components = $derived(report?.components.map(part => {
+		const reasons = part.component === 'location' && part.locationId && faults?.get(part.locationId);
+		if (!reasons) return part;
+		return {
+			...part,
+			status: part.status === 'healthy' ? 'degraded' as const : part.status,
+			since: part.status === 'healthy' ? null : part.since,
+			reason: [part.reason, ...reasons].filter(Boolean).join(' · ')
+		};
+	}));
 	const budget = $derived(health.details?.find((part) => part.component === 'control_database')?.writerBudget);
 </script>
 
@@ -14,14 +25,14 @@
 	{#if health.unreachable}
 		<p class="reason" data-testid="status-reason">{health.unreachable.reason}</p>
 	{/if}
-	{#if health.report}
-		<p class="muted">Checked {formatStamp(health.report.checkedAt)} · the server reports this at <code>/api/health</code>, without signing in.</p>
-		<HealthTable {now} report={health.report} details={health.details} />
+	{#if report && components}
+		<p class="muted">Checked {formatStamp(report.checkedAt)} · {#if faults?.size}includes signed-in calendar information.{:else}the server reports this at <code>/api/health</code>, without signing in.{/if}</p>
+		<HealthTable {now} report={{...report, components}} details={health.details} />
 		{#if budget}
 			<section aria-label="Control writer">
 				<h2>Control writer</h2>
 				<dl>
-					<div><dt>Scheduler lease age</dt><dd>{formatMs(health.report.leaseAgeMs)}</dd></div>
+					<div><dt>Scheduler lease age</dt><dd>{formatMs(report.leaseAgeMs)}</dd></div>
 					<div>
 						<dt>Longest hold (past hour)</dt>
 						<dd>{formatMs(budget.longestMs)}{budget.operation ? ` · ${budget.operation}` : ''}</dd>
