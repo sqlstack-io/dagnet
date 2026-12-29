@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Topbar from '$lib/components/app-topbar.svelte';
+	import CalendarNotices from '$lib/components/calendar-notices.svelte';
 	import Status from '@sqlstack/dagnet-ui/status.svelte';
 	import { health, PRODUCT } from '$lib/app';
 
@@ -12,4 +13,5 @@
 </script>
 
 <Topbar title="Status" />
+<CalendarNotices {now} server />
 <Status {health} {now} />

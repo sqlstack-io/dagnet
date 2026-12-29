@@ -101,7 +101,7 @@
 	function nextDue(t: Trigger): string {
 		if (t.state === 'paused') return '—';
 		if (t.type === 'sensor') return 'On condition';
-		if (!t.nextDueAt) return '—';
+		if (!t.nextDueAt) return t.kind === 'calendar_schedule' && !t.inactive ? 'Out of times' : '—';
 		if (Date.parse(t.nextDueAt) < now) return `Late: was due ${formatAgo(t.nextDueAt, now)}`;
 		return formatIn(t.nextDueAt, now);
 	}
