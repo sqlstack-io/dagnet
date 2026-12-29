@@ -1,7 +1,7 @@
 use crate::calendars::main::accept::accept;
 use crate::calendars::{
     _helpers::live::{current, fail, restore},
-    models::{CalendarAnswer, CalendarReply, Live, Pending},
+    models::{CalendarAnswer, CalendarReply, Live, Pending, ServingInterval},
 };
 use dagnet_control::scheduler::{constants::MAX_TICKS_PER_BATCH, models::Schedule};
 use dagnet_store::store::{
@@ -50,7 +50,17 @@ pub async fn complete_calendar(
         commit(fail(tx, &pending, "expired").await?).await?;
         return Ok("expired".into());
     }
-    if let Err(reason) = merge(&mut live, reply, tx.now) {
+    let (tx, intervals) = if q.start < live.checkpoint_json.activated_at {
+        query_records::<ServingInterval>(tx,
+            "SELECT a.completed_at AS started_at, d.completed_at AS ended_at \
+             FROM {prefix}calendar_results d JOIN {prefix}calendar_results a ON a.request_id=d.activation \
+             WHERE d.trigger_id=$1 AND d.snapshot_id=$2 AND d.outcome='deactivated' \
+             AND d.completed_at>$3 ORDER BY d.completed_at",
+            vec![P::Id(q.trigger_id), P::Id(q.snapshot_id), P::Time(q.start)]).await?
+    } else {
+        (tx, Vec::new())
+    };
+    if let Err(reason) = merge(&mut live, reply, (tx.now, &intervals)) {
         commit(fail(tx, &pending, reason).await?).await?;
         return Ok("failed".into());
     }
@@ -67,7 +77,7 @@ pub async fn complete_calendar(
 fn merge(
     live: &mut Live,
     reply: CalendarReply,
-    now: chrono::DateTime<chrono::Utc>,
+    (now, intervals): (chrono::DateTime<chrono::Utc>, &[ServingInterval]),
 ) -> Result<(), &'static str> {
     let (dates, end, next) = match reply.answer {
         CalendarAnswer::CallbackFailed => return Err("callback_failed"),
@@ -92,11 +102,12 @@ fn merge(
     {
         return Err("invalid_window");
     }
-    times.extend(
-        dates
-            .into_iter()
-            .filter(|date| *date >= checkpoint.activated_at),
-    );
+    times.extend(dates.into_iter().filter(|date| {
+        *date >= checkpoint.activated_at
+            || intervals
+                .get(intervals.partition_point(|period| period.ended_at <= *date))
+                .is_some_and(|period| period.started_at <= *date)
+    }));
     times.retain(|date| {
         *date >= live.started_at && live.last_tick_for.is_none_or(|cursor| *date > cursor)
     });

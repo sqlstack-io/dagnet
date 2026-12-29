@@ -50,8 +50,16 @@ pub(crate) async fn activate(
     ),
 ) -> Result<(ControlTransaction, TriggerDefinition), ControlError> {
     let now = tx.now;
+    let mut boundary = snapshot.clone();
+    boundary.published_at = now;
     let Some(mut renewal) = renewal else {
-        retain_calendar_ticks(name, &mut definition, state, snapshot)?;
+        if snapshot.published_at < now
+            && state.is_some()
+            && let Schedule::Calendar { times, .. } = &mut definition.schedule
+        {
+            times.retain(|date| *date >= now);
+        }
+        retain_calendar_ticks(name, &mut definition, state, &boundary)?;
         return Ok((tx, definition));
     };
     renewal.validate(&definition)?;
@@ -80,8 +88,6 @@ pub(crate) async fn activate(
             times.retain(|time| *time >= now);
         }
     }
-    let mut boundary = snapshot.clone();
-    boundary.published_at = now;
     retain_calendar_ticks(name, &mut definition, state, &boundary)?;
     let activation = Uuid::now_v7();
     let checkpoint = Checkpoint {
@@ -97,6 +103,29 @@ pub(crate) async fn activate(
     )
     .await?;
     Ok((tx, checkpoint.definition))
+}
+
+/// Close the outgoing interval before replacing or removing its trigger, under the pointer lock.
+pub(crate) async fn deactivate(
+    tx: ControlTransaction,
+    snapshot: &SnapshotRecord,
+) -> Result<ControlTransaction, ControlError> {
+    let now = tx.now;
+    let (mut tx, rows) = query(tx,
+        "SELECT r.activation FROM {prefix}triggers t JOIN {prefix}calendar_results r ON r.request_id=( \
+         SELECT a.request_id FROM {prefix}calendar_results a WHERE a.trigger_id=t.trigger_id \
+         AND a.snapshot_id=t.snapshot_id AND a.acceptance IS NOT NULL ORDER BY a.acceptance DESC LIMIT 1) \
+         WHERE t.location_id=$1 AND t.target=$2 AND t.snapshot_id<>$3 AND t.removed_in_snapshot_id IS NULL",
+        vec![P::Id(snapshot.location_id), P::Text(snapshot.target.clone()), P::Id(snapshot.snapshot_id)]).await?;
+    for row in rows {
+        let activation: Uuid = serde_json::from_value(row["activation"].clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        (tx, _) = query(tx,
+            "INSERT INTO {prefix}calendar_results(request_id,trigger_id,snapshot_id,activation,completed_at,outcome) \
+             SELECT $1,trigger_id,snapshot_id,activation,$2,'deactivated' FROM {prefix}calendar_results WHERE request_id=$3",
+            vec![P::Id(Uuid::new_v5(&activation,b"deactivated")), P::Time(now), P::Id(activation)]).await?;
+    }
+    Ok(tx)
 }
 
 pub(crate) async fn supersede(

@@ -1,3 +1,4 @@
+use crate::proxy::groups::serve_calendar;
 use crate::proxy::test_types::{PublicationTestCase, Published};
 use crate::{
     store_helpers::{close_test_store, migrate_store, open_test_store, run},
@@ -213,35 +214,9 @@ fn given_a_renewed_calendar_when_the_scheduler_restarts_then_it_recovers_dates_a
             let state = cycle(state).await;
             let second = poll().await;
             assert_ne!(second.snapshot_id, first.snapshot_id);
-            let serve = async |snapshot_id: Uuid| {
-                use dagnet_server::{
-                    declarations::main::publish_calendars::publish_calendars,
-                    platform::models::SnapshotRecord,
-                };
-                use dagnet_store::store::models::Parameter;
-                let mut versions:Vec<SnapshotRecord>=read_records(store,"SELECT snapshot_id,location_id,target,generation,manifest_digest,published_at FROM dgn_snapshots WHERE snapshot_id=$1",vec![Parameter::Id(snapshot_id)]).await.expect("published version");
-                let snapshot = versions.pop().expect("snapshot");
-                let tx = begin(store, TransactionMode::Write).await.expect("serve");
-                let (tx, _) = query(
-                    tx,
-                    "UPDATE dgn_current_snapshots SET snapshot_id=$1",
-                    vec![Parameter::Id(snapshot_id)],
-                )
-                .await
-                .expect("serving version");
-                let schedules =
-                    serde_json::from_value(graph["Ok"]["schedules"].clone()).expect("schedules");
-                let renewals = serde_json::from_value(graph["Ok"]["calendar_renewals"].clone())
-                    .expect("renewals");
-                let (tx, dropped) = publish_calendars(tx, &snapshot, (schedules, renewals))
-                    .await
-                    .expect("activate");
-                assert!(dropped.is_empty());
-                commit(tx).await.expect("commit activation");
-            };
-            serve(second.snapshot_id).await;
+            serve_calendar(store, second.snapshot_id, &graph).await;
             assert_eq!(poll().await, second);
-            serve(first.snapshot_id).await;
+            serve_calendar(store, first.snapshot_id, &graph).await;
             let restored: Vec<Value> =
                 read_records(store, "SELECT definition_json FROM dgn_triggers", vec![])
                     .await
@@ -250,7 +225,7 @@ fn given_a_renewed_calendar_when_the_scheduler_restarts_then_it_recovers_dates_a
                 restored[0]["definition_json"]["schedule"]["times"],
                 json!([boundary])
             );
-            serve(second.snapshot_id).await;
+            serve_calendar(store, second.snapshot_id, &graph).await;
             let state = cycle(state).await;
             let reactivated = poll().await;
             assert_ne!(reactivated.activation, second.activation);
@@ -342,6 +317,125 @@ fn given_a_renewed_calendar_when_the_scheduler_restarts_then_it_recovers_dates_a
             .await
             .expect("unsupported");
             assert_eq!(failures, vec![json!({"failure":"unsupported"})]);
+            close_test_store(fixture).await;
+        });
+    }
+}
+
+#[test]
+fn given_a_finite_calendar_when_rolled_back_then_only_the_outgoing_due_time_runs() {
+    let test_cases = [
+        PublicationTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_generation: 1,
+        },
+        PublicationTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_generation: 1,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let setup = Published::new(store).await;
+            let start =
+                chrono::DateTime::from_timestamp(Utc::now().timestamp() - 600, 0).expect("start");
+            let date = |seconds| start + Duration::seconds(seconds);
+            let schedule = json!({"kind":"calendar","times":[date(125)],"refresh_at":date(1000)});
+            let renewals = json!({});
+            let second_date = date(175);
+            let first = crate::proxy::groups::calendar_graph(schedule, renewals);
+            assert_eq!(
+                crate::proxy::groups::switch_calendar(store, &setup, (start, second_date, first))
+                    .await,
+                json!(test_case.expected_generation),
+                "{}",
+                test_case.description
+            );
+            assert_eq!(
+                crate::proxy::groups::catch_up(store).await,
+                (Some(date(175)), None)
+            );
+            close_test_store(fixture).await;
+        });
+    }
+}
+#[test]
+fn given_an_outage_across_rollback_when_renewed_then_only_the_active_gap_runs_after_restart() {
+    let test_cases = [
+        PublicationTestCase {
+            description: "SQLite",
+            backend: Backend::Sqlite,
+            expected_generation: 1,
+        },
+        PublicationTestCase {
+            description: "PostgreSQL",
+            backend: Backend::Postgres,
+            expected_generation: 1,
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let setup = Published::new(store).await;
+            let start =
+                chrono::DateTime::from_timestamp(Utc::now().timestamp() - 600, 0).expect("start");
+            let date = |seconds| start + Duration::seconds(seconds);
+            let schedule = json!({"kind":"calendar","times":[],"refresh_at":date(30)});
+            let renewals = json!({"delivery":{"callback":"orders.delivery","evaluated_through":date(50),"horizon_seconds":3600}});
+            let second_date = date(800);
+            let first = crate::proxy::groups::calendar_graph(schedule, renewals);
+            assert_eq!(
+                crate::proxy::groups::switch_calendar(store, &setup, (start, second_date, first))
+                    .await,
+                json!(test_case.expected_generation),
+                "{}",
+                test_case.description
+            );
+            SchedulerState::scheduler_cycle::<AssetScheduler>(
+                store,
+                SchedulerState::new(Uuid::now_v7()),
+            )
+            .await
+            .expect("request");
+            let scope = (setup.location_id, "dev");
+            let work = poll_calendar(store, scope, Uuid::now_v7())
+                .await
+                .expect("poll")
+                .expect("work");
+            let request: CalendarRequest =
+                serde_json::from_value(work["request"].clone()).expect("calendar");
+            assert_eq!(request.start, date(50));
+            let answer = CalendarAnswer::Completed {
+                evaluated_through: request.end,
+                refresh_at: date(900),
+                times: vec![date(75), date(125), date(850)],
+            };
+            assert_eq!(
+                complete_calendar(store, scope, CalendarReply { request, answer })
+                    .await
+                    .expect("accept"),
+                "renewed"
+            );
+            let tx = begin(store, TransactionMode::Write).await.expect("restart");
+            let (tx, _) = query(tx, "DELETE FROM dgn_scheduler_lease", vec![])
+                .await
+                .expect("release");
+            commit(tx).await.expect("commit");
+            assert_eq!(
+                crate::proxy::groups::catch_up(store).await,
+                (Some(date(75)), Some(date(850)))
+            );
             close_test_store(fixture).await;
         });
     }

@@ -19,7 +19,7 @@ CREATE TABLE {prefix}calendar_results (
     snapshot_id {uuid} NOT NULL,
     activation {uuid} NOT NULL,
     completed_at {time} NOT NULL,
-    outcome TEXT NOT NULL CHECK (outcome IN ('activated', 'renewed', 'failed', 'expired', 'superseded')),
+    outcome TEXT NOT NULL CHECK (outcome IN ('activated', 'deactivated', 'renewed', 'failed', 'expired', 'superseded')),
     retry_at {time},
     failure TEXT,
     acceptance BIGINT,
@@ -30,3 +30,4 @@ CREATE TABLE {prefix}calendar_results (
     UNIQUE (trigger_id, acceptance)
 );
 CREATE INDEX {prefix}calendar_checkpoint ON {prefix}calendar_results(trigger_id, snapshot_id, acceptance) WHERE acceptance IS NOT NULL;
+CREATE UNIQUE INDEX {prefix}calendar_closed ON {prefix}calendar_results(trigger_id, snapshot_id, activation) WHERE outcome='deactivated';

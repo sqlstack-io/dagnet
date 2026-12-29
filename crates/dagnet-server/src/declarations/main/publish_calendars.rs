@@ -28,7 +28,10 @@ pub async fn publish_calendars(
     ),
     ControlError,
 > {
-    use crate::declarations::_helpers::checkpoint::{activate, prior, schedule_id, supersede};
+    use crate::declarations::_helpers::checkpoint::{
+        activate, deactivate, prior, schedule_id, supersede,
+    };
+    let transaction = deactivate(transaction, snapshot).await?;
     let (mut transaction, mut previous) =
         previous_schedules(transaction, snapshot, &triggers).await?;
     let mut problems: BTreeMap<Uuid, Vec<chrono::DateTime<chrono::Utc>>> = BTreeMap::new();

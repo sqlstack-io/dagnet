@@ -62,6 +62,12 @@ impl Checkpoint {
 }
 
 #[derive(Debug, Deserialize)]
+pub(crate) struct ServingInterval {
+    pub(crate) started_at: DateTime<Utc>,
+    pub(crate) ended_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize)]
 pub(crate) struct Accepted {
     pub(crate) checkpoint_json: Checkpoint,
 }
