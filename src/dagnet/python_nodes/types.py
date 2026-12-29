@@ -1,7 +1,12 @@
 """Public Python-node authoring type declarations."""
 
 from enum import StrEnum
-from typing import NotRequired, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypedDict
+
+if TYPE_CHECKING:
+    from dagnet.resources.models import Resources
+
+type AssetResources = Resources | str
 
 
 class SkipMode(StrEnum):
