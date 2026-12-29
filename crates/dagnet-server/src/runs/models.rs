@@ -58,9 +58,19 @@ impl Cancellation {
 pub struct NodeWait {
     pub node_key: String,
     pub run_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<NodeWaitKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_at: Option<DateTime<Utc>>,
     /// The holding run's job, in a run listing; absent for a run of no job, a holder that isn't named, and in the run's log.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job_key: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeWaitKind {
+    CapacityBusy,
 }
 
 /// Scheduling fields borrowed from a fully decoded host request.
@@ -469,6 +479,7 @@ pub(crate) struct WaitingNode {
     pub(crate) node_key: String,
     pub(crate) holder: Option<Uuid>,
     pub(crate) holder_job: Option<String>,
+    pub(crate) requested_at: Option<DateTime<Utc>>,
 }
 
 /// A running run's hold on a concurrency slot; the run is named only when it belongs to the listed target.

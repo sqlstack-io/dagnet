@@ -11,8 +11,10 @@ use crate::store_helpers::{close_test_store, migrate_store, open_test_store, run
 use crate::store_test_types::Backend;
 use dagnet_control::scheduler::main::acquire_lease::acquire_lease;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
-use dagnet_server::runs::models::NodeWait;
+use dagnet_server::runs::models::{NodeWait, NodeWaitKind};
 use dagnet_server::runs::types::RunsListing;
+use dagnet_store::store::main::{query::query, write::write};
+use dagnet_store::store::models::Parameter;
 use dagnet_store::store::testing::STATEMENTS;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -67,10 +69,11 @@ fn given_a_run_waiting_on_held_nodes_when_listing_runs_then_waiting_for_names_th
                 .expect("the holder starts");
             report(store, &holder, FakeChange::Started).await;
             queue_fake(store, &[fake_request(scope, 2, 0, &nodes)]).await;
-            claim_next_run::<FakeHost>(store, &lease, &limits, None)
+            let waiting = claim_next_run::<FakeHost>(store, &lease, &limits, None)
                 .await
                 .expect("claim")
                 .expect("the waiting run starts");
+            report(store, &waiting, FakeChange::Started).await;
             let listed = || async {
                 STATEMENTS
                     .scope(Cell::new(0), async {
@@ -94,6 +97,8 @@ fn given_a_run_waiting_on_held_nodes_when_listing_runs_then_waiting_for_names_th
                         node_key: node.clone(),
                         run_id: Some(holder.request.run_id),
                         job_key: Some("orders_refresh_job".into()),
+                        kind: None,
+                        requested_at: None,
                     })
                     .collect::<Vec<_>>(),
                 "{}: every waited-for node names its holder and the holder's job",
@@ -118,6 +123,8 @@ fn given_a_run_waiting_on_held_nodes_when_listing_runs_then_waiting_for_names_th
                     node_key: test_case.expected_last_node.into(),
                     run_id: Some(holder.request.run_id),
                     job_key: Some("orders_refresh_job".into()),
+                    kind: None,
+                    requested_at: None,
                 }],
                 "{}: released nodes are no longer waited for",
                 test_case.description
@@ -138,6 +145,17 @@ fn given_a_run_waiting_on_held_nodes_when_listing_runs_then_waiting_for_names_th
                 "{}: nothing is waited for once every claim is released",
                 test_case.description
             );
+            write(store, |tx| async move {
+                let now = tx.now;
+                query(tx,"INSERT INTO dgn_node_resource_waits(run_id,node_key,attempt,requested_at) VALUES($1,$2,1,$3)",
+                    vec![Parameter::Id(Uuid::from_u128(2)), Parameter::Text(test_case.expected_last_node.into()), Parameter::Time(now)]).await
+            }).await.expect("ready node waits for capacity");
+            let (capacity, statements) = listed().await;
+            assert_eq!(statements, all_statements);
+            assert_eq!(capacity.len(), 1);
+            assert_eq!(capacity[0].kind, Some(NodeWaitKind::CapacityBusy));
+            assert!(capacity[0].requested_at.is_some());
+            assert!(capacity[0].run_id.is_none() && capacity[0].job_key.is_none());
             close_test_store(fixture).await;
         });
     }

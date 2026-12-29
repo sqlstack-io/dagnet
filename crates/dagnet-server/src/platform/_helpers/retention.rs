@@ -13,6 +13,7 @@ const EXPIRED_RUNS: &str = "SELECT r.run_id FROM {prefix}runs r WHERE r.ended_at
     AND NOT EXISTS (SELECT 1 FROM {prefix}runs k WHERE k.parent_run_id=r.run_id) \
     AND NOT EXISTS (SELECT 1 FROM {prefix}runs k WHERE k.rerun_of_run_id=r.run_id) \
     AND NOT EXISTS (SELECT 1 FROM {prefix}run_output o WHERE o.run_id=r.run_id) \
+    AND NOT EXISTS (SELECT 1 FROM {prefix}node_resource_leases l WHERE l.run_id=r.run_id) \
     AND NOT EXISTS (SELECT 1 FROM {prefix}runs g WHERE g.run_id=r.root_run_id AND g.ended_at IS NULL) \
     AND NOT EXISTS (SELECT 1 FROM {prefix}run_nodes n WHERE n.run_id=r.run_id \
         AND n.status IN ('success', 'failed') AND n.finished_storage_id = (SELECT MAX(m.finished_storage_id) \
@@ -21,9 +22,10 @@ const EXPIRED_RUNS: &str = "SELECT r.run_id FROM {prefix}runs r WHERE r.ended_at
     ORDER BY r.ended_at, r.run_id LIMIT $2";
 
 /// The run core's rows that name a run, deleted before the host's and the run's nodes.
-const RUN_ROWS: [&str; 6] = [
+const RUN_ROWS: [&str; 7] = [
     "{prefix}run_requests",
     "{prefix}run_node_logs",
+    "{prefix}node_resource_waits",
     "{prefix}write_claim_waits",
     "{prefix}write_claims",
     "{prefix}concurrency_slots",
