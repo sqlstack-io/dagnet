@@ -13,6 +13,7 @@ import zstandard
 from dagnet.snapshots.exceptions import SnapshotError
 from dagnet.snapshots.main.install_bundle import install_bundle
 from dagnet.snapshots.main.pack_bundle import pack_bundle
+from dagnet.snapshots.main.read_checkout import read_checkout
 from dagnet.snapshots.models import Bundle, ProjectLayout
 from tests.integration.src.dagnet.runtime.snapshots.main._test_types import (
     BundleCase,
@@ -60,6 +61,7 @@ def test_given_host_layout_when_installed_then_only_project_sources_arrive(
     assert sorted(p.name for p in project.iterdir()) == test_case.expected_files
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     assert pack_bundle(root=root, output=tmp_path / "second", layout=layout) == bundle
+    assert sorted(read_checkout(root=root, typed="default", layout=layout).changed_files) == test_case.expected_files
 
 
 @pytest.mark.parametrize(

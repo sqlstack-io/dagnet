@@ -3,12 +3,17 @@
 import subprocess
 from pathlib import Path
 
+from dagnet.snapshots.constants import LAYOUT
 from dagnet.snapshots.exceptions import SnapshotError
+from dagnet.snapshots.main._project_files import project_files
 from dagnet.snapshots.main._snapshot_name import snapshot_name
-from dagnet.snapshots.models import Checkout
+from dagnet.snapshots.models import Checkout, ProjectLayout
 
 
-def read_checkout(*, root: Path, typed: str | None) -> Checkout:
+def read_checkout(
+    *, root: Path, typed: str | None, layout: ProjectLayout = LAYOUT
+) -> Checkout:
+    root = root.resolve()
     if not any((path / ".git").exists() for path in (root, *root.parents)):
         return Checkout(snapshot_name(typed=typed, branch=None), None, None, ())
     branch: str | None = (
@@ -20,6 +25,9 @@ def read_checkout(*, root: Path, typed: str | None) -> Checkout:
         ).strip()
         or None
     )
+    project_prefix: str = _git(
+        root=root, args=["rev-parse", "--show-prefix"]
+    ).removesuffix("\n")
     changes: str = _git(
         root=root,
         args=[
@@ -32,18 +40,26 @@ def read_checkout(*, root: Path, typed: str | None) -> Checkout:
             ".",
         ],
     )
+    paths: set[Path] = {
+        Path(entry[3:].removeprefix(project_prefix))
+        for entry in changes.split("\0")
+        if entry and not entry.endswith("/")
+    }
     return Checkout(
         snapshot_name(typed=typed, branch=branch),
         branch,
         commit,
-        tuple(entry[3:] for entry in changes.split("\0") if entry),
+        tuple(
+            path.as_posix()
+            for path in project_files(root=root, layout=layout, changes=paths)
+        ),
     )
 
 
 def _git(*, root: Path, args: list[str], unborn: bool = False) -> str:
     result: subprocess.CompletedProcess = subprocess.run(
-        ["git", *args], cwd=root, capture_output=True, check=False, text=True
+        ["git", *args], cwd=root, capture_output=True, check=False
     )
     if result.returncode and not (unborn and result.returncode == 1):
-        raise SnapshotError(f"Could not inspect checkout: {result.stderr.strip()}")
-    return result.stdout
+        raise SnapshotError(f"Could not inspect checkout: {result.stderr.decode().strip()}")
+    return result.stdout.decode()
