@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.33.1](https://github.com/sqlstack-io/dagnet/compare/v0.33.0...v0.33.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* keep status reasons and retry guidance readable on phones ([#153](https://github.com/sqlstack-io/dagnet/issues/153)) ([276562b](https://github.com/sqlstack-io/dagnet/commit/276562b71b353397d16908e66fab356c87004e5b))
+* list only publishable checkout changes for approval ([#152](https://github.com/sqlstack-io/dagnet/issues/152)) ([983c82e](https://github.com/sqlstack-io/dagnet/commit/983c82e840e7db6115fe38cbb5b91adda02eb31a))
+
 ## [0.33.0](https://github.com/sqlstack-io/dagnet/compare/v0.32.1...v0.33.0) (2026-12-29)
 
 
