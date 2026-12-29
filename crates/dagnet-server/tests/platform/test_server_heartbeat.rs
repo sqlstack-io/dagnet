@@ -2,12 +2,15 @@ use crate::platform::helpers::{check_in, heartbeats, installation, listed};
 use crate::platform::test_types::HeartbeatTestCase;
 use crate::store_helpers::{close_test_store, migrate_store, open_test_store, run};
 use crate::store_test_types::Backend;
+use chrono::{DurationRound, TimeDelta, Utc};
+use dagnet_server::events::constants::OBSERVATION_WINDOW_SECONDS;
 use dagnet_server::health::models::ServerHealth;
 use dagnet_server::platform::main::maintenance::retain_control::retain_control;
 use dagnet_server::platform::models::ControlRetention;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::main::write::write;
 use dagnet_store::store::models::Parameter;
+use dagnet_store::store::testing::{set_database_clock, with_database_clock};
 
 #[test]
 fn given_servers_checking_in_when_one_checks_in_twice_in_a_window_and_another_ages_past_retention_then_each_window_is_stored_once_and_retention_drops_only_the_old()
@@ -40,8 +43,14 @@ fn given_servers_checking_in_when_one_checks_in_twice_in_a_window_and_another_ag
             let scheduler = ServerHealth::new("1.2.3", true);
             let web = ServerHealth::new("1.2.3", false);
 
-            check_in(store, installation_id, &scheduler, true).await;
-            check_in(store, installation_id, &scheduler, true).await;
+            let window = TimeDelta::seconds(OBSERVATION_WINDOW_SECONDS);
+            let end = Utc::now().duration_trunc(window).expect("window boundary");
+            with_database_clock(end - window, async {
+                check_in(store, installation_id, &scheduler, true).await;
+                set_database_clock(end - TimeDelta::milliseconds(1));
+                check_in(store, installation_id, &scheduler, true).await;
+            })
+            .await;
             assert_eq!(
                 heartbeats(store).await,
                 test_case.expected_heartbeats[0],
