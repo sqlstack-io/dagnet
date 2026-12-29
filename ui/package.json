@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "build": "npm run build --workspace app",
+    "check:literals": "node packages/ui-kit/check-literals.mjs",
     "test": "vitest run --config packages/dagnet-ui/vitest.config.ts",
     "check": "svelte-check --tsconfig ./tsconfig.json && npm run check --workspace app",
     "generate": "node scripts/generate.mjs",
