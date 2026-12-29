@@ -38,8 +38,8 @@ fn given_a_task_counting_steps_when_it_reads_and_writes_then_both_add_sqlite_wor
     run(STEPS.scope(Cell::new(0), async {
         let fixture = open_test_store(Backend::Sqlite).await.expect("SQLite");
         for test_case in test_cases {
-            let before = STEPS.with(Cell::get);
             let tx = begin(&fixture.store, test_case.mode).await.expect("begin");
+            let before = STEPS.with(Cell::get);
             let (tx, rows) = query(tx, test_case.sql, vec![]).await.expect("query");
             assert_eq!(
                 rows.len(),
