@@ -54,7 +54,12 @@ function declarations(file, text) {
 			literals.push(...(size.match(length) ?? []).filter(item => parseFloat(item) !== 0));
 		}
 		if (/^(?:--|color$|background|border|outline|fill|stroke|box-shadow|text-shadow|.*-color$)/.test(prop)) {
-			literals.push(...(clean.match(colour) ?? []).filter(v => v.startsWith('#') || v.includes('(') || (v.toLowerCase() !== 'transparent' && color(v))));
+			for (const value of clean.match(colour) ?? []) {
+				if (value.includes('(')) {
+					const channels = value.slice(value.indexOf('(') + 1).replace(/var\(\s*--[\w-]+\s*\)/gi, '');
+					if (/\d|#/.test(channels)) literals.push(value);
+				} else if (value.startsWith('#') || (value.toLowerCase() !== 'transparent' && color(value))) literals.push(value);
+			}
 		}
 		if (literals.length) entries.push({start, end, prop, value, theme, literals: [...new Set(literals)]});
 	}
@@ -92,7 +97,8 @@ function declarations(file, text) {
 		visit(ast.fragment);
 	}
 	const utility = /(?<![\w-])(text|bg|border|fill|stroke|outline|ring|shadow|gap(?:-[xy])?|space-[xy]|[pm][trblxyse]?|tracking)-\[([^\]]+)\]|\[([\w-]+):([^\]]+)\]/g;
-	const visible = text.replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, s => ' '.repeat(s.length));
+	const visible = text.replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|\/\/[^\n]*|(["'`])(?:\\.|(?!\1)[^\\\n])*\1/g,
+		(s, quote) => quote ? s : ' '.repeat(s.length));
 	for (const m of visible.matchAll(utility)) {
 		const key = m[1];
 		const value = (m[2] ?? m[4]).replaceAll('_', ' ');

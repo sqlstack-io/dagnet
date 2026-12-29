@@ -74,6 +74,10 @@ test('utility exceptions do not move to another property', () => {
 });
 
 test('ignore comments and expression identifiers, retain literal branches and distinct utility roles', () => {
+	const script = `const url = "https://example.com"; const gap = "gap-[3px]"; // formerly gap-[5px]`;
+	const result = checkFile('row.ts', '', script, added);
+	assert.equal(result.errors.length, 1);
+	assert.match(result.errors[0], /gap: 3px/);
 	const source = `<!-- retired: gap-[5px] -->
 		<span style:color={row.red} style="background: {row.blue ? 'white' : row.grey}"
 			class="pt-[3px] shadow-[#fff] gap-y-[4px]"></span>`;
@@ -85,6 +89,7 @@ test('ignore comments and expression identifiers, retain literal branches and di
 });
 
 test('nested colours and relative lengths have no token, and line height is not a size', () => {
+	assert.deepEqual(css('color: rgb(var(--channels-2)); background: hsl(var(--tone) / var(--alpha))').errors, []);
 	const { errors } = css('gap: 3vmin; font-size: 2cap; color: rgb(10 20 30 / var(--opacity)); font: 13px/20px sans-serif');
 	assert.equal(errors.length, 4);
 	for (const value of ['3vmin', '2cap', 'rgb(10 20 30 / var(--opacity))']) {
