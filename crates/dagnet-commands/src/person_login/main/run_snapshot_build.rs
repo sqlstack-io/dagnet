@@ -112,12 +112,32 @@ fn planned(
         Stream::Stderr,
         format!("Job {job} on snapshot {snapshot}{generation} would build:\n"),
     )];
+    let unplaceable: std::collections::HashSet<_> = answer["unplaceable"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
     for node in answer["selection"].as_array().into_iter().flatten() {
         let key = node.as_str().unwrap_or_default();
         let request = answer["resources"]
             .get(key)
             .map_or_else(String::new, |value| format!("  {value}"));
         lines.push((Stream::Stdout, format!("{key}{request}\n")));
+        if unplaceable.contains(key) {
+            let hint = if answer["resources"][key]["gpu"]
+                .as_f64()
+                .is_some_and(|gpu| gpu != gpu.trunc())
+            {
+                " Fractional GPUs require sharing. If a worker has a GPU that cannot be shared, request gpu=1."
+            } else {
+                ""
+            };
+            lines.push((
+                Stream::Stderr,
+                format!("{key}: No single worker can meet this request.{hint}\n"),
+            ));
+        }
     }
     if let Some(joins) = answer["joins"].as_str() {
         lines.push((

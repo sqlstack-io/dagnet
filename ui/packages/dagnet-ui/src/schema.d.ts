@@ -1532,6 +1532,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/locations/{location_id}/targets/{target}/capacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Live advertisements for a target. A person must pass Plan's target gate before any lookup. */
+        get: operations["workerCapacity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/livez": {
         parameters: {
             query?: never;
@@ -2537,6 +2554,8 @@ export interface components {
              * @description The snapshot the run would start on: the newest generation of the requested name.
              */
             snapshot_id: string;
+            /** @description Selected nodes whose requests cannot fit on any one compatible host. */
+            unplaceable?: string[];
         };
         /** @description A job or group of the current published snapshot. Settings are left out of person reads. */
         JobRecord_AssetDocument: {
@@ -4548,6 +4567,26 @@ export interface components {
             /** Format: int64 */
             elapsed_seconds: number;
             step?: string | null;
+        };
+        /** @description One live resource unit visible to a person allowed to plan on this target. */
+        WorkerCapacity: {
+            attributes: {
+                [key: string]: string;
+            };
+            divisible: boolean;
+            enforcement: string;
+            /** Format: uuid */
+            host_id: string;
+            kind: string;
+            /** Format: date-time */
+            last_seen_at: string;
+            /** Format: int64 */
+            live_free_bytes?: number | null;
+            /** Format: int64 */
+            memory_bytes: number;
+            /** Format: double */
+            total_capacity: number;
+            unit_id: string;
         };
         /** @description How the server stopped a run's worker: when it asked it to stop, the grace it gave, when it killed it, and the exit code it ended the run with. */
         WorkerStop: {
@@ -8963,6 +9002,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthDetails"];
+                };
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    workerCapacity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Live worker capacity for this target */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerCapacity"][];
                 };
             };
             /** @description Session rejected */

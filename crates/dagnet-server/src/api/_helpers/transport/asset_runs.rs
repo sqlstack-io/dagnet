@@ -4,7 +4,7 @@ use crate::api::main::transport::not_found::not_found;
 use crate::api::main::transport::runs_listing::runs_listing;
 use crate::api::models::{
     DefaultRole, ReadQuery, RequestId, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery,
-    RunNodePath, RunsQuery, StandaloneRunFollowQuery,
+    RunNodePath, RunsQuery, StandaloneRunFollowQuery, WorkerCapacity,
 };
 use crate::api::types::{PersonAction, PersonApiHost, RunPageHost};
 use crate::group_outcomes::models::JobGroupRootFailure;
@@ -445,6 +445,55 @@ pub(crate) async fn request_job(
             ),
         )
         .await?,
+    ))
+}
+
+/// Live advertisements for a target. A person must pass Plan's target gate before any lookup.
+#[utoipa::path(get, path = "/api/locations/{location_id}/targets/{target}/capacity", operation_id = "workerCapacity",
+    params(("location_id" = Uuid, Path), ("target" = String, Path)),
+    responses((status = 200, body = Vec<WorkerCapacity>, description = "Live worker capacity for this target"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn worker_capacity(
+    (State(store), Extension(context)): Person,
+    Extension(default_role): Extension<DefaultRole>,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    Path((location, target)): Path<(Uuid, String)>,
+) -> Result<Json<Vec<WorkerCapacity>>, ApiError> {
+    use crate::access::models::Action;
+    use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
+    use dagnet_auth::access::models::PermissionScope;
+    use dagnet_control::inventory::main::capacity::capacity;
+    use dagnet_store::store::main::write::write;
+
+    let readings = write(&store, |tx| async move {
+        let scope = (location, target.as_str());
+        let (tx, _) = authorize_person(
+            tx,
+            (&context, principal),
+            &PermissionScope::action(Action::JobRun, Some(scope)),
+            default_role,
+        )
+        .await?;
+        capacity(tx, scope).await
+    })
+    .await?;
+    Ok(Json(
+        readings
+            .into_iter()
+            .map(|reading| WorkerCapacity {
+                host_id: reading.host_id,
+                enforcement: reading.enforcement,
+                last_seen_at: reading.last_seen_at,
+                unit_id: reading.unit.unit_id,
+                kind: reading.unit.kind,
+                total_capacity: reading.unit.capacity_microunits as f64 / 1_000_000.0,
+                divisible: reading.unit.divisible,
+                attributes: reading.unit.attributes,
+                memory_bytes: reading.unit.memory_bytes,
+                live_free_bytes: reading.unit.live_free_bytes,
+            })
+            .collect(),
     ))
 }
 

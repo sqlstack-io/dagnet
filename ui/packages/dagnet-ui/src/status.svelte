@@ -1,10 +1,14 @@
 <script lang="ts">
 	import HealthTable from './health-table.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
+	import { formatBytes } from '@sqlstack/ui-kit/counts';
+	import type { Resource } from '@sqlstack/ui-kit/list/resource';
+	import type { components as Schema } from './schema';
 	import { formatMs, formatStamp } from '@sqlstack/ui-kit/time';
 	import type { HealthView } from './health';
 
-	let { health, now, faults }: { health: HealthView; now: number; faults?: ReadonlyMap<string, Set<string>> } = $props();
+	let { health, now, faults, capacity }: { health: HealthView; now: number; faults?: ReadonlyMap<string, Set<string>>; capacity?: Resource<Schema['schemas']['WorkerCapacity'][]> } = $props();
+	const hosts = $derived(Map.groupBy(capacity?.data ?? [], unit => unit.host_id));
 
 	const report = $derived(health.report);
 	const components = $derived(report?.components.map(part => {
@@ -26,8 +30,34 @@
 		<p class="reason" data-testid="status-reason">{health.unreachable.reason}</p>
 	{/if}
 	{#if report && components}
-		<p class="muted">Checked {formatStamp(report.checkedAt)} · {#if faults?.size}includes signed-in calendar information.{:else}the server reports this at <code>/api/health</code>, without signing in.{/if}</p>
+		<p class="muted">Checked {formatStamp(report.checkedAt)} · {#if capacity}worker capacity requires permission to run jobs.{:else if faults?.size}includes signed-in calendar information.{:else}the server reports this at <code>/api/health</code>, without signing in.{/if}</p>
 		<HealthTable {now} report={{...report, components}} details={health.details} />
+		{#if capacity}
+			<section aria-label="Worker capacity">
+				<h2>Worker capacity</h2>
+				{#if capacity.error}
+					<p class="reason">Could not read worker capacity. {capacity.error}</p>
+				{:else if !capacity.data}
+					<Loading />
+				{:else if !hosts.size}
+					<p class="muted">No workers reporting capacity for this target.</p>
+				{:else}
+					{#each hosts as [host, units] (host)}
+						<p class="host">Host <code>{host}</code> · Enforcement: {units[0].enforcement === 'admission' ? 'admission checks only' : units[0].enforcement} · Last seen {formatStamp(units[0].last_seen_at)}</p>
+						<dl>
+							{#each units as unit (unit.unit_id)}
+								<div>
+									<dt>{unit.kind.toUpperCase()}{unit.unit_id === unit.kind ? '' : ` · ${unit.unit_id}`}</dt>
+									<dd>{unit.total_capacity} {unit.kind === 'cpu' ? 'core' : 'unit'}{unit.total_capacity === 1 ? '' : 's'} · {unit.divisible ? 'Shareable' : 'Whole units only'}</dd>
+									{#if unit.memory_bytes}<dd class="muted">{formatBytes(unit.memory_bytes)} memory{unit.live_free_bytes == null ? '' : ` · ${formatBytes(unit.live_free_bytes)} free`}</dd>{/if}
+									{#each Object.entries(unit.attributes) as [key, value]}<dd class="muted">{key}: {value}</dd>{/each}
+								</div>
+							{/each}
+						</dl>
+					{/each}
+				{/if}
+			</section>
+		{/if}
 		{#if budget}
 			<section aria-label="Control writer">
 				<h2>Control writer</h2>
@@ -64,7 +94,8 @@
 		gap: 16px;
 		margin-top: 12px;
 	}
-	dt { color: var(--muted-foreground); }
+	.host { margin-top: 16px; overflow-wrap: anywhere; }
+	dt { color: var(--muted-foreground); overflow-wrap: anywhere; }
 	dd { margin-top: 4px; overflow-wrap: anywhere; }
 	dd.muted { font-weight: 400; }
 	.muted {

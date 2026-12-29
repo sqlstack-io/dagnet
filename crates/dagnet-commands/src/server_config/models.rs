@@ -7,9 +7,20 @@ use dagnet_server::api::models::TrustedProxyAuthentication;
 
 use dagnet_server::launchers::models::Launchers;
 
+/// Worker-local overrides; never decoded from the published project.
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Hardware {
+    pub paths: Vec<std::path::PathBuf>,
+    pub labels: std::collections::BTreeMap<String, String>,
+}
+
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ServerConfig {
+    pub host_id: Option<uuid::Uuid>,
+    #[serde(default)]
+    pub hardware: Hardware,
     #[serde(default)]
     pub server: ServerSection,
     #[serde(default)]

@@ -167,7 +167,16 @@ export function planClient(jobs: () => PlanJob[] | null): PlanPageClient<Verb, A
 			if ('problem' in run) return { plan: null, error: run.problem || noJobProblem([], jobs()) };
 			try {
 				const answer = await planned(scope, run);
-				const resources = Object.fromEntries(Object.entries(answer.resources ?? {}).map(([key, request]) => [key, requestLabel(request)]));
+				const unplaceable = new Set(answer.unplaceable);
+				const resources = Object.fromEntries(Object.entries(answer.resources ?? {}).map(([key, request]) => {
+					let label = requestLabel(request);
+					if (unplaceable.has(key)) {
+						label += '\nNo single worker can meet this request.';
+						const gpu = (request as { gpu?: number }).gpu;
+						if (gpu && !Number.isInteger(gpu)) label += ' Fractional GPUs require sharing. If a worker has a GPU that cannot be shared, request gpu=1.';
+					}
+					return [key, label];
+				}));
 				const blockedReason = Object.keys(resources).length ? 'This server cannot run assets with resource requests. Exclude them to run the other steps.' : undefined;
 				return { plan: { job: run.job, selection: answer.selection, snapshotId: answer.snapshot_id, generation: answer.generation ?? null, joins: answer.joins ?? null, resources, blockedReason }, error: null };
 			} catch (error) {

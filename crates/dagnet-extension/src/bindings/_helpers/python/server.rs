@@ -86,34 +86,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         opened = open_store_waiting(&health, &target, pool.connections, async || open(&url(args, &config)?, pool).await) => opened?,
     };
     health.control_succeeded(chrono::Utc::now());
-    let output = open_output_store(
-        match config.output.store {
-            Some(url) => url,
-            None => {
-                let folder = match &store {
-                    dagnet_store::store::models::ControlStore::Sqlite(db) => {
-                        db.path.with_file_name("output")
-                    }
-                    dagnet_store::store::models::ControlStore::Postgres(_) => {
-                        std::env::var_os("XDG_STATE_HOME")
-                            .map(std::path::PathBuf::from)
-                            .filter(|path| path.is_absolute())
-                            .or_else(|| std::env::home_dir().map(|home| home.join(".local/state")))
-                            .ok_or_else(|| {
-                                ControlError::Invalid("Set [output] store in server.toml".into())
-                            })?
-                            .join("dagnet/output")
-                    }
-                };
-                format!("file://{}", folder.display())
-            }
-        },
-        dagnet_cli::server_config::main::bytes_setting::bytes_setting(
-            &config.output.max_bytes_per_run,
-            "[output] max_bytes_per_run",
-        )
-        .map_err(ControlError::Invalid)?,
-    )?;
+    let output = configured_output(&store, config.output)?;
     let stale_claim_timeout = config.server.stale_claim_timeout.as_deref().map_or(
         Ok(dagnet_server::lost_runs::models::StaleClaimTimeout::default()),
         dagnet_server::lost_runs::models::StaleClaimTimeout::parse,
@@ -126,6 +99,37 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         .or(config.retention.run_log_days)
         .unwrap_or(14);
     let control_retention = control_retention(&config.retention)?;
+    let api = if let Some(standby) = standby {
+        let address = standby.listener.local_addr()?;
+        let targets: dagnet_server::api::types::PublicationTargets =
+            publication_targets(config.targets.unwrap_or_default())?;
+        let people = crate::bindings::_helpers::python::sign_in::routes(
+            &store,
+            authentication,
+            address,
+            targets.clone(),
+        )
+        .await?;
+        let people = person_layers(
+            people
+                .layer(Extension(policy))
+                .layer(Extension(stale_claim_timeout)),
+            &store,
+            (&mut roles, stopped.clone()),
+            (
+                StandaloneFacts {
+                    scheduler,
+                    run_output_days: i64::from(run_output_days),
+                    control_retention,
+                },
+                config.server.attention_snooze.as_deref(),
+            ),
+        )
+        .await?;
+        Some((standby, address, targets, people))
+    } else {
+        None
+    };
     let pool_caps = if scheduler {
         if run_output_days == 0 {
             return Err(ControlError::Invalid(
@@ -134,11 +138,22 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         }
         log("Starting scheduler...");
         config.launchers.resolve_locations(&store, "dgn").await?;
-        let variable=dagnet_commands::server_config::main::control_database_variable::control_database_variable(args,&config.server,"DAGNET_CONTROL_DATABASE_URL");
+        let hours = environment_hours(&config.retention)?;
         let grace = config.server.max_cancel_grace.as_deref().map_or(
             Ok(std::time::Duration::from_secs(600)),
             dagnet_server::worker::main::parse_max_cancel_grace::parse_max_cancel_grace,
         )?;
+        if !config.launchers.local.is_empty() {
+            roles.spawn(
+                super::inventory::register(
+                    &store,
+                    (config.hardware, config.host_id, &config.launchers.local),
+                    stopped.clone(),
+                )
+                .await?,
+            );
+        }
+        let variable=dagnet_commands::server_config::main::control_database_variable::control_database_variable(args,&config.server,"DAGNET_CONTROL_DATABASE_URL");
         let workers = dagnet_server::launchers::models::Workers::<
             dagnet_server::scheduler::models::AssetWorker,
         >::new(
@@ -146,7 +161,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
             variable,
             (config.retention.snapshot_files_days.unwrap_or(7), grace),
         )
-        .with_unused_environment_hours(environment_hours(&config.retention)?)
+        .with_unused_environment_hours(hours)
         .with_output(output.clone());
         let pool_caps = workers.pool_caps();
         let state = SchedulerState::new(health.server_id()).with_health(health.clone());
@@ -166,44 +181,17 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         dagnet_server::declarations::models::ServerPoolCaps::default()
     };
     check_in(&mut roles, (&store, &health), (stopped.clone(), scheduler));
-    let Some(standby) = standby else {
+    let Some((standby, address, targets, people)) = api else {
         return supervise_control_roles(roles, stop, || {}).await;
     };
-    let address = standby.listener.local_addr()?;
-    let targets: dagnet_server::api::types::PublicationTargets =
-        publication_targets(config.targets.unwrap_or_default())?;
     let release = MachineRelease {
         product: "DagNet",
         header: "x-dagnet-version",
         version: || Some(env!("CARGO_PKG_VERSION")),
     };
-    let people = crate::bindings::_helpers::python::sign_in::routes(
-        &store,
-        authentication,
-        address,
-        targets.clone(),
-    )
-    .await?;
-    let people = person_layers(
-        people
-            .layer(Extension(policy))
-            .layer(Extension(pool_caps))
-            .layer(Extension(stale_claim_timeout)),
-        &store,
-        (&mut roles, stopped.clone()),
-        (
-            StandaloneFacts {
-                scheduler,
-                run_output_days: i64::from(run_output_days),
-                control_retention,
-            },
-            config.server.attention_snooze.as_deref(),
-        ),
-    )
-    .await?;
     let routes = application(
         health_routes()
-            .merge(people)
+            .merge(people.layer(Extension(pool_caps)))
             .layer(Extension(Some(output)))
             .layer(Extension(health.clone()))
             .merge(publication_routes(&store, release, targets))
@@ -278,6 +266,38 @@ fn control_retention(
             heartbeat_days,
         }),
     }
+}
+
+fn configured_output(
+    store: &dagnet_store::store::models::ControlStore,
+    output: dagnet_cli::server_config::models::OutputSection,
+) -> Result<dagnet_server::run_output::models::OutputStore, ControlError> {
+    use dagnet_store::store::models::ControlStore;
+    let url = match output.store {
+        Some(url) => url,
+        None => {
+            let folder = match store {
+                ControlStore::Sqlite(db) => db.path.with_file_name("output"),
+                ControlStore::Postgres(_) => std::env::var_os("XDG_STATE_HOME")
+                    .map(std::path::PathBuf::from)
+                    .filter(|path| path.is_absolute())
+                    .or_else(|| std::env::home_dir().map(|home| home.join(".local/state")))
+                    .ok_or_else(|| {
+                        ControlError::Invalid("Set [output] store in server.toml".into())
+                    })?
+                    .join("dagnet/output"),
+            };
+            format!("file://{}", folder.display())
+        }
+    };
+    open_output_store(
+        url,
+        dagnet_cli::server_config::main::bytes_setting::bytes_setting(
+            &output.max_bytes_per_run,
+            "[output] max_bytes_per_run",
+        )
+        .map_err(ControlError::Invalid)?,
+    )
 }
 
 /// `[retention] unused_environment_hours`, a day unless set; at least an hour.
