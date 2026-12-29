@@ -15,13 +15,11 @@ from dagnet.snapshots.models import ProjectLayout
 
 
 def project_files(
-    *, root: Path, layout: ProjectLayout, changes: set[Path] | None = None
+    *, root: Path, layout: ProjectLayout, deletions: set[Path] | None = None
 ) -> list[Path]:
-    """Apply the same exclusions to the archive and to Git changes, including deletions."""
+    """Select archive members, optionally including deleted sources for approval."""
     excluded: frozenset[str] = EXCLUDED | layout.private | {layout.local}
-    if changes is not None:
-        paths: set[Path] = changes
-    elif any((path / ".git").exists() for path in (root, *root.parents)):
+    if any((path / ".git").exists() for path in (root, *root.parents)):
         result: subprocess.CompletedProcess = subprocess.run(
             [
                 "git",
@@ -41,16 +39,18 @@ def project_files(
             raise SnapshotError(
                 f"Could not list checkout: {result.stderr.decode().strip()}"
             )
-        paths = {
+        paths: set[Path] = {
             Path(name.decode()) for name in result.stdout.split(b"\0") if name
         }
     else:
         paths = set(_walk(root=root, rules=[], excluded=excluded))
+    if deletions:
+        paths |= deletions
     files: list[Path] = []
     for relative in sorted(paths, key=Path.as_posix):
         if excluded.intersection(relative.parts):
             continue
-        if changes is not None:
+        if deletions and relative in deletions:
             files.append(relative)
             continue
         path: Path = root / relative

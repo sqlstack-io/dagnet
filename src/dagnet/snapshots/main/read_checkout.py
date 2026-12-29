@@ -3,7 +3,7 @@
 import subprocess
 from pathlib import Path
 
-from dagnet.snapshots.constants import LAYOUT
+from dagnet.snapshots.constants import GIT_ADDED, GIT_DELETED, LAYOUT
 from dagnet.snapshots.exceptions import SnapshotError
 from dagnet.snapshots.main._project_files import project_files
 from dagnet.snapshots.main._snapshot_name import snapshot_name
@@ -40,18 +40,23 @@ def read_checkout(
             ".",
         ],
     )
-    paths: set[Path] = {
-        Path(entry[3:].removeprefix(project_prefix))
-        for entry in changes.split("\0")
-        if entry and not entry.endswith("/")
-    }
+    paths: set[Path] = set()
+    deletions: set[Path] = set()
+    for entry in changes.split("\0"):
+        if not entry or entry.endswith("/"):
+            continue
+        path: Path = Path(entry[3:].removeprefix(project_prefix))
+        paths.add(path)
+        if GIT_DELETED in entry[:2] and entry[0] != GIT_ADDED:
+            deletions.add(path)
     return Checkout(
         snapshot_name(typed=typed, branch=branch),
         branch,
         commit,
         tuple(
             path.as_posix()
-            for path in project_files(root=root, layout=layout, changes=paths)
+            for path in project_files(root=root, layout=layout, deletions=deletions)
+            if path in paths
         ),
     )
 

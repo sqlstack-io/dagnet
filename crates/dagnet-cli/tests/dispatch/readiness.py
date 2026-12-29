@@ -536,6 +536,8 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         refused = run("publish", "--snapshot", "default", "--no-browser", *scope)
         assert refused.returncode and "publication approval request is too large" in refused.stderr, refused
         assert not db.execute("SELECT 1 FROM dgn_publications").fetchone()
+        # Moving staged additions out of the published tree leaves no source deletions.
+        subprocess.run(["git", "add", "inventory"], cwd=project, check=True)
         (project / ".dagnet").mkdir(exist_ok=True)
         sources.rename(project / ".dagnet" / "generated")
         publish_default()

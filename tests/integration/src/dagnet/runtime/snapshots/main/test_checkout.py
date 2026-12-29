@@ -128,6 +128,13 @@ def test_given_a_dirty_checkout_when_packaged_then_hash_only_published_files(
         pack_bundle(root=root, output=tmp_path / "third").code_hash != bundle.code_hash
     )
 
+    (root / "after.sql").unlink()
+    assert set(read_checkout(root=root, typed=test_case.typed).changed_files) == {
+        "before.sql",
+        "orders",
+        "orders/model.py",
+        "python/nodes/orders.py",
+    }
     (root / "orders/model.py").unlink()
     (root / "orders").rmdir()
     (tmp_path / "model.py").write_bytes(b"outside")
