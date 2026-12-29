@@ -20,6 +20,9 @@ impl AssetWorker {
         if let Some(broken) = self.told.broken {
             return Err(broken);
         }
+        if !self.held.is_empty() || !self.waiting.is_empty() {
+            return Err("Worker exited before reporting a leased node's outcome");
+        }
         let report = self.report.as_mut().ok_or("Missing worker report")?;
         report.rewind().map_err(|_| "Unreadable worker report")?;
         let selection = &self.claim.request.selection;
@@ -28,7 +31,7 @@ impl AssetWorker {
             .map(|key| 6 * key.len() + 20)
             .sum::<usize>()
             + 2;
-        let lines = (2 * selection.len() + 2 * super::live_report::STEPS.len())
+        let lines = (4 * selection.len() + 2 * super::live_report::STEPS.len())
             * (super::live_report::longest_line(selection) + 1);
         let mut bytes: Vec<u8> = Vec::new();
         report
@@ -52,6 +55,15 @@ impl AssetWorker {
         }
         let nodes: BTreeMap<String, RunOutcome> =
             serde_json::from_slice(&bytes[last..]).map_err(|_| "Invalid worker report")?;
+        if seen.requested != self.told.seen.requested
+            || seen.released != self.told.seen.released
+            || seen.requested.iter().any(|key| {
+                !seen.finished.contains_key(key)
+                    || seen.finished.get(key) != self.told.seen.finished.get(key)
+            })
+        {
+            return Err("Worker results do not match its lease requests");
+        }
         if seen
             .finished
             .iter()
@@ -78,6 +90,7 @@ impl AssetClaim {
         &self,
         mut tx: ControlTransaction,
         nodes: &BTreeMap<String, RunOutcome>,
+        memory: Option<(i64, i64)>,
     ) -> Result<ControlTransaction, ControlError> {
         let run = self.request.run_id;
         let now = tx.now;
@@ -90,7 +103,13 @@ impl AssetClaim {
                 "node_finished"
             };
             let mut change = json!({"change":{"run_id":run,"event_id":id,"claim_id":self.claim_id,"change":{"kind":kind,"node_key":key,"status":status}}});
-            if !check && *status == RunOutcome::Failed {
+            if let Some((used, leased)) = memory {
+                let detail = &mut change["change"]["change"];
+                detail["reason"] = json!(crate::scheduler::constants::MEMORY_LIMIT_EXCEEDED);
+                detail["used_bytes"] = json!(used);
+                detail["leased_bytes"] = json!(leased);
+                (tx, _) = query(tx,"UPDATE {prefix}run_nodes SET error_code='memory_limit_exceeded' WHERE run_id=$1 AND node_key=$2",vec![Parameter::Id(run), Parameter::Text(key.clone())]).await?;
+            } else if !check && *status == RunOutcome::Failed {
                 let prior;
                 (tx, prior) = query(
                     tx,
@@ -98,11 +117,13 @@ impl AssetClaim {
                     vec![Parameter::Text(id.to_string())],
                 )
                 .await?;
-                if let Some(reason) = prior
-                    .first()
-                    .and_then(|row| row["payload"]["change"]["change"].get("reason"))
-                {
-                    change["change"]["change"]["reason"] = reason.clone();
+                if let Some(row) = prior.first() {
+                    let previous = &row["payload"]["change"]["change"];
+                    for field in ["reason", "used_bytes", "leased_bytes"] {
+                        if let Some(value) = previous.get(field) {
+                            change["change"]["change"][field] = value.clone();
+                        }
+                    }
                 }
             }
             let ids;

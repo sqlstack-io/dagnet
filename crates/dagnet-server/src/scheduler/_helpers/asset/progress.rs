@@ -53,7 +53,7 @@ impl AssetClaim {
             (
                 async |tx| Ok(tx),
                 async |tx, _, _| {
-                    let tx = self.project_outcomes(tx, nodes).await?;
+                    let tx = self.project_outcomes(tx, nodes, None).await?;
                     let (mut tx, ids) =
                         append(tx, vec![((run, id), kind, json!({"change":change}))]).await?;
                     let cursor = ids[0];

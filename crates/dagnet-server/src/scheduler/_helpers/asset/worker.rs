@@ -69,6 +69,12 @@ impl SupervisedWorker for AssetWorker {
     fn recovered(claim: AssetClaim, child: Option<WorkerChild>) -> Self {
         Self {
             claim,
+            ownership: None,
+            placement: None,
+            replies: None,
+            waiting: Default::default(),
+            renewed: std::time::Instant::now(),
+            held: Default::default(),
             child,
             report: None,
             output: None,
@@ -147,6 +153,9 @@ impl SupervisedWorker for AssetWorker {
             false
         };
         let mut request = json!(run);
+        if self.placement.is_some() {
+            request["placement"] = json!(true);
+        }
         if let Some(parent) = run.parent_run_id.filter(|_| rebuild) {
             let mut claims = read_records::<crate::scheduler::models::RetryArtifactClaim>(session.0,
                 "SELECT r.request_json, e.event_id, e.occurred_at FROM {prefix}runs r JOIN {events} e \
@@ -207,11 +216,23 @@ impl SupervisedWorker for AssetWorker {
         )
         .and_then(|spawn| {
             spawn
-                .with_output(report.try_clone()?, self.output.is_some())
+                .with_output(
+                    report.try_clone()?,
+                    self.output.is_some(),
+                    self.placement.is_some(),
+                )
                 .spawn()
         });
         match child {
             Ok(mut child) => {
+                if self.placement.is_some() {
+                    self.ownership = Some(
+                        dagnet_process::ownership::main::recover_worker::recover_worker(
+                            &local.claim(self.claim.claim_id, Self::WORKER_NAMES),
+                        )?,
+                    );
+                }
+                self.replies = child.stdin.take().map(super::placement::replies);
                 if let (Some(pipe), Some(output)) = (child.stderr.take(), self.output.take()) {
                     self.capture = Some(tokio::spawn(super::output::capture(
                         (session.0.clone(), output),
@@ -285,6 +306,14 @@ impl SupervisedWorker for AssetWorker {
             .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()
             .join(". ");
+        if !self.held.is_empty()
+            && let Some(owner) = &self.ownership
+        {
+            while !dagnet_process::ownership::main::worker_exited::worker_exited(owner)? {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        }
+        self.update_capacity(session, Some(result)).await?;
         self.claim
             .progress(session, Some(result), &reason, &outcomes)
             .await
@@ -293,7 +322,8 @@ impl SupervisedWorker for AssetWorker {
         &mut self,
         session: (&ControlStore, &SchedulerLease),
     ) -> Result<(), ControlError> {
-        self.project_told(session).await
+        self.project_told(session).await?;
+        self.update_capacity(session, None).await
     }
     async fn record_signal(
         &self,

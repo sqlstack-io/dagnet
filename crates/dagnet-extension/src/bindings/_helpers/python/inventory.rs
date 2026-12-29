@@ -5,6 +5,7 @@ use dagnet_control::inventory::constants::SESSION_TTL;
 use dagnet_control::inventory::main::advertise::advertise;
 use dagnet_control::inventory::main::withdraw::withdraw;
 use dagnet_control::inventory::models::Unit;
+use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::causes::main::control_outage::control_outage;
 use dagnet_store::store::{errors::ControlError, models::ControlStore};
 use pyo3::{
@@ -15,15 +16,41 @@ use tokio::sync::watch;
 use tokio::time::{Duration, Instant, MissedTickBehavior};
 use uuid::Uuid;
 
+pub(super) async fn start_local(
+    (store, state): (&ControlStore, &mut SchedulerState),
+    config: (
+        Hardware,
+        Option<Uuid>,
+        &[dagnet_server::launchers::models::LocalLauncher],
+    ),
+    (roles, stopped): (
+        &mut tokio::task::JoinSet<Result<(), ControlError>>,
+        watch::Receiver<bool>,
+    ),
+) -> Result<Option<Uuid>, ControlError> {
+    if config.2.is_empty() {
+        return Ok(None);
+    }
+    let (session, heartbeat) = register((store, state), config, stopped).await?;
+    roles.spawn(heartbeat);
+    Ok(Some(session))
+}
+
 pub(crate) async fn register(
-    store: &ControlStore,
+    (store, state): (&ControlStore, &mut SchedulerState),
     (settings, id, launchers): (
         Hardware,
         Option<Uuid>,
         &[dagnet_server::launchers::models::LocalLauncher],
     ),
     mut stopped: watch::Receiver<bool>,
-) -> Result<impl Future<Output = Result<(), ControlError>> + Send + 'static, ControlError> {
+) -> Result<
+    (
+        Uuid,
+        impl Future<Output = Result<(), ControlError>> + Send + 'static,
+    ),
+    ControlError,
+> {
     for path in &settings.paths {
         let directory = path.canonicalize()?;
         for launcher in launchers {
@@ -54,10 +81,11 @@ pub(crate) async fn register(
     .map_err(|error| ControlError::Invalid(format!("Cannot load hardware probes: {error}")))?;
     let host = Uuid::parse_str(&host).map_err(|error| ControlError::Invalid(error.to_string()))?;
     let (mut probes, units) = read(probes).await?;
+    state.recover_capacity(store, host, launchers).await?;
     let mut deadline = Instant::now() + SESSION_TTL;
     let session = advertise(store, (host, None), &units).await?;
     let control = store.clone();
-    Ok(async move {
+    Ok((session, async move {
         let mut interval = tokio::time::interval(Duration::from_secs(10));
         interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
         interval.tick().await;
@@ -83,7 +111,7 @@ pub(crate) async fn register(
                 result = refresh => result?,
             };
         }
-    })
+    }))
 }
 
 async fn read(probes: Py<PyAny>) -> Result<(Py<PyAny>, Vec<Unit>), ControlError> {

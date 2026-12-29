@@ -6,8 +6,11 @@ from uuid import UUID
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.constants import DEFAULT_SNAPSHOT
 from dagnet.artifacts.models import ArtifactVersion
-from dagnet.engine.main._prepare_asset import prepare_asset
+from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.engine.main.prepare_asset import prepare_asset
 from dagnet.engine.models import PythonNodeSkipResult
+from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
+from dagnet.python_nodes.models import AssetDefinition
 
 
 def run_asset(
@@ -22,17 +25,24 @@ def run_asset(
     reuse: bool = False,
     snapshot: str = DEFAULT_SNAPSHOT,
 ) -> ArtifactVersion | PythonNodeSkipResult:
+    definition: AssetDefinition | None = read_asset_definition(function)
+    if definition is None:
+        raise ArtifactError("Expected an @asset function")
     task: ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult] = (
         prepare_asset(
             store=store,
             function=function,
-            run_id=run_id,
+            version=ArtifactVersion(
+                asset=definition.name,
+                run_id=run_id,
+                retention=definition.retention,
+                item=item,
+                snapshot=snapshot,
+            ),
             inputs=inputs,
-            item=item,
             vars=vars or {},
             config_fingerprint=config_fingerprint,
             reuse=reuse,
-            snapshot=snapshot,
         )
     )
     return task if isinstance(task, ArtifactVersion) else task()

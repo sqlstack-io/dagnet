@@ -1,12 +1,13 @@
 //! While a worker runs, its report says each preparation step and each node's start and finish, one JSON line each, before the final outcomes. Its contents are untrusted: a line that breaks the rules stops the reading and fails the run.
 use crate::runs::models::RunOutcome;
 use crate::scheduler::_helpers::asset::events::append;
-use crate::scheduler::models::{AssetClaim, AssetWorker, ToldSoFar};
+use crate::scheduler::models::{AssetClaim, AssetWorker, LeaseUpdate, ToldSoFar};
+use dagnet_control::inventory::models::NodeAttempt;
 use dagnet_control::scheduler::{main::check_lease::check_lease, models::SchedulerLease};
 use dagnet_store::store::{
     errors::ControlError,
     main::{begin::begin, commit::commit, query::query},
-    models::{ControlStore, LeaseStep, Parameter, TransactionMode},
+    models::{ControlStore, ControlTransaction, LeaseStep, Parameter, TransactionMode},
 };
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -25,8 +26,10 @@ const LONGEST_STEP_MS: u64 = 86_400_000;
 pub(crate) enum Told {
     StepStarted(String),
     Step(String, u64),
+    Requested(String),
+    Release(String),
     Started(String),
-    Finished(String, RunOutcome),
+    Finished(String, RunOutcome, Option<(i64, i64)>),
 }
 
 impl ToldSoFar {
@@ -38,10 +41,16 @@ impl ToldSoFar {
             Told::Step(step, _) => {
                 self.steps_done.insert(step.clone());
             }
+            Told::Requested(key) => {
+                self.requested.insert(key.clone());
+            }
+            Told::Release(key) => {
+                self.released.insert(key.clone());
+            }
             Told::Started(key) => {
                 self.started.insert(key.clone());
             }
-            Told::Finished(key, status) => {
+            Told::Finished(key, status, _) => {
                 self.finished.insert(key.clone(), *status);
             }
         }
@@ -50,7 +59,7 @@ impl ToldSoFar {
 
 /// The longest line the report may hold for `selection`: its longest key, escaped, and the rest of a finish line.
 pub(super) fn longest_line(selection: &std::collections::BTreeSet<String>) -> usize {
-    selection.iter().map(String::len).max().unwrap_or(0) * 6 + 64
+    selection.iter().map(String::len).max().unwrap_or(0) * 6 + 128
 }
 
 /// A finished node's status as a line words it: success, warn, failed or skipped.
@@ -98,6 +107,26 @@ pub(super) fn told_line(
     };
     let told = if only(&["started"]) {
         Told::Started(key("started")?)
+    } else if only(&["requested"]) {
+        let key = key("requested")?;
+        if !key.starts_with("asset:")
+            || seen.requested.contains(&key)
+            || seen.started.contains(&key)
+            || seen.finished.contains_key(&key)
+        {
+            return Err("Invalid worker placement request");
+        }
+        Told::Requested(key)
+    } else if only(&["release"]) {
+        let key = key("release")?;
+        if !seen.requested.contains(&key)
+            || !seen.started.contains(&key)
+            || seen.finished.contains_key(&key)
+            || seen.released.contains(&key)
+        {
+            return Err("Invalid worker lease release");
+        }
+        Told::Release(key)
     } else if only(&["step_started"]) {
         Told::StepStarted(step("step_started")?)
     } else if only(&["step", "ms"]) {
@@ -108,7 +137,21 @@ pub(super) fn told_line(
             .ok_or("Invalid worker report step duration")?;
         Told::Step(step("step")?, ms)
     } else if only(&["finished", "status"]) {
-        Told::Finished(key("finished")?, reported_status(&value["status"])?)
+        Told::Finished(key("finished")?, reported_status(&value["status"])?, None)
+    } else if only(&["finished", "status", "used_bytes", "leased_bytes"]) {
+        let key = key("finished")?;
+        let used = value["used_bytes"].as_i64().unwrap_or(0);
+        let leased = value["leased_bytes"].as_i64().unwrap_or(0);
+        if !seen.requested.contains(&key)
+            || !seen.started.contains(&key)
+            || reported_status(&value["status"])? != RunOutcome::Failed
+            || leased <= 0
+            || used <= 0
+            || (!cfg!(windows) && used < leased)
+        {
+            return Err("Invalid worker memory report");
+        }
+        Told::Finished(key, RunOutcome::Failed, Some((used, leased)))
     } else {
         return Err("Invalid worker report line");
     };
@@ -116,7 +159,7 @@ pub(super) fn told_line(
         Told::Started(key) if seen.started.contains(key) || seen.finished.contains_key(key) => {
             Err("Worker report starts a node twice")
         }
-        Told::Finished(key, _) if seen.finished.contains_key(key) => {
+        Told::Finished(key, _, _) if seen.finished.contains_key(key) => {
             Err("Worker report finishes a node twice")
         }
         Told::StepStarted(step) if seen.steps_started.contains(step) => {
@@ -151,6 +194,29 @@ impl AssetWorker {
         for line in bytes[..whole].split_inclusive(|b| *b == b'\n') {
             match told_line(&line[..line.len() - 1], selection, &seen) {
                 Ok(line_told) => {
+                    if let Told::Finished(key, RunOutcome::Success, _) = &line_told
+                        && seen.requested.contains(key)
+                        && !self.told.seen.released.contains(key)
+                    {
+                        self.told.broken = Some("Worker reported success before lease release");
+                        break;
+                    }
+                    if let Told::Started(key) | Told::Release(key) | Told::Finished(key, _, _) =
+                        &line_told
+                        && seen.requested.contains(key)
+                        && !self.held.contains_key(key)
+                        && !self.told.seen.released.contains(key)
+                        && !matches!(&line_told, Told::Finished(_, RunOutcome::Failed, None) if !self.waiting.contains(key) && self.told.seen.requested.contains(key))
+                    {
+                        self.told.broken = Some("Worker reported a node without a lease");
+                        break;
+                    }
+                    if let Told::Finished(key, _, Some((_, bytes))) = &line_told
+                        && self.held.get(key).map(|lease| lease.memory_bytes) != Some(*bytes)
+                    {
+                        self.told.broken = Some("Worker memory report does not match the lease");
+                        break;
+                    }
                     seen.record(&line_told);
                     told.push(line_told);
                     end += line.len() as u64;
@@ -164,7 +230,7 @@ impl AssetWorker {
         (told, end)
     }
 
-    /// Projects what the report told since the last poll; what fails to commit is read again next time.
+    /// Commit each report batch with its lease updates so a rejected lease rolls back a late result.
     pub(super) async fn project_told(
         &mut self,
         session: (&ControlStore, &SchedulerLease),
@@ -173,8 +239,49 @@ impl AssetWorker {
         if told.is_empty() {
             return Ok(());
         }
-        self.claim.project_told(session, &told).await?;
+        let mut tx = self.claim.project_told(session, &told).await?;
+        if let Some((session_id, _)) = &self.placement {
+            for line in &told {
+                let (key, update) = match line {
+                    Told::Started(key) => (key, LeaseUpdate::Renew),
+                    Told::Release(key) => (key, LeaseUpdate::Finished(RunOutcome::Success)),
+                    Told::Finished(key, status, _) => (key, LeaseUpdate::Finished(*status)),
+                    _ => continue,
+                };
+                let Some(held) = self.held.get(key) else {
+                    continue;
+                };
+                let node = NodeAttempt {
+                    run_id: self.claim.request.run_id,
+                    claim_id: self.claim.claim_id,
+                    session_id: *session_id,
+                    node_key: key,
+                    attempt: held.attempt,
+                };
+                tx = match update.apply((tx, session.1), &node, held.lease_id).await {
+                    Ok(tx) => tx,
+                    Err(ControlError::Invalid(_)) => {
+                        self.told.broken = Some("Worker reported an inactive node lease");
+                        return Ok(());
+                    }
+                    Err(error) => return Err(error),
+                };
+            }
+        }
+        commit(tx).await?;
         for line in &told {
+            if let Told::Requested(key) = line {
+                self.waiting.insert(key.clone());
+            }
+            if let Told::Release(key) = line
+                && let Some(sender) = &self.replies
+            {
+                let reply = json!({"node_key":key,"released":true});
+                let _ = sender.send(format!("{reply}\n").into_bytes());
+            }
+            if let Told::Finished(key, _, _) | Told::Release(key) = line {
+                self.held.remove(key);
+            }
             self.told.seen.record(line);
         }
         self.told.read = end;
@@ -187,7 +294,7 @@ impl AssetClaim {
         &self,
         (store, lease): (&ControlStore, &SchedulerLease),
         told: &[Told],
-    ) -> Result<(), ControlError> {
+    ) -> Result<ControlTransaction, ControlError> {
         let run = self.request.run_id;
         let mut tx = check_lease(
             begin(store, TransactionMode::Write).await?,
@@ -200,6 +307,7 @@ impl AssetClaim {
         .await?;
         for line in told {
             match line {
+                Told::Requested(_) | Told::Release(_) => continue,
                 Told::StepStarted(step) | Told::Step(step, _) => {
                     let (kind, change) = match line {
                         Told::Step(_, ms) => (
@@ -245,14 +353,14 @@ impl AssetClaim {
                     )
                     .await?;
                 }
-                Told::Finished(key, status) => {
+                Told::Finished(key, status, memory) => {
                     tx = self
-                        .project_outcomes(tx, &BTreeMap::from([(key.clone(), *status)]))
+                        .project_outcomes(tx, &BTreeMap::from([(key.clone(), *status)]), *memory)
                         .await?;
                 }
             }
         }
-        commit(tx).await
+        Ok(tx)
     }
 }
 

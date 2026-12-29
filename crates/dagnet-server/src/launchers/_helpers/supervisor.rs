@@ -13,8 +13,15 @@ use dagnet_store::store::models::ControlStore;
 use std::io::Write;
 use std::time::{Duration, Instant};
 impl Workers<crate::scheduler::models::AssetWorker> {
-    pub fn with_output(mut self, store: crate::run_output::models::OutputStore) -> Self {
-        self.output = Some((store, |worker, output| worker.output = Some(output)));
+    pub fn with_asset_host(
+        mut self,
+        store: Option<crate::run_output::models::OutputStore>,
+        placement: Option<(uuid::Uuid, crate::scheduler::models::SchedulerState)>,
+    ) -> Self {
+        self.output = Some(((store, placement), |worker, (output, placement)| {
+            worker.output = output;
+            worker.placement = placement;
+        }));
         self
     }
 }

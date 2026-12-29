@@ -42,22 +42,30 @@ runs only the check, which reads the latest successful result of `orders`. If
 
 ## Plan an asset's resource request
 
-Use `dgn plan orders` to see the capacity an asset needs. **An asset with a
-resource request can be planned but cannot run.** Exclude it from a build to
-run the other steps. DagNet refuses a build that includes it before starting
-any step or adding a run to the queue. On a published snapshot, Plan flags
-each node whose request cannot fit on one worker. It checks total capacity,
-so a busy worker still counts. A GPU that cannot be shared cannot satisfy
-`gpu=0.5`. Request `gpu=1` to use a whole GPU.
+Use `dgn plan orders` to see the capacity an asset needs. Run jobs that
+request CPU or memory through the server. A direct `dgn build` refuses
+resource requests before starting any step. You can plan GPU and custom
+device requests, but the server cannot run them.
 
 ```python
 from dagnet.assets import Resources, asset
 
-@asset(resources=Resources(cpu=4, memory="16Gi", gpu=0.5, gpu_memory="8Gi"))
+@asset(resources=Resources(cpu=4, memory="16Gi"))
 def orders(ctx):
     """Count orders."""
     return 17
 ```
+
+Read the lease in `ctx.resources`. For this asset, `cpu` is 4 and `memory`
+is 17,179,869,184 bytes. Unrequested amounts (`cpu`, `memory`, `gpu` and
+`gpu_memory`) are zero. `extra` is a read-only mapping, empty when no custom
+devices are leased. The worker sets `OMP_NUM_THREADS` and `POLARS_MAX_THREADS`
+to the requested CPU count before importing the asset in its own process.
+
+On a published snapshot, Plan flags each node whose request cannot fit on
+one worker. It checks total capacity, so a busy worker still counts. A GPU
+that cannot be shared cannot satisfy `gpu=0.5`. Request `gpu=1` to plan for
+a whole GPU.
 
 To share a request, define a profile in `dagnet_project.toml` and use
 `@asset(resources="small_gpu")`. A profile supplies the entire request.
@@ -95,14 +103,24 @@ placement_timeout = "6h"
 The limit starts when the node first waits for capacity, not when the run
 enters the queue. Reaching it fails the node with `placement_timeout`.
 If no live worker available to this target can fit the request, the node
-fails without waiting for the limit. The setting does not enable execution
-of assets with resource requests.
+fails without waiting for the limit.
 
 ## Report worker capacity
 
 People who can run jobs on a target can see its workers on **Status**,
-including their capacity, free memory and enforcement. Admission checks
-whether a request fits but does not enforce a limit on a running process.
+including their capacity, free memory and enforcement. Open the run log to
+see the node's lease. If its process tree exceeds the memory limit, the
+worker stops that tree and reports `memory_limit_exceeded` with the used
+and allowed bytes.
+
+Windows uses job objects. Linux limits CPU affinity and uses delegated
+cgroup v2 limits when available. Without a hard memory limit, the watchdog
+checks the process tree about once a second. It can catch excess use only
+after allocation, so leave memory headroom. Linux adopts detached descendants
+and Windows keeps them in the job. On macOS, keep processes attached to the
+node: the watchdog cannot guarantee cleanup of detached processes it never
+observes. Admission checks alone reserve
+capacity without enforcing a limit on the process.
 
 Local workers detect CPUs, memory and NVIDIA GPUs automatically. To add a
 device, put a Python file in a folder outside the project. Only the worker

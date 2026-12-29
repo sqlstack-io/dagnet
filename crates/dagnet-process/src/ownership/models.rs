@@ -4,6 +4,14 @@ use std::path::Path;
 
 use uuid::Uuid;
 
+/// A node's private Windows job. The supervisor owns the only job handle.
+#[cfg(windows)]
+#[derive(Debug)]
+pub struct NodeJob {
+    pub(crate) job: std::os::windows::io::OwnedHandle,
+    pub(crate) port: std::os::windows::io::OwnedHandle,
+}
+
 /// A host's worker names: the claim variable, the Windows job name prefix and the lock directory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WorkerNames {

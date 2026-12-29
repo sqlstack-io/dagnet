@@ -174,7 +174,7 @@ allow_named_snapshots = true
 location = "orders"
 target = "local"
 server_url = "{origin}"
-max_workers = {2 if rebuild else 1}
+max_workers = {2 if rebuild or group_case == "placement" else 1}
 project_dir = {json.dumps(str(project))}
 executable = {json.dumps(str(executable))}
 [trusted_proxy]
@@ -184,7 +184,7 @@ trusted_peers = ["127.0.0.1"]
 [retention]
 scheduler_event_days = 30
 ''')
-        if group_case and group_case not in {"between", "retry", "inventory"}:
+        if group_case and group_case not in {"between", "retry", "inventory", "placement"}:
             launched = config.read_text()
             config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
         if group_case == "inventory":
@@ -280,6 +280,8 @@ class Board(ResourceProbe):
             board = next(unit for unit in devices if unit["kind"] == "fpga")
             assert board["total_capacity"] == 0.123457 and board["divisible"], board
             assert board["enforcement"] == "admission", board
+            processor = next(unit for unit in devices if unit["kind"] == "cpu")
+            assert processor["enforcement"] == ("hard" if os.name == "nt" else "watchdog"), processor
             print("PASS worker registration after invalid configuration and capacity access")
         scope = ["--server", origin, "--location-id", location, "--target", "local"]
         env[LOCATION_TOKEN_ENV] = json.loads(
@@ -346,6 +348,104 @@ class Board(ResourceProbe):
             scheduled = jobs / "orders_job.toml"
             scheduled.write_text(scheduled.read_text().split("schedule =")[0])
             nodes = project / "python/nodes"
+            if group_case == "placement":
+                (nodes / "items.py").write_text(f'''import os
+from pathlib import Path
+from dagnet.assets import Resources, asset
+threads = os.getenv("OMP_NUM_THREADS")
+
+@asset(tags=["daily"], resources=Resources(cpu=1, memory="256Mi"))
+def items(ctx):
+    """Count items with one CPU."""
+    assert threads == os.getenv("POLARS_MAX_THREADS") == "1"
+    assert ctx.resources.cpu == 1 and ctx.resources.memory == 256 << 20
+    Path({str(root / "placed")!r}).touch()
+    import time
+    for _ in range(900):
+        if Path({str(root / "resume")!r}).exists():
+            return 17
+        time.sleep(.1)
+    raise TimeoutError
+
+@asset(tags=["daily"], resources=Resources(memory="128Mi"))
+def oversized(ctx):
+    """Exceed the lease in a descendant."""
+    import subprocess, sys
+    subprocess.run([sys.executable, "-c", "import time; data = bytearray(160 << 20); time.sleep(15)"], check=True)
+    return 1
+
+@asset(tags=["daily"], resources=Resources(memory="128Mi"))
+def shutdown(ctx):
+    """Exceed the limit after returning a result but before child exit."""
+    import atexit, time
+    @atexit.register
+    def allocate():
+        data = bytearray(150 << 20)
+        time.sleep(3)
+    return 17
+
+@asset(tags=["daily"], resources=Resources(cpu=1))
+def delayed(ctx):
+    """Complete after the supervisor's lease expires."""
+    import time
+    Path({str(root / "started")!r}).touch()
+    for _ in range(300):
+        if Path({str(root / "finish")!r}).exists():
+            return 3
+        time.sleep(.1)
+    raise TimeoutError
+''')
+                (jobs / "inventory_job.toml").write_text(scheduled.read_text().replace("orders_job", "inventory_job"))
+                publish_default()
+                request = {**manual, "select": ["asset:items"], "exclude": []}
+                assert launch(request) == (200, {"applied": True, "run_id": manual["run_id"]})
+                wait_for((root / "placed").exists, server, 60)
+                large = {**manual, "job_key": "inventory_job", "run_id": str(uuid4()), "select": ["asset:oversized"], "exclude": []}
+                assert launch(large)[0] == 200
+                row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", large["run_id"]).fetchone(), server, 60)
+                events = read(f"/runs/{large['run_id']}/events")
+                failure = next((event for event in events if event.get("reason") == "memory_limit_exceeded"), None)
+                assert row == ("failed",) and failure, (row, events)
+                assert failure["leased_bytes"] == 128 << 20, failure
+                if sys.platform == "win32":
+                    assert failure["used_bytes"] > 0 and failure["used_bytes"] % 4096 == 0, failure
+                else:
+                    assert failure["used_bytes"] >= failure["leased_bytes"], failure
+                assert db.execute("SELECT node_key FROM dgn_node_resource_leases").fetchall() == [("asset:items",)]
+                # A live lease alone cannot keep the run monitor from declaring the worker lost.
+                beat = query("SELECT last_heartbeat_at FROM dgn_runs WHERE run_id=?", manual["run_id"]).fetchone()[0]
+                wait_for(lambda: query("SELECT 1 FROM dgn_runs WHERE run_id=? AND status='running' AND last_heartbeat_at>?", manual["run_id"], beat).fetchone(), server, 30)
+                (root / "resume").touch()
+                run_id = manual["run_id"]
+                row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", run_id).fetchone(), server, 60)
+                events = read(f"/runs/{run_id}/events")
+                assert row == ("success",) and (root / "placed").exists(), (row, events)
+                assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
+                assert not db.execute("SELECT 1 FROM dgn_node_resource_waits").fetchone()
+                assert {"node_resource_leased", "node_resource_released"} <= {event["event_type"] for event in events}, events
+                late = {**manual, "run_id": str(uuid4()), "select": ["asset:delayed"], "exclude": []}
+                assert launch(late)[0] == 200
+                wait_for((root / "started").exists, server, 60)
+                with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
+                    assert writer.execute("UPDATE dgn_node_resource_leases SET expires_at='2000-01-01T00:00:00.000000Z'").rowcount == 1
+                    writer.commit()
+                (root / "finish").touch()
+                row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", late["run_id"]).fetchone(), server, 60)
+                events = read(f"/runs/{late['run_id']}/events")
+                assert row == ("failed",) and not any(e.get("outcome") == "success" for e in events), events
+                assert [e["event_type"] for e in events if e["event_type"].startswith("node_resource_")] == ["node_resource_leased", "node_resource_expired"], events
+                assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
+                shutdown = {**manual, "run_id": str(uuid4()), "select": ["asset:shutdown"], "exclude": []}
+                assert launch(shutdown)[0] == 200
+                row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", shutdown["run_id"]).fetchone(), server, 60)
+                events = read(f"/runs/{shutdown['run_id']}/events")
+                assert row == ("failed",) and any(e.get("reason") == "memory_limit_exceeded" for e in events), events
+                assert list(root.rglob("items/v=*/_manifest.json"))
+                assert list(root.rglob("shutdown/v=*/_VERSION.json"))
+                assert not list(root.rglob("shutdown/v=*/_manifest.json"))
+                assert not list(root.rglob("delayed/v=*/_manifest.json"))
+                print("PASS CPU and memory leases, child environment, release and late-result fencing")
+                return
             if group_case == "inventory":
                 # Seed remote inventory until the remote worker protocol is available.
                 elsewhere = json.loads(invoke("admin", "create-location", "products", "--json"))["location_id"]
@@ -488,7 +588,7 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
                 # Check a later member before moving its producer, and a rebuilt producer before moving a retry.
                 sized_node = producer if retry_resources else consumer
                 sized_node.write_text(sized_node.read_text().replace("import asset", "import Resources, asset").replace(
-                    "@asset(", "@asset(resources=Resources(cpu=2),"
+                    "@asset(", "@asset(resources=Resources(gpu=1),"
                 ))
             if group_case == "intact":
                 consumer.write_text(consumer.read_text().replace("return count == 17", "return count == 99"))
@@ -1479,5 +1579,6 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
 if __name__ == "__main__":
     main()
     main("inventory")
+    main("placement")
     for case in ("cold", "warm", "asset", "intact", "between", "selection", "retry", "rebuild", "failed_rebuild", "changed_plan", "concurrent_writer", "missing_rebuild", "resources", "retry_resources"):
         main(case)

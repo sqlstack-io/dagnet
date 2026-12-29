@@ -1,6 +1,9 @@
 """Capacity requested by assets and reported by hardware probes."""
 
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from decimal import Decimal
+from types import MappingProxyType
 from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, StrictBool, StrictInt, model_validator
@@ -9,6 +12,17 @@ from dagnet.python_nodes.constants import GPU
 from dagnet.python_nodes.exceptions import PythonNodeDiscoveryError
 from dagnet.resources.exceptions import InventoryError
 from dagnet.resources.types import ResourceAmount, ResourceName, ResourceSize
+
+
+@dataclass(frozen=True)
+class LeasedResources:
+    """Capacity assigned to this node, with both memory amounts in bytes."""
+
+    cpu: int = 0
+    memory: int = 0
+    gpu: float = 0
+    gpu_memory: int = 0
+    extra: Mapping[str, float] = field(default_factory=lambda: MappingProxyType({}))
 
 
 class Resources(BaseModel, frozen=True, extra="forbid"):

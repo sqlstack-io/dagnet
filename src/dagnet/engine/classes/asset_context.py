@@ -12,6 +12,7 @@ from dagnet.engine.classes.skip_results import SkipResults
 from dagnet.engine.classes.base_python_node_context import BasePythonNodeContext
 from dagnet.engine.models import PythonNodeResult, PythonNodeSkipResult
 from dagnet.python_nodes.types import SkipMode
+from dagnet.resources.models import LeasedResources
 from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
 
 
@@ -30,10 +31,16 @@ class AssetContext(BasePythonNodeContext, SkipResults[SkipMode, PythonNodeSkipRe
         inputs: Mapping[str, ArtifactVersion],
         downloads: ExitStack,
         pinned: bool = False,
+        resources: LeasedResources = LeasedResources(),
     ) -> None:
         self._root = root
+        self._resources = resources
         self.cancel_scope = cancel_scope
         super().__init__(vars=vars, store=store, inputs=inputs, downloads=downloads, pinned=pinned)
+
+    @property
+    def resources(self) -> LeasedResources:
+        return self._resources
 
     def on_cancel(self, callback: Callable[[], object]) -> AbstractContextManager[None]:
         return self.cancel_scope.on_cancel(callback)

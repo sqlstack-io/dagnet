@@ -26,6 +26,7 @@ UNSTORED_DECLARATION_KEYS: tuple[str, ...] = ("name", "schedule")
 CRON_SCHEDULE_KEYS: tuple[str, ...] = ("cron", "timezone")
 
 UPSTREAM_OUTCOMES: str = "upstream_outcomes"
+PLACEMENT: str = "placement"
 
 UPSTREAM_VERDICTS: dict[str, str] = {
     "succeeded": "success",

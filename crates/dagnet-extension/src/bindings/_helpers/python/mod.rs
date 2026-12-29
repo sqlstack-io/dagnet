@@ -2,6 +2,8 @@ pub(crate) mod commands;
 pub(crate) mod environment;
 pub(crate) mod identity;
 pub(crate) mod inventory;
+#[cfg(windows)]
+pub(crate) mod node_job;
 pub(crate) mod project;
 pub(crate) mod publication;
 pub(crate) mod runs;

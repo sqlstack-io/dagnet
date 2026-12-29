@@ -13,3 +13,13 @@ class DeviceMaskTestCase:
     description: str
     mask: str
     expected_devices: list[str]
+
+
+@dataclass(frozen=True)
+class NodeLimitTestCase:
+    description: str
+    cpu: int
+    memory: int
+    expected_threads: bytes = b""
+    expected_bytes: int = 0
+    expected_alive: bool = False

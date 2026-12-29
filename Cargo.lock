@@ -1142,6 +1142,7 @@ dependencies = [
  "dagnet-discovery",
  "dagnet-engine",
  "dagnet-planner",
+ "dagnet-process",
  "dagnet-project",
  "dagnet-python",
  "dagnet-selector-syntax",
