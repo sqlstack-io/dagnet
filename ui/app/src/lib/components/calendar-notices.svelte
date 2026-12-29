@@ -10,7 +10,7 @@
 	const shown = $derived(calendars()
 		.filter(c => server || (!place.snapshot && c.location_id === place.scope?.locationId && c.target === place.scope.target && (!trigger || trigger === c.trigger_id)))
 		.map(c => ({ ...c, ...calendarNotice(c, now) }))
-		.sort((a, b) => Number(b.warning) - Number(a.warning)));
+		.filter(c => trigger || c.warning));
 </script>
 
 {#snippet dated(text: string)}
