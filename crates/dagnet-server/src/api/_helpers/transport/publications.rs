@@ -525,6 +525,12 @@ fn prepare(
     validate_triggers(&declarations.schedules, |key| {
         declarations.jobs.contains_key(key) || declarations.groups.contains_key(key)
     })?;
+    for (name, renewal) in &declarations.calendar_renewals {
+        let trigger = declarations.schedules.get(name).ok_or_else(|| {
+            ControlError::Invalid("Calendar renewal requires a declared schedule".into())
+        })?;
+        renewal.validate(trigger)?;
+    }
     let published = declarations_document(published, &declarations)?;
     let definitions = canonical_bytes(&serde_json::json!(AssetDefinitions {
         jobs: declarations.jobs.clone(),

@@ -18,7 +18,15 @@ pub async fn complete_calendar(
 ) -> Result<String, ControlError> {
     let tx = begin(store, TransactionMode::Write).await?;
     let q = &reply.request;
-    let (tx,mut rows)=query_records::<Pending>(tx,"SELECT q.request_json,q.attempt,r.outcome FROM {prefix}calendar_requests q LEFT JOIN {prefix}calendar_results r ON r.request_id=q.request_id WHERE q.request_id=$1 AND q.location_id=$2 AND q.target=$3",vec![P::Id(q.request_id),P::Id(location),P::Text(target.into())]).await?;
+    let (tx, mut rows) = query_records::<Pending>(
+        tx,
+        "SELECT q.request_json, q.attempt, r.outcome \
+             FROM {prefix}calendar_requests q \
+             LEFT JOIN {prefix}calendar_results r ON r.request_id=q.request_id \
+             WHERE q.request_id=$1 AND q.location_id=$2 AND q.target=$3",
+        vec![P::Id(q.request_id), P::Id(location), P::Text(target.into())],
+    )
+    .await?;
     let pending = rows
         .pop()
         .filter(|row| row.request_json == *q)
@@ -33,6 +41,8 @@ pub async fn complete_calendar(
             row.activation == q.activation
                 && row.snapshot_id == q.snapshot_id
                 && row.environment_hash == q.environment_hash
+                && row.checkpoint_json.manifest_digest == q.manifest_digest
+                && matches!(&row.checkpoint_json.definition.schedule,Schedule::Calendar{refresh_at,..} if *refresh_at==q.refresh_at)
                 && row.checkpoint_json.renewal.evaluated_through == q.start
         })
         .ok_or(ControlError::Fenced(None))?;

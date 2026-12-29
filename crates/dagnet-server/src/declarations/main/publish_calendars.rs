@@ -117,7 +117,8 @@ async fn previous_schedules(
         let mut stored = decode_row::<StoredTriggerState>(row)?;
         if stored.removed_in_snapshot_id.is_some() {
             stored.definition_json = serde_json::Value::Null;
-        } else if let Some(checkpoint) = stored.checkpoint_json.take() {
+        } else if let Some(mut checkpoint) = stored.checkpoint_json.take() {
+            checkpoint.discard_consumed(stored.last_tick_for);
             stored.definition_json = json!(checkpoint.definition);
         }
         previous.insert(stored.trigger_id, stored);

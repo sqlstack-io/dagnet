@@ -12,6 +12,34 @@ pub struct CalendarRenewal {
     pub horizon_seconds: u32,
 }
 
+impl CalendarRenewal {
+    pub(crate) fn validate(
+        &self,
+        definition: &TriggerDefinition,
+    ) -> Result<(), dagnet_store::store::errors::ControlError> {
+        use dagnet_control::scheduler::{constants::MAX_TICKS_PER_BATCH, models::Schedule};
+        use dagnet_store::store::errors::ControlError;
+        let Schedule::Calendar { times, refresh_at } = &definition.schedule else {
+            return Err(ControlError::Invalid("Only calendars can renew".into()));
+        };
+        if self.callback.trim().is_empty()
+            || self.horizon_seconds == 0
+            || self
+                .evaluated_through
+                .checked_add_signed(chrono::Duration::seconds(i64::from(self.horizon_seconds)))
+                .is_none()
+            || *refresh_at >= self.evaluated_through
+            || times.len() > MAX_TICKS_PER_BATCH
+            || times.last().is_some_and(|t| *t >= self.evaluated_through)
+        {
+            return Err(ControlError::Invalid(
+                "Expected a callback, a positive horizon and calendar times and refresh before the coverage end".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// Full recovery point. Failed requests never replace this fact.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Checkpoint {
@@ -19,6 +47,18 @@ pub(crate) struct Checkpoint {
     pub(crate) definition: TriggerDefinition,
     pub(crate) manifest_digest: String,
     pub(crate) activated_at: DateTime<Utc>,
+}
+
+impl Checkpoint {
+    /// Calendar JSON retains nanoseconds. Both stores persist the tick cursor in microseconds.
+    pub(crate) fn discard_consumed(&mut self, cursor: Option<DateTime<Utc>>) {
+        if let Some(cursor) = cursor
+            && let dagnet_control::scheduler::models::Schedule::Calendar { times, .. } =
+                &mut self.definition.schedule
+        {
+            times.retain(|date| date.timestamp_micros() > cursor.timestamp_micros());
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -37,6 +77,7 @@ pub struct CalendarRequest {
     pub manifest_digest: String,
     pub environment_hash: String,
     pub callback: String,
+    pub refresh_at: DateTime<Utc>,
     pub start: DateTime<Utc>,
     pub end: DateTime<Utc>,
     pub expires_at: DateTime<Utc>,
