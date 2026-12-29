@@ -9,7 +9,8 @@ pub async fn withdraw(store: &ControlStore, session: Uuid) -> Result<(), Control
     write(store, |tx| async move {
         let (tx, _) = query(
             tx,
-            "DELETE FROM {prefix}sandbox_worker_sessions WHERE session_id=$1 AND principal_id IS NULL",
+            "DELETE FROM {prefix}sandbox_worker_sessions WHERE session_id=$1 AND principal_id IS NULL \
+             AND NOT EXISTS (SELECT 1 FROM {prefix}node_resource_leases WHERE session_id=$1)",
             vec![Parameter::Id(session)],
         )
         .await?;
