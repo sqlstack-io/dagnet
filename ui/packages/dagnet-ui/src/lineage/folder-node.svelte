@@ -9,7 +9,7 @@
 	import { measureSans } from '../compact-title';
 	import { fonts } from '../fonts.svelte';
 	import { CARD_TITLE_PX } from '@sqlstack/ui-kit/graph/fit';
-	import { FOLDER_STATUS_ROOM } from '@sqlstack/ui-kit/graph/geometry';
+	import { FOLDER_STATUS_ROOM, STATUS_ROOM } from '@sqlstack/ui-kit/graph/geometry';
 
 	let { id, data }: NodeProps = $props();
 	const d = $derived(data as GroupCard & { loop?: string[] });
@@ -29,7 +29,9 @@
 	);
 	const said = $derived(counts.map((c) => `${c.n} ${c.word}`).join(', '));
 	/** The room on a folder card's status line; each count is a 6 px dot and a 5 px gap, 10 px apart. Measured again once the font has loaded. */
-	const words = $derived((void fonts.ready, void fonts.version, counts.reduce((w, c) => w + 11 + measureSans(`${c.n} ${c.word}`, CARD_TITLE_PX, 400), 10 * (counts.length - 1)) <= FOLDER_STATUS_ROOM));
+	const width = $derived((void fonts.ready, void fonts.version, counts.reduce((w, c) => w + 11 + measureSans(`${c.n} ${c.word}`, CARD_TITLE_PX, 400), 10 * (counts.length - 1))));
+	// Use the space under the folder icon before dropping the words.
+	const words = $derived(width <= STATUS_ROOM);
 	const tone = $derived(d.running ? 'var(--sb-running)' : d.failed ? 'var(--sb-error)' : d.stale ? 'var(--sb-stale)' : d.ok ? 'var(--sb-success)' : 'var(--sb-text-faint)');
 </script>
 
@@ -42,7 +44,7 @@
 		<span class="count">{d.count}</span>
 		<span class="hit" aria-hidden="true"><ChevronRightIcon size={13} class="glyph" /></span>
 	</div>
-	<div class="status">
+	<div class="status" class:wide={words && width > FOLDER_STATUS_ROOM}>
 		{#each counts as c (c.word)}<span><i class={c.mark && 'sb-mark'} data-state={c.mark} style:background={c.color}></i>{c.n}{#if words}&nbsp;{c.word}{/if}</span>{/each}
 		{#if !counts.length}<span class="faint">{d.empty ?? 'No builds'}</span>{/if}
 	</div>
@@ -115,6 +117,9 @@
 		color: var(--muted-foreground);
 		/* Match the proportional digits measured by measureSans, even in a tabular host. */
 		font-variant-numeric: normal;
+	}
+	.status.wide {
+		padding-left: 10px;
 	}
 	.status span {
 		display: inline-flex;
