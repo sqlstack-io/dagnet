@@ -4,6 +4,7 @@
 </script>
 <script lang="ts">
 	import * as DropdownMenu from '@sqlstack/ui-kit/dropdown-menu';
+	import PanelNote from '@sqlstack/ui-kit/panel-note.svelte';
 	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import GitBranchIcon from '@lucide/svelte/icons/git-branch';
 	import SearchIcon from '@lucide/svelte/icons/search';
@@ -17,6 +18,7 @@
 		onchoose: (id: string) => void;
 		onlocations?: () => void;
 		snapshots?: components['schemas']['SnapshotNames'];
+		snapshotError?: string | null;
 		selected?: string;
 		onpick?: (name: string) => void;
 		now?: number;
@@ -24,7 +26,7 @@
 	const DEFAULT = 'default';
 	// Mount the portal on first use, then leave focus restoration and closing transitions to the menu.
 	let opened = $state(false);
-	let { current, choices, note = () => '', onchoose, onlocations, snapshots, selected = DEFAULT, onpick, now }: Props = $props();
+	let { current, choices, note = () => '', onchoose, onlocations, snapshots, snapshotError, selected = DEFAULT, onpick, now }: Props = $props();
 	const deployed = $derived(snapshots?.snapshots.find(s => s.name === DEFAULT));
 	const named = $derived((snapshots?.snapshots ?? []).filter(s => s.name !== DEFAULT).sort((a, b) => Number(b.name === selected) - Number(a.name === selected)));
 	const viewed = $derived(named.find(s => s.name === selected));
@@ -99,7 +101,16 @@
 		</DropdownMenu.Content>
 		{/if}
 	</DropdownMenu.Root>
-	{#if snapshots?.allow_named_snapshots}
+	{#if onpick && !snapshots}
+		<div class="switch snap off">
+			<span class="badge"><GitBranchIcon size={12} /></span>
+			{#if snapshotError}
+				<PanelNote error>Couldn't load snapshots: {snapshotError}</PanelNote>
+			{:else}
+				<PanelNote>Loading snapshots…</PanelNote>
+			{/if}
+		</div>
+	{:else if snapshots?.allow_named_snapshots}
 		<DropdownMenu.Root onOpenChange={() => (find = '')}>
 			<!-- raw-button: match the adjacent two-line location selector without widening the sidebar -->
 			<DropdownMenu.Trigger class="switch snap" aria-label="Switch snapshot" data-testid="snapshot-switch">
@@ -147,11 +158,11 @@
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	{:else if snapshots && current}
-		<div class="switch snap off" data-testid="snapshot-off" title={`${current.detail} runs only default: named snapshots are off for this target.`}>
+		<div class="switch snap off" data-testid="snapshot-off">
 			<span class="badge"><GitBranchIcon size={12} /></span>
 			<span class="copy">
 				<span class="value">{DEFAULT}</span>
-				<small>Locked on {current.detail}</small>
+				<small>Named snapshots are off for {current.detail}.</small>
 			</span>
 			<!-- Keep the locked indicator local: location-only shells never need a lock module. -->
 			<svg class="chev" aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor">
@@ -227,6 +238,7 @@
 		font-weight: 600;
 	}
 	.switchers :global(.snap) {
+		min-height: 55px;
 		gap: 7px;
 		border-top: 1px solid var(--sidebar-border);
 	}
@@ -236,6 +248,10 @@
 	}
 	.switchers :global(.snap.off) {
 		cursor: default;
+	}
+	.off .copy small {
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	.switchers :global(.snap.off .value) {
 		color: var(--muted-foreground);

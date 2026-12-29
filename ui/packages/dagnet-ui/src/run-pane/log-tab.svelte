@@ -11,7 +11,7 @@
 	import MiddleTruncate from '@sqlstack/ui-kit/list/middle-truncate.svelte';
 	import { sameList } from '@sqlstack/ui-kit/list/middle-truncate';
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
-	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+	import { tableMinWidth, type TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { formatStamp } from '@sqlstack/ui-kit/time';
 	import { cn } from '@sqlstack/ui-kit/utils';
 	import { tracebackOf } from '../run-drawers/node-errors';
@@ -315,7 +315,7 @@
 	const nodeFitNames = $derived((nodeFit = sameList(nodeFit, [...new Set(facets.flatMap((f) => longest(f.nodes)))])));
 	// Job names are few, and not monospaced: the column fits them all, not only the longest.
 	const jobNames = $derived((jobFit = sameList(jobFit, grouped ? valuesOf((f) => f.jobs) : [])));
-	const logColumns = $derived<TableColumn[]>([
+	const columns = $derived<TableColumn[]>([
 		// Full timestamps, never cropped.
 		{ id: 'time', label: 'Time', width: '206px' },
 		// Names fit the column up to a cap, cut in the middle past it; the reader can drag either column wider.
@@ -325,12 +325,17 @@
 		...(printed ? [] : [{ id: 'tag', label: '', width: '78px' }]),
 		{ id: 'what', label: printed ? 'Message' : 'Event', minWidth: 300, truncate: false }
 	]);
+	// Below the minimum column widths, keep the time and links above each printed message.
+	let panelWidth = $state(0);
+	const minimum = $derived(tableMinWidth(columns.map((c) => c.resize ? { ...c, minWidth: c.resize.min } : c), 0));
+	const stacked = $derived(printed && panelWidth > 0 && panelWidth < minimum);
+	const logColumns = $derived(stacked ? [{ id: 'what', label: 'Output', minWidth: 0, truncate: false }] : columns);
 	// The table's header pins right under this toolbar as the log scrolls.
 	let headHeight = $state(0);
 </script>
 
 <!-- Controls right after what they act on, from the left: what to show, then narrow it. -->
-<div class="log-head" bind:clientHeight={headHeight}>
+<div class="log-head" bind:clientHeight={headHeight} bind:clientWidth={panelWidth}>
 <div class="filters">
 	{#if hasOutput}
 		<SegmentedFilter
@@ -389,9 +394,7 @@
 		if (r.first !== drawn.first || r.last !== drawn.last) drawn = r;
 	}} empty={entryCount ? 'Nothing in the log matches these filters.' : 'Nothing logged yet.'}>
 	{#snippet row(e)}
-			<tr class:error={e.level === 'error'} class:warn={e.level === 'warn'} class:stderr={e.stream === 'stderr'}>
-				<td class="faint nowrap mono stamp" title={formatStamp(e.at)}>{fullStamp(e.at)}</td>
-				<td class="mono" class:faint={!e.nodeKey} title={e.nodeKey ? `Show only ${e.nodeKey} in the log` : undefined}>
+			{#snippet nodeName()}
 					<!-- A real link: it filters the log to the node, and reads as the node's name anywhere. -->
 					{#if e.nodeKey && onnode}<a
 							class="node-link"
@@ -402,9 +405,15 @@
 								onnode(e.nodeKey!);
 							}}><MiddleTruncate text={nodeLabel(e.nodeKey)} title={null} /></a
 						>{:else if e.nodeKey}<MiddleTruncate text={nodeLabel(e.nodeKey)} title={null} />{:else}—{/if}
-				</td>
-				{#if grouped}
-					<td class="jobcell">{#if memberOf(e.runId)}<a class="member" href={host.to(`/runs/${e.runId}`)} aria-label={memberOf(e.runId)} title="{memberOf(e.runId)}: open its run {shortRunId(e.runId)}"><MiddleTruncate text={memberOf(e.runId)!} title={null} /></a>{:else if e.jobKey}<span class="member"><MiddleTruncate text={e.jobKey} /></span>{/if}</td>
+			{/snippet}
+			{#snippet jobName()}
+				{#if memberOf(e.runId)}<a class="member" href={host.to(`/runs/${e.runId}`)} aria-label={memberOf(e.runId)} title="{memberOf(e.runId)}: open its run {shortRunId(e.runId)}"><MiddleTruncate text={memberOf(e.runId)!} title={null} /></a>{:else if e.jobKey}<span class="member"><MiddleTruncate text={e.jobKey} /></span>{/if}
+			{/snippet}
+			<tr class:error={e.level === 'error'} class:warn={e.level === 'warn'} class:stderr={e.stream === 'stderr'}>
+				{#if !stacked}
+					<td class="faint nowrap mono stamp" title={formatStamp(e.at)}>{fullStamp(e.at)}</td>
+					<td class="mono" class:faint={!e.nodeKey} title={e.nodeKey ? `Show only ${e.nodeKey} in the log` : undefined}>{@render nodeName()}</td>
+					{#if grouped}<td class="jobcell">{@render jobName()}</td>{/if}
 				{/if}
 				{#if !printed}<td class="tagcell">{#if e.tag && !e.tag.repeats}<span class="tag" style:--tone={e.tag.tone}>{e.tag.text}</span>{/if}</td>{/if}
 				<td class:out={e.stream} class:opens={!!e.details?.length} onclick={() => {
@@ -412,7 +421,13 @@
 						detailOpen = toggle(detailOpen, e.id);
 						if (detailOpen.has(e.id) && e.node?.status === 'failed') onopenfailure?.(e.node);
 					}}>
-					{#if e.omitted && e.nodeKey}
+					{#if stacked}
+						<div class="stamp flex flex-wrap gap-x-3" title={formatStamp(e.at)}>
+							<span>{fullStamp(e.at)}</span>
+							{#if e.nodeKey}{@render nodeName()}{/if}
+							{#if grouped}{@render jobName()}{/if}
+						</div>
+					{/if}{#if e.omitted && e.nodeKey}
 						<!-- The live view is capped: earlier lines are in the paged viewer, not here. -->
 						{@const viewer = host.outputHref(e.runId, e.nodeKey)}
 						{#if viewer}<a class="omitted" href={viewer}>+{groupedCount(e.omitted)} lines · open in viewer →</a>{:else}<span class="omitted">+{groupedCount(e.omitted)} lines</span>{/if}
