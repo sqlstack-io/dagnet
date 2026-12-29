@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.36.0](https://github.com/sqlstack-io/dagnet/compare/v0.35.0...v0.36.0) (2026-12-29)
+
+
+### Features
+
+* check changed UI styles against shared tokens ([#162](https://github.com/sqlstack-io/dagnet/issues/162)) ([6baef1a](https://github.com/sqlstack-io/dagnet/commit/6baef1abeb5625180af9606947799bf377393654))
+* report worker capacity and check placement in Plan ([#163](https://github.com/sqlstack-io/dagnet/issues/163)) ([d77d8a2](https://github.com/sqlstack-io/dagnet/commit/d77d8a220a5bfa6315da7d9bfb2cc677b499ca2f))
+
 ## [0.35.0](https://github.com/sqlstack-io/dagnet/compare/v0.34.1...v0.35.0) (2026-12-29)
 
 
