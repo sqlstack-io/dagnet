@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.5](https://github.com/sqlstack-io/dagnet/compare/v0.31.4...v0.31.5) (2026-12-29)
+
+
+### Bug Fixes
+
+* rebuild required group inputs on confirmed version changes ([#134](https://github.com/sqlstack-io/dagnet/issues/134)) ([24fe2a4](https://github.com/sqlstack-io/dagnet/commit/24fe2a4c5c4579d55cad38a558d7e4595f5364a3))
+
 ## [0.31.4](https://github.com/sqlstack-io/dagnet/compare/v0.31.3...v0.31.4) (2026-12-29)
 
 
