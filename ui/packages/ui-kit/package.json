@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		"./check-literals": "./check-literals.mjs",
 		"./layout.css": "./src/layout.css",
 		"./utils": "./src/utils.ts",
 		"./time": "./src/time.ts",
@@ -26,6 +27,8 @@
 		"@lucide/svelte": "^1.17.0",
 		"bits-ui": "^2.18.1",
 		"clsx": "^2.1.1",
+		"d3-color": "^3.1.0",
+		"postcss": "^8.5.15",
 		"tailwind-merge": "^3.6.0",
 		"tailwind-variants": "^3.2.2"
 	},

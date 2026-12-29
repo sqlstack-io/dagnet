@@ -92,6 +92,8 @@ jobs:
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -124,8 +126,11 @@ jobs:
         working-directory: ui
         env:
           DAGNET_FIXTURE_HOST: ${{ github.workspace }}/target/debug/fixture-host
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || github.event_name == 'workflow_dispatch' && 'HEAD^' }}
         run: |
           npm ci
+          node --test packages/ui-kit/check-literals.test.mjs
+          npm run check:literals -- "$BASE_SHA"
           npm run generate -- --check
           npm run check
           npm test
