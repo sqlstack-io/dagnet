@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.7](https://github.com/sqlstack-io/dagnet/compare/v0.31.6...v0.31.7) (2026-12-29)
+
+
+### Bug Fixes
+
+* warn when a calendar runs out of scheduled times ([#138](https://github.com/sqlstack-io/dagnet/issues/138)) ([076c8bc](https://github.com/sqlstack-io/dagnet/commit/076c8bc78724b6d32c7f5d75519345b3fbb0f4b5))
+
 ## [0.31.6](https://github.com/sqlstack-io/dagnet/compare/v0.31.5...v0.31.6) (2026-12-29)
 
 
