@@ -10,7 +10,7 @@ use dagnet_store::migrations::testing::component_digest;
 use dagnet_store::store::main::{begin::begin, commit::commit, query::query};
 use dagnet_store::store::models::TransactionMode;
 
-const CHECKSUM: &str = "c596acef394638e0005887a38e245929dd44103be6a657a426cea84ad5b921d2";
+const CHECKSUM: &str = "491cfd993f736fb4ae10552b4dbdb79bc3c065ce691e916c2e71dddc5a8e22f3";
 
 #[test]
 fn given_a_run_before_component_migrations_when_upgraded_then_its_request_survives() {
@@ -20,7 +20,7 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
             backend: Backend::Sqlite,
             catalog_query: "SELECT name FROM pragma_index_list('dgn_location_work') \
                 WHERE name='dgn_location_work_expiry' AND partial=0",
-            expected_version: 40,
+            expected_version: 41,
         },
         CoreTestCase {
             description: "PostgreSQL",
@@ -28,7 +28,7 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
             catalog_query: "SELECT indexrelid::regclass::text AS name FROM pg_index \
                 WHERE indrelid='dgn_location_work'::regclass AND indexrelid='dgn_location_work_expiry'::regclass \
                 AND indisvalid AND indpred IS NULL",
-            expected_version: 40,
+            expected_version: 41,
         },
     ];
     for test_case in test_cases {
@@ -79,7 +79,8 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
                                 "0037_cli_session_idle".into(),
                                 "0038_publisher_scope".into(),
                                 "0039_location_work_expiry".into(),
-                                "0040_calendar_renewals".into()
+                                "0040_calendar_renewals".into(),
+                                "0041_worker_inventory".into()
                             ]
                         }
                     ),
@@ -137,13 +138,13 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
             description: "SQLite",
             backend: Backend::Sqlite,
             catalog_query: "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
-            expected_version: 40,
+            expected_version: 41,
         },
         CoreTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             catalog_query: "SELECT table_name AS name FROM information_schema.tables WHERE table_schema=current_schema() AND table_type='BASE TABLE'",
-            expected_version: 40,
+            expected_version: 41,
         },
     ];
     for test_case in test_cases {
@@ -206,8 +207,8 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
             commit(tx).await.expect("finish");
             assert_eq!(
                 rows.len(),
-                58,
-                "{}: 52 core tables, three publication tables, one event log and two version tables",
+                60,
+                "{}: 54 core tables, three publication tables, one event log and two version tables",
                 test_case.description
             );
             assert!(rows.iter().all(|row| {

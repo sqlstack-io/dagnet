@@ -14,7 +14,8 @@ pub const CORE: Component<'static> = Component {
     schema: concat!(
         include_str!("core.sql"),
         "\n",
-        include_str!("sql/0040_calendar_renewals.sqlite.sql")
+        include_str!("sql/0040_calendar_renewals.sqlite.sql"),
+        include_str!("sql/0041_worker_inventory.sql")
     ),
     indexes: include_str!("core_indexes.sql"),
     concurrent_indexes: include_str!("core_concurrent_indexes.sql"),
@@ -58,6 +59,13 @@ pub const CORE: Component<'static> = Component {
             name: "calendar_renewals",
             sqlite: include_str!("sql/0040_calendar_renewals.sqlite.sql"),
             postgres: include_str!("sql/0040_calendar_renewals.postgres.sql"),
+            step: None,
+            rebuilds_views: false,
+        },
+        Migration {
+            name: "worker_inventory",
+            sqlite: include_str!("sql/0041_worker_inventory.sql"),
+            postgres: include_str!("sql/0041_worker_inventory.sql"),
             step: None,
             rebuilds_views: false,
         },
