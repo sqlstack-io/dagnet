@@ -2588,6 +2588,10 @@ export interface components {
             snapshot_id: string;
             /** @description Selected nodes whose requests cannot fit on any one compatible host. */
             unplaceable?: string[];
+            /** @description Why each unplaceable node cannot run, keyed by node. */
+            unplaceable_reasons?: {
+                [key: string]: string;
+            };
         };
         /** @description A job or group of the current published snapshot. Settings are left out of person reads. */
         JobRecord_AssetDocument: {

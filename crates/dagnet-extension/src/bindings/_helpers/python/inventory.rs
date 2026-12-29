@@ -109,6 +109,12 @@ pub(crate) async fn register(
             let kwargs = PyDict::new(py);
             kwargs.set_item("paths", settings.paths)?;
             kwargs.set_item("labels", settings.labels)?;
+            if let Some(mode) = settings.nvidia.sharing {
+                kwargs.set_item("sharing", mode)?;
+            }
+            if let Some(limit) = settings.nvidia.max_shares_per_gpu {
+                kwargs.set_item("max_shares_per_gpu", limit.get())?;
+            }
             let host = match id {
                 Some(id) => id.to_string(),
                 None => class.call_method0("host_id")?.extract()?,

@@ -6,7 +6,44 @@ use crate::inventory::constants::WHOLE;
 use crate::inventory::models::{Allocation, Unit};
 use serde_json::Value;
 
+impl Unit {
+    pub(crate) fn charge(&mut self, count: usize, (amount, memory): (i64, i64)) {
+        self.capacity_microunits = (self.capacity_microunits - amount).max(0);
+        self.memory_bytes = (self.memory_bytes - memory).max(0);
+        if self.kind == crate::inventory::constants::GPU
+            && self.divisible
+            && let Some(limit) = self.attributes.get("max_shares_per_gpu")
+            && count >= limit.parse::<usize>().unwrap_or(0)
+        {
+            self.capacity_microunits = 0;
+        }
+    }
+}
+
+pub(crate) fn sharing_problem(request: &Value) -> Option<&'static str> {
+    let amount = micros(request.get("gpu")?)?;
+    if amount % WHOLE == 0 {
+        return None;
+    }
+    if amount > WHOLE {
+        return Some(
+            "A shared request must fit on one GPU. Request at most gpu=1 or use whole GPUs.",
+        );
+    }
+    if amount % (WHOLE / 100) != 0 {
+        return Some("GPU sharing requires a whole percentage, such as gpu=0.25.");
+    }
+    match bytes(request.get("gpu_memory")) {
+        Some(0) => Some("A fractional gpu request requires gpu_memory."),
+        Some(n) if n % (1 << 20) == 0 => None,
+        _ => Some("Shared GPU memory must be a whole number of MiB, such as gpu_memory=\"512Mi\"."),
+    }
+}
+
 pub(crate) fn place(request: &Value, units: &[&Unit]) -> Option<Vec<Allocation>> {
+    if sharing_problem(request).is_some() {
+        return None;
+    }
     let mut amounts: BTreeMap<&str, Option<i64>> = BTreeMap::new();
     if request.get("cpu").is_some() || request.get("memory").is_some() {
         amounts.insert("cpu", request.get("cpu").map_or(Some(0), micros));

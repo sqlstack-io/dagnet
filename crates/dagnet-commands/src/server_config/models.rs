@@ -13,6 +13,14 @@ use dagnet_server::launchers::models::Launchers;
 pub struct Hardware {
     pub paths: Vec<std::path::PathBuf>,
     pub labels: std::collections::BTreeMap<String, String>,
+    pub nvidia: Nvidia,
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Nvidia {
+    pub sharing: Option<String>,
+    pub max_shares_per_gpu: Option<std::num::NonZeroU32>,
 }
 
 #[derive(Debug, Default, serde::Deserialize)]

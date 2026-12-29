@@ -13,10 +13,11 @@ import psutil
 from filelock import FileLock
 
 from dagnet.python_nodes.constants import GPU
+from dagnet.resources._helpers import mps
 from dagnet.resources._helpers.devices import cpu, nvidia
 from dagnet.resources.classes.lease_binder import LeaseBinder
 from dagnet.resources.classes.resource_probe import ResourceProbe
-from dagnet.resources.constants import ENV_SEPARATOR, NUL
+from dagnet.resources.constants import ENV_SEPARATOR, EXCLUSIVE, MPS, NUL, WHOLE_GPU
 from dagnet.resources.exceptions import InventoryError
 from dagnet.resources.models import BoundEnvironment, ResourceLease, ResourceUnit
 
@@ -36,7 +37,17 @@ class HostInventory:
                 pending.replace(path)
             return str(UUID(path.read_text(encoding="ascii").strip()))
 
-    def __init__(self, *, paths: list[str], labels: dict[str, str]) -> None:
+    def __init__(
+        self,
+        *,
+        paths: list[str],
+        labels: dict[str, str],
+        sharing: str = EXCLUSIVE,
+        max_shares_per_gpu: int = 2,
+    ) -> None:
+        if sharing not in {EXCLUSIVE, MPS}:
+            raise InventoryError('Set hardware.nvidia.sharing to "exclusive" or "mps"')
+        self.max_shares = max_shares_per_gpu if sharing == MPS else 0
         self.labels = labels
         self.probes: list[ResourceProbe] = []
         self.binders: dict[str, LeaseBinder] = {}
@@ -106,10 +117,22 @@ class HostInventory:
     def bind(self, *, devices: list[dict], cleanup: ExitStack) -> dict[str, str]:
         """The supervisor owns cleanup even if a later binding fails."""
         leases: list[ResourceLease] = [ResourceLease(**device) for device in devices]
-        gpu_ids: list[str] = [lease.unit_id for lease in leases if lease.kind == GPU]
+        cards: list[ResourceLease] = [lease for lease in leases if lease.kind == GPU]
         env: dict[str, str] = (
-            {"CUDA_VISIBLE_DEVICES": ",".join(gpu_ids)} if gpu_ids else {}
+            {"CUDA_VISIBLE_DEVICES": ",".join(card.unit_id for card in cards)}
+            if cards
+            else {}
         )
+        if len(cards) == 1 and cards[0].amount_microunits < WHOLE_GPU:
+            card: ResourceLease = cards[0]
+            if not self.max_shares or card.attributes.get("sharing") != MPS:
+                raise InventoryError("Fractional GPUs require NVIDIA MPS")
+            env["CUDA_MPS_ACTIVE_THREAD_PERCENTAGE"] = str(
+                card.amount_microunits // 10_000
+            )
+            env["CUDA_MPS_PINNED_DEVICE_MEM_LIMIT"] = (
+                f"{card.unit_id}={card.memory_bytes >> 20}M"
+            )
         for lease in leases:
             if lease.kind == GPU:
                 continue
@@ -137,7 +160,22 @@ class HostInventory:
         return env
 
     def read(self) -> str:
-        units: list[ResourceUnit] = [cpu(), *nvidia()]
+        cards: list[ResourceUnit] = nvidia()
+        shared: set[str] = mps.probe() if self.max_shares and cards else set()
+        units: list[ResourceUnit] = [cpu()]
+        for card in cards:
+            if card.unit_id in shared:
+                attributes: dict[str, str] = card.attributes | {
+                    "sharing": "mps",
+                    "max_shares_per_gpu": str(self.max_shares),
+                }
+                units.append(
+                    card.model_copy(
+                        update={"divisible": True, "attributes": attributes}
+                    )
+                )
+            else:
+                units.append(card)
         for probe in self.probes:
             for unit in probe.probe():
                 if unit.kind != probe.kind:

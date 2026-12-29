@@ -81,13 +81,35 @@ selector = { "gpu.model" = ["T4", "L4"] }
 extra = { fpga = 1 }
 ```
 
-Use whole CPU counts and positive device amounts with at most six decimal places. `gpu = 0.5` requests half
-a GPU. `gpu_memory` requires `gpu`. Memory sizes use binary units (`Ki`, `Mi`,
+Use whole CPU counts and positive device amounts with at most six decimal places.
+`gpu_memory` requires `gpu`. Memory sizes use binary units (`Ki`, `Mi`,
 `Gi`). `selector` lists acceptable values for a requested device's attribute,
 and `extra` requests devices by name. Each named attribute must match one of
 the listed values exactly. A worker label supplies the attribute on each
 device unless the device reports its own value. Use the model name shown
 on the worker, including any prefix.
+
+## Share an NVIDIA GPU
+
+GPUs are exclusive by default. To share a GPU on Linux, start NVIDIA Multi-Process
+Service (MPS) for the worker account and set these options in the server config:
+
+```toml
+[hardware.nvidia]
+sharing = "mps"
+max_shares_per_gpu = 2
+```
+
+DagNet checks which GPUs the CUDA driver can use through MPS. A GPU without
+MPS still accepts whole-device requests. The default limit is two concurrent
+shares per GPU, even when a third request would fit.
+
+Use `Resources(gpu=0.5, gpu_memory="8Gi")` to request half a GPU and 8 GiB
+of device memory. Compilation rejects a fractional GPU without `gpu_memory`.
+Use a whole percentage from 1% to 99% and a whole number of MiB. Plan flags
+requests that mix whole and fractional GPUs, such as `gpu=1.5`.
+The worker sets the MPS active thread percentage and device memory limit
+before importing the asset. Leave room for CUDA context memory in that limit.
 
 ## Limit how long a node waits for capacity
 

@@ -16,6 +16,14 @@ class DeviceMaskTestCase:
 
 
 @dataclass(frozen=True)
+class SharingTestCase:
+    description: str
+    sharing: str
+    connected: set[str]
+    expected_shared: list[str]
+
+
+@dataclass(frozen=True)
 class BindingTestCase:
     description: str
     second_kind: str

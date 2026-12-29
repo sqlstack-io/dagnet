@@ -171,6 +171,8 @@ export function planClient(jobs: () => PlanJob[] | null): PlanPageClient<Verb, A
 				const resources = Object.fromEntries(Object.entries(answer.resources ?? {}).map(([key, request]) => {
 					let label = requestLabel(request);
 					if (unplaceable.has(key)) {
+						const reason = answer.unplaceable_reasons?.[key];
+						if (reason) return [key, `${label}\n${reason}`];
 						label += '\nNo single worker can meet this request.';
 						const gpu = (request as { gpu?: number }).gpu;
 						if (gpu && !Number.isInteger(gpu)) label += ' Fractional GPUs require sharing. If a worker has a GPU that cannot be shared, request gpu=1.';

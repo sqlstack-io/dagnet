@@ -38,9 +38,9 @@ fn given_a_whole_waiter_when_half_is_free_then_a_later_half_cannot_jump_the_queu
                 kind: "gpu".into(),
                 capacity_microunits: 1_000_000,
                 divisible: true,
-                memory_bytes: 8 << 30,
-                live_free_bytes: Some(8 << 30),
-                attributes: Default::default(),
+                memory_bytes: 16 << 30,
+                live_free_bytes: Some(16 << 30),
+                attributes: [("max_shares_per_gpu".into(), "2".into())].into(),
             };
             let start = Utc::now();
             with_database_clock(start, async {
@@ -52,7 +52,7 @@ fn given_a_whole_waiter_when_half_is_free_then_a_later_half_cannot_jump_the_queu
                     (tx,_) = query(tx,"INSERT INTO {prefix}locations(location_id,name,created_by,created_at) VALUES($1,'orders','test',$2)",vec![Parameter::Id(run_id),Parameter::Time(now)]).await?;
                     (tx,_) = query(tx,"INSERT INTO {prefix}snapshots(snapshot_id,location_id,target,generation,git_dirty,environment_hash,{prefix}version,manifest_digest,published_at) VALUES($1,$1,'local',1,FALSE,'e','0','m',$2)",vec![Parameter::Id(run_id),Parameter::Time(now)]).await?;
                     (tx,_) = query(tx,"INSERT INTO {prefix}runs(run_id,location_id,target,snapshot_id,kind,origin,root_run_id,requested_by,selection_json,request_json,write_set_digest,status,queued_at,node_counts_json,last_event_storage_id,worker_instance) VALUES($1,$1,'local',$1,'adhoc','manual',$1,'test','[]','{}','w','running',$2,'{}',0,$3)",vec![Parameter::Id(run_id),Parameter::Time(now),Parameter::Id(claim_id)]).await?;
-                    for (key,gpu) in [("first",0.5),("whole",1.0),("later",0.5)] {
+                    for (key,gpu) in [("first",0.5),("whole",1.0),("later",0.25),("third",0.25)] {
                         let body = json!({"definition":{"resources":{"gpu":gpu,"gpu_memory":"4Gi"}}});
                         (tx,_) = query(tx,"INSERT INTO {prefix}node_definitions(node_hash,body) VALUES($1,$2)",vec![Parameter::Text(key.into()),Parameter::Bytes(compress(body.to_string().as_bytes())?)]).await?;
                         (tx,_) = query(tx,"INSERT INTO {prefix}snapshot_nodes(snapshot_id,node_key,node_kind,node_hash) VALUES($1,$2,'asset',$2)",vec![Parameter::Id(run_id),Parameter::Text(key.into())]).await?;
@@ -75,6 +75,8 @@ fn given_a_whole_waiter_when_half_is_free_then_a_later_half_cannot_jump_the_queu
                 set_database_clock(start+TimeDelta::seconds(11));
                 assert!(matches!(request("whole",claim_id).await.expect("timeout"),Admission::TimedOut));
                 assert!(matches!(request("later",claim_id).await.expect("released wait"),Admission::Granted(..)));
+                // A quarter of the GPU and 8 GiB are free, but both client slots are taken.
+                assert!(matches!(request("third",claim_id).await.expect("client limit"),Admission::Waiting(_)));
                 let unlimited = || write(store,move |tx|async move {
                     admit(tx,&NodeAttempt{run_id,claim_id,node_key:"whole",attempt:2,session_id},None).await
                 });

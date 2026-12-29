@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 from contextlib import ExitStack
@@ -5,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from dagnet.resources._helpers import mps
 from dagnet.resources._helpers.devices import nvidia
 from dagnet.resources.classes.host_inventory import HostInventory
 from dagnet.resources.exceptions import InventoryError
@@ -12,6 +14,7 @@ from tests.unit.src.dagnet.resources.classes._test_types import (
     BindingTestCase,
     DeviceMaskTestCase,
     ProbePathTestCase,
+    SharingTestCase,
 )
 
 
@@ -64,6 +67,47 @@ def test_given_cuda_mask_when_probing_then_report_visible_devices(
 @pytest.mark.parametrize(
     "test_case",
     [
+        SharingTestCase("exclusive", "exclusive", {"GPU-a"}, []),
+        SharingTestCase("daemon unavailable", "mps", set(), []),
+        SharingTestCase("only second card connected", "mps", {"GPU-b"}, ["GPU-b"]),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_mps_status_when_reading_inventory_then_share_only_connected_cards(
+    monkeypatch: pytest.MonkeyPatch, test_case: SharingTestCase
+) -> None:
+    def query(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(
+            command, 0, "0, GPU-a, A, 512, 256\n1, GPU-b, B, 768, 512\n"
+        )
+
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    monkeypatch.setattr(subprocess, "run", query)
+    monkeypatch.setattr(mps, "probe", lambda: test_case.connected)
+    host: HostInventory = HostInventory(paths=[], labels={}, sharing=test_case.sharing)
+    units: dict[str, dict] = {unit["unit_id"]: unit for unit in json.loads(host.read())}
+    assert not units["GPU-a"]["divisible"]
+    assert units["GPU-b"]["divisible"] == ("GPU-b" in test_case.expected_shared)
+    for device in test_case.expected_shared:
+        assert units[device]["attributes"]["max_shares_per_gpu"] == "2"
+        with ExitStack() as cleanup:
+            lease: dict = dict(
+                kind="gpu",
+                unit_id=device,
+                attributes=units[device]["attributes"],
+                amount_microunits=250_000,
+                memory_bytes=128 << 20,
+            )
+            assert host.bind(devices=[lease], cleanup=cleanup) == {
+                "CUDA_VISIBLE_DEVICES": "GPU-b",
+                "CUDA_MPS_ACTIVE_THREAD_PERCENTAGE": "25",
+                "CUDA_MPS_PINNED_DEVICE_MEM_LIMIT": "GPU-b=128M",
+            }
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         BindingTestCase(
             "conflicting values",
             "board",
@@ -106,6 +150,7 @@ class BoardBinder(LeaseBinder):
         ExitStack() as cleanup,
     ):
         host.bind(
-            devices=[board, board | {"unit_id": "B", "kind": test_case.second_kind}], cleanup=cleanup
+            devices=[board, board | {"unit_id": "B", "kind": test_case.second_kind}],
+            cleanup=cleanup,
         )
     assert log.read_text() == test_case.expected_cleanup

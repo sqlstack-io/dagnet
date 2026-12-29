@@ -76,6 +76,10 @@ class Resources(BaseModel, frozen=True, extra="forbid"):
             )
         if self.gpu_memory and not self.gpu:
             raise PythonNodeDiscoveryError("gpu_memory requires gpu")
+        if self.gpu and not self.gpu.is_integer() and not self.gpu_memory:
+            raise PythonNodeDiscoveryError(
+                "A fractional gpu request requires gpu_memory"
+            )
         for key, values in self.selector.items():
             kind, _, attribute = key.partition(".")
             if (

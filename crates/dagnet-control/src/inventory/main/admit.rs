@@ -131,11 +131,14 @@ fn available(
     cutoff: Option<chrono::DateTime<chrono::Utc>>,
 ) -> Result<Option<Vec<Allocation>>, ControlError> {
     let total: Vec<&Unit> = readings.iter().map(|r| &r.unit).collect();
-    let mut free: Vec<Unit> = total.iter().map(|unit| (*unit).clone()).collect();
-    for unit in &mut free {
-        for grant in held.iter().filter(|lease| lease.unit_id == unit.unit_id) {
-            unit.capacity_microunits = (unit.capacity_microunits - grant.amount_microunits).max(0);
-            unit.memory_bytes = (unit.memory_bytes - grant.memory_bytes).max(0);
+    let mut free: Vec<(Unit, usize)> = total.iter().map(|unit| ((*unit).clone(), 0)).collect();
+    for ((unit, count), original) in free.iter_mut().zip(&total) {
+        for grant in held
+            .iter()
+            .filter(|lease| lease.unit_id == original.unit_id)
+        {
+            *count += 1;
+            unit.charge(*count, (grant.amount_microunits, grant.memory_bytes));
         }
         if let Some(live) = unit.live_free_bytes {
             unit.memory_bytes = unit.memory_bytes.min(live);
@@ -146,16 +149,17 @@ fn available(
             continue;
         }
         let request = &resources(waiter)?;
-        let units: Vec<_> = free.iter().collect();
+        let units: Vec<_> = free.iter().map(|(unit, _)| unit).collect();
         if index + 1 == queue.len() {
             return Ok(place(request, &units));
         }
         if let Some(parts) = place(request, &units).or_else(|| place(request, &total)) {
             for part in parts {
-                if let Some(unit) = free.iter_mut().find(|u| u.unit_id == part.unit_id) {
-                    unit.capacity_microunits =
-                        (unit.capacity_microunits - part.amount_microunits).max(0);
-                    unit.memory_bytes = (unit.memory_bytes - part.memory_bytes).max(0);
+                if let Some((unit, count)) =
+                    free.iter_mut().find(|(u, _)| u.unit_id == part.unit_id)
+                {
+                    *count += 1;
+                    unit.charge(*count, (part.amount_microunits, part.memory_bytes));
                 }
             }
         }

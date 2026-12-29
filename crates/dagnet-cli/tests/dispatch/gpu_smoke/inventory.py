@@ -91,18 +91,29 @@ with tempfile.TemporaryDirectory() as tmp:
     Path("orchestration/jobs/orders.toml").write_text(
         'name="orders"\ndescription="Verify the device."\nselect="tag:daily"\n'
     )
+    names = ("fraction", "other")
+    for name in names:
+        Path(f"orchestration/jobs/{name}.toml").write_text(
+            f'name="{name}"\ndescription="Verify a share."\nselect="asset:{name}"\n'
+        )
     Path("python/nodes").mkdir(parents=True)
     Path("python/nodes/orders.py").write_text(f'''import ctypes as c
-import os, uuid
+import os, time, uuid
 from pathlib import Path
 from dagnet.assets import Resources, asset
 
 visible = os.getenv("CUDA_VISIBLE_DEVICES")
+root = Path({str(root)!r})
+percentage = os.getenv("CUDA_MPS_ACTIVE_THREAD_PERCENTAGE")
+limit = os.getenv("CUDA_MPS_PINNED_DEVICE_MEM_LIMIT")
 
 @asset(tags=["daily"], resources=Resources(gpu=1))
 def orders(ctx):
     """Write a byte pattern to the leased GPU and read it back."""
-    assert ctx.resources.gpu == 1
+    return exercise(ctx, "device")
+
+def exercise(ctx, name):
+    assert ctx.resources.gpu == (1 if name == "device" else 0.5)
     driver = c.CDLL("libcuda.so.1")
     def call(name, *args):
         result = getattr(driver, name)(*args)
@@ -120,6 +131,19 @@ def orders(ctx):
     context = c.c_void_p()
     call("cuCtxCreate_v2", c.byref(context), 0, dev)
     try:
+        sms = c.c_int()
+        call("cuDeviceGetAttribute", c.byref(sms), 16, dev)
+        if name == "device":
+            (root / "full").write_text(str(sms.value))
+        else:
+            assert percentage == "50" and limit == actual + "=4096M"
+            assert ctx.resources.gpu_memory == 4 << 30
+            assert 0 < sms.value <= int((root / "full").read_text()) // 2
+            (root / (name + ".ready")).write_text(str(sms.value))
+            for _ in range(200):
+                if (root / "go").exists(): break
+                time.sleep(.1)
+            else: raise TimeoutError("peer not running")
         ptr = c.c_uint64()
         call("cuMemAlloc_v2", c.byref(ptr), c.c_size_t(256))
         call("cuMemsetD8_v2", ptr, 37, c.c_size_t(256))
@@ -127,9 +151,11 @@ def orders(ctx):
         call("cuMemcpyDtoH_v2", output, ptr, c.c_size_t(256))
         assert output.raw == bytes([37])*256
         call("cuMemFree_v2", ptr)
+        if name != "device":
+            assert driver.cuMemAlloc_v2(c.byref(ptr), c.c_size_t((4 << 30) + (1 << 20))) == 2
     finally:
         call("cuCtxDestroy_v2", context)
-    Path({str(root / "device")!r}).write_text(actual)
+    (root / name).write_text(actual)
     return actual
 
 @asset(tags=["daily"])
@@ -139,10 +165,15 @@ def products(ctx):
     Path({str(root / "sibling")!r}).touch()
     return 1
 
-@asset(tags=["daily"], resources=Resources(gpu=0.5))
+@asset(tags=["daily"], resources=Resources(gpu=0.5, gpu_memory="4Gi"))
 def fraction(ctx):
-    """Check fractional placement before execution."""
-    raise AssertionError("exclusive device")
+    """Check the first concurrent share."""
+    return exercise(ctx, "fraction")
+
+@asset(tags=["daily"], resources=Resources(gpu=0.5, gpu_memory="4Gi"))
+def other(ctx):
+    """Check the second concurrent share."""
+    return exercise(ctx, "other")
 ''')
     loc = json.loads(cli("admin", "create-location", "orders", "--json"))["location_id"]
     config = root / "server.toml"
@@ -150,13 +181,15 @@ def fraction(ctx):
 host="127.0.0.1"
 port={port}
 allow_http_login=true
+[hardware.nvidia]
+sharing="mps"
 [targets.local]
 artifact_store="{(root / "objects").as_uri()}"
 [[launchers.local]]
 location="orders"
 target="local"
 server_url="{origin}"
-max_workers=1
+max_workers=2
 project_dir="{project}"
 executable="{dgn}"
 [trusted_proxy]
@@ -173,7 +206,9 @@ trusted_peers=["127.0.0.1"]
         processes.append(proc)
         return proc
 
+    os.environ.update(CUDA_MPS_PIPE_DIRECTORY=tmp, CUDA_MPS_LOG_DIRECTORY=tmp)
     server = start("server", "--config", config)
+    daemon = False
     try:
         headers = {
             "X-Dagnet-User": "orders",
@@ -273,9 +308,9 @@ trusted_peers=["127.0.0.1"]
             priority=0,
         )
         plan = api("control/runs/plan", request)
-        assert plan["unplaceable"] == ["asset:fraction"]
+        assert plan["unplaceable"] == [f"asset:{name}" for name in names]
         line("Plan refused gpu=0.5")
-        api("control/runs", dict(request, exclude=["asset:fraction"]))
+        api("control/runs", dict(request, exclude=plan["unplaceable"]))
         for _ in range(150):
             events = api(f"control/locations/{loc}/targets/local/runs/{run}/events")
             if any(e["event_type"] == "run_finished" for e in events):
@@ -308,8 +343,73 @@ trusted_peers=["127.0.0.1"]
             device,
             "256 bytes verified; unsized sibling succeeded",
         )
+        subprocess.run(["nvidia-cuda-mps-control", "-d"], check=True, timeout=5)
+        daemon = True
+        for _ in range(40):
+            if not api("control/runs/plan", request).get("unplaceable"):
+                break
+            time.sleep(0.5)
+        else:
+            raise AssertionError("MPS not detected")
+        runs = {name: str(uuid.uuid4()) for name in names}
+        for name, key in runs.items():
+            api("control/runs", dict(request, run_id=key, job_key=name))
+        for _ in range(160):
+            if all((root / f"{name}.ready").exists() for name in names):
+                break
+            time.sleep(0.1)
+        else:
+            raise AssertionError("both shares must be live at the barrier")
+        line(
+            "MPS barrier: full SMs",
+            (root / "full").read_text(),
+            "shared SMs",
+            *[(root / f"{name}.ready").read_text() for name in names],
+        )
+        (root / "go").touch()
+        for name, key in runs.items():
+            for _ in range(100):
+                events = api(f"control/locations/{loc}/targets/local/runs/{key}/events")
+                if any(e["event_type"] == "run_finished" for e in events):
+                    break
+                time.sleep(0.1)
+            assert any(
+                e["event_type"] == "run_finished" and e["outcome"] == "success"
+                for e in events
+            )
+            assert (root / name).read_text() == device
+            pair = [e for e in events if e["event_type"].startswith("node_resource_")]
+            assert [e["event_type"] for e in pair] == [
+                "node_resource_leased",
+                "node_resource_released",
+            ]
+            assert (
+                pair[0]["lease_id"] == pair[1]["lease_id"]
+                and pair[1]["reason"] == "success"
+            )
+            assert all(
+                e["node_key"] == f"asset:{name}"
+                and e["unit_id"] == device
+                and e["amount_microunits"] == 500000
+                and e["memory_bytes"] == 4 << 30
+                for e in pair
+            )
+            line(name, device, "50%, 4096M, 4097 MiB denied, lease released")
     finally:
+        (root / "go").touch()
         for process in reversed(processes):
             if process.poll() is None:
                 process.terminate()
-                process.wait(timeout=6)
+                try:
+                    process.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+        if daemon:
+            subprocess.run(
+                ["nvidia-cuda-mps-control"],
+                input="quit\n",
+                text=True,
+                check=True,
+                timeout=5,
+            )
