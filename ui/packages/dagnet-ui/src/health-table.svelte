@@ -49,10 +49,12 @@
 
 <style>
 	.health {
+		container-type: inline-size;
 		font-size: 13px;
 	}
 	.age::before { content: ' · '; }
-	@media (max-width: 640px) {
+	/* A sidebar can leave less than the five columns need even on a tablet. */
+	@container (max-width: 720px) {
 		.health :global(table) { display: block; min-width: 0 !important; }
 		.health :global(colgroup) { display: none; }
 		.health :global(thead) { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
@@ -64,7 +66,8 @@
 		.health .reason { grid-column: 1 / -1; grid-row: 2; max-width: none; }
 		.health .since, .health .worked { grid-column: 1 / -1; color: var(--muted-foreground); font-size: 12px; }
 		.since::before { content: 'Since '; }
-		.worked::before { content: 'Last worked: '; }
+		tr:not([data-component='server']) .worked::before { content: 'Last worked: '; }
+		tr[data-component='server'] .worked::first-letter { text-transform: uppercase; }
 	}
 	.state {
 		display: inline-flex;

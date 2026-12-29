@@ -17,11 +17,13 @@ npm run check
 npm test
 npm run build
 
-# Exercise the shared canvas in Chromium using the consumer's layout fixtures and preview.
+# Exercise shared views in Chromium using the consumer's layout fixtures and preview.
 spec=$(mktemp e2e/lineage-text-XXXXXXXX.spec.ts)
-trap 'rm -f "$spec"' EXIT
+trap 'rm -f "$spec" "$status_spec"' EXIT
+status_spec=$(mktemp e2e/status-XXXXXXXX.spec.ts)
 cp "$dagnet/scripts/lineage-text.spec.ts" "$spec"
+cp "$dagnet/scripts/status.spec.ts" "$status_spec"
 if [[ -z ${CHROME_PATH:-} ]]; then npx playwright install chromium --only-shell; fi
-npx playwright test --project=layout "$spec"
+npx playwright test --project=layout "$spec" "$status_spec"
 # The pinned group-run fixture expects the folder to show 1 running, 1 ok and 158 waiting in words.
 npx playwright test --project=layout group-run.spec.ts -g 'folder cards count its waiting nodes'
