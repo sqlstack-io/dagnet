@@ -8,11 +8,51 @@ use crate::store_helpers::migrate_store;
 use crate::store_helpers::{close_test_store, open_test_store, run};
 use crate::store_test_types::Backend;
 use crate::writer_queue::test_types::{
-    WriterBudgetTestCase, WriterCutoffTestCase, WriterQueueTestCase, WriterWaitingForLockTestCase,
+    StepTestCase, WriterBudgetTestCase, WriterCutoffTestCase, WriterQueueTestCase,
+    WriterWaitingForLockTestCase,
 };
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, TransactionMode};
+
+#[test]
+fn given_a_task_counting_steps_when_it_reads_and_writes_then_both_add_sqlite_work() {
+    use dagnet_store::store::main::query::query;
+    use dagnet_store::store::testing::STEPS;
+    use std::cell::Cell;
+
+    let test_cases = [
+        StepTestCase {
+            description: "write",
+            mode: TransactionMode::Write,
+            sql: "CREATE TABLE orders (id INTEGER)",
+            expected_rows: 0,
+        },
+        StepTestCase {
+            description: "empty read still executes instructions",
+            mode: TransactionMode::Read,
+            sql: "SELECT id FROM orders",
+            expected_rows: 0,
+        },
+    ];
+    run(STEPS.scope(Cell::new(0), async {
+        let fixture = open_test_store(Backend::Sqlite).await.expect("SQLite");
+        for test_case in test_cases {
+            let before = STEPS.with(Cell::get);
+            let tx = begin(&fixture.store, test_case.mode).await.expect("begin");
+            let (tx, rows) = query(tx, test_case.sql, vec![]).await.expect("query");
+            assert_eq!(
+                rows.len(),
+                test_case.expected_rows,
+                "{}",
+                test_case.description
+            );
+            assert!(STEPS.with(Cell::get) > before, "{}", test_case.description);
+            commit(tx).await.expect("commit");
+        }
+        close_test_store(fixture).await;
+    }));
+}
 
 #[test]
 fn given_writes_around_midnight_when_the_hour_passes_then_the_next_longest_remains_and_only_today_counts()
