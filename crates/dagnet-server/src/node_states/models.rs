@@ -54,7 +54,7 @@ pub(crate) struct TargetCache<H: NodeStateHost> {
     pub(crate) scheduled: AtomicBool,
     /// A store signal named this target since its last refresh, so the refresh pushes a notice even when nothing changed.
     pub(crate) announce: AtomicBool,
-    /// Open change streams of this target; a signal refreshes a watched target and drops an unwatched one.
+    /// Open change streams and pending view reads; signals refresh held targets and drop idle ones.
     pub(crate) watchers: AtomicUsize,
     /// The serialized check list, dropped by every signal that names the target.
     pub(crate) checks: Mutex<HeldChecks>,
@@ -89,7 +89,7 @@ pub(crate) struct HeldCheckList {
     pub(crate) json: CachedJson,
 }
 
-/// One change stream's hold on its target, which keeps the target's view refreshed until it drops.
+/// A change stream or pending read holds the target until this guard drops.
 #[derive(Debug)]
 pub struct NodeStatesWatch<H: NodeStateHost> {
     pub(crate) entry: Arc<TargetCache<H>>,

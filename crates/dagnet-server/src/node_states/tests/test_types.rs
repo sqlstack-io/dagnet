@@ -8,6 +8,12 @@ pub(crate) struct PushedStatesTestCase {
     pub(crate) expected_pushed: Option<usize>,
 }
 
+pub(crate) struct PendingReadTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) topic: crate::changes::models::ChangeTopic,
+    pub(crate) expected_shared: bool,
+}
+
 pub(crate) struct HeldTargetTestCase {
     pub(crate) description: &'static str,
     pub(crate) watched: bool,

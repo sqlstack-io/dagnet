@@ -12,7 +12,9 @@ use crate::node_states::_helpers::views::{current_view, refresh_view, target_cac
 use crate::node_states::constants::MAX_PUSHED_NODE_STATES;
 use crate::node_states::main::start_node_states::start_node_states;
 use crate::node_states::tests::helpers::{runtime, set_states, states, unread_store};
-use crate::node_states::tests::test_types::{HeldTargetTestCase, PushedStatesTestCase, SetStates};
+use crate::node_states::tests::test_types::{
+    HeldTargetTestCase, PendingReadTestCase, PushedStatesTestCase, SetStates,
+};
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
 
 #[test]
@@ -74,6 +76,53 @@ fn given_many_changed_nodes_when_states_refresh_then_large_changes_ask_clients_t
                     test_case.expected_pushed,
                     test_case.expected_pushed.is_none().then_some(true),
                 ),
+                "{}",
+                test_case.description
+            );
+        });
+    }
+}
+
+#[test]
+fn given_a_pending_read_when_publication_signals_arrive_then_readers_share_one_catalog() {
+    let test_cases = [
+        PendingReadTestCase {
+            description: "a reader sees the new snapshot before its publication signal",
+            topic: ChangeTopic::Snapshot,
+            expected_shared: true,
+        },
+        PendingReadTestCase {
+            description: "a reader starts loading between the snapshot and node status signals",
+            topic: ChangeTopic::NodeStatus,
+            expected_shared: true,
+        },
+    ];
+    for test_case in test_cases {
+        runtime().block_on(async {
+            let directory = tempfile::tempdir().expect("directory");
+            let store = unread_store(&directory).await;
+            let scope = (Uuid::now_v7(), "development");
+            let changes = tokio::sync::broadcast::channel(16).0;
+            let (cache, task) = start_node_states::<SetStates>(&store, &changes);
+            let entry = target_cache(&cache, scope);
+            let lock = entry.refresh.lock().await;
+            let mut read = std::pin::pin!(current_view(&cache, scope, None));
+            assert!(futures_util::poll!(&mut read).is_pending());
+            changes
+                .send(ChangeMessage::Changed {
+                    location_id: scope.0,
+                    target_hash: sha256_hex(scope.1.as_bytes()),
+                    topic: test_case.topic,
+                })
+                .expect("signal");
+            let mut refresh = std::pin::pin!(task);
+            assert!(futures_util::poll!(&mut refresh).is_pending());
+            drop(lock);
+            let first = read.await.expect("pending read");
+            let next = current_view(&cache, scope, None).await.expect("next read");
+            assert_eq!(
+                std::sync::Arc::ptr_eq(&first.catalog, &next.catalog),
+                test_case.expected_shared,
                 "{}",
                 test_case.description
             );

@@ -21,7 +21,7 @@ pub(crate) fn target_cache<H: NodeStateHost>(
     held_entry(cache, scope, false)
 }
 
-/// Watch the target's entry; counted under the targets lock, so a signal never drops an entry a stream holds.
+/// Count the hold under the targets lock so a signal cannot evict a reader's or stream's entry.
 pub(crate) fn watch_target<H: NodeStateHost>(
     cache: &NodeStateCache<H>,
     scope: (Uuid, &str),
@@ -54,24 +54,25 @@ pub(crate) fn held_view<H: NodeStateHost>(entry: &TargetCache<H>) -> Option<Arc<
         .clone()
 }
 
-/// The held view, read from the store only on first use or when it is not of the `expected` snapshot.
+/// Hold the entry through a first load or snapshot change so late signals cannot split readers across two refresh locks.
 pub(crate) async fn current_view<H: NodeStateHost>(
     cache: &NodeStateCache<H>,
     scope: (Uuid, &str),
     expected: Option<Option<Uuid>>,
 ) -> Result<Arc<TargetView<H>>, ControlError> {
-    let entry = target_cache(cache, scope);
+    let hold = watch_target(cache, scope);
+    let entry = &hold.entry;
     let usable = |view: &Arc<TargetView<H>>| {
         expected.is_none_or(|snapshot_id| view.catalog.snapshot_id == snapshot_id)
     };
-    if let Some(view) = held_view(&entry).filter(usable) {
+    if let Some(view) = held_view(entry).filter(usable) {
         return Ok(view);
     }
     let _refreshing = entry.refresh.lock().await;
-    if let Some(view) = held_view(&entry).filter(usable) {
+    if let Some(view) = held_view(entry).filter(usable) {
         return Ok(view);
     }
-    refresh_view(cache, scope, (&entry, false)).await
+    refresh_view(cache, scope, (entry, false)).await
 }
 
 /// Replace the view when states or the host's extra differ and push the difference, or an empty one when `announced`; a new extra is pushed as `full`, so clients read it with the states. The caller holds `entry.refresh`.
