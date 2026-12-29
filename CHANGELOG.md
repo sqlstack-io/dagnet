@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.33.0](https://github.com/sqlstack-io/dagnet/compare/v0.32.1...v0.33.0) (2026-12-29)
+
+
+### Features
+
+* show calendar coverage and renewal progress ([#146](https://github.com/sqlstack-io/dagnet/issues/146)) ([555c43b](https://github.com/sqlstack-io/dagnet/commit/555c43b5f014750c8c4356177a2cc9a4b3036bfd))
+
+
+### Bug Fixes
+
+* keep in-flight catalog reads together during republish ([#151](https://github.com/sqlstack-io/dagnet/issues/151)) ([1bb2cba](https://github.com/sqlstack-io/dagnet/commit/1bb2cba95b0b699187b4f9896bea449f0e7dd003))
+
 ## [0.32.1](https://github.com/sqlstack-io/dagnet/compare/v0.32.0...v0.32.1) (2026-12-29)
 
 
