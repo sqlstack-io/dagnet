@@ -48,7 +48,7 @@ function kindOf(d: Declared): TriggerKind {
 
 function cadenceOf(d: Declared): string {
 	const s = d.schedule;
-	if (s) return 'expression' in s ? `${s.expression} (${s.timezone})` : `${s.times?.length ?? 0} calendar times`;
+	if (s) return 'expression' in s ? `${s.expression} (${s.timezone})` : `${s.times?.length ?? 0} calendar ${s.times?.length === 1 ? 'time' : 'times'}`;
 	if (!d.when) return `every ${d.minimum_interval_seconds ?? 30}s`;
 	return `when ${d.when.job_key ?? 'a job'} ${(d.when.kinds ?? []).join(' or ')}`;
 }

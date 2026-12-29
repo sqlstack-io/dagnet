@@ -83,12 +83,12 @@ export function calendarNotice(c: Wire['CalendarProgress'] | Wire['LowCalendar']
 	if (c.failure) {
 		const remedy: Record<string, string> = {
 			unsupported: 'This location cannot renew calendars. Upgrade the location and reconnect it.',
-			callback_failed: 'Fix the calendar callback and publish the corrected default version.',
+			callback_failed: 'Fix the calendar callback and publish the corrected default snapshot.',
 			source_unavailable: 'Restore the published checkout and its environment, then reconnect the location.',
 			expired: 'The location did not reply in time. Reconnect the location.',
 			calendar_full: 'The calendar is full. Let pending runs start before the next retry.'
 		};
-		const action = remedy[c.failure] ?? 'The dates were invalid. Fix the callback and publish the corrected default version.';
+		const action = remedy[c.failure] ?? 'The dates were invalid. Fix the callback and publish the corrected default snapshot.';
 		return { warning: true, title: `Calendar renewal failed for ${version}. ${last}`,
 			detail: `${action}${c.retry_at ? ` Next retry: ${formatStamp(c.retry_at)}.` : ''}` };
 	}
