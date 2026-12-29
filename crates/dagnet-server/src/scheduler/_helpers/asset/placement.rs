@@ -170,20 +170,21 @@ impl AssetWorker {
                             }
                         }
                         let binder = scheduler.binder.clone();
-                        match tokio::task::spawn_blocking(move || {
+                        let binding = tokio::task::spawn_blocking(move || {
                             binder
                                 .ok_or_else(|| "Device binding unavailable".to_owned())?
                                 .bind(devices)
                         })
-                        .await?
-                        {
-                            Ok(binding) => {
-                                reply["env"] = json!(binding.env);
-                                self.cleanup.insert(key.clone(), binding.cleanup);
-                            }
-                            Err(_) => {
-                                reply = json!({"node_key":key,"reason":"Device binding failed"})
-                            }
+                        .await?;
+                        let env = binding.and_then(|binding| {
+                            self.cleanup.insert(key.clone(), binding.cleanup);
+                            binding.env
+                        });
+                        if let Ok(env) = env {
+                            reply["env"] = json!(env);
+                        } else {
+                            self.binding_failed.insert(key.clone());
+                            reply = json!({"node_key":key,"reason":"Device binding failed"});
                         }
                     }
                     reply

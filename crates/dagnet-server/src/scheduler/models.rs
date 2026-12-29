@@ -203,7 +203,7 @@ use dagnet_control::scheduler::models::SchedulerLease;
 
 #[derive(Debug)]
 pub struct Binding {
-    pub env: BTreeMap<String, String>,
+    pub env: Result<BTreeMap<String, String>, String>,
     pub cleanup: Box<dyn super::types::DeviceCleanup>,
 }
 
@@ -396,6 +396,7 @@ pub struct AssetWorker {
     pub(crate) renewed: std::time::Instant,
     pub(crate) held: BTreeMap<String, dagnet_control::inventory::models::Lease>,
     pub(crate) cleanup: BTreeMap<String, Box<dyn super::types::DeviceCleanup>>,
+    pub(crate) binding_failed: std::collections::BTreeSet<String>,
     pub(crate) cleanup_failed: std::collections::BTreeSet<String>,
     pub(crate) report: Option<std::fs::File>,
     pub(crate) output: Option<crate::run_output::models::OutputStore>,

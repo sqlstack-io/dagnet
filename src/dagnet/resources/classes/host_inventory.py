@@ -9,6 +9,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from uuid import UUID, uuid4
 
+import psutil
 from filelock import FileLock
 
 from dagnet.python_nodes.constants import GPU
@@ -102,38 +103,38 @@ class HostInventory:
                         f"Use an operator-only hardware path: {source}"
                     )
 
-    def bind(self, devices: list[dict]) -> tuple[dict[str, str], ExitStack]:
-        """The supervisor keeps the returned stack until the node tree stops."""
+    def bind(self, *, devices: list[dict], cleanup: ExitStack) -> dict[str, str]:
+        """The supervisor owns cleanup even if a later binding fails."""
         leases: list[ResourceLease] = [ResourceLease(**device) for device in devices]
         gpu_ids: list[str] = [lease.unit_id for lease in leases if lease.kind == GPU]
         env: dict[str, str] = (
             {"CUDA_VISIBLE_DEVICES": ",".join(gpu_ids)} if gpu_ids else {}
         )
-        with ExitStack() as cleanup:
-            for lease in leases:
-                if lease.kind == GPU:
-                    continue
-                binder: LeaseBinder | None = self.binders.get(lease.kind)
-                if binder is None:
-                    raise InventoryError(f"No binder for {lease.kind}")
-                cleanup.callback(binder.cleanup, lease)
-                bound: BoundEnvironment = binder.bind(lease)
-                for name, value in bound.env.items():
-                    if (
-                        not isinstance(name, str)
-                        or not name
-                        or ENV_SEPARATOR in name
-                        or not isinstance(value, str)
-                        or NUL in name + value
-                    ):
-                        raise InventoryError(f"Invalid environment for {lease.kind}")
-                    name.encode("utf-8")
-                    value.encode("utf-8")
-                    if env.setdefault(name, value) != value:
-                        raise InventoryError(
-                            f"Conflicting device environment variable: {name}"
-                        )
-            return env, cleanup.pop_all()
+        for lease in leases:
+            if lease.kind == GPU:
+                continue
+            binder: LeaseBinder | None = self.binders.get(lease.kind)
+            if binder is None:
+                raise InventoryError(f"No binder for {lease.kind}")
+            cleanup.callback(binder.cleanup, lease)
+            bound: BoundEnvironment = binder.bind(lease)
+            for name, value in bound.env.items():
+                if (
+                    not isinstance(name, str)
+                    or not name
+                    or ENV_SEPARATOR in name
+                    or not isinstance(value, str)
+                    or NUL in name + value
+                ):
+                    raise InventoryError(f"Invalid environment for {lease.kind}")
+                name.encode("utf-8")
+                value.encode("utf-8")
+                key: str = name.upper() if psutil.WINDOWS else name
+                if env.setdefault(key, value) != value:
+                    raise InventoryError(
+                        f"Conflicting device environment variable: {name}"
+                    )
+        return env
 
     def read(self) -> str:
         units: list[ResourceUnit] = [cpu(), *nvidia()]
