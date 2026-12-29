@@ -351,7 +351,7 @@ impl NodeJob {
         Ok(Self { job, port })
     }
 
-    /// Return peak committed bytes when the OS denies a memory allocation.
+    /// Return the job peak reported by Windows, which can include a denied allocation.
     #[allow(unsafe_code)]
     pub fn memory_failure(&self) -> std::io::Result<Option<usize>> {
         loop {

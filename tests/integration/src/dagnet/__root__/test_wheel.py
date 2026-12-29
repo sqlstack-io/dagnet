@@ -154,14 +154,19 @@ if sys.platform == "win32":
         node = NodeProcess(cpu=1, memory=128 << 20)
         start = "import sys, psutil; assert sys.stdin.read() == 'go'; assert len(psutil.Process().cpu_affinity()) == 1"
         assert node.run(command=["-c", start], request=b"go", output=output) == 0
+        allocate = ["-c", start + "; import subprocess; subprocess.run([sys.executable, '-c', 'data = bytearray(160 << 20); print(len(data), flush=True)'], check=True)"]
+        assert NodeProcess(cpu=1, memory=256 << 20).run(command=allocate, request=b"go", output=output) == 0
+        output.seek(0)
+        assert int(output.read()) == 160 << 20
+        output.seek(0)
+        output.truncate()
         with case.assertRaises(MemoryLimitExceeded) as failure:
-            node.run(
-                command=["-c", start + "; import subprocess; subprocess.run([sys.executable, '-c', 'data = bytearray(160 << 20)'])"],
-                request=b"go",
-                output=output,
-            )
+            node.run(command=allocate, request=b"go", output=output)
+        output.seek(0)
+        assert output.read() == b""
         print(f"Windows job peak: {failure.exception.used_bytes} bytes, limit: {failure.exception.leased_bytes} bytes")
-        assert 0 < failure.exception.used_bytes <= failure.exception.leased_bytes == 128 << 20
+        assert failure.exception.leased_bytes == 128 << 20
+        assert failure.exception.used_bytes > 0 and failure.exception.used_bytes % 4096 == 0
 
 with case.assertRaises(ValueError):
     RetryPolicy(retry_on=[KeyError, 42])

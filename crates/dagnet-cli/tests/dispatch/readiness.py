@@ -408,7 +408,7 @@ def delayed(ctx):
                 assert row == ("failed",) and failure, (row, events)
                 assert failure["leased_bytes"] == 128 << 20, failure
                 if sys.platform == "win32":
-                    assert 0 < failure["used_bytes"] <= failure["leased_bytes"], failure
+                    assert failure["used_bytes"] > 0 and failure["used_bytes"] % 4096 == 0, failure
                 else:
                     assert failure["used_bytes"] >= failure["leased_bytes"], failure
                 assert db.execute("SELECT node_key FROM dgn_node_resource_leases").fetchall() == [("asset:items",)]
