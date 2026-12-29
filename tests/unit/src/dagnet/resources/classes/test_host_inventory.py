@@ -1,5 +1,6 @@
 import os
 import subprocess
+from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
@@ -100,6 +101,11 @@ class BoardBinder(LeaseBinder):
         memory_bytes=0,
         attributes={},
     )
-    with pytest.raises(InventoryError, match=test_case.expected_message):
-        host.bind([board, board | {"unit_id": "B", "kind": test_case.second_kind}])
+    with (
+        pytest.raises(InventoryError, match=test_case.expected_message),
+        ExitStack() as cleanup,
+    ):
+        host.bind(
+            devices=[board, board | {"unit_id": "B", "kind": test_case.second_kind}], cleanup=cleanup
+        )
     assert log.read_text() == test_case.expected_cleanup

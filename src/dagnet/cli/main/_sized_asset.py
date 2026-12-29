@@ -28,10 +28,10 @@ from dagnet.resources.classes.node_process import NodeProcess
 
 
 def sized_asset(
-    *, request: NodeRequest, env: dict[str, str]
+    *, request: NodeRequest, process: NodeProcess
 ) -> Manifest | PythonNodeSkipResult:
     with TemporaryFile() as output:
-        code: int = NodeProcess(cpu=request.cpu, memory=request.memory, env=env).run(
+        code: int = process.run(
             command=[
                 "-c",
                 "import sys; data=sys.stdin.buffer.read(); sys.path.append(sys.argv[1]); "

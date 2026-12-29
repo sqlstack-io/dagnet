@@ -13,7 +13,7 @@ import psutil
 from dagnet.resources._helpers.limits import bind_group, close_group
 from dagnet.resources._helpers import subreaper
 from dagnet.resources.constants import CLAIM_FD, CREATE_SUSPENDED, WORKER_CLAIM
-from dagnet.resources.exceptions import MemoryLimitExceeded
+from dagnet.resources.exceptions import InventoryError, MemoryLimitExceeded
 
 if psutil.WINDOWS:
     from dagnet._native import NodeJob
@@ -25,7 +25,13 @@ class NodeProcess:
     ) -> None:
         self.cpu = cpu
         self.memory = memory
-        self.env = env or {}
+        self.env = dict(env or {})
+        if cpu:
+            for name in ("OMP_NUM_THREADS", "POLARS_MAX_THREADS"):
+                if self.env.setdefault(name, str(cpu)) != str(cpu):
+                    raise InventoryError(
+                        f"Conflicting device environment variable: {name}"
+                    )
 
     def _watch(self, *, root: psutil.Process, descendants: set[psutil.Process]) -> None:
         used: int = 0
@@ -46,8 +52,6 @@ class NodeProcess:
     def run(self, *, command: list[str], request: bytes, output: BinaryIO) -> int:
         """On Unix a guardian holds the claim lock through child cleanup on worker EOF."""
         env: dict[str, str] = dict(os.environ) | self.env
-        if self.cpu:
-            env["OMP_NUM_THREADS"] = env["POLARS_MAX_THREADS"] = str(self.cpu)
         with ExitStack() as stack:
             leader: subprocess.Popen[bytes] | None = None
             argv: list[str] = [sys.executable, "-I", "-B", *command]

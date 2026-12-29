@@ -209,10 +209,16 @@ class BoardBinder(LeaseBinder):
             raise ValueError("cannot configure board")
         if lease.amount_microunits == 90000:
             return BoundEnvironment(env={"BOARD": 42})
+        if lease.amount_microunits == 80000:
+            return BoundEnvironment(env={"OMP_NUM_THREADS": "2"})
+        if lease.amount_microunits == 85000:
+            return BoundEnvironment(env={"POLARS_MAX_THREADS": "2"})
+        if lease.amount_microunits == 105000:
+            return BoundEnvironment(env={"OMP_NUM_THREADS": "1", "POLARS_MAX_THREADS": "1"})
         return BoundEnvironment(env={"BOARD": lease.unit_id})
     def cleanup(self, lease):
         Path(__file__).with_name(str(lease.amount_microunits)).touch()
-        if lease.amount_microunits == 110000:
+        if lease.amount_microunits in (90000, 110000, 115000):
             raise ValueError("cannot reset board")
 ''')
             probe.chmod(0o600)
@@ -543,6 +549,29 @@ def reset(ctx):
     """Do not publish if cleanup fails."""
     return 2
 
+@asset(tags=["daily"], resources=Resources(extra={{"fpga":0.115}}))
+def skipped_reset(ctx):
+    """Check the board reset even when no payload was produced."""
+    return ctx.skip(reason="empty")
+
+@asset(tags=["daily"], resources=Resources(cpu=1, extra={{"fpga":0.105}}))
+def empty(ctx):
+    """Return the board without publishing a result."""
+    assert os.environ["OMP_NUM_THREADS"] == os.environ["POLARS_MAX_THREADS"] == "1"
+    return ctx.skip(reason="empty")
+
+@asset(tags=["daily"], resources=Resources(cpu=1, extra={{"fpga":0.08}}))
+def omp(ctx):
+    """Reject a conflicting OpenMP binding."""
+    Path({str(marker)!r}).touch()
+    return 1
+
+@asset(tags=["daily"], resources=Resources(cpu=1, extra={{"fpga":0.085}}))
+def polars(ctx):
+    """Reject a conflicting Polars binding."""
+    Path({str(marker)!r}).touch()
+    return 1
+
 @asset(tags=["daily"], resources=Resources(extra={{"fpga":0.09}}))
 def invalid(ctx):
     """Reject malformed device environments before launch."""
@@ -562,6 +591,10 @@ def interrupted(ctx):
                     ("invalid", 90000, "failed"),
                     ("rejected", 100000, "failed"),
                     ("reset", 110000, "failed"),
+                    ("skipped_reset", 115000, "failed"),
+                    ("omp", 80000, "failed"),
+                    ("polars", 85000, "failed"),
+                    ("empty", 105000, "success"),
                     ("interrupted", 120000, "cancelled"),
                     ("packed", 123457, "success"),
                 ]:
@@ -574,11 +607,19 @@ def interrupted(ctx):
                     row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", run_id).fetchone(), server, 60)
                     events = read(f"/runs/{run_id}/events")
                     assert row == (expected,), (name, row, events, (root / "server.log").read_text()[-1200:])
-                    if name == "reset":
-                        assert "Device cleanup failed" in json.dumps(events), events
+                    if name in ("omp", "polars", "invalid", "rejected"):
+                        assert not any(e["event_type"] == "node_started" for e in events), events
+                    if name in ("rejected", "invalid"):
+                        assert f"Device binding failed for asset:{name}" in json.dumps(events), events
+                    if name in ("invalid", "reset", "skipped_reset"):
+                        assert f"Device cleanup failed for asset:{name}" in json.dumps(events), events
+                        assert "cannot reset board" not in json.dumps(events)
+                        assert query("SELECT status FROM dgn_run_nodes WHERE run_id=? AND node_key=?", run_id, f"asset:{name}").fetchone() == ("failed",), events
+                    if name == "empty":
+                        assert [e["reason"] for e in events if e["event_type"] == "node_resource_released"] == ["skipped", "skipped"], events
                     assert (hardware / str(amount)).exists() and not marker.exists()
                     assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
-                    assert bool(list(root.rglob(f"{name}/v=*/_manifest.json"))) == (expected == "success")
+                    assert bool(list(root.rglob(f"{name}/v=*/_manifest.json"))) == (name == "packed")
                     if name == "packed":
                         for kind in ("node_resource_leased", "node_resource_released"):
                             assert {e["unit_id"] for e in events if e["event_type"] == kind} == {"GPU-left", "GPU-right", "board"}

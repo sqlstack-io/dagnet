@@ -29,10 +29,19 @@ impl DeviceBinder for LocalDevices {
             let leases = py
                 .import("json")?
                 .call_method1("loads", (serde_json::Value::Array(devices).to_string(),))?;
-            let (env, cleanup) = self.0.bind(py).call_method1("bind", (leases,))?.extract()?;
+            let cleanup = py.import("contextlib")?.getattr("ExitStack")?.call0()?;
+            let kwargs = PyDict::new(py);
+            kwargs.set_item("devices", leases)?;
+            kwargs.set_item("cleanup", &cleanup)?;
+            let env = self
+                .0
+                .bind(py)
+                .call_method("bind", (), Some(&kwargs))
+                .and_then(|env| env.extract())
+                .map_err(|error| error.to_string());
             Ok(Binding {
                 env,
-                cleanup: Box::new(BoundDevices(cleanup)),
+                cleanup: Box::new(BoundDevices(cleanup.unbind())),
             })
         })
         .map_err(|error| error.to_string())

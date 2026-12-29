@@ -76,6 +76,7 @@ impl SupervisedWorker for AssetWorker {
             renewed: std::time::Instant::now(),
             held: Default::default(),
             cleanup: Default::default(),
+            binding_failed: Default::default(),
             cleanup_failed: Default::default(),
             child,
             report: None,
@@ -318,18 +319,13 @@ impl SupervisedWorker for AssetWorker {
         for key in self.cleanup.keys().cloned().collect::<Vec<_>>() {
             self.clean_device(&key).await;
         }
-        let reason = if self.cleanup_failed.is_empty() {
-            reason
-        } else {
-            format!(
-                "{reason}. Device cleanup failed for {}",
-                self.cleanup_failed
-                    .iter()
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        };
+        let mut reason = reason;
+        for key in &self.binding_failed {
+            reason.push_str(&format!(". Device binding failed for {key}"));
+        }
+        for key in &self.cleanup_failed {
+            reason.push_str(&format!(". Device cleanup failed for {key}"));
+        }
         self.update_capacity(session, Some(result)).await?;
         self.claim
             .progress(session, Some(result), &reason, &outcomes)
