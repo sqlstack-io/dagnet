@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.8](https://github.com/sqlstack-io/dagnet/compare/v0.31.7...v0.31.8) (2026-12-29)
+
+
+### Bug Fixes
+
+* keep account actions and failed run guidance visible ([#140](https://github.com/sqlstack-io/dagnet/issues/140)) ([ca1ffdd](https://github.com/sqlstack-io/dagnet/commit/ca1ffddfa599aa5e80cbf1889f1e178df887ca63))
+
 ## [0.31.7](https://github.com/sqlstack-io/dagnet/compare/v0.31.6...v0.31.7) (2026-12-29)
 
 
