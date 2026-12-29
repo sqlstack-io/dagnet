@@ -5,6 +5,17 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
+#[derive(Debug, Deserialize)]
+pub(crate) struct StrandedNode {
+    pub(crate) location_id: Uuid,
+    pub(crate) target: String,
+    pub(crate) run_id: Uuid,
+    pub(crate) session_id: Uuid,
+    pub(crate) node_key: String,
+    pub(crate) attempt: i64,
+    pub(crate) lease_id: Uuid,
+}
+
 /// Only the supervisor that has stopped the entire process tree may confirm a fence.
 pub enum LeaseUpdate {
     Renew,
