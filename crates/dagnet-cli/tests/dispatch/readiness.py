@@ -58,7 +58,8 @@ def serving(origin):
 def main(group_case=None, *, postgres=None) -> None:
     fail_rebuild = group_case == "failed_rebuild"
     changed_plan = group_case == "changed_plan"
-    concurrent = group_case == "concurrent_writer"
+    missing = group_case == "missing_rebuild"
+    concurrent = missing or group_case == "concurrent_writer"
     rebuild = concurrent or group_case in {"rebuild", "failed_rebuild", "changed_plan"}
     if rebuild:
         group_case = "retry"
@@ -435,9 +436,14 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
                         gate.touch()
                         if concurrent:
                             wait_for(paused.exists, server, seconds=60)
-                            other = str(uuid4())
-                            assert launch({**manual, "run_id": other, "job_key": "orders_only_job", "exclude": []})[1]["applied"]
-                            wait_for(lambda: query("SELECT 1 FROM dgn_runs WHERE run_id=? AND status='success'", other).fetchone(), server, seconds=60)
+                            if missing:
+                                manifests = [p for p in root.rglob("_manifest.json") if "/orders/v=" in p.as_posix()]
+                                assert len(manifests) == 3
+                                max(manifests, key=lambda p: p.stat().st_mtime_ns).rename(root / "missing")
+                            else:
+                                other = str(uuid4())
+                                assert launch({**manual, "run_id": other, "job_key": "orders_only_job", "exclude": []})[1]["applied"]
+                                wait_for(lambda: query("SELECT 1 FROM dgn_runs WHERE run_id=? AND status='success'", other).fetchone(), server, seconds=60)
                             resume.touch()
             elif group_case == "between":
                 gate.touch()
@@ -466,6 +472,13 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
                 assert not seen.exists(), (rows, seen.read_text())
                 assert ("orders_only_job", "failed", 2) in rows, rows
                 print("PASS failed input blocked its consumer")
+                return
+            if missing:
+                assert not seen.exists() and ("counted_job", "failed", 2) in rows, rows
+                # The run page quotes this exact worker line until node reports carry the refusal.
+                output = read(f"/runs/{retry['request']['run_id']}/follow?output=true")["output"]["page"]
+                assert any(row.get("line", {}).get("text") == "counted fail The group retry cannot read its rebuilt result for 'orders'. Start a new group run to rebuild the missing input." for row in output["rows"]), output
+                print("PASS missing rebuilt input refused with remedy")
                 return
             if rebuild:
                 assert seen.read_text().strip() == "55", rows
@@ -1340,5 +1353,5 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
 
 if __name__ == "__main__":
     main()
-    for case in ("cold", "warm", "asset", "intact", "between", "selection", "retry", "rebuild", "failed_rebuild", "changed_plan", "concurrent_writer"):
+    for case in ("cold", "warm", "asset", "intact", "between", "selection", "retry", "rebuild", "failed_rebuild", "changed_plan", "concurrent_writer", "missing_rebuild"):
         main(case)

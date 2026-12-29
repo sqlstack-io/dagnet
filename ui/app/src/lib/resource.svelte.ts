@@ -39,7 +39,12 @@ export function createResource<T>(
 	$effect(() => {
 		const before = current;
 		current = scopeOf();
-		if (before?.locationId !== current?.locationId || before?.target !== current?.target) data = undefined;
+		if (before?.locationId !== current?.locationId || before?.target !== current?.target) {
+			asked++;
+			data = undefined;
+			error = null;
+			loading = false;
+		}
 		refresh();
 		const scope = current;
 		return scope ? watchChanges(scope, (channel) => channelMatches(channel, typeof topics === 'function' ? topics() : topics) && refresh()) : undefined;
