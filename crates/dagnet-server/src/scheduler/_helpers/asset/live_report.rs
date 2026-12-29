@@ -27,6 +27,7 @@ pub(crate) enum Told {
     StepStarted(String),
     Step(String, u64),
     Requested(String),
+    Release(String),
     Started(String),
     Finished(String, RunOutcome, Option<(i64, i64)>),
 }
@@ -42,6 +43,9 @@ impl ToldSoFar {
             }
             Told::Requested(key) => {
                 self.requested.insert(key.clone());
+            }
+            Told::Release(key) => {
+                self.released.insert(key.clone());
             }
             Told::Started(key) => {
                 self.started.insert(key.clone());
@@ -113,6 +117,16 @@ pub(super) fn told_line(
             return Err("Invalid worker placement request");
         }
         Told::Requested(key)
+    } else if only(&["release"]) {
+        let key = key("release")?;
+        if !seen.requested.contains(&key)
+            || !seen.started.contains(&key)
+            || seen.finished.contains_key(&key)
+            || seen.released.contains(&key)
+        {
+            return Err("Invalid worker lease release");
+        }
+        Told::Release(key)
     } else if only(&["step_started"]) {
         Told::StepStarted(step("step_started")?)
     } else if only(&["step", "ms"]) {
@@ -180,9 +194,18 @@ impl AssetWorker {
         for line in bytes[..whole].split_inclusive(|b| *b == b'\n') {
             match told_line(&line[..line.len() - 1], selection, &seen) {
                 Ok(line_told) => {
-                    if let Told::Started(key) | Told::Finished(key, _, _) = &line_told
+                    if let Told::Finished(key, RunOutcome::Success, _) = &line_told
+                        && seen.requested.contains(key)
+                        && !self.told.seen.released.contains(key)
+                    {
+                        self.told.broken = Some("Worker reported success before lease release");
+                        break;
+                    }
+                    if let Told::Started(key) | Told::Release(key) | Told::Finished(key, _, _) =
+                        &line_told
                         && seen.requested.contains(key)
                         && !self.held.contains_key(key)
+                        && !self.told.seen.released.contains(key)
                         && !matches!(&line_told, Told::Finished(_, RunOutcome::Failed, None) if !self.waiting.contains(key) && self.told.seen.requested.contains(key))
                     {
                         self.told.broken = Some("Worker reported a node without a lease");
@@ -221,6 +244,7 @@ impl AssetWorker {
             for line in &told {
                 let (key, update) = match line {
                     Told::Started(key) => (key, LeaseUpdate::Renew),
+                    Told::Release(key) => (key, LeaseUpdate::Finished(RunOutcome::Success)),
                     Told::Finished(key, status, _) => (key, LeaseUpdate::Finished(*status)),
                     _ => continue,
                 };
@@ -249,7 +273,13 @@ impl AssetWorker {
             if let Told::Requested(key) = line {
                 self.waiting.insert(key.clone());
             }
-            if let Told::Finished(key, _, _) = line {
+            if let Told::Release(key) = line
+                && let Some(sender) = &self.replies
+            {
+                let reply = json!({"node_key":key,"released":true});
+                let _ = sender.send(format!("{reply}\n").into_bytes());
+            }
+            if let Told::Finished(key, _, _) | Told::Release(key) = line {
                 self.held.remove(key);
             }
             self.told.seen.record(line);
@@ -277,7 +307,7 @@ impl AssetClaim {
         .await?;
         for line in told {
             match line {
-                Told::Requested(_) => continue,
+                Told::Requested(_) | Told::Release(_) => continue,
                 Told::StepStarted(step) | Told::Step(step, _) => {
                     let (kind, change) = match line {
                         Told::Step(_, ms) => (

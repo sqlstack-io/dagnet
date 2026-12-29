@@ -50,7 +50,7 @@
 									<dt>{unit.kind.toUpperCase()}{unit.unit_id === unit.kind ? '' : ` · ${unit.unit_id}`}</dt>
 									<dd>{unit.total_capacity} {unit.kind === 'cpu' ? 'core' : 'unit'}{unit.total_capacity === 1 ? '' : 's'} · {unit.divisible ? 'Shareable' : 'Whole units only'}</dd>
 									{#if unit.memory_bytes}<dd class="muted">{formatBytes(unit.memory_bytes)} memory{unit.live_free_bytes == null ? '' : ` · ${formatBytes(unit.live_free_bytes)} free`}</dd>{/if}
-									<dd class="muted">{unit.enforcement === 'watchdog' ? 'Memory watchdog checks usage about once a second, after allocation.' : unit.enforcement === 'hard' ? 'The operating system enforces the limit.' : 'Admission checks only'}</dd>
+									<dd class="muted">{unit.enforcement === 'watchdog' ? 'Memory watchdog checks usage about once a second, after allocation. On macOS, detached processes can escape these checks.' : unit.enforcement === 'hard' ? 'The operating system enforces the limit.' : 'Admission checks only'}</dd>
 									{#each Object.entries(unit.attributes) as [key, value]}<dd class="muted">{key}: {value}</dd>{/each}
 								</div>
 							{/each}

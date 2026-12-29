@@ -66,6 +66,8 @@ def prepare_asset(
     if isolated is not None:
         return partial(
             isolated,
+            store=store,
+            cache_key=key,
             version=version,
             inputs=inputs,
             pinned=pinned,
@@ -100,7 +102,6 @@ def _execute(
     retry: RetryPolicy | None,
     grace: float,
 ) -> ArtifactVersion | PythonNodeSkipResult:
-    prefix: str = version_prefix(version)
     with ResourceAttemptLifecycle(
         resource_id=f"asset:{version.asset}",
         resource_kind="asset",
@@ -150,12 +151,6 @@ def _execute(
                 metadata=result.metadata,
                 materialized=result.materialized,
             )
-        with store.index.transaction() as db:
-            db.execute(
-                """
-                INSERT INTO dgn_asset_results(base,requested,source,cache_key,digest,cached)
-                SELECT base,prefix,prefix,?,digest,0 FROM dgn_artifacts WHERE base=? AND prefix=?
-                """,
-                (key, store.uri, prefix),
-            )
+        if store.upload_owner is None:
+            store.index.record_result(version=version, key=key)
         return version

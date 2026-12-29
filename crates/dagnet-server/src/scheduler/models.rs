@@ -380,6 +380,7 @@ pub struct AssetScheduler;
 #[derive(Debug)]
 pub struct AssetWorker {
     pub(crate) claim: AssetClaim,
+    pub(crate) ownership: Option<dagnet_process::ownership::models::RecoveredOwnership>,
     pub(crate) placement: Option<(Uuid, SchedulerState)>,
     pub(crate) replies: Option<tokio::sync::mpsc::UnboundedSender<Vec<u8>>>,
     pub(crate) waiting: std::collections::BTreeSet<String>,
@@ -412,6 +413,7 @@ pub struct ReportProgress {
 #[derive(Clone, Debug, Default)]
 pub struct ToldSoFar {
     pub(crate) requested: std::collections::BTreeSet<String>,
+    pub(crate) released: std::collections::BTreeSet<String>,
     pub(crate) started: std::collections::BTreeSet<String>,
     pub(crate) finished: std::collections::BTreeMap<String, crate::runs::models::RunOutcome>,
     pub(crate) steps_started: std::collections::BTreeSet<String>,

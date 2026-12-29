@@ -374,6 +374,16 @@ def oversized(ctx):
     subprocess.run([sys.executable, "-c", "import time; data = bytearray(160 << 20); time.sleep(15)"], check=True)
     return 1
 
+@asset(tags=["daily"], resources=Resources(memory="128Mi"))
+def shutdown(ctx):
+    """Exceed the limit after returning a result but before child exit."""
+    import atexit, time
+    @atexit.register
+    def allocate():
+        data = bytearray(150 << 20)
+        time.sleep(3)
+    return 17
+
 @asset(tags=["daily"], resources=Resources(cpu=1))
 def delayed(ctx):
     """Complete after the supervisor's lease expires."""
@@ -396,7 +406,11 @@ def delayed(ctx):
                 events = read(f"/runs/{large['run_id']}/events")
                 failure = next((event for event in events if event.get("reason") == "memory_limit_exceeded"), None)
                 assert row == ("failed",) and failure, (row, events)
-                assert failure["used_bytes"] >= failure["leased_bytes"] == 128 << 20, failure
+                assert failure["leased_bytes"] == 128 << 20, failure
+                if sys.platform == "win32":
+                    assert 0 < failure["used_bytes"] <= failure["leased_bytes"], failure
+                else:
+                    assert failure["used_bytes"] >= failure["leased_bytes"], failure
                 assert db.execute("SELECT node_key FROM dgn_node_resource_leases").fetchall() == [("asset:items",)]
                 # A live lease alone cannot keep the run monitor from declaring the worker lost.
                 beat = query("SELECT last_heartbeat_at FROM dgn_runs WHERE run_id=?", manual["run_id"]).fetchone()[0]
@@ -421,6 +435,15 @@ def delayed(ctx):
                 assert row == ("failed",) and not any(e.get("outcome") == "success" for e in events), events
                 assert [e["event_type"] for e in events if e["event_type"].startswith("node_resource_")] == ["node_resource_leased", "node_resource_expired"], events
                 assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
+                shutdown = {**manual, "run_id": str(uuid4()), "select": ["asset:shutdown"], "exclude": []}
+                assert launch(shutdown)[0] == 200
+                row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", shutdown["run_id"]).fetchone(), server, 60)
+                events = read(f"/runs/{shutdown['run_id']}/events")
+                assert row == ("failed",) and any(e.get("reason") == "memory_limit_exceeded" for e in events), events
+                assert list(root.rglob("items/v=*/_manifest.json"))
+                assert list(root.rglob("shutdown/v=*/_VERSION.json"))
+                assert not list(root.rglob("shutdown/v=*/_manifest.json"))
+                assert not list(root.rglob("delayed/v=*/_manifest.json"))
                 print("PASS CPU and memory leases, child environment, release and late-result fencing")
                 return
             if group_case == "inventory":
