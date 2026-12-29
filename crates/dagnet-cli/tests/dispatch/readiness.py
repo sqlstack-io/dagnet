@@ -174,7 +174,7 @@ allow_named_snapshots = true
 location = "orders"
 target = "local"
 server_url = "{origin}"
-max_workers = {2 if rebuild else 1}
+max_workers = {2 if rebuild or group_case == "placement" else 1}
 project_dir = {json.dumps(str(project))}
 executable = {json.dumps(str(executable))}
 [trusted_proxy]
@@ -280,6 +280,8 @@ class Board(ResourceProbe):
             board = next(unit for unit in devices if unit["kind"] == "fpga")
             assert board["total_capacity"] == 0.123457 and board["divisible"], board
             assert board["enforcement"] == "admission", board
+            processor = next(unit for unit in devices if unit["kind"] == "cpu")
+            assert processor["enforcement"] == ("hard" if os.name == "nt" else "watchdog"), processor
             print("PASS worker registration after invalid configuration and capacity access")
         scope = ["--server", origin, "--location-id", location, "--target", "local"]
         env[LOCATION_TOKEN_ENV] = json.loads(
@@ -358,7 +360,12 @@ def items(ctx):
     assert threads == os.getenv("POLARS_MAX_THREADS") == "1"
     assert ctx.resources.cpu == 1 and ctx.resources.memory == 256 << 20
     Path({str(root / "placed")!r}).touch()
-    return 17
+    import time
+    for _ in range(900):
+        if Path({str(root / "resume")!r}).exists():
+            return 17
+        time.sleep(.1)
+    raise TimeoutError
 
 @asset(tags=["daily"], resources=Resources(memory="128Mi"))
 def oversized(ctx):
@@ -378,17 +385,20 @@ def delayed(ctx):
         time.sleep(.1)
     raise TimeoutError
 ''')
+                (jobs / "inventory_job.toml").write_text(scheduled.read_text().replace("orders_job", "inventory_job"))
                 publish_default()
-                large = {**manual, "run_id": str(uuid4()), "select": ["asset:oversized"], "exclude": []}
+                request = {**manual, "select": ["asset:items"], "exclude": []}
+                assert launch(request) == (200, {"applied": True, "run_id": manual["run_id"]})
+                wait_for((root / "placed").exists, server, 60)
+                large = {**manual, "job_key": "inventory_job", "run_id": str(uuid4()), "select": ["asset:oversized"], "exclude": []}
                 assert launch(large)[0] == 200
                 row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", large["run_id"]).fetchone(), server, 60)
                 events = read(f"/runs/{large['run_id']}/events")
                 failure = next((event for event in events if event.get("reason") == "memory_limit_exceeded"), None)
                 assert row == ("failed",) and failure, (row, events)
                 assert failure["used_bytes"] >= failure["leased_bytes"] == 128 << 20, failure
-                assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
-                request = {**manual, "select": ["asset:items"], "exclude": []}
-                assert launch(request) == (200, {"applied": True, "run_id": manual["run_id"]})
+                assert db.execute("SELECT node_key FROM dgn_node_resource_leases").fetchall() == [("asset:items",)]
+                (root / "resume").touch()
                 run_id = manual["run_id"]
                 row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", run_id).fetchone(), server, 60)
                 events = read(f"/runs/{run_id}/events")
@@ -405,7 +415,7 @@ def delayed(ctx):
                 (root / "finish").touch()
                 row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", late["run_id"]).fetchone(), server, 60)
                 events = read(f"/runs/{late['run_id']}/events")
-                assert row == ("failed",) and not any(e.get("status") == "success" for e in events), events
+                assert row == ("failed",) and not any(e.get("outcome") == "success" for e in events), events
                 assert [e["event_type"] for e in events if e["event_type"].startswith("node_resource_")] == ["node_resource_leased", "node_resource_expired"], events
                 assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
                 print("PASS CPU and memory leases, child environment, release and late-result fencing")

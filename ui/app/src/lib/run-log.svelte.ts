@@ -116,7 +116,10 @@ function outcomeWords(n: RunNode, said: string | null, skip: string | null): str
 /** A node's one line: how it ended, from its events in time order. */
 function nodeLine(n: RunNode, evs: readonly DagEvent[], skip: string | null, at: string): DagLine {
 	const level: RunEventLevel = n.status === 'failed' ? 'error' : n.status === 'warn' ? 'warn' : 'info';
-	const said = evs.findLast((e) => e.message)?.message ?? null;
+	const said = evs.findLast((e) => e.message && !e.lease)?.message ?? null;
+	const allocation = evs.findLast((e) => e.lease);
+	const action = allocation?.type === 'node_resource_expired' ? 'Expired' : allocation?.type === 'node_resource_released' ? 'Released' : 'Leased';
+	const outcome = outcomeWords(n, said, skip);
 	return {
 		id: `node-${n.runId}-${n.nodeKey}`,
 		runId: n.runId,
@@ -124,7 +127,7 @@ function nodeLine(n: RunNode, evs: readonly DagEvent[], skip: string | null, at:
 		nodeKey: n.nodeKey,
 		level,
 		category: 'nodes',
-		text: outcomeWords(n, said, skip),
+		text: allocation ? `${outcome} · ${action}: ${allocation.lease}` : outcome,
 		title: evs.map((e) => `${e.type}${e.message ? `: ${e.message}` : ''}`).join('\n'),
 		tone: nodeStatusTone[n.status],
 		stream: null,
