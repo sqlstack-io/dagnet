@@ -8,15 +8,18 @@
 	import { createResource } from '$lib/resource.svelte';
 	import { useNow } from '$lib/now.svelte';
 	import { getCalendars } from '$lib/health';
+	import { calendarNotice } from '@sqlstack/dagnet-ui/problems';
 	import { place } from '$lib/place.svelte';
 
 	const triggers = createResource(listTriggers, ['triggers', 'ticks', 'runs', 'snapshot']);
 	const now = useNow();
 	const calendars = getCalendars();
-	const renewals = $derived(new Map(calendars().flatMap(c =>
-		!place.snapshot && c.location_id === place.scope?.locationId && c.target === place.scope.target
-			&& 'generation' in c && c.next_due_at && !c.failure && !c.pending_since
-			? [[c.trigger_id, c.refresh_at] as const] : [])));
+	const renewals = $derived(new Map(calendars()
+		.filter(c => !place.snapshot && c.location_id === place.scope?.locationId && c.target === place.scope.target)
+		.map(c => [c.trigger_id, {
+			warning: calendarNotice(c, now.value).warning,
+			refresh: 'generation' in c && !c.failure && !c.pending_since ? c.refresh_at : null
+		}] as const)));
 </script>
 
 <Topbar title="Triggers" />
