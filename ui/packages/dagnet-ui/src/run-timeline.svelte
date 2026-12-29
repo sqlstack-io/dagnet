@@ -144,28 +144,34 @@
 	});
 	let markerHover = $state<{ marker: Marker; x: number; y: number } | null>(null);
 
-	const visibleRuns = $derived(bars.filter((r) => r.endMs > start && r.startMs < end));
-	const runsByJob = $derived.by(() => {
-		const m = new Map<string, Bar[]>();
-		for (const r of visibleRuns) m.set(r.jobKey, [...(m.get(r.jobKey) ?? []), r]);
-		return m;
-	});
-	const counts = $derived({
-		running: visibleRuns.filter((r) => r.status === 'running').length,
-		ok: visibleRuns.filter((r) => r.status === 'success').length,
-		warn: visibleRuns.filter((r) => r.status === 'warn').length,
-		fail: visibleRuns.filter((r) => r.status === 'failed').length
+	const { runsByJob, counts } = $derived.by(() => {
+		const runsByJob = new Map<string, { runs: Bar[]; severity: number }>();
+		const counts = { running: 0, ok: 0, warn: 0, fail: 0 };
+		for (const r of bars) {
+			if (!(r.endMs > start && r.startMs < end)) continue;
+			let job = runsByJob.get(r.jobKey);
+			if (!job) {
+				job = { runs: [], severity: 0 };
+				runsByJob.set(r.jobKey, job);
+			}
+			job.runs.push(r);
+			if (r.status === 'projected') continue;
+			job.severity = Math.max(job.severity, runStatusRank(r.status));
+			if (r.status === 'running') counts.running++;
+			else if (r.status === 'success') counts.ok++;
+			else if (r.status === 'warn') counts.warn++;
+			else if (r.status === 'failed') counts.fail++;
+		}
+		return { runsByJob, counts };
 	});
 
 	// jobs with problems in the window first, then alphabetical
-	const severity = (job: string) =>
-		Math.max(0, ...(runsByJob.get(job) ?? []).map((r) => (r.status === 'projected' ? 0 : runStatusRank(r.status))));
 	const q = $derived(query.trim().toLowerCase());
 	const jobs = $derived(
 		(timeline.data?.jobKeys ?? [])
 			.filter((j) => !q || j.includes(q))
-			.sort((a, b) => severity(b) - severity(a) || a.localeCompare(b))
-			.map((name) => ({ name }))
+			.map((name) => ({ name, severity: runsByJob.get(name)?.severity ?? 0 }))
+			.sort((a, b) => b.severity - a.severity || a.name.localeCompare(b.name))
 	);
 	// A job is idle when it has no run, scheduled time or tick in the window.
 	const idle = (job: string) => !runsByJob.has(job) && !markersByJob.has(job);
@@ -271,7 +277,7 @@
 				<div class="row">
 					<a class="gutter job" href={to(`/jobs/${job.name}`)} title="Open {job.name}"><PlayIcon class="job-icon" aria-hidden="true" /><span class="job-name">{job.name}</span></a>
 					<div class="track">
-						{#each runsByJob.get(job.name) ?? [] as r (r.key)}
+						{#each runsByJob.get(job.name)?.runs ?? [] as r (r.key)}
 							{@const left = Math.max(0, pct(r.startMs))}
 							<a
 								class="bar {barClass(r)}"
