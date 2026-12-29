@@ -118,6 +118,7 @@ function nodeLine(n: RunNode, evs: readonly DagEvent[], skip: string | null, at:
 	const level: RunEventLevel = n.status === 'failed' ? 'error' : n.status === 'warn' ? 'warn' : 'info';
 	const said = evs.findLast((e) => e.message && !e.lease)?.message ?? null;
 	const allocation = evs.findLast((e) => e.lease);
+	const units = allocation && evs.filter((e) => e.type === allocation.type && e.lease).map((e) => e.lease).join('; ');
 	const action = allocation?.type === 'node_resource_expired' ? 'Expired' : allocation?.type === 'node_resource_released' ? 'Released' : 'Leased';
 	const outcome = outcomeWords(n, said, skip);
 	return {
@@ -127,7 +128,7 @@ function nodeLine(n: RunNode, evs: readonly DagEvent[], skip: string | null, at:
 		nodeKey: n.nodeKey,
 		level,
 		category: 'nodes',
-		text: allocation ? `${outcome} · ${action}: ${allocation.lease}` : outcome,
+		text: units ? `${outcome} · ${action}: ${units}` : outcome,
 		title: evs.map((e) => `${e.type}${e.message ? `: ${e.message}` : ''}`).join('\n'),
 		tone: nodeStatusTone[n.status],
 		stream: null,

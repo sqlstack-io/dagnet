@@ -681,10 +681,13 @@ impl RunHost for AssetRunHost {
             .collect();
         fitted.selection = member.selection.union(&added).cloned().collect();
         let (transaction, nodes) = asset_nodes(transaction, snapshot_id).await?;
-        if selected_resources(nodes, &parent.selection)
-            .values()
-            .any(super::manual::unsupported)
-        {
+        let (transaction, missing) = super::manual::unsupported(
+            transaction,
+            (parent.location_id, &parent.target),
+            selected_resources(nodes, &parent.selection),
+        )
+        .await?;
+        if missing.is_some() {
             return Ok((
                 transaction,
                 VersionFit::Skipped(

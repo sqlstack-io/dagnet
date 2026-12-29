@@ -199,10 +199,13 @@ async fn refit(
             )),
         ));
     }
-    if selected_resources(nodes, &selection)
-        .values()
-        .any(super::manual::unsupported)
-    {
+    let (transaction, missing) = super::manual::unsupported(
+        transaction,
+        (run.location_id, &run.target),
+        selected_resources(nodes, &selection),
+    )
+    .await?;
+    if missing.is_some() {
         return Ok((
             transaction,
             Err((

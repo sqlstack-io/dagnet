@@ -75,6 +75,9 @@ impl SupervisedWorker for AssetWorker {
             waiting: Default::default(),
             renewed: std::time::Instant::now(),
             held: Default::default(),
+            cleanup: Default::default(),
+            binding_failed: Default::default(),
+            cleanup_failed: Default::default(),
             child,
             report: None,
             output: None,
@@ -312,6 +315,16 @@ impl SupervisedWorker for AssetWorker {
             while !dagnet_process::ownership::main::worker_exited::worker_exited(owner)? {
                 tokio::time::sleep(std::time::Duration::from_millis(10)).await;
             }
+        }
+        for key in self.cleanup.keys().cloned().collect::<Vec<_>>() {
+            self.clean_device(&key).await;
+        }
+        let mut reason = reason;
+        for key in &self.binding_failed {
+            reason.push_str(&format!(". Device binding failed for {key}"));
+        }
+        for key in &self.cleanup_failed {
+            reason.push_str(&format!(". Device cleanup failed for {key}"));
         }
         self.update_capacity(session, Some(result)).await?;
         self.claim

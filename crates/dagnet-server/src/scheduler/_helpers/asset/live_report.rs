@@ -27,7 +27,7 @@ pub(crate) enum Told {
     StepStarted(String),
     Step(String, u64),
     Requested(String),
-    Release(String),
+    Release(String, RunOutcome),
     Started(String),
     Finished(String, RunOutcome, Option<(i64, i64)>),
 }
@@ -44,7 +44,7 @@ impl ToldSoFar {
             Told::Requested(key) => {
                 self.requested.insert(key.clone());
             }
-            Told::Release(key) => {
+            Told::Release(key, _) => {
                 self.released.insert(key.clone());
             }
             Told::Started(key) => {
@@ -117,8 +117,12 @@ pub(super) fn told_line(
             return Err("Invalid worker placement request");
         }
         Told::Requested(key)
-    } else if only(&["release"]) {
-        let key = key("release")?;
+    } else if only(&["release"]) || only(&["release_skip"]) {
+        let (key, outcome) = if only(&["release_skip"]) {
+            (key("release_skip")?, RunOutcome::Skipped)
+        } else {
+            (key("release")?, RunOutcome::Success)
+        };
         if !seen.requested.contains(&key)
             || !seen.started.contains(&key)
             || seen.finished.contains_key(&key)
@@ -126,7 +130,7 @@ pub(super) fn told_line(
         {
             return Err("Invalid worker lease release");
         }
-        Told::Release(key)
+        Told::Release(key, outcome)
     } else if only(&["step_started"]) {
         Told::StepStarted(step("step_started")?)
     } else if only(&["step", "ms"]) {
@@ -201,7 +205,7 @@ impl AssetWorker {
                         self.told.broken = Some("Worker reported success before lease release");
                         break;
                     }
-                    if let Told::Started(key) | Told::Release(key) | Told::Finished(key, _, _) =
+                    if let Told::Started(key) | Told::Release(key, _) | Told::Finished(key, _, _) =
                         &line_told
                         && seen.requested.contains(key)
                         && !self.held.contains_key(key)
@@ -239,13 +243,22 @@ impl AssetWorker {
         if told.is_empty() {
             return Ok(());
         }
+        for line in &told {
+            if let Told::Release(key, _) | Told::Finished(key, _, _) = line {
+                self.clean_device(key).await;
+            }
+        }
         let mut tx = self.claim.project_told(session, &told).await?;
         if let Some((session_id, _)) = &self.placement {
             for line in &told {
                 let (key, update) = match line {
                     Told::Started(key) => (key, LeaseUpdate::Renew),
-                    Told::Release(key) => (key, LeaseUpdate::Finished(RunOutcome::Success)),
-                    Told::Finished(key, status, _) => (key, LeaseUpdate::Finished(*status)),
+                    Told::Release(key, _) if self.cleanup_failed.contains(key) => {
+                        (key, LeaseUpdate::Finished(RunOutcome::Failed))
+                    }
+                    Told::Release(key, status) | Told::Finished(key, status, _) => {
+                        (key, LeaseUpdate::Finished(*status))
+                    }
                     _ => continue,
                 };
                 let Some(held) = self.held.get(key) else {
@@ -273,13 +286,17 @@ impl AssetWorker {
             if let Told::Requested(key) = line {
                 self.waiting.insert(key.clone());
             }
-            if let Told::Release(key) = line
+            if let Told::Release(key, _) = line
                 && let Some(sender) = &self.replies
             {
-                let reply = json!({"node_key":key,"released":true});
+                let reply = if self.cleanup_failed.contains(key) {
+                    json!({"node_key":key,"released":false,"reason":"Device cleanup failed"})
+                } else {
+                    json!({"node_key":key,"released":true})
+                };
                 let _ = sender.send(format!("{reply}\n").into_bytes());
             }
-            if let Told::Finished(key, _, _) | Told::Release(key) = line {
+            if let Told::Finished(key, _, _) | Told::Release(key, _) = line {
                 self.held.remove(key);
             }
             self.told.seen.record(line);
@@ -307,7 +324,7 @@ impl AssetClaim {
         .await?;
         for line in told {
             match line {
-                Told::Requested(_) | Told::Release(_) => continue,
+                Told::Requested(_) | Told::Release(_, _) => continue,
                 Told::StepStarted(step) | Told::Step(step, _) => {
                     let (kind, change) = match line {
                         Told::Step(_, ms) => (

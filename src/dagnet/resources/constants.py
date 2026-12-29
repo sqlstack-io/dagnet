@@ -6,3 +6,5 @@ GPU_PREFIX: str = "GPU-"
 WORKER_CLAIM: str = "DAGNET_WORKER_CLAIM"
 CLAIM_FD: int = 198
 CREATE_SUSPENDED: int = 4
+ENV_SEPARATOR: str = "="
+NUL: str = "\0"

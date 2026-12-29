@@ -139,8 +139,19 @@ pub(crate) async fn refuse_unknown_job<T>(
     )))
 }
 
-pub(crate) fn unsupported(request: &serde_json::Value) -> bool {
-    request.get("gpu").is_some() || request.get("extra").is_some()
+/// Reject impossible device requests before enqueue. Temporary contention waits at admission.
+pub(crate) async fn unsupported(
+    tx: ControlTransaction,
+    scope: (Uuid, &str),
+    mut resources: BTreeMap<String, serde_json::Value>,
+) -> Result<(ControlTransaction, Option<String>), ControlError> {
+    use dagnet_control::inventory::main::{capacity::capacity, unplaceable::unplaceable};
+    resources.retain(|_, request| request.get("gpu").is_some() || request.get("extra").is_some());
+    if resources.is_empty() {
+        return Ok((tx, None));
+    }
+    let (tx, readings) = capacity(tx, scope).await?;
+    Ok((tx, unplaceable(&resources, &readings).into_iter().next()))
 }
 
 /// Only a selected asset can require placement or disclose its request in Plan.

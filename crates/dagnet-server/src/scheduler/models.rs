@@ -200,9 +200,17 @@ pub struct PublishedTrigger {
 }
 
 use dagnet_control::scheduler::models::SchedulerLease;
+
+#[derive(Debug)]
+pub struct Binding {
+    pub env: Result<BTreeMap<String, String>, String>,
+    pub cleanup: Box<dyn super::types::DeviceCleanup>,
+}
+
 /// Process identity survives cycles; the database remains authoritative for leadership.
 #[derive(Clone, Debug)]
 pub struct SchedulerState {
+    pub binder: Option<std::sync::Arc<dyn super::types::DeviceBinder>>,
     pub(crate) holder: Uuid,
     pub(crate) lease: Option<SchedulerLease>,
     pub(crate) placement_timeout: Option<chrono::TimeDelta>,
@@ -222,6 +230,7 @@ impl SchedulerState {
     #[must_use]
     pub const fn new(holder: Uuid) -> Self {
         Self {
+            binder: None,
             holder,
             lease: None,
             placement_timeout: None,
@@ -386,6 +395,9 @@ pub struct AssetWorker {
     pub(crate) waiting: std::collections::BTreeSet<String>,
     pub(crate) renewed: std::time::Instant,
     pub(crate) held: BTreeMap<String, dagnet_control::inventory::models::Lease>,
+    pub(crate) cleanup: BTreeMap<String, Box<dyn super::types::DeviceCleanup>>,
+    pub(crate) binding_failed: std::collections::BTreeSet<String>,
+    pub(crate) cleanup_failed: std::collections::BTreeSet<String>,
     pub(crate) report: Option<std::fs::File>,
     pub(crate) output: Option<crate::run_output::models::OutputStore>,
     pub(crate) capture: Option<tokio::task::JoinHandle<Option<String>>>,

@@ -15,6 +15,27 @@ from dagnet.resources.types import ResourceAmount, ResourceName, ResourceSize
 
 
 @dataclass(frozen=True)
+class ResourceLease:
+    """One device's contribution to a node, in millionths of a unit and bytes."""
+
+    kind: str
+    unit_id: str
+    amount_microunits: int
+    memory_bytes: int
+    attributes: Mapping[str, str]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "attributes", MappingProxyType(dict(self.attributes)))
+
+
+@dataclass(frozen=True)
+class BoundEnvironment:
+    """Environment variables for just the child that owns the device."""
+
+    env: Mapping[str, str]
+
+
+@dataclass(frozen=True)
 class LeasedResources:
     """Capacity assigned to this node, with both memory amounts in bytes."""
 

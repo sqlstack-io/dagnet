@@ -1,5 +1,6 @@
 import os
 import subprocess
+from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ from dagnet.resources._helpers.devices import nvidia
 from dagnet.resources.classes.host_inventory import HostInventory
 from dagnet.resources.exceptions import InventoryError
 from tests.unit.src.dagnet.resources.classes._test_types import (
+    BindingTestCase,
     DeviceMaskTestCase,
     ProbePathTestCase,
 )
@@ -57,3 +59,53 @@ def test_given_cuda_mask_when_probing_then_report_visible_devices(
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", test_case.mask)
     monkeypatch.setattr(subprocess, "run", query)
     assert [unit.unit_id for unit in nvidia()] == test_case.expected_devices
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BindingTestCase(
+            "conflicting values",
+            "board",
+            "Conflicting device environment variable: BOARD",
+            "BA",
+        ),
+        BindingTestCase("missing binder", "encoder", "No binder for encoder", "A"),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_binding_failure_when_preparing_then_unwind_all_devices(
+    tmp_path: Path,
+    test_case: BindingTestCase,
+) -> None:
+    log: Path = tmp_path / "released"
+    (tmp_path / "board.py").write_text(
+        f"""from dagnet.hardware import BoundEnvironment, LeaseBinder, ResourceLease, ResourceProbe
+class BoardProbe(ResourceProbe):
+    kind = "board"
+    def probe(self): return []
+class BoardBinder(LeaseBinder):
+    kind = "board"
+    def bind(self, lease: ResourceLease):
+        return BoundEnvironment(env={{"BOARD": lease.unit_id}})
+    def cleanup(self, lease):
+        with open({str(log)!r}, "a") as released:
+            released.write(lease.unit_id)
+"""
+    )
+    host: HostInventory = HostInventory(paths=[str(tmp_path)], labels={})
+    board: dict = dict(
+        kind="board",
+        unit_id="A",
+        amount_microunits=1_000_000,
+        memory_bytes=0,
+        attributes={},
+    )
+    with (
+        pytest.raises(InventoryError, match=test_case.expected_message),
+        ExitStack() as cleanup,
+    ):
+        host.bind(
+            devices=[board, board | {"unit_id": "B", "kind": test_case.second_kind}], cleanup=cleanup
+        )
+    assert log.read_text() == test_case.expected_cleanup

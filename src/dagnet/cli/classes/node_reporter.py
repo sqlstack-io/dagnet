@@ -14,6 +14,7 @@ from dagnet.artifacts.models import ArtifactVersion, Manifest
 from dagnet.cli.main._sized_asset import sized_asset
 from dagnet.cli.models import NodeRequest
 from dagnet.engine.models import PythonNodeSkipResult
+from dagnet.resources.classes.node_process import NodeProcess
 from dagnet.resources.exceptions import MemoryLimitExceeded
 
 
@@ -83,7 +84,6 @@ class NodeReporter:
         lease: dict = self._exchange(key=key, action="requested")
         if reason := lease.get("reason"):
             raise ArtifactError(reason)
-        self.report_node(key=key, status=None)
         request: NodeRequest = NodeRequest(
             project=self.project,
             target=self.target,
@@ -94,15 +94,35 @@ class NodeReporter:
             config_fingerprint=config_fingerprint,
             cpu=lease["cpu"],
             memory=lease["memory"],
+            gpu=lease["gpu"],
+            gpu_memory=lease["gpu_memory"],
+            extra=lease["extra"],
         )
+        process: NodeProcess = NodeProcess(
+            cpu=request.cpu, memory=request.memory, env=lease["env"]
+        )
+        self.report_node(key=key, status=None)
         with store.index.upload_lock(request.owner):
-            result: Manifest | PythonNodeSkipResult = sized_asset(request)
+            result: Manifest | PythonNodeSkipResult = sized_asset(
+                request=request, process=process
+            )
+            reply: dict = self._exchange(
+                key=key,
+                action="release_skip"
+                if isinstance(result, PythonNodeSkipResult)
+                else "release",
+            )
+            if reply.get("released") is not True:
+                raise ArtifactError(
+                    reply.get("reason")
+                    or "The supervisor did not accept the lease release"
+                )
             if isinstance(result, PythonNodeSkipResult):
                 return result
-            if self._exchange(key=key, action="release").get("released") is not True:
-                raise ArtifactError("The supervisor did not accept the lease release")
             store.commit_manifest(result)
             if store.manifest(version_prefix(version)) != result:
-                raise ArtifactError("Published manifest does not match the asset output")
+                raise ArtifactError(
+                    "Published manifest does not match the asset output"
+                )
             store.index.record_result(version=version, key=cache_key)
             return version

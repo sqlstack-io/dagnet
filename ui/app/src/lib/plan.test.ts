@@ -16,19 +16,19 @@ it('rechecks the queue when reopening the same named snapshot plan', async () =>
 	expect((await open()).plan?.joins).toBeNull();
 });
 
-it('allows CPU and memory jobs but blocks GPU and custom devices independently', async () => {
+it('blocks impossible device requests but allows busy capable workers', async () => {
 	const resources = { 'asset:orders': { gpu: 0.5, gpu_memory: '8Gi', selector: { 'gpu.model': ['T4', 'L4'] }, extra: { fpga: 1 } } };
-	post.mockResolvedValueOnce({ selection: ['asset:orders'], resources }).mockResolvedValueOnce({ selection: ['asset:items'] });
+	post.mockResolvedValueOnce({ selection: ['asset:orders'], resources, unplaceable: ['asset:orders'] }).mockResolvedValueOnce({ selection: ['asset:items'] });
 	const client = planClient(() => []);
 	const open = (name: string) => client.planBuild({ locationId: 'shop' }, ['build', '--select', `job:${name}`]);
 	expect((await open('daily')).plan).toMatchObject({
-		resources: { 'asset:orders': 'GPU: 0.5 · GPU memory: 8Gi · gpu.model: T4 or L4 · fpga: 1' },
-		blockedReason: expect.stringContaining('cannot run')
+		resources: { 'asset:orders': expect.stringMatching(/GPU: 0.5 · GPU memory: 8Gi · gpu.model: T4 or L4 · fpga: 1.*request gpu=1/s) },
+		blockedReason: expect.stringContaining('No worker')
 	});
 	expect((await open('items')).plan).toMatchObject({ resources: {}, blockedReason: undefined });
 	for (const request of [{ gpu: 1 }, { extra: { fpga: 1 } }]) {
 		post.mockResolvedValueOnce({ selection: ['asset:orders'], resources: { 'asset:orders': request } });
-		expect((await open('daily')).plan?.blockedReason).toContain('cannot run');
+		expect((await open('daily')).plan?.blockedReason).toBeUndefined();
 	}
 	post.mockResolvedValueOnce({ selection: ['asset:orders'], resources: { 'asset:orders': { cpu: 1, memory: '256Mi' } }, unplaceable: [] });
 	expect((await open('daily')).plan).toMatchObject({ resources: { 'asset:orders': 'CPU: 1 · Memory: 256Mi' }, blockedReason: undefined });

@@ -43,9 +43,8 @@ runs only the check, which reads the latest successful result of `orders`. If
 ## Plan an asset's resource request
 
 Use `dgn plan orders` to see the capacity an asset needs. Run jobs that
-request CPU or memory through the server. A direct `dgn build` refuses
-resource requests before starting any step. You can plan GPU and custom
-device requests, but the server cannot run them.
+request resources through the server. A direct `dgn build` refuses
+resource requests before starting any step.
 
 ```python
 from dagnet.assets import Resources, asset
@@ -63,9 +62,10 @@ devices are leased. The worker sets `OMP_NUM_THREADS` and `POLARS_MAX_THREADS`
 to the requested CPU count before importing the asset in its own process.
 
 On a published snapshot, Plan flags each node whose request cannot fit on
-one worker. It checks total capacity, so a busy worker still counts. A GPU
-that cannot be shared cannot satisfy `gpu=0.5`. Request `gpu=1` to plan for
-a whole GPU.
+one worker. It checks total capacity, so a busy worker still counts. Request
+`gpu=1` for an exclusive NVIDIA GPU. The worker sets `CUDA_VISIBLE_DEVICES`
+to the leased UUIDs before importing the asset. The run log shows the devices
+and reserved memory. This reserves GPU memory without enforcing a hard limit.
 
 To share a request, define a profile in `dagnet_project.toml` and use
 `@asset(resources="small_gpu")`. A profile supplies the entire request.
@@ -75,7 +75,7 @@ An unknown profile name stops compilation.
 [resource_profiles.small_gpu]
 cpu = 4
 memory = "16Gi"
-gpu = 0.5
+gpu = 1
 gpu_memory = "8Gi"
 selector = { "gpu.model" = ["T4", "L4"] }
 extra = { fpga = 1 }
@@ -126,17 +126,26 @@ Local workers detect CPUs, memory and NVIDIA GPUs automatically. To add a
 device, put a Python file in a folder outside the project. Only the worker
 operator should be able to write there. Use a real directory and regular
 files, without symbolic links. On Unix, use files and folders owned by the
-worker or root, with no group or public write access. Probes run with the
+worker or root, with no group or public write access. Probes and binders run with the
 worker's privileges and use its Python environment.
 
 ```python
-from dagnet.hardware import ResourceProbe, ResourceUnit
+from dagnet.hardware import BoundEnvironment, LeaseBinder, ResourceProbe, ResourceUnit
 
 class FpgaProbe(ResourceProbe):
     kind = "fpga"
 
     def probe(self):
         return [ResourceUnit(unit_id="board-1", kind=self.kind, attributes={"model": "small"})]
+
+class FpgaBinder(LeaseBinder):
+    kind = "fpga"
+
+    def bind(self, lease):
+        return BoundEnvironment(env={"BOARD": lease.unit_id})
+
+    def cleanup(self, lease):
+        pass  # This board needs no reset.
 ```
 
 Configure the worker in `server.toml`, never in `dagnet_project.toml`:
@@ -147,9 +156,16 @@ paths = ["/opt/dagnet/hardware"]
 labels = { zone = "east" }
 ```
 
-Every probe defined in those folders runs. Imported classes do not count.
-An import error or two probes for the same kind stop startup. Give each unit
+Define one probe and one binder per custom kind. Imported classes do not count.
+An import error or duplicate probe or binder stops startup. Give each unit
 a distinct ID on the host. A missing NVIDIA driver means no GPUs.
+
+The binder receives one read-only `ResourceLease` per device with `kind`,
+`unit_id`, `amount_microunits`, `memory_bytes` and `attributes`. Conflicting
+environment values or a missing binder fail the node before it starts. Make
+`cleanup` safe after a partial bind. The worker calls it after the node's
+process tree stops, before releasing the lease. If cleanup fails, the node
+fails without publishing its output and the worker still returns capacity.
 
 Keep the host UUID in `$XDG_STATE_HOME/dagnet/host_id` (by default
 `~/.local/state/dagnet/host_id`) on durable storage shared by the workers on

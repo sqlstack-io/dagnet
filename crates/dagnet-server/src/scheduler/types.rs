@@ -5,6 +5,18 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 use uuid::Uuid;
 
+/// Only the execution host loads operator code. Keep its cleanup handle out of the run process.
+pub trait DeviceBinder: Send + Sync + std::fmt::Debug {
+    fn bind(
+        &self,
+        devices: Vec<serde_json::Value>,
+    ) -> Result<crate::scheduler::models::Binding, String>;
+}
+
+pub trait DeviceCleanup: Send + Sync + std::fmt::Debug {
+    fn cleanup(self: Box<Self>) -> Result<(), String>;
+}
+
 pub trait TriggerOperator {
     fn authorize(
         transaction: ControlTransaction,
