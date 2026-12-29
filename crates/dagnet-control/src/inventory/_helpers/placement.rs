@@ -1,0 +1,131 @@
+//! Check physical fit independently for each node, without reserving a device.
+
+use std::collections::BTreeMap;
+
+use crate::inventory::constants::WHOLE;
+use crate::inventory::models::Unit;
+use serde_json::Value;
+
+pub(crate) fn fits(request: &Value, units: &[&Unit]) -> bool {
+    let mut amounts: BTreeMap<&str, Option<i64>> = BTreeMap::new();
+    if request.get("cpu").is_some() || request.get("memory").is_some() {
+        amounts.insert("cpu", request.get("cpu").map_or(Some(0), micros));
+    }
+    if let Some(gpu) = request.get("gpu") {
+        amounts.insert("gpu", micros(gpu));
+    }
+    if let Some(extra) = request["extra"].as_object() {
+        for (kind, amount) in extra {
+            amounts.insert(kind.as_str(), micros(amount));
+        }
+    }
+    if amounts.is_empty() {
+        return false;
+    }
+    for (kind, amount) in amounts {
+        let Some(amount) = amount else { return false };
+        let memory = match kind {
+            "cpu" => bytes(request.get("memory")),
+            "gpu" => bytes(request.get("gpu_memory")),
+            _ => Some(0),
+        };
+        let Some(memory) = memory else { return false };
+        if !enough(units, (kind, amount, memory), &request["selector"]) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Prefer a fractional tail that does not consume a whole slot.
+fn enough(units: &[&Unit], (kind, amount, memory): (&str, i64, i64), selector: &Value) -> bool {
+    let mut whole = 0_i64;
+    let fraction = amount % WHOLE;
+    let mut fraction_cost = None;
+    for unit in units
+        .iter()
+        .filter(|unit| unit.kind == kind && unit.memory_bytes >= memory)
+    {
+        if !matches_selector(unit, selector) {
+            continue;
+        }
+        if amount == 0 {
+            return true;
+        }
+        whole = whole.saturating_add(unit.capacity_microunits / WHOLE);
+        if unit.divisible && unit.capacity_microunits >= fraction {
+            let cost = i64::from(unit.capacity_microunits % WHOLE < fraction);
+            fraction_cost = Some(fraction_cost.map_or(cost, |prior: i64| prior.min(cost)));
+        }
+    }
+    if fraction == 0 {
+        whole >= amount / WHOLE
+    } else {
+        fraction_cost.is_some_and(|cost| whole - cost >= amount / WHOLE)
+    }
+}
+
+fn matches_selector(unit: &Unit, selector: &Value) -> bool {
+    for (key, allowed) in selector.as_object().into_iter().flatten() {
+        let Some((kind, attribute)) = key.split_once('.') else {
+            return false;
+        };
+        if kind != unit.kind {
+            continue;
+        }
+        let Some(value) = unit.attributes.get(attribute) else {
+            return false;
+        };
+        if !allowed
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|item| item == value)
+        {
+            return false;
+        }
+    }
+    true
+}
+
+fn bytes(size: Option<&Value>) -> Option<i64> {
+    let Some(size) = size else { return Some(0) };
+    let text = size.as_str()?;
+    let (count, suffix) = text.split_at_checked(text.len().checked_sub(2)?)?;
+    let factor = match suffix {
+        "Ki" => 1 << 10,
+        "Mi" => 1 << 20,
+        "Gi" => 1 << 30,
+        _ => return None,
+    };
+    let Ok(count) = count.parse::<i64>() else {
+        return None;
+    };
+    count.checked_mul(factor)
+}
+
+fn micros(amount: &Value) -> Option<i64> {
+    let number = amount.as_number()?.to_string();
+    let (digits, power) = match number.split_once('e') {
+        Some((digits, exponent)) => {
+            let Ok(power) = exponent.parse::<i32>() else {
+                return None;
+            };
+            (digits, power)
+        }
+        None => (number.as_str(), 0),
+    };
+    let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+    let Ok(length) = i32::try_from(fraction.len()) else {
+        return None;
+    };
+    let Ok(places) = u32::try_from(6 + power - length) else {
+        return None;
+    };
+    let Ok(value) = format!("{whole}{fraction}").parse::<i64>() else {
+        return None;
+    };
+    value
+        .checked_mul(10_i64.checked_pow(places)?)
+        .filter(|n| *n > 0)
+}

@@ -187,6 +187,22 @@ scheduler_event_days = 30
         if group_case and group_case not in {"between", "retry"}:
             launched = config.read_text()
             config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
+        if retry_resources:
+            hardware = root / "hardware"
+            hardware.mkdir(mode=0o700)
+            probe = hardware / "board.py"
+            probe.write_text('''from dagnet.hardware import ResourceProbe, ResourceUnit
+class Board(ResourceProbe):
+    kind = "fpga"
+    def probe(self):
+        return [ResourceUnit(unit_id="board", kind=self.kind, divisible=True, total_capacity=0.123457)]
+''')
+            probe.chmod(0o600)
+            configured = config.read_text() + f'\n[hardware]\npaths = [{json.dumps(str(hardware))}]\n'
+            config.write_text(configured.replace("[server]", '[server]\nmax_cancel_grace = "5s"'))
+            invalid = run("server", "--config", str(config))
+            assert invalid.returncode and "max_cancel_grace" in invalid.stderr, invalid
+            config.write_text(configured)
         server, _ = start("server", "--config", str(config))
         wait_for(lambda: serving(origin), server)
         if postgres:
@@ -252,6 +268,19 @@ scheduler_event_days = 30
             == person
         )
         print("PASS sign-in")
+        if retry_resources:
+            capacity = f"{origin}/api/locations/{location}/targets/local/capacity"
+            try:
+                with urlopen(Request(capacity, headers={"X-Dagnet-User": "guest"}), timeout=5):
+                    raise AssertionError("A guest must not see hardware")
+            except HTTPError as error:
+                assert error.code == 403, error
+            with urlopen(Request(capacity, headers=headers), timeout=5) as reply:
+                devices = json.load(reply)
+            board = next(unit for unit in devices if unit["kind"] == "fpga")
+            assert board["total_capacity"] == 0.123457 and board["divisible"], board
+            assert board["enforcement"] == "admission", board
+            print("PASS worker registration after invalid configuration and capacity access")
         scope = ["--server", origin, "--location-id", location, "--target", "local"]
         env[LOCATION_TOKEN_ENV] = json.loads(
             invoke(
@@ -1346,11 +1375,13 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         sized = ("job:orders_job", "--snapshot", "sized", "--json", *scope)
         needs = json.loads(invoke("plan", *sized))
         assert needs["resources"] == {"asset:returns": {"gpu": 0.5, "gpu_memory": "8Gi"}}, needs
+        assert needs["unplaceable"] == ["asset:returns"], needs
         refused = run("build", *sized)
         assert refused.returncode and "requests resources" in refused.stderr, refused
         assert not db.execute("SELECT 1 FROM dgn_runs WHERE snapshot_id=?", (needs["snapshot_id"],)).fetchone()
         narrow = json.loads(invoke("plan", *sized, "--exclude", "asset:returns"))
         assert "asset:orders" in narrow["selection"] and not narrow.get("resources"), narrow
+        assert not narrow.get("unplaceable"), narrow
         print("PASS selected resource requests before enqueue")
         newest = json.loads(invoke(*same))
         assert not newest["joined"] and newest["run_id"] != pinned["run_id"], newest

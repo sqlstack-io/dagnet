@@ -45,7 +45,10 @@ runs only the check, which reads the latest successful result of `orders`. If
 Use `dgn plan orders` to see the capacity an asset needs. **An asset with a
 resource request can be planned but cannot run.** Exclude it from a build to
 run the other steps. DagNet refuses a build that includes it before starting
-any step or adding a run to the queue.
+any step or adding a run to the queue. On a published snapshot, Plan flags
+each node whose request cannot fit on one worker. It checks total capacity,
+so a busy worker still counts. A GPU that cannot be shared cannot satisfy
+`gpu=0.5`. Request `gpu=1` to use a whole GPU.
 
 ```python
 from dagnet.assets import Resources, asset
@@ -70,10 +73,56 @@ selector = { "gpu.model" = ["T4", "L4"] }
 extra = { fpga = 1 }
 ```
 
-Use whole CPU counts and positive device amounts. `gpu = 0.5` requests half
+Use whole CPU counts and positive device amounts with at most six decimal places. `gpu = 0.5` requests half
 a GPU. `gpu_memory` requires `gpu`. Memory sizes use binary units (`Ki`, `Mi`,
 `Gi`). `selector` lists acceptable values for a requested device's attribute,
-and `extra` requests devices by name.
+and `extra` requests devices by name. Each named attribute must match one of
+the listed values exactly. A worker label supplies the attribute on each
+device unless the device reports its own value. Use the model name shown
+on the worker, including any prefix.
+
+## Report worker capacity
+
+People who can run jobs on a target can see its workers on **Status**,
+including their capacity, free memory and enforcement. Admission checks
+whether a request fits but does not enforce a limit on a running process.
+
+Local workers detect CPUs, memory and NVIDIA GPUs automatically. To add a
+device, put a Python file in a folder outside the project. Only the worker
+operator should be able to write there. Use a real directory and regular
+files, without symbolic links. On Unix, use files and folders owned by the
+worker or root, with no group or public write access. Probes run with the
+worker's privileges and use its Python environment.
+
+```python
+from dagnet.hardware import ResourceProbe, ResourceUnit
+
+class FpgaProbe(ResourceProbe):
+    kind = "fpga"
+
+    def probe(self):
+        return [ResourceUnit(unit_id="board-1", kind=self.kind, attributes={"model": "small"})]
+```
+
+Configure the worker in `server.toml`, never in `dagnet_project.toml`:
+
+```toml
+[hardware]
+paths = ["/opt/dagnet/hardware"]
+labels = { zone = "east" }
+```
+
+Every probe defined in those folders runs. Imported classes do not count.
+An import error or two probes for the same kind stop startup. Give each unit
+a distinct ID on the host. A missing NVIDIA driver means no GPUs.
+
+Keep the host UUID in `$XDG_STATE_HOME/dagnet/host_id` (by default
+`~/.local/state/dagnet/host_id`) on durable storage shared by the workers on
+that host. Never copy it into an image. On ephemeral storage, set a stable
+`host_id` UUID at the top of `server.toml`, before the first section.
+A second worker cannot register the same host while its session is live.
+Shutdown releases it. If the worker disconnects, its session expires 30
+seconds after the last successful heartbeat. Workers check in every 10 seconds.
 
 ## Run jobs in order
 

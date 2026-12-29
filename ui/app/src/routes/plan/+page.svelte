@@ -191,7 +191,7 @@
 <style>
 	.request {
 		font-size: 12px;
-		white-space: normal;
+		white-space: pre-line;
 		overflow-wrap: anywhere;
 	}
 	.facts {

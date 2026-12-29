@@ -8,6 +8,22 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Instant;
 use uuid::Uuid;
+
+/// One live resource unit visible to a person allowed to plan on this target.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct WorkerCapacity {
+    pub host_id: Uuid,
+    pub unit_id: String,
+    pub kind: String,
+    pub total_capacity: f64,
+    pub divisible: bool,
+    pub attributes: BTreeMap<String, String>,
+    pub memory_bytes: i64,
+    pub live_free_bytes: Option<i64>,
+    pub enforcement: String,
+    pub last_seen_at: chrono::DateTime<chrono::Utc>,
+}
+
 /// What a development request's `Host` and `Origin` may say, in lower case.
 #[derive(Clone, Debug)]
 pub struct DevelopmentAuthorities {
@@ -900,6 +916,7 @@ pub(crate) struct PublicationApproval {
         crate::api::_helpers::transport::asset_runs::follow_run,
         crate::api::_helpers::transport::asset_runs::request_job,
         crate::api::_helpers::transport::asset_runs::plan_job,
+        crate::api::_helpers::transport::asset_runs::worker_capacity,
         crate::api::_helpers::transport::asset_runs::run_lost_run_blocks,
         crate::api::_helpers::transport::asset_runs::target_lost_run_blocks,
         crate::api::_helpers::transport::asset_runs::confirm_stopped,

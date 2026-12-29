@@ -9,6 +9,7 @@ use crate::scheduler::_helpers::asset::manual::{
 use crate::scheduler::_helpers::asset::named::{generation_of, waiting_twin};
 use crate::scheduler::models::{AssetJobRunRequest, JobPlanResponse};
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_control::inventory::main::{capacity::capacity, unplaceable::unplaceable};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::write::write;
 use dagnet_store::store::models::ControlStore;
@@ -26,10 +27,13 @@ pub async fn plan_person_job_run(
         let (transaction, (_, job)) =
             authorized_job(transaction, (&context, principal), (request, default_role)).await?;
         let (transaction, generation) = generation_of(transaction, job.snapshot_id).await?;
-        let (transaction, joins) = if job.resources.is_empty() {
-            waiting_twin(transaction, request).await?
+        let (transaction, joins, unplaceable) = if job.resources.is_empty() {
+            let (transaction, joins) = waiting_twin(transaction, request).await?;
+            (transaction, joins, Vec::new())
         } else {
-            (transaction, None)
+            let (transaction, readings) =
+                capacity(transaction, (request.location_id, &request.target)).await?;
+            (transaction, None, unplaceable(&job.resources, &readings))
         };
         Ok((
             transaction,
@@ -38,6 +42,7 @@ pub async fn plan_person_job_run(
                 generation,
                 selection: job.selection.into_iter().collect(),
                 resources: job.resources,
+                unplaceable,
                 joins,
             },
         ))
