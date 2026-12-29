@@ -2,6 +2,7 @@
 
 import json
 import os
+import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from threading import Lock
@@ -15,6 +16,35 @@ from dagnet.engine.classes.asset_build import AssetBuild
 from dagnet.engine.classes.asset_plan import AssetPlan
 from dagnet.provider.models import DiscoveredProvider
 from dagnet.runtime.observability.classes.run_lifecycle import RunLifecycle
+
+
+def print_plan(
+    *, plan: AssetPlan, requests: dict[str, dict[str, object]], as_json: bool
+) -> None:
+    keys: list[str] = plan.order + plan.check_order
+    skipped: dict[str, str] = {
+        k: plan.off_target[k] for k in keys if k in plan.off_target
+    }
+    for key, reason in skipped.items():
+        print(f"{key}: {reason}", file=sys.stderr)
+    if as_json:
+        print(
+            json.dumps(
+                {
+                    "assets": plan.order,
+                    "checks": plan.check_order,
+                    **({"resources": requests} if requests else {}),
+                    "skipped": skipped,
+                }
+            )
+        )
+    else:
+        print(
+            "\n".join(
+                f"{key}  {json.dumps(requests[key])}" if key in requests else key
+                for key in keys
+            )
+        )
 
 
 def record_outcomes(

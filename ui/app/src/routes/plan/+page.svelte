@@ -156,7 +156,7 @@
 			Runs <a class="link mono" href={to(`/jobs/${encodeURIComponent(plan.job)}`)}>{plan.job}</a>{plan.generation !== null ? ` on generation ${plan.generation} of snapshot ${place.snapshot?.name ?? 'default'}` : ''}: {plural(plan.selection.length, 'node')}.
 			{#if plan.joins}Joins run <a class="link mono" href={to(`/runs/${plan.joins}`)}>{shortRunId(plan.joins)}</a>, already waiting on the same snapshot, instead of queuing its own.{/if}
 		</p>
-		{@render nodeTable(plan.selection)}
+		{@render nodeTable(plan.selection, plan.resources)}
 	{/snippet}
 	{#snippet nodes()}{@render nodeTable(core.picked)}{/snippet}
 	{#snippet run(button)}
@@ -164,12 +164,16 @@
 	{/snippet}
 </PlanView>
 
-{#snippet nodeTable(keys: string[])}
+{#snippet nodeTable(keys: string[], resources: Record<string, unknown> = {})}
 	<DataTable class="static compact" embedded columns={nodeColumns} rows={keys} key={(key) => key} rowHeight={32} empty="No nodes selected.">
 		{#snippet row(key)}
 			{@const node = byKey.get(key)}
 			<tr>
-				<td><a href={to(`/catalog/${encodeURIComponent(key)}`)} class="mono">{key.slice(key.indexOf(':') + 1)}</a></td>
+				<td><a href={to(`/catalog/${encodeURIComponent(key)}`)} class="mono">{key.slice(key.indexOf(':') + 1)}</a>
+					{#if resources[key]}
+						<div class="request">{Object.entries(resources[key] as Record<string, unknown>).map(([name, amount]) => `${name}: ${typeof amount === 'object' ? JSON.stringify(amount) : amount}`).join(' · ')}</div>
+					{/if}
+				</td>
 				<td class="faint">{node?.kindLine ?? key.slice(0, key.indexOf(':'))}</td>
 				<td class="faint">{node?.statusAt ? `built ${formatAgo(node.statusAt, now.value)}` : ''}</td>
 			</tr>
@@ -178,6 +182,11 @@
 {/snippet}
 
 <style>
+	.request {
+		font-size: 12px;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
 	.facts {
 		margin: 0 0 10px;
 		color: var(--muted-foreground);

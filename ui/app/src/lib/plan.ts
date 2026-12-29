@@ -22,7 +22,7 @@ export type Action = Wire['Action'];
 export type PlanList = 'tags' | 'kinds';
 
 /** What the server would run: the nodes, the generation of the snapshot it starts on, and the waiting run it would join. */
-export type DagPlan = PagePlan & { job: string; selection: string[]; snapshotId: string; generation: number | null; joins: string | null };
+export type DagPlan = PagePlan & { job: string; selection: string[]; snapshotId: string; generation: number | null; joins: string | null; resources: Record<string, unknown> };
 
 export const BINARY = 'dgn';
 
@@ -155,7 +155,9 @@ export function planClient(jobs: () => PlanJob[] | null): PlanPageClient<Verb, A
 			if ('problem' in run) return { plan: null, error: run.problem || noJobProblem([], jobs()) };
 			try {
 				const answer = await planned(scope, run);
-				return { plan: { job: run.job, selection: answer.selection, snapshotId: answer.snapshot_id, generation: answer.generation ?? null, joins: answer.joins ?? null }, error: null };
+				const resources = answer.resources ?? {};
+				const blockedReason = Object.keys(resources).length ? 'This server cannot run assets with resource requests. Exclude them to run the other steps.' : undefined;
+				return { plan: { job: run.job, selection: answer.selection, snapshotId: answer.snapshot_id, generation: answer.generation ?? null, joins: answer.joins ?? null, resources, blockedReason }, error: null };
 			} catch (error) {
 				return { plan: null, error: errorText(error) };
 			}

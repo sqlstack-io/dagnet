@@ -2445,6 +2445,10 @@ export interface components {
              * @description The run still waiting on the same named snapshot that the same build request would join instead of queuing its own.
              */
             joins?: string | null;
+            /** @description Requests declared by selected assets, keyed by node. */
+            resources?: {
+                [key: string]: unknown;
+            };
             /** @description The nodes the run would build, in key order. */
             selection: string[];
             /**

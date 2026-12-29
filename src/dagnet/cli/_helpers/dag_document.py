@@ -46,6 +46,8 @@ def dag_document(*, args: SimpleNamespace, plan: AssetPlan) -> dict:
             )
         else:
             node.update(_asset_fields(definition))
+            if name in plan.resources and name not in plan.off_target:
+                node["resources"] = plan.resources[name]
         node["asset_key"] = [kind, name]
         nodes.append(node)
     edges.sort(key=lambda edge: (edge["from_id"], edge["to_id"]))

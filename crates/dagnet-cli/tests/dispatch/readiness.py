@@ -315,7 +315,7 @@ scheduler_event_days = 30
             if group_case == "warm":
                 # This check passes only if it reads the unrelated build.
                 outcome = "return count == 99"
-            if group_case == "asset":
+            if group_case in {"asset", "resources"}:
                 spec = jobs / "counted_job.toml"
                 spec.write_text(spec.read_text().replace("check:counted", "asset:counted"))
                 verify = verify.replace("from dagnet.checks import check", "from dagnet.assets import asset").replace("@check(", "@asset(")
@@ -344,6 +344,11 @@ scheduler_event_days = 30
             if group_case == "selection":
                 spec.write_text(first)
             producer.write_text(original.replace("order_source.order_count", "99"))
+            if group_case == "resources":
+                # An unsupported request in the second job must keep the producer on its original checkout too.
+                consumer.write_text(consumer.read_text().replace("import asset", "import Resources, asset").replace(
+                    "@asset(", "@asset(resources=Resources(cpu=2),"
+                ))
             if group_case == "intact":
                 consumer.write_text(consumer.read_text().replace("return count == 17", "return count == 99"))
             publish_default()
@@ -1185,10 +1190,25 @@ scheduler_event_days = 30
         waiting_group = {**nightly, "run_id": str(uuid4())}
         assert launch(waiting_group)[1]["applied"]
         invoke("publish", "--snapshot", "my_branch", "--pin-queued", *scope)
-        # Only the intervening named publication still has the group after this change.
+        (project / "python/nodes/returns.py").write_text(
+            "from dagnet.assets import Resources, asset\n\n\n"
+            '@asset(tags=["daily"], resources=Resources(gpu=0.5, gpu_memory="8Gi"))\n'
+            'def returns(ctx):\n    """Count returns."""\n    return 5\n'
+        )
+        invoke("publish", "--snapshot", "sized", *scope)
+        # Only the intervening named publications still have the group after this change.
         (project / "orchestration/job_groups/nightly_job_group.toml").unlink()
         publish_default()
         stop(location_process)
+        sized = ("job:orders_job", "--snapshot", "sized", "--json", *scope)
+        needs = json.loads(invoke("plan", *sized))
+        assert needs["resources"] == {"asset:returns": {"gpu": 0.5, "gpu_memory": "8Gi"}}, needs
+        refused = run("build", *sized)
+        assert refused.returncode and "requests resources" in refused.stderr, refused
+        assert not db.execute("SELECT 1 FROM dgn_runs WHERE snapshot_id=?", (needs["snapshot_id"],)).fetchone()
+        narrow = json.loads(invoke("plan", *sized, "--exclude", "asset:returns"))
+        assert "asset:orders" in narrow["selection"] and not narrow.get("resources"), narrow
+        print("PASS selected resource requests before enqueue")
         newest = json.loads(invoke(*same))
         assert not newest["joined"] and newest["run_id"] != pinned["run_id"], newest
         plan = json.loads(invoke("plan", *same[1:]))
@@ -1229,5 +1249,5 @@ scheduler_event_days = 30
 
 if __name__ == "__main__":
     main()
-    for case in ("cold", "warm", "asset", "intact", "between", "selection", "retry"):
+    for case in ("cold", "warm", "asset", "intact", "between", "selection", "retry", "resources"):
         main(case)

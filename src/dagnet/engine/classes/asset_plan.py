@@ -2,12 +2,15 @@
 
 from collections.abc import Callable, Iterable
 
+from pydantic import TypeAdapter
+
 from dagnet._native import asset_order
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.engine.constants import UNKNOWN_TARGET_CODE
 from dagnet.engine.main._asset_declarations import asset_declarations
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
-from dagnet.python_nodes.models import AssetDefinition, CheckDefinition
+from dagnet.python_nodes.models import AssetDefinition, CheckDefinition, Resources
+from dagnet.python_nodes.types import ResourceName
 
 
 class AssetPlan:
@@ -22,7 +25,12 @@ class AssetPlan:
         targets: set[str],
         checks_only: bool = False,
         only: set[str] | None = None,
+        resource_profiles: object = None,
     ) -> None:
+        profiles: dict[str, Resources] = TypeAdapter(
+            dict[ResourceName, Resources]
+        ).validate_python({} if resource_profiles is None else resource_profiles)
+        self.resources: dict[str, dict[str, object]] = {}
         self.off_target: dict[str, str] = {}
         self.assets: dict[str, AssetDefinition] = {}
         self.functions: dict[str, Callable[..., object]] = {}
@@ -47,6 +55,15 @@ class AssetPlan:
                 self.checks[name] = definition
             else:
                 self.assets[name] = definition
+                request: Resources | str | None = definition.resources
+                if isinstance(request, str):
+                    if request not in profiles:
+                        raise ArtifactError(
+                            f"Unknown resource profile for {name}: {request}"
+                        )
+                    request = profiles[request]
+                if request is not None:
+                    self.resources[name] = request.model_dump(exclude_defaults=True)
             tags[name] = definition.tags
             self.parents[name] = []
             for dependency in definition.depends_on:
