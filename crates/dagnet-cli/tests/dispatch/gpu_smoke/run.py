@@ -1,6 +1,9 @@
-"""Run manually with `uv run --no-project --with requests crates/dagnet-cli/tests/dispatch/gpu_smoke/run.py RUN_ID HEAD_SHA --start`.
+"""Run manually from this directory:
 
-Requires gh authentication, RUNPOD_API_KEY and RUNPOD_API_URL (v2). Omit
+uv run --no-project --with requests run.py RUN_ID HEAD_SHA --key-env NAME --start
+
+Requires gh authentication and RUNPOD_API_URL (v2). Pass only the name of
+the environment variable holding the RunPod credential, never its value. Omit
 --start for a read-only preflight. Use only a reviewed DagNet workflow run:
 the pod executes its Linux x86_64 wheel. One paid community GPU, no volumes.
 """
@@ -22,6 +25,7 @@ import requests
 GPU = "NVIDIA GeForce RTX 3070"
 LIMIT = 0.13
 HERE = Path(__file__).parent
+session = requests.Session()
 
 
 def artifact(run, *, sha):
@@ -56,10 +60,9 @@ def api(path, *, method="GET", **kwargs):
     base = os.environ["RUNPOD_API_URL"].rstrip("/")
     if base != "https://api.runpod.io/v2":
         raise ValueError("expected RunPod v2 API")
-    response = requests.request(
+    response = session.request(
         method,
         base + path,
-        headers={"Authorization": "Bearer " + os.environ["RUNPOD_API_KEY"]},
         allow_redirects=False,
         timeout=15,
         **kwargs,
@@ -131,10 +134,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=int)
     parser.add_argument("sha")
+    parser.add_argument("--key-env", required=True, metavar="NAME")
     parser.add_argument("--start", action="store_true")
     args = parser.parse_args()
     if os.getenv("CI"):
         raise SystemExit("manual use only")
+    credential = os.environ.get(args.key_env)
+    if not credential:
+        raise SystemExit("Set the credential environment variable first")
+    session.headers["Authorization"] = "Bearer " + credential
     if (
         api("/pods").json()["pods"]
         or api("/billing/balance").json()["balanceAmount"] <= 1
