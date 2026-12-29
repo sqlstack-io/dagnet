@@ -1779,6 +1779,7 @@ export interface components {
             run_id: string;
             /** @description The nodes the run selected when it was queued. */
             selection?: string[];
+            skipped_versions?: components["schemas"]["SkippedVersion"][];
             /** Format: int64 */
             snapshot_generation?: number | null;
             /** Format: uuid */
@@ -2254,6 +2255,7 @@ export interface components {
                 run_id: string;
                 /** @description The nodes the run selected when it was queued. */
                 selection?: string[];
+                skipped_versions?: components["schemas"]["SkippedVersion"][];
                 /** Format: int64 */
                 snapshot_generation?: number | null;
                 /** Format: uuid */
@@ -3726,6 +3728,7 @@ export interface components {
                 run_id: string;
                 /** @description The nodes the run selected when it was queued. */
                 selection?: string[];
+                skipped_versions?: components["schemas"]["SkippedVersion"][];
                 /** Format: int64 */
                 snapshot_generation?: number | null;
                 /** Format: uuid */
@@ -4206,6 +4209,17 @@ export interface components {
             tier: components["schemas"]["ProblemTier"];
             /** Format: uuid */
             trigger_id: string;
+        };
+        /** @description A published version a member of a group run passed over as it started, because that version can't serve it; the member ran the newest version that could. */
+        SkippedVersion: {
+            /** Format: int64 */
+            generation: number;
+            /** @description The member job that passed over the version. */
+            job_key?: string;
+            /** @description The reason as one plain sentence, such as `removes support_job from the group`. */
+            message: string;
+            /** @description Why: `group_removed`, `member_removed`, `group_changed`, `selection_removed`, `access_denied`, `database_file_changed` or `unreadable`; runs recorded before access was checked again also show `writes_more` and `rewrites_history`. */
+            reason_code: string;
         };
         /** @description The runnable version stays put when a newer checkout fails to compile. */
         SnapshotChoice: {

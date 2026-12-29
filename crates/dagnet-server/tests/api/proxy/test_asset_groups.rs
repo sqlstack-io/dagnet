@@ -170,8 +170,8 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
                         .collect::<Vec<_>>(),
                     second.request.snapshot_id == first.request.snapshot_id
                 ),
-                (vec!["asset:orders"], false),
-                "{}: the retry moves to the newer version and builds only what failed",
+                (vec!["asset:orders"], true),
+                "{}: the retry keeps the group's checkout and builds only what failed",
                 test_case.description
             );
             assert_eq!(
@@ -188,6 +188,7 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
             advance().await;
             let third = claim().await.expect("the member that waited");
             assert_eq!(third.request.job_key, "counted_job");
+            assert_eq!(third.request.snapshot_id, first.request.snapshot_id);
             end(session, &third, &[("check:counted", RunOutcome::Success)]).await;
             advance().await;
             let ended: Vec<Value> = read_records(

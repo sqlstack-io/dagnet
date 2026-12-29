@@ -55,7 +55,7 @@ def serving(origin):
         return False
 
 
-def main() -> None:
+def main(group_case=None) -> None:
     import dagnet
     from dagnet import _native
     from dagnet.cli.constants import LOCATION_TOKEN_ENV
@@ -112,34 +112,35 @@ def main() -> None:
             cleanup.callback(stop, process)
             return process, output
 
-        assert "build" in invoke("--help")
-        print("PASS installed dgn", flush=True)
-        build = json.loads(invoke("build", "--json"))
-        assert "orders" in build["assets"]
-        assert build["checks"]["counted"]["status"] == "pass"
-        print("PASS project discovery and execution")
+        if not group_case:
+            assert "build" in invoke("--help")
+            print("PASS installed dgn", flush=True)
+            build = json.loads(invoke("build", "--json"))
+            assert "orders" in build["assets"]
+            assert build["checks"]["counted"]["status"] == "pass"
+            print("PASS project discovery and execution")
 
-        for command in (
-            "server",
-            "scheduler",
-            "dev",
-            "sensor",
-            "admin",
-            "login",
-            "logout",
-            "publish",
-            "location",
-            "runs",
-            "logs",
-            "plan",
-            "check",
-            "dag",
-            "debug",
-            "init",
-            "janitor",
-        ):
-            assert command in invoke(command, "--help")
-        print("PASS installed commands")
+            for command in (
+                "server",
+                "scheduler",
+                "dev",
+                "sensor",
+                "admin",
+                "login",
+                "logout",
+                "publish",
+                "location",
+                "runs",
+                "logs",
+                "plan",
+                "check",
+                "dag",
+                "debug",
+                "init",
+                "janitor",
+            ):
+                assert command in invoke(command, "--help")
+            print("PASS installed commands")
 
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
@@ -175,6 +176,9 @@ trusted_peers = ["127.0.0.1"]
 [retention]
 scheduler_event_days = 30
 ''')
+        if group_case and group_case not in {"between", "retry"}:
+            launched = config.read_text()
+            config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
         server, _ = start("server", "--config", str(config))
         wait_for(lambda: serving(origin), server)
         db = cleanup.enter_context(
@@ -242,6 +246,12 @@ scheduler_event_days = 30
         )["bearer"]
         location_process, _ = start("location", "serve", *scope)
         del env[LOCATION_TOKEN_ENV]
+        base = f"{origin}/api/control/locations/{location}/targets/local"
+
+        def read(path):
+            with urlopen(Request(base + path, headers=headers), timeout=5) as reply:
+                return json.loads(reply.read())
+
         def publish_default():
             publish, report = start(
                 "publish", "--snapshot", "default", "--no-browser", *scope
@@ -258,6 +268,141 @@ scheduler_event_days = 30
                 assert response.status == 204
             assert publish.wait(timeout=60) == 0
 
+        def launch(request, route="/api/control/runs"):
+            try:
+                with urlopen(
+                    Request(
+                        origin + route,
+                        data=json.dumps(request).encode(),
+                        headers=headers,
+                    ),
+                    timeout=5,
+                ) as reply:
+                    return 200, json.loads(reply.read())
+            except HTTPError as error:
+                return error.code, json.loads(error.read())
+
+        manual = {
+            "run_id": str(uuid4()),
+            "location_id": location,
+            "target": "local",
+            "job_key": "orders_job",
+            "reason": "readiness",
+            "priority": 0,
+            "exclude": ["check:counted"],
+        }
+        nightly = {**manual, "run_id": str(uuid4()), "job_key": "nightly_job_group", "exclude": []}
+        if group_case:
+            (project / "orchestration/watch.py").unlink()
+            jobs = project / "orchestration/jobs"
+            scheduled = jobs / "orders_job.toml"
+            scheduled.write_text(scheduled.read_text().split("schedule =")[0])
+            nodes = project / "python/nodes"
+            producer = nodes / "orders.py"
+            original = producer.read_text()
+            consumer = nodes / "verify.py"
+            seen = root / "seen"
+            gate = root / "continue"
+            started = root / "started"
+            verify = consumer.read_text()
+            outcome = "return count == 17"
+            if group_case == "retry":
+                verify = verify.replace("    count =", f'''    import os, time
+    if not os.path.exists({str(started)!r}):
+        with open({str(started)!r}, 'w'): pass
+        time.sleep(120)
+    count =''')
+            if group_case == "warm":
+                # This check passes only if it reads the unrelated build.
+                outcome = "return count == 99"
+            if group_case == "asset":
+                spec = jobs / "counted_job.toml"
+                spec.write_text(spec.read_text().replace("check:counted", "asset:counted"))
+                verify = verify.replace("from dagnet.checks import check", "from dagnet.assets import asset").replace("@check(", "@asset(")
+                outcome = "return count + 1"
+            consumer.write_text(verify.replace("return count == 17", f"with open({str(seen)!r}, 'w') as f: print(count, file=f)\n    {outcome}"))
+            if group_case == "selection":
+                (nodes / "returns.py").write_text('from dagnet.assets import asset\n@asset()\ndef returns(ctx):\n    """Count returns."""\n    return 3\n')
+                spec = jobs / "orders_only_job.toml"
+                first = spec.read_text()
+                spec.write_text(first.replace('select = "orders"', 'select = "orders returns"'))
+            if group_case == "between":
+                producer.write_text(original.replace("    return ctx.result", f'''    import os, time
+    with open({str(started)!r}, 'w'): pass
+    for _ in range(600):
+        if os.path.exists({str(gate)!r}): break
+        time.sleep(0.1)
+    else: raise TimeoutError('publication did not finish')
+    return ctx.result'''))
+            publish_default()
+            assert launch(nightly)[1]["applied"]
+            if group_case in {"between", "retry"}:
+                wait_for(started.exists, server, seconds=90)
+            if group_case in {"cold", "warm", "asset"}:
+                group = project / "orchestration/job_groups/nightly_job_group.toml"
+                group.write_text(group.read_text().replace('"orders_only_job", ', ''))
+            if group_case == "selection":
+                spec.write_text(first)
+            producer.write_text(original.replace("order_source.order_count", "99"))
+            if group_case == "intact":
+                consumer.write_text(consumer.read_text().replace("return count == 17", "return count == 99"))
+            publish_default()
+            if group_case in {"warm", "asset", "retry"}:
+                assert launch({**manual, "job_key": "orders_only_job", "exclude": [], "priority": 10})[1]["applied"]
+            if group_case == "retry":
+                retry = {"run_id": str(uuid4()), "job_group_run_id": nightly["run_id"], "job_key": "counted_job", "scope": "unfinished_nodes", "reason": "readiness"}
+                reply = launch(retry, "/api/control/runs/retry-member")
+                assert reply == (200, {"applied": True}), reply
+            elif group_case == "between":
+                gate.touch()
+            else:
+                stop(location_process)
+                stop(server)
+                config.write_text(launched)
+                server, _ = start("server", "--config", str(config))
+                wait_for(lambda: serving(origin), server)
+            wait_for(lambda: db.execute("SELECT 1 FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", (nightly["run_id"],)).fetchone(), server, seconds=150)
+            if group_case in {"warm", "asset", "retry"}:
+                assert db.execute(
+                    "SELECT status, generation FROM dgn_runs JOIN dgn_publications USING(snapshot_id) WHERE run_id=?",
+                    (manual["run_id"],),
+                ).fetchone() == ("success", 2)
+            rows = db.execute(
+                "SELECT job_key, status, p.generation FROM dgn_runs JOIN dgn_publications p USING(snapshot_id) WHERE parent_run_id=? ORDER BY job_key",
+                (nightly["run_id"],),
+            ).fetchall()
+            if group_case == "retry":
+                count = seen.read_text().strip()
+                assert count == "17", (count, rows)
+                family = read(f"/runs/{nightly['run_id']}/family")
+                runs = {run["run_id"]: run for run in family["runs"]}
+                retried = runs[retry["run_id"]]
+                assert retried["rerun_of_run_id"] and (retried["status"], retried["name_generation"]) == ("success", 1), retried
+                skips = runs[nightly["run_id"]]["skipped_versions"]
+                assert any((s["job_key"], s["generation"], s["reason_code"]) == ("counted_job", 2, "group_retry") for s in skips), skips
+                with urlopen(Request(base + "/changes", headers=headers), timeout=10) as feed:
+                    assert feed.readline().strip() == b"event: changed"
+                    producer.write_text(original.replace("order_source.order_count", "55"))
+                    publish_default()
+                    wait_for(lambda: f"snapshot:{location}" in feed.readline().decode(), server)
+                serving_now = next(p for p in read("/publication-history?limit=5") if p["serving"])
+                assert serving_now["generation"] == 3, serving_now
+                history = read(f"/runs/{nightly['run_id']}/family")["runs"]
+                assert next(r for r in history if r["run_id"] == nightly["run_id"])["skipped_versions"] == skips
+                print("PASS grouped checkout", group_case)
+                return
+            generation = 2 if group_case == "intact" else 1
+            status = "failed" if group_case == "warm" else "success"
+            assert rows == [("counted_job", status, generation), ("orders_only_job", "success", generation)], (group_case, rows)
+            assert seen.read_text().strip() == ("99" if group_case == "intact" else "17")
+            if group_case == "intact":
+                for page in (read("/runs?limit=5"), read(f"/runs/{nightly['run_id']}/family")):
+                    parent = next(r for r in page["runs"] if r["run_id"] == nightly["run_id"])
+                    assert parent["name_generation"] == 1 and not parent.get("queued_generation"), parent
+                    children = [r["name_generation"] for r in page["runs"] if r.get("parent_run_id") == nightly["run_id"]]
+                    assert children == [2, 2], page
+            print("PASS grouped checkout", group_case)
+            return
         publish_default()
         (checked_in,) = wait_for(
             lambda: db.execute(
@@ -359,12 +504,6 @@ scheduler_event_days = 30
         run_record = json.loads(invoke("runs", "show", run_id, *scope, "--json"))["run"]
         assert run_record["run_id"] == run_id and run_record["status"] == "success"
         print("PASS run record")
-        base = f"{origin}/api/control/locations/{location}/targets/local"
-
-        def read(path):
-            with urlopen(Request(base + path, headers=headers), timeout=5) as reply:
-                return json.loads(reply.read())
-
         listed = read("/runs?limit=5")
         (row,) = [row for row in listed["runs"] if row["run_id"] == run_id]
         assert row["kind"] == "job" and row["origin"] == "schedule"
@@ -753,29 +892,6 @@ scheduler_event_days = 30
         assert "verified 17 orders" not in invoke(*check, "stderr")
         print("PASS compute log")
 
-        def launch(request, route="/api/control/runs"):
-            try:
-                with urlopen(
-                    Request(
-                        origin + route,
-                        data=json.dumps(request).encode(),
-                        headers=headers,
-                    ),
-                    timeout=5,
-                ) as reply:
-                    return 200, json.loads(reply.read())
-            except HTTPError as error:
-                return error.code, json.loads(error.read())
-
-        manual = {
-            "run_id": str(uuid4()),
-            "location_id": location,
-            "target": "local",
-            "job_key": "orders_job",
-            "reason": "readiness",
-            "priority": 0,
-            "exclude": ["check:counted"],
-        }
         watched = urlopen(
             Request(f"{origin}/api/control/locations/{location}/targets/local/changes", headers=headers),
             timeout=5,
@@ -883,7 +999,6 @@ scheduler_event_days = 30
                 (group_run,),
             ).fetchall()
 
-        nightly = {**manual, "run_id": str(uuid4()), "job_key": "nightly_job_group", "exclude": []}
         assert launch(nightly) == (200, {"applied": True, "run_id": nightly["run_id"]})
         ended(nightly["run_id"], "success")
         ran = {row[0]: row for row in members(nightly["run_id"])}
@@ -1114,3 +1229,5 @@ scheduler_event_days = 30
 
 if __name__ == "__main__":
     main()
+    for case in ("cold", "warm", "asset", "intact", "between", "selection", "retry"):
+        main(case)

@@ -25,7 +25,9 @@
 	import { to } from '$lib/app';
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
-	import { jobRuns } from '$lib/jobs';
+	import { jobDefinitions, jobRuns } from '$lib/jobs';
+	import { live } from '$lib/live.svelte';
+	import type { components } from '@sqlstack/dagnet-ui/schema';
 	import { follower, post, runPageClient, type DagDetail, type DagEvent } from '$lib/run-page';
 	import RerunButton from '@sqlstack/dagnet-ui/run-menus/rerun-button.svelte';
 	import SelectionActions from '@sqlstack/dagnet-ui/run-menus/selection-actions.svelte';
@@ -35,7 +37,7 @@
 	import { nodeLabel } from '@sqlstack/dagnet-ui/run-labels';
 	import { DETAILS_DRAWER, LOG_TAB, NODE_DRAWER, NODE_MENU, PREPARATION, TREE_VIEW, clock, jobDrawer, logParts, type DagLine } from '$lib/run-log.svelte';
 
-	let { runId }: { runId: string } = $props();
+	let { runId, served }: { runId: string; served: components['schemas']['PublicationSummary'] | null } = $props();
 
 	const app = {
 		get scope() {
@@ -119,6 +121,18 @@
 	if (linkedNode) view.openDrawer(linkedNode);
 
 	const detail = $derived(view.detail);
+	const skipped = $derived(view.run?.skippedVersions.findLast((s) => s.reason === 'group_retry') ?? view.run?.skippedVersions.at(-1));
+	const memberVersion = $derived(detail?.children.find((c) => c.jobKey === skipped?.job && (skipped?.reason !== 'group_retry' || c.rerunOfRunId))?.snapshotGeneration);
+	const currentJobs = createResource(jobDefinitions, ['snapshot'], {
+		scope: () => skipped?.reason === 'group_retry' && !place.snapshot ? place.scope : null
+	});
+	const current = $derived.by(() => {
+		const scope = place.scope;
+		const jobs = currentJobs.data;
+		if (!scope || !served || !jobs || currentJobs.loading || currentJobs.error || live.of(`${scope.locationId}/${scope.target}`) !== 'live') return null;
+		if (jobs.some((job) => job.snapshot_id !== served.snapshot_id)) return null;
+		return { version: served.generation, exists: jobs.some((job) => job.kind === 'job_group' && job.job_key === view.run?.jobKey) };
+	});
 	/** A run as a read's error names it: a job run by its job, the page's own run as this run. */
 	function runName(id: string): string {
 		if (id === runId) return 'this run';
@@ -180,6 +194,18 @@
 			details={{ open: view.showDetails, title: 'Where and how this run ran', toggle: () => view.toggleDetails() }}
 			actionError={view.actionError}
 		>
+			{#snippet note()}
+				{#if skipped?.reason === 'group_retry' && memberVersion != null}
+					<span>Retry uses v{memberVersion}.
+						{#if current?.exists}Start a new group run to use the current version (v{current.version}).
+						{:else if current}The current version (v{current.version}) no longer includes this group.
+						{:else}Skipped v{skipped.generation}.{/if}</span>
+				{:else if skipped?.reason === 'group_started' && memberVersion != null}
+					<span>Skipped v{skipped.generation}: the group started on v{memberVersion}.</span>
+				{:else if skipped}
+					<span>Skipped v{skipped.generation}: {skipped.message}</span>
+				{/if}
+			{/snippet}
 			{#snippet actions()}
 				{#if view.run && !view.active}
 					<RerunButton
