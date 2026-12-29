@@ -80,7 +80,11 @@ dgn runs --location-id "$DAGNET_LOCATION_ID" --target local --json
 
 Confirm the sign-in in your browser. Publishing `default` requires a separate
 confirmation and `snapshot.publish` permission. Check the location and target
-before approving. A pipeline uses a publisher key in `DAGNET_API_KEY` instead.
+and review the changed files before approving. The list includes deletions and
+omits private settings and runtime files. If the approval request is too large,
+commit the changes you intend to publish or ignore generated files, then publish again.
+
+A pipeline uses a publisher key in `DAGNET_API_KEY` instead.
 Give it the server URL separately from the project and never pass the key as a flag.
 
 ## Try a job without changing the schedule

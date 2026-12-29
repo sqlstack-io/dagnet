@@ -64,7 +64,8 @@ def test_given_a_dirty_checkout_when_packaged_then_hash_only_published_files(
         (root / private).write_text("ORDER_COUNT=17\n")
     (root / ".gitignore").write_text("*.log\n")
     (root / "orders").write_text("old")
-    subprocess.run(["git", "init", "-b", test_case.branch], cwd=root, check=True)
+    (root / "before.sql").write_text("select 1")
+    subprocess.run(["git", "init", "-b", test_case.branch], cwd=tmp_path, check=True)
     subprocess.run(["git", "add", "."], cwd=root, check=True)
     subprocess.run(
         [
@@ -82,6 +83,10 @@ def test_given_a_dirty_checkout_when_packaged_then_hash_only_published_files(
     )
     (root / "python/nodes/orders.py").write_bytes(b"# changed\n")
     (root / "ignored.log").write_bytes(b"ignore")
+    (root / ".dagnet").mkdir()
+    (root / ".dagnet/runtime").touch()
+    (root / "orders.env").unlink()
+    (root / "local.settings").write_text("ORDER_COUNT=42\n")
     checkout: Checkout = read_checkout(root=root, typed=test_case.typed)
     assert checkout.name == test_case.expected_value
     assert checkout.branch == test_case.branch
@@ -89,6 +94,14 @@ def test_given_a_dirty_checkout_when_packaged_then_hash_only_published_files(
     (root / "orders").unlink()
     (root / "orders").mkdir()
     (root / "orders/model.py").write_bytes(b"# replacement\n")
+    subprocess.run(["git", "mv", "before.sql", "after.sql"], cwd=root, check=True)
+    assert set(read_checkout(root=root, typed=test_case.typed).changed_files) == {
+        "after.sql",
+        "before.sql",
+        "orders",
+        "orders/model.py",
+        "python/nodes/orders.py",
+    }
     output: Path = tmp_path / "code.tar.zst"
     bundle: Bundle = pack_bundle(root=root, output=output)
     assert bundle.code_hash == hashlib.sha256(output.read_bytes()).hexdigest()
@@ -100,6 +113,7 @@ def test_given_a_dirty_checkout_when_packaged_then_hash_only_published_files(
     ):
         assert archive.getnames() == [
             ".gitignore",
+            "after.sql",
             "dagnet_project.toml",
             "orders/model.py",
             "pyproject.toml",

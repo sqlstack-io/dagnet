@@ -67,6 +67,11 @@ pub(crate) async fn exchange(
             "this server has no sign-in for people: scripts call it with a service account key",
         ));
     }
+    if publishing && response.status() == reqwest::StatusCode::PAYLOAD_TOO_LARGE {
+        return Err(std::io::Error::other(
+            "The publication approval request is too large. Commit the changes you intend to publish or ignore generated files, then publish again.",
+        ));
+    }
     if client.origin.starts_with("http://")
         && response
             .headers()
