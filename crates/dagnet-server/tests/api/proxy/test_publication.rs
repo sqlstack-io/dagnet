@@ -267,6 +267,7 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
                 .1["generation"],
                 test_case.expected_generation
             );
+            let boundary = Utc::now() + Duration::hours(1);
             for (name, job, selection, expected) in [
                 ("default", "orders_job", "asset:orders", json!(1)),
                 ("default", "orders_job", "asset:missing", Value::Null),
@@ -291,7 +292,9 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
                     "nodes":[{"id":"asset:orders","kind":"asset"}],
                     "providers":[{"name":name,"class":"shop.Orders","description":"Read orders","path":"orders.py","settings":[],"used_by":[],"nodes":["asset:orders"]}],
                     "jobs":{(job):{"description":"Read orders", "selection":[selection]}},
-                    "schedules":{(job):{"description":"Read orders", "job_key":job, "starts_at":Utc::now()-Duration::minutes(2), "schedule":{"kind":"cron","expression":"* * * * *","timezone":"UTC"}}}
+                    "schedules":{(job):{"description":"Read orders", "job_key":job, "starts_at":Utc::now()-Duration::minutes(2), "schedule":{"kind":"cron","expression":"* * * * *","timezone":"UTC"}},
+                        "delivery":{"description":"Delivery dates","job_key":job,"schedule":{"kind":"calendar","times":[],"refresh_at":Utc::now()-Duration::minutes(1)}}},
+                    "calendar_renewals":{"delivery":{"callback":"orders.delivery","evaluated_through":boundary,"horizon_seconds":3600}}
                 }});
                 let reply = send(
                     machine(Request::post(format!(
@@ -509,6 +512,33 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
                 .expect("locked");
             assert_eq!(locked.snapshots.len(), 1);
             assert_eq!(locked.snapshots[0].name, "default");
+            let calendar = async |action: &str, body: Value| {
+                send(
+                    machine(Request::post(format!("{base}/calendars/{action}")))
+                        .header("content-type", "application/json")
+                        .body(Body::from(body.to_string()))
+                        .expect("calendar request"),
+                )
+                .await
+            };
+            let (status, work) = calendar("poll", json!(uuid::Uuid::now_v7())).await;
+            assert_eq!(status, 200, "{work}");
+            assert_eq!(work["request"]["start"], json!(boundary), "{work}");
+            assert_eq!(work["source"]["code_hash"], digest);
+            let answer = json!({"request":work["request"],"answer":{"outcome":"completed","times":[boundary,boundary],"evaluated_through":work["request"]["end"],"refresh_at":boundary}});
+            for _ in 0..2 {
+                assert_eq!(
+                    calendar("complete", answer.clone()).await,
+                    (200, json!("renewed"))
+                );
+            }
+            let rows:Vec<Value>=read_records(store,"SELECT t.snapshot_id,t.definition_json,s.next_due_at FROM dgn_triggers t JOIN dgn_trigger_state s ON s.trigger_id=t.trigger_id WHERE t.name='delivery'",vec![]).await.expect("renewed schedule");
+            assert_eq!(rows[0]["snapshot_id"], work["request"]["snapshot_id"]);
+            assert_eq!(
+                rows[0]["definition_json"]["schedule"]["times"],
+                json!([boundary])
+            );
+            assert!(rows[0]["next_due_at"].is_string());
             close_test_store(fixture).await;
         });
     }

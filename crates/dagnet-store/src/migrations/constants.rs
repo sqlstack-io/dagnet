@@ -11,7 +11,11 @@ pub const CORE_BASELINE: i64 = 34;
 /// Shared control tables. Hosts with older stores supply their own pre-component history.
 pub const CORE: Component<'static> = Component {
     name: "core",
-    schema: include_str!("core.sql"),
+    schema: concat!(
+        include_str!("core.sql"),
+        "\n",
+        include_str!("sql/0040_calendar_renewals.sqlite.sql")
+    ),
     indexes: include_str!("core_indexes.sql"),
     concurrent_indexes: include_str!("core_concurrent_indexes.sql"),
     migrations: &[
@@ -47,6 +51,13 @@ pub const CORE: Component<'static> = Component {
             name: "location_work_expiry",
             sqlite: include_str!("sql/0039_location_work_expiry.sqlite.sql"),
             postgres: include_str!("sql/0039_location_work_expiry.postgres.sql"),
+            step: None,
+            rebuilds_views: false,
+        },
+        Migration {
+            name: "calendar_renewals",
+            sqlite: include_str!("sql/0040_calendar_renewals.sqlite.sql"),
+            postgres: include_str!("sql/0040_calendar_renewals.postgres.sql"),
             step: None,
             rebuilds_views: false,
         },

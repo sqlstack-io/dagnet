@@ -18,6 +18,7 @@ pub async fn poll_sensor(
     session_id: Uuid,
 ) -> Result<Option<Value>, ControlError> {
     let report = SensorHeartbeat {
+        calendar_renewal: false,
         target: target.into(),
         session_id,
         event_id: Uuid::now_v7(),

@@ -14,6 +14,8 @@ mod republish_load;
 mod runs;
 #[path = "test_asset_groups.rs"]
 mod test_asset_groups;
+#[path = "test_calendars.rs"]
+mod test_calendars;
 #[path = "test_declaration_sources.rs"]
 mod test_declaration_sources;
 #[path = "test_definition_changes.rs"]

@@ -249,3 +249,96 @@ pub(crate) async fn ends(
         .await
         .expect("end the run");
 }
+pub(crate) async fn serve_calendar(store: &ControlStore, snapshot_id: uuid::Uuid, graph: &Value) {
+    use dagnet_server::{
+        declarations::main::publish_calendars::publish_calendars, platform::models::SnapshotRecord,
+    };
+    use dagnet_store::store::models::Parameter;
+    use dagnet_store::store::{
+        main::{begin::begin, commit::commit, query::query, read_records::read_records},
+        models::TransactionMode,
+    };
+    let mut versions:Vec<SnapshotRecord>=read_records(store,"SELECT snapshot_id,location_id,target,generation,manifest_digest,published_at FROM dgn_snapshots WHERE snapshot_id=$1",vec![Parameter::Id(snapshot_id)]).await.expect("published version");
+    let snapshot = versions.pop().expect("snapshot");
+    let tx = begin(store, TransactionMode::Write).await.expect("serve");
+    let (tx, _) = query(
+        tx,
+        "UPDATE dgn_current_snapshots SET snapshot_id=$1",
+        vec![Parameter::Id(snapshot_id)],
+    )
+    .await
+    .expect("serving version");
+    let schedules = serde_json::from_value(graph["Ok"]["schedules"].clone()).expect("schedules");
+    let renewals =
+        serde_json::from_value(graph["Ok"]["calendar_renewals"].clone()).expect("renewals");
+    let (tx, dropped) = publish_calendars(tx, &snapshot, (schedules, renewals))
+        .await
+        .expect("activate");
+    assert!(dropped.is_empty());
+    commit(tx).await.expect("commit activation");
+}
+pub(crate) fn calendar_graph(schedule: Value, renewals: Value) -> Value {
+    json!({"Ok":{
+        "nodes":[{"id":"asset:orders","kind":"asset"}],
+        "jobs":{"orders":{"description":"Orders","selection":["asset:orders"]}},
+        "schedules":{"delivery":{"description":"Delivery dates","job_key":"orders",
+            "schedule":schedule}},
+        "calendar_renewals":renewals
+    }})
+}
+pub(crate) async fn switch_calendar(
+    store: &ControlStore,
+    setup: &Published,
+    (start, second_date, first): (chrono::DateTime<Utc>, chrono::DateTime<Utc>, Value),
+) -> Value {
+    use dagnet_store::store::{
+        main::read_records::read_records, testing::with_database_clock as at,
+    };
+    let date = |seconds| start + Duration::seconds(seconds);
+    let second = calendar_graph(
+        json!({"kind":"calendar","times":[second_date],"refresh_at":date(1000)}),
+        json!({"delivery":{"callback":"orders.delivery","evaluated_through":date(1100),"horizon_seconds":3600}}),
+    );
+    let generation = at(start, setup.publish_graph(&first)).await;
+    let rows: Vec<Value> = read_records(
+        store,
+        "SELECT snapshot_id FROM dgn_current_snapshots",
+        vec![],
+    )
+    .await
+    .expect("version");
+    let id = serde_json::from_value(rows[0]["snapshot_id"].clone()).expect("first id");
+    assert_eq!(at(date(100), setup.publish_graph(&second)).await, json!(2));
+    at(date(200), serve_calendar(store, id, &first)).await;
+    at(date(201), serve_calendar(store, id, &first)).await;
+    generation
+}
+pub(crate) async fn catch_up(
+    store: &ControlStore,
+) -> (Option<chrono::DateTime<Utc>>, Option<chrono::DateTime<Utc>>) {
+    use dagnet_server::scheduler::models::{AssetScheduler, SchedulerState};
+    use dagnet_store::store::main::read_records::read_records;
+    use uuid::Uuid;
+    let (state, cycle) = SchedulerState::scheduler_cycle::<AssetScheduler>(
+        store,
+        SchedulerState::new(Uuid::now_v7()),
+    )
+    .await
+    .expect("catch up");
+    assert_eq!(cycle.ticks, 1);
+    let rows: Vec<Value> = read_records(
+        store,
+        "SELECT last_tick_for,next_due_at FROM dgn_trigger_state",
+        vec![],
+    )
+    .await
+    .expect("cursor");
+    let time = |key: &str| {
+        serde_json::from_value::<Option<chrono::DateTime<Utc>>>(rows[0][key].clone()).expect("time")
+    };
+    let (_, repeat) = SchedulerState::scheduler_cycle::<AssetScheduler>(store, state)
+        .await
+        .expect("repeat");
+    assert_eq!(repeat.ticks, 0);
+    (time("last_tick_for"), time("next_due_at"))
+}
