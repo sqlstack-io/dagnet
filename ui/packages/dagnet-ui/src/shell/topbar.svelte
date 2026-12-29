@@ -32,7 +32,7 @@
 		narrowMark?: Snippet;
 		children?: Snippet;
 	};
-	let { product, title, subject, where = null, indicator = null, deployed = null, whereExtra, dropped = null, narrowMark, children }: Props = $props();
+	let { product, title, subject, where, indicator, deployed, whereExtra, dropped, narrowMark, children }: Props = $props();
 	const narrow = $derived(navDrawer.narrow);
 </script>
 
@@ -53,11 +53,7 @@
 		{#if indicator}
 			<span class="text-muted-foreground flex items-center gap-[7px] text-[12px]" data-testid="server-indicator" title={indicator.title}>
 				<!-- A fixed slot, so a change of label doesn't shift the bar. -->
-				{#if narrow}
-					<a class="connection narrow" href={indicator.href} aria-label={indicator.label}><span class="h-[7px] w-[7px] rounded-full" style:background={indicator.tone}></span></a>
-				{:else}
-					<a class="connection" href={indicator.href}><span class="h-[7px] w-[7px] rounded-full" style:background={indicator.tone}></span>{indicator.label}</a>
-				{/if}
+				<a class="connection" class:narrow href={indicator.href} aria-label={narrow ? indicator.label : undefined}><span class="h-[7px] w-[7px] rounded-full" style:background={indicator.tone}></span>{narrow ? '' : indicator.label}</a>
 				<!-- Beside the sidebar below 1024px the version would push a page's actions off the bar; its title still says. -->
 				{#if deployed && !narrow}
 					<span class="text-[var(--sb-text-faint)] max-lg:hidden">·</span>

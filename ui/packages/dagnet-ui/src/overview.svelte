@@ -84,20 +84,20 @@
 
 {#snippet handledRows()}
 	<div class="handled-rows">
-	{#each handled as { item, view } (view.key)}
+	{#each handled as row (row.view.key)}
 		<div class="issue muted">
 			<span class="issue-icon info"><BellOffIcon size={13} /></span>
 			<div class="issue-copy">
-				<a class="issue-title" href={to(view.href)}>{view.title}</a>
-				<p class="issue-detail">{acknowledgedLine(item)}</p>
+				<a class="issue-title" href={to(row.view.href)}>{row.view.title}</a>
+				<p class="issue-detail">{acknowledgedLine(row.item)}</p>
 			</div>
-			<small>{view.since}</small>
+			<small>{row.view.since}</small>
 			<span class="issue-ack">
-				{#if canAck(item)}
-					<Button variant="ghost" size="sm" disabled={acknowledging === view.key} onclick={() => onacknowledge(item, view.key, false)} data-testid="attention-undo">Undo</Button>
+				{#if canAck(row.item)}
+					<Button variant="ghost" size="sm" disabled={acknowledging === row.view.key} onclick={() => onacknowledge(row.item, row.view.key, false)} data-testid="attention-undo">Undo</Button>
 				{/if}
 			</span>
-			<span class="issue-actions"><a href={to(view.href)}>{view.action} →</a></span>
+			<span class="issue-actions"><a href={to(row.view.href)}>{row.view.action} →</a></span>
 		</div>
 	{/each}
 	</div>
@@ -134,42 +134,40 @@
 						{@render facts?.()}
 						{#if latestHref}<a href={to(latestHref)}>View latest run →</a>{/if}
 					</div>
-					{#if issues.length}
-						<div class="issues">
-							{#each issues as { item, view } (view.key)}
-								{@const Glyph = attentionIcon[view.tone]}
-								<div class="issue">
-									<span class="issue-icon {view.tone}"><Glyph size={14} /></span>
-									<div class="issue-copy">
-										<a class="issue-title" href={to(view.href)}>{view.title}</a>
-										<p class="issue-detail">{view.detail}</p>
-										{#if lapsedOf(item)}
-											{@const lapsed = lapsedOf(item)!}
-											<p class="lapsed" data-testid="attention-lapsed">Back on the list: {lapsed.reason} (acknowledged by {lapsed.by} {formatAgo(lapsed.at, now)}).</p>
-										{/if}
-										{#if view.consequences.length}
-											<ul class="consequences" aria-label="Caused by this">
-												{#each view.consequences as c, i (i)}<li><a href={to(c.href)}>{c.text}</a></li>{/each}
-											</ul>
-										{/if}
-									</div>
-									<small>{view.since}</small>
-									<span class="issue-ack">
-										{#if canAck(item)}
-											<!-- Short text, always visible, stronger while the row is hovered; the tooltip says what it does. -->
-											<Button variant="ghost" size="sm" class="ack" title={ackHelp(item)} aria-label="Acknowledge" disabled={acknowledging === view.key} onclick={() => onacknowledge(item, view.key, true)} data-testid="attention-ack">
-												<BellOffIcon />Ack
-											</Button>
-										{/if}
-									</span>
-									<span class="issue-actions">
-										{@render actions?.(item, view)}
-										<a href={to(view.href)}>{view.action} →</a>
-									</span>
+					<div class="issues">
+						{#each issues as row (row.view.key)}
+							{@const Glyph = attentionIcon[row.view.tone]}
+							<div class="issue">
+								<span class="issue-icon {row.view.tone}"><Glyph size={14} /></span>
+								<div class="issue-copy">
+									<a class="issue-title" href={to(row.view.href)}>{row.view.title}</a>
+									<p class="issue-detail">{row.view.detail}</p>
+									{#if lapsedOf(row.item)}
+										{@const lapsed = lapsedOf(row.item)!}
+										<p class="lapsed" data-testid="attention-lapsed">Back on the list: {lapsed.reason} (acknowledged by {lapsed.by} {formatAgo(lapsed.at, now)}).</p>
+									{/if}
+									{#if row.view.consequences.length}
+										<ul class="consequences" aria-label="Caused by this">
+											{#each row.view.consequences as c, i (i)}<li><a href={to(c.href)}>{c.text}</a></li>{/each}
+										</ul>
+									{/if}
 								</div>
-							{/each}
-						</div>
-					{/if}
+								<small>{row.view.since}</small>
+								<span class="issue-ack">
+									{#if canAck(row.item)}
+										<!-- Short text, always visible, stronger while the row is hovered; the tooltip says what it does. -->
+										<Button variant="ghost" size="sm" class="ack" title={ackHelp(row.item)} aria-label="Acknowledge" disabled={acknowledging === row.view.key} onclick={() => onacknowledge(row.item, row.view.key, true)} data-testid="attention-ack">
+											<BellOffIcon />Ack
+										</Button>
+									{/if}
+								</span>
+								<span class="issue-actions">
+									{@render actions?.(row.item, row.view)}
+									<a href={to(row.view.href)}>{row.view.action} →</a>
+								</span>
+							</div>
+						{/each}
+					</div>
 					{#if handled.length}
 						<div class="handled">
 							<DisclosureButton open={showHandled} onclick={() => (showHandled = !showHandled)} class="h-[34px] pr-3.5 pl-[17px] text-[12px]">Acknowledged ({handled.length})</DisclosureButton>
