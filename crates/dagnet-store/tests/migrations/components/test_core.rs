@@ -10,7 +10,7 @@ use dagnet_store::migrations::testing::component_digest;
 use dagnet_store::store::main::{begin::begin, commit::commit, query::query};
 use dagnet_store::store::models::TransactionMode;
 
-const CHECKSUM: &str = "491cfd993f736fb4ae10552b4dbdb79bc3c065ce691e916c2e71dddc5a8e22f3";
+const CHECKSUM: &str = "a41800452f001f87ad533dda43db4ccda7406c13c7ca9d02c74fb82e62bd5064";
 
 #[test]
 fn given_a_run_before_component_migrations_when_upgraded_then_its_request_survives() {

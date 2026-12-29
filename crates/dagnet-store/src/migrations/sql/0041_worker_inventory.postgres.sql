@@ -11,6 +11,7 @@ CREATE TABLE {prefix}sandbox_worker_sessions (
         OR (principal_id IS NOT NULL AND location_id IS NOT NULL AND target IS NOT NULL))
 );
 CREATE INDEX {prefix}sandbox_worker_scope ON {prefix}sandbox_worker_sessions(location_id, target, expires_at);
+CREATE INDEX {prefix}sandbox_worker_principal ON {prefix}sandbox_worker_sessions(principal_id);
 CREATE TABLE {prefix}sandbox_worker_units (
     session_id {uuid} NOT NULL REFERENCES {prefix}sandbox_worker_sessions(session_id) ON DELETE CASCADE,
     unit_id TEXT NOT NULL,
