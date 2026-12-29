@@ -13,7 +13,8 @@ pub async fn capacity(
 ) -> Result<(ControlTransaction, Vec<Reading>), ControlError> {
     let now = transaction.now;
     query_records(transaction,
-        "SELECT s.host_id,s.enforcement,s.last_seen_at,u.unit_id,u.kind,u.capacity_microunits,\
+        "SELECT s.host_id,CASE WHEN s.principal_id IS NULL AND u.kind<>'cpu' THEN 'admission' ELSE s.enforcement END AS enforcement,\
+         s.last_seen_at,u.unit_id,u.kind,u.capacity_microunits,\
          u.divisible,u.memory_bytes,u.live_free_bytes,u.attributes \
          FROM {prefix}sandbox_worker_sessions s JOIN {prefix}sandbox_worker_units u USING (session_id) \
          WHERE s.expires_at>$1 AND (s.location_id IS NULL OR (s.location_id=$2 AND s.target=$3)) \

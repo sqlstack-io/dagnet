@@ -43,13 +43,14 @@
 					<p class="muted">No workers reporting capacity for this target.</p>
 				{:else}
 					{#each hosts as [host, units] (host)}
-						<p class="host">Host <code>{host}</code> · Enforcement: {units[0].enforcement === 'admission' ? 'admission checks only' : units[0].enforcement} · Last seen {formatStamp(units[0].last_seen_at)}</p>
+						<p class="host">Host <code>{host}</code> · Last seen {formatStamp(units[0].last_seen_at)}</p>
 						<dl>
 							{#each units as unit (unit.unit_id)}
 								<div>
 									<dt>{unit.kind.toUpperCase()}{unit.unit_id === unit.kind ? '' : ` · ${unit.unit_id}`}</dt>
 									<dd>{unit.total_capacity} {unit.kind === 'cpu' ? 'core' : 'unit'}{unit.total_capacity === 1 ? '' : 's'} · {unit.divisible ? 'Shareable' : 'Whole units only'}</dd>
 									{#if unit.memory_bytes}<dd class="muted">{formatBytes(unit.memory_bytes)} memory{unit.live_free_bytes == null ? '' : ` · ${formatBytes(unit.live_free_bytes)} free`}</dd>{/if}
+									<dd class="muted">{unit.enforcement === 'watchdog' ? 'Memory watchdog checks usage about once a second, after allocation.' : unit.enforcement === 'hard' ? 'The operating system enforces the limit.' : 'Admission checks only'}</dd>
 									{#each Object.entries(unit.attributes) as [key, value]}<dd class="muted">{key}: {value}</dd>{/each}
 								</div>
 							{/each}

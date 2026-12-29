@@ -29,9 +29,14 @@ pub async fn advertise(
                  WHERE l.session_id={prefix}sandbox_worker_sessions.session_id)",
                 vec![Parameter::Id(host), Parameter::Time(now)]).await?;
             "INSERT INTO {prefix}sandbox_worker_sessions (host_id,session_id,last_seen_at,expires_at,enforcement) \
-             VALUES ($1,$2,$3,$4,'admission') ON CONFLICT (host_id) DO NOTHING RETURNING session_id"
+             VALUES ($1,$2,$3,$4,$5) ON CONFLICT (host_id) DO NOTHING RETURNING session_id"
         };
-        let (mut tx, rows) = query(tx, sql, vec![Parameter::Id(host), Parameter::Id(id), Parameter::Time(now), Parameter::Time(expires)]).await?;
+        let mut parameters = vec![Parameter::Id(host), Parameter::Id(id), Parameter::Time(now), Parameter::Time(expires)];
+        if session.is_none() {
+            let guaranteed = if cfg!(windows) { "hard" } else { "watchdog" };
+            parameters.push(Parameter::Text(guaranteed.into()));
+        }
+        let (mut tx, rows) = query(tx, sql, parameters).await?;
         if rows.is_empty() {
             return Err(ControlError::Invalid(if session.is_some() {
                 format!("sandbox worker session for host {host} expired or was replaced")

@@ -11,6 +11,7 @@ import type { DetailsProvenance } from '@sqlstack/dagnet-ui/run-drawers/details-
 import type { LogEvent } from '@sqlstack/dagnet-ui/run-pane/log';
 import type { components } from '@sqlstack/dagnet-ui/schema';
 import type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
+import { formatBytes, plural } from '@sqlstack/ui-kit/counts';
 import type { GroupRootFailure, Run, RunEdge, RunEventPhase, RunNode, RunOutputLine } from '@sqlstack/dagnet-ui/runs';
 import { person } from '$lib/person.svelte';
 import { place } from '$lib/place.svelte';
@@ -22,6 +23,7 @@ type Scope = { locationId: string };
 /** One of a run's events, as the page's log reads it. */
 export type DagEvent = LogEvent & {
 	message: string | null;
+	lease?: string;
 	outcome: string | null;
 	producer: string | null;
 	/** A preparation step the worker reported, such as fetching the snapshot, with how long it took once finished. */
@@ -166,7 +168,14 @@ async function readOn(scope: Scope, id: string, ended: boolean, h: Held): Promis
 		for (const e of page.events) {
 			if (e.storage_id <= h.eventsAfter) continue;
 			const phase = e.step ? { phase: e.step, durationMs: e.duration_ms ?? null, count: null, name: null, detail: null } : null;
-			h.events.push({ id: e.event_id, runId: id, type: STEP_EVENTS[e.event_type] ?? e.event_type, occurredAt: e.occurred_at, nodeKey: e.node_key ?? null, message: e.message ?? null, outcome: e.outcome ?? null, producer: e.producer ?? null, phase });
+			const message = e.reason === 'memory_limit_exceeded' && e.used_bytes && e.leased_bytes
+				? `Memory limit reached. Used ${formatBytes(e.used_bytes)}; allowed ${formatBytes(e.leased_bytes)}.`
+				: e.message ?? null;
+			const lease = e.lease_id && e.unit_id === 'cpu' ? [
+				e.amount_microunits && plural(e.amount_microunits / 1_000_000, 'CPU'),
+				e.memory_bytes && `${formatBytes(e.memory_bytes)} memory`
+			].filter(Boolean).join(', ') : undefined;
+			h.events.push({ id: e.event_id, runId: id, type: STEP_EVENTS[e.event_type] ?? e.event_type, occurredAt: e.occurred_at, nodeKey: e.node_key ?? null, message, lease, outcome: e.outcome ?? null, producer: e.producer ?? null, phase });
 			h.eventsAfter = Math.max(h.eventsAfter, e.storage_id);
 		}
 		more = page.events.length >= EVENTS_LIMIT && h.eventsAfter > eventsBefore;

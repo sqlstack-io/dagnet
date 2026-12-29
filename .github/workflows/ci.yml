@@ -146,11 +146,13 @@ jobs:
         run: |
           psql "$PGURL/postgres" -c 'CREATE DATABASE retry_inputs'
           psql "$PGURL/postgres" -c 'CREATE DATABASE inventory'
+          psql "$PGURL/postgres" -c 'CREATE DATABASE placement'
           uv run --isolated --no-project --python 3.12 --with dist/test/dagnet-*.whl --with 'psycopg[binary]' python -I -c '
           import os, runpy
           main = runpy.run_path("crates/dagnet-cli/tests/dispatch/readiness.py")["main"]
           main("concurrent_writer", postgres=os.environ["PGURL"] + "/retry_inputs")
-          main("inventory", postgres=os.environ["PGURL"] + "/inventory")'
+          main("inventory", postgres=os.environ["PGURL"] + "/inventory")
+          main("placement", postgres=os.environ["PGURL"] + "/placement")'
       - name: Run a scheduled job with the packaged server and location
         env:
           DAGNET_SOURCE: wheels
