@@ -7,7 +7,7 @@ from pathlib import Path
 
 import psutil
 
-from dagnet.resources.constants import DRIVER_NOT_LOADED, UNLIMITED
+from dagnet.resources.constants import DRIVER_NOT_LOADED, GPU_PREFIX, UNLIMITED
 from dagnet.resources.models import ResourceUnit
 
 
@@ -69,15 +69,29 @@ def nvidia() -> list[ResourceUnit]:
         return []
     result.check_returncode()
     mask: str | None = os.environ.get("CUDA_VISIBLE_DEVICES")
-    allowed: set[str] | None = (
-        None if mask is None else {item.strip() for item in mask.split(",")}
+    rows: list[list[str]] = list(
+        csv.reader(result.stdout.splitlines(), skipinitialspace=True)
     )
+    if mask is not None:
+        visible: list[list[str]] = []
+        for token in mask.split(","):
+            value: str = token.strip()
+            matches: list[list[str]] = [
+                row
+                for row in rows
+                if row[0] == value
+                or (
+                    value.startswith(GPU_PREFIX)
+                    and len(value) > len(GPU_PREFIX)
+                    and row[1].startswith(value)
+                )
+            ]
+            if len(matches) != 1 or matches[0] in visible:
+                break
+            visible.append(matches[0])
+        rows = visible
     units: list[ResourceUnit] = []
-    for index, device, model, total, free in csv.reader(
-        result.stdout.splitlines(), skipinitialspace=True
-    ):
-        if allowed is not None and index not in allowed and device not in allowed:
-            continue
+    for _, device, model, total, free in rows:
         units.append(
             ResourceUnit(
                 unit_id=device,
