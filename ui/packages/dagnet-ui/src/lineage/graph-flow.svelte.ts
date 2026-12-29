@@ -187,6 +187,20 @@ export class GraphFlow {
 		this.#anchor = before ? { id: to, before, view: this.viewport } : null;
 	}
 
+	#showAnchor(nodes: readonly Node[], id: string, at: { x: number; y: number }, kept: Viewport) {
+		const pane = this.pane?.();
+		if (!pane) return kept;
+		const view = viewShowing(nodes, id, kept, pane) ?? kept;
+		// Closing a nested folder leaves its card under the pointer. If the next close target
+		// is clipped above it, bring the enclosing header down just enough to show both.
+		const card = nodes.find((n) => n.id === id);
+		if (card?.type !== 'folder' || !card.parentId || !nodes.some((n) => n.id === card.parentId && n.type === 'folderBox')) return view;
+		const top = (at.y - card.position.y) * view.zoom + view.y;
+		const height = card.measured?.height ?? card.height;
+		if (top < 0 && height && (card.position.y + height) * view.zoom <= pane.height) return { ...view, y: view.y - top };
+		return view;
+	}
+
 	/** Fits the view after the next layout, instead of keeping a clicked card where it was. */
 	refit() {
 		this.#refit = true;
@@ -305,8 +319,7 @@ export class GraphFlow {
 		const own = after ? null : (this.#options.place?.(to) ?? null);
 		if (held && after) {
 			const kept = anchoredViewport(held.view, held.before, after);
-			const pane = this.pane?.();
-			view1 = (pane && viewShowing(to, held.id, kept, pane)) ?? kept;
+			view1 = this.#showAnchor(to, held.id, after, kept);
 		} else if (own) {
 			this.#refit = false;
 			view1 = own;
@@ -378,8 +391,7 @@ export class GraphFlow {
 		const after = held && absolutePosition(this.nodes, held.id);
 		if (held && after) {
 			const kept = anchoredViewport(held.view, held.before, after);
-			const pane = this.pane?.();
-			this.setViewport((pane && viewShowing(this.nodes, held.id, kept, pane)) ?? kept);
+			this.setViewport(this.#showAnchor(this.nodes, held.id, after, kept));
 			return true;
 		}
 		const own = this.#options.place?.(this.nodes);
@@ -404,8 +416,7 @@ export class GraphFlow {
 				if (held && after && this.setViewport && this.fitted) {
 					// The clicked card or box stays where it was, then comes whole into view: an opened folder can grow past the pane.
 					const kept = anchoredViewport(held.view, held.before, after);
-					const pane = this.pane?.();
-					this.setViewport((pane && viewShowing(this.nodes, held.id, kept, pane)) ?? kept);
+					this.setViewport(this.#showAnchor(this.nodes, held.id, after, kept));
 					return;
 				}
 				const own = this.fitted && this.setViewport ? this.#options.place?.(this.nodes) : null;
