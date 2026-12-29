@@ -71,6 +71,7 @@ def _selection(
         no_audits=False,
         target=args.target,
         targets=set(args.config["targets"]),
+        resource_profiles=args.config.get("resource_profiles"),
     )
     return [f"asset:{key}" for key in selected.order] + [
         f"check:{key}" for key in selected.check_order

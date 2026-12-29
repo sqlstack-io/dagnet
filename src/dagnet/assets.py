@@ -2,5 +2,6 @@
 
 from dagnet.engine.classes.asset_context import AssetContext as AssetContext
 from dagnet.python_nodes.main.apply_asset import apply_asset as asset
+from dagnet.resources.models import Resources as Resources
 
-__all__ = ("AssetContext", "asset")
+__all__ = ("AssetContext", "Resources", "asset")

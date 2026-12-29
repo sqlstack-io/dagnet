@@ -21,7 +21,7 @@
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { plural } from '@sqlstack/ui-kit/counts';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
-	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+	import { WINDOW_ABOVE, type TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { appPath, PRODUCT, to } from '$lib/app';
 	import { useCatalog } from '$lib/catalog';
@@ -122,6 +122,7 @@
 		{ id: 'kind', label: 'Kind', width: '30%' },
 		{ id: 'built', label: 'Last built', width: '150px' }
 	];
+	let expanded = $state.raw<{ keys: string[]; count: number } | null>(null);
 	const byKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
 	const starters = $derived([
 		{ label: 'Run a job', about: jobs.data ? `One of ${plural(jobs.data.length, 'job')}, whole or narrowed.` : 'A job, whole or narrowed.', command: 'dgn build --select job:', open: true, icon: WorkflowIcon },
@@ -156,7 +157,7 @@
 			Runs <a class="link mono" href={to(`/jobs/${encodeURIComponent(plan.job)}`)}>{plan.job}</a>{plan.generation !== null ? ` on generation ${plan.generation} of snapshot ${place.snapshot?.name ?? 'default'}` : ''}: {plural(plan.selection.length, 'node')}.
 			{#if plan.joins}Joins run <a class="link mono" href={to(`/runs/${plan.joins}`)}>{shortRunId(plan.joins)}</a>, already waiting on the same snapshot, instead of queuing its own.{/if}
 		</p>
-		{@render nodeTable(plan.selection)}
+		{@render nodeTable(plan.selection, plan.resources)}
 	{/snippet}
 	{#snippet nodes()}{@render nodeTable(core.picked)}{/snippet}
 	{#snippet run(button)}
@@ -164,20 +165,35 @@
 	{/snippet}
 </PlanView>
 
-{#snippet nodeTable(keys: string[])}
-	<DataTable class="static compact" embedded columns={nodeColumns} rows={keys} key={(key) => key} rowHeight={32} empty="No nodes selected.">
+{#snippet nodeTable(keys: string[], resources: DagPlan['resources'] = {})}
+	<!-- Requests wrap to different heights. Grow these tables in batches so paging never skips a row. -->
+	{@const sized = Object.keys(resources).length > 0}
+	{@const count = expanded?.keys === keys ? expanded.count : WINDOW_ABOVE}
+	<DataTable class="static compact" embedded columns={nodeColumns} rows={sized ? keys.slice(0, count) : keys} key={(key) => key} rowHeight={32} windowAbove={sized ? keys.length : WINDOW_ABOVE} empty="No nodes selected.">
 		{#snippet row(key)}
 			{@const node = byKey.get(key)}
 			<tr>
-				<td><a href={to(`/catalog/${encodeURIComponent(key)}`)} class="mono">{key.slice(key.indexOf(':') + 1)}</a></td>
+				<td><a href={to(`/catalog/${encodeURIComponent(key)}`)} class="mono">{key.slice(key.indexOf(':') + 1)}</a>
+					{#if resources[key]}
+						<div class="request">{resources[key]}</div>
+					{/if}
+				</td>
 				<td class="faint">{node?.kindLine ?? key.slice(0, key.indexOf(':'))}</td>
 				<td class="faint">{node?.statusAt ? `built ${formatAgo(node.statusAt, now.value)}` : ''}</td>
 			</tr>
 		{/snippet}
 	</DataTable>
+	{#if sized && keys.length > count}
+		<Button variant="outline" size="sm" onclick={() => (expanded = { keys, count: count + WINDOW_ABOVE })}>Show more · {plural(keys.length - count, 'node')} not shown</Button>
+	{/if}
 {/snippet}
 
 <style>
+	.request {
+		font-size: 12px;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
 	.facts {
 		margin: 0 0 10px;
 		color: var(--muted-foreground);

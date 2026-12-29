@@ -25,6 +25,7 @@ from dagnet.python_nodes.models import (
     SourceColumnEntry,
 )
 from dagnet.python_nodes.types import ColumnLineageRefSpec, PythonNodeColumnSpec
+from dagnet.resources.models import Resources
 
 
 def apply_asset(  # noqa: PLR0913
@@ -49,12 +50,17 @@ def apply_asset(  # noqa: PLR0913
     cancel_grace: str | None = None,
     retention: str = "keep",
     cache: bool = False,
+    resources: Resources | str | None = None,
     _column_class: type[SourceColumnEntry] = SourceColumnEntry,
 ) -> Callable[..., object] | Callable[[Callable[..., object]], Callable[..., object]]:
     """Apply Dagnet asset metadata to a Python function."""
 
     if not isinstance(cache, bool):
         raise PythonNodeDiscoveryError("cache must be a boolean")
+    if resources is not None and not isinstance(resources, (Resources, str)):
+        raise PythonNodeDiscoveryError(
+            "resources must be a Resources request or profile name"
+        )
     grace_seconds: int | None = cancel_grace_seconds(cancel_grace=cancel_grace)
     discovered_by: str | None = _discover_name(for_each)
     declared: tuple[str, ...] = _declared_targets(
@@ -82,6 +88,7 @@ def apply_asset(  # noqa: PLR0913
             cancel_grace_seconds=grace_seconds,
             retention=retention,
             cache=cache,
+            resources=resources,
         )
         return attach_definition(
             function=inner,

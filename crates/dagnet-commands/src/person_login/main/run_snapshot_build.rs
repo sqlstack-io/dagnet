@@ -113,10 +113,11 @@ fn planned(
         format!("Job {job} on snapshot {snapshot}{generation} would build:\n"),
     )];
     for node in answer["selection"].as_array().into_iter().flatten() {
-        lines.push((
-            Stream::Stdout,
-            format!("{}\n", node.as_str().unwrap_or_default()),
-        ));
+        let key = node.as_str().unwrap_or_default();
+        let request = answer["resources"]
+            .get(key)
+            .map_or_else(String::new, |value| format!("  {value}"));
+        lines.push((Stream::Stdout, format!("{key}{request}\n")));
     }
     if let Some(joins) = answer["joins"].as_str() {
         lines.push((

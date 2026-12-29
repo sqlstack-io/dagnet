@@ -12,7 +12,9 @@ use crate::api::models::DefaultRole;
 use crate::declarations::models::JobDefinition;
 use crate::runs::models::SkippedVersion;
 use crate::runs::types::NewerStart;
-use crate::scheduler::_helpers::asset::manual::{asset_nodes, job_nodes, narrow};
+use crate::scheduler::_helpers::asset::manual::{
+    asset_nodes, job_nodes, narrow, selected_resources,
+};
 use crate::scheduler::constants::{JOINED_JOB_AUDIT_TAG, PRINCIPAL_ACTOR};
 use crate::scheduler::models::{AssetJobRunRequest, AssetRun, JobRunResponse, NamedPublication};
 use dagnet_auth::access::main::decisions::decide_grant::decide_grant;
@@ -194,6 +196,15 @@ async fn refit(
             Err((
                 "access_denied",
                 "holds nodes the requester can't run".into(),
+            )),
+        ));
+    }
+    if !selected_resources(nodes, &selection).is_empty() {
+        return Ok((
+            transaction,
+            Err((
+                "resources_unsupported",
+                "requires resource placement".into(),
             )),
         ));
     }

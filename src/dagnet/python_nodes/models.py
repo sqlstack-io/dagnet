@@ -7,10 +7,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from dagnet._native import retry_policy_exceptions
-from dagnet.python_nodes.types import (
-    NodeSetKind,
-    PythonCheckSeverity,
-)
+from dagnet.python_nodes.types import AssetResources, NodeSetKind, PythonCheckSeverity
 
 
 @dataclass(frozen=True)
@@ -155,6 +152,7 @@ class AssetDefinition:
     cancel_grace_seconds: int | None = None
     retention: str = "keep"
     cache: bool = False
+    resources: AssetResources | None = None
 
 
 @dataclass(frozen=True)

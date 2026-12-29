@@ -50,6 +50,9 @@ async fn queue(
     }
     let (transaction, (context, job)) =
         authorized_job(transaction, (&context, principal), (request, default_role)).await?;
+    if let Some(key) = job.resources.keys().next() {
+        return Err(ControlError::ResourcesUnsupported(key.clone()));
+    }
     let (transaction, twin) = waiting_twin(transaction, request).await?;
     if let Some(run_id) = twin {
         return join_waiting(transaction, &context, (request, run_id)).await;
