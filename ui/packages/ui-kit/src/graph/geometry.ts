@@ -17,7 +17,7 @@ export const FOLDER_STATUS_ROOM = CARD_WIDTH - 2 * CARD_BORDER - FOLDER_STATUS_I
 
 /** A box's padding around its cards, and its header. */
 export const BOX_PAD = 14;
-export const BOX_HEADER = 30;
+export const BOX_HEADER = 54;
 /** Between cards, and around the graph. */
 export const CARD_GAP = 24;
 export const MARGIN = 24;
