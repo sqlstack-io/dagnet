@@ -27,6 +27,10 @@ pub fn standalone_read_routes() -> Router<ControlStore> {
             get(crate::api::_helpers::transport::asset_reads::named_selection),
         )
         .route(
+            "/api/control/locations/{location_id}/targets/{target}/publication-groups",
+            get(crate::api::_helpers::transport::asset_reads::publication_groups),
+        )
+        .route(
             "/api/control/locations/{location_id}/targets/{target}/publication-history",
             get(crate::api::_helpers::transport::asset_reads::publication_history),
         )

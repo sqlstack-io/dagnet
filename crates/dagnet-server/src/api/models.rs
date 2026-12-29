@@ -913,6 +913,7 @@ pub(crate) struct PublicationApproval {
         crate::api::_helpers::transport::asset_reads::roles,
         crate::api::_helpers::transport::asset_reads::providers,
         crate::api::_helpers::transport::asset_reads::node_code,
+        crate::api::_helpers::transport::asset_reads::publication_groups,
         crate::api::_helpers::transport::asset_reads::publication_history,
         crate::api::_helpers::transport::asset_reads::snapshots,
         crate::api::_helpers::transport::asset_reads::snapshot_names,

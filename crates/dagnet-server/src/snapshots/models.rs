@@ -36,10 +36,30 @@ pub(crate) struct SnapshotAttempt {
     pub last_error: Option<String>,
 }
 
+/// Filtered history is ordered by target generation, even when folder and checkout versions overlap.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PublicationQuery {
+    pub limit: Option<u32>,
+    pub name: Option<String>,
+    pub before_generation: Option<i64>,
+}
+
+/// The newest three retained versions of a snapshot and the version serving the target, if any.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub struct PublicationGroup {
+    pub name: String,
+    pub retained: i64,
+    pub serving_generation: Option<i64>,
+    pub recent: Vec<PublicationSummary>,
+}
+
 /// A checkout version within its name, or a folder snapshot's generation.
 #[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct PublicationSummary {
     pub snapshot_id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_generation: Option<i64>,
     pub generation: i64,
     pub snapshot_name: Option<String>,
     pub upload_bytes: Option<i64>,
