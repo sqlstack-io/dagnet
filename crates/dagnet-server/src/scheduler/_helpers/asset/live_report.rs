@@ -25,8 +25,9 @@ const LONGEST_STEP_MS: u64 = 86_400_000;
 pub(crate) enum Told {
     StepStarted(String),
     Step(String, u64),
+    Requested(String),
     Started(String),
-    Finished(String, RunOutcome),
+    Finished(String, RunOutcome, Option<(i64, i64)>),
 }
 
 impl ToldSoFar {
@@ -38,10 +39,13 @@ impl ToldSoFar {
             Told::Step(step, _) => {
                 self.steps_done.insert(step.clone());
             }
+            Told::Requested(key) => {
+                self.requested.insert(key.clone());
+            }
             Told::Started(key) => {
                 self.started.insert(key.clone());
             }
-            Told::Finished(key, status) => {
+            Told::Finished(key, status, _) => {
                 self.finished.insert(key.clone(), *status);
             }
         }
@@ -50,7 +54,7 @@ impl ToldSoFar {
 
 /// The longest line the report may hold for `selection`: its longest key, escaped, and the rest of a finish line.
 pub(super) fn longest_line(selection: &std::collections::BTreeSet<String>) -> usize {
-    selection.iter().map(String::len).max().unwrap_or(0) * 6 + 64
+    selection.iter().map(String::len).max().unwrap_or(0) * 6 + 128
 }
 
 /// A finished node's status as a line words it: success, warn, failed or skipped.
@@ -98,6 +102,16 @@ pub(super) fn told_line(
     };
     let told = if only(&["started"]) {
         Told::Started(key("started")?)
+    } else if only(&["requested"]) {
+        let key = key("requested")?;
+        if !key.starts_with("asset:")
+            || seen.requested.contains(&key)
+            || seen.started.contains(&key)
+            || seen.finished.contains_key(&key)
+        {
+            return Err("Invalid worker placement request");
+        }
+        Told::Requested(key)
     } else if only(&["step_started"]) {
         Told::StepStarted(step("step_started")?)
     } else if only(&["step", "ms"]) {
@@ -108,7 +122,20 @@ pub(super) fn told_line(
             .ok_or("Invalid worker report step duration")?;
         Told::Step(step("step")?, ms)
     } else if only(&["finished", "status"]) {
-        Told::Finished(key("finished")?, reported_status(&value["status"])?)
+        Told::Finished(key("finished")?, reported_status(&value["status"])?, None)
+    } else if only(&["finished", "status", "used_bytes", "leased_bytes"]) {
+        let key = key("finished")?;
+        let used = value["used_bytes"].as_i64().unwrap_or(0);
+        let leased = value["leased_bytes"].as_i64().unwrap_or(0);
+        if !seen.requested.contains(&key)
+            || !seen.started.contains(&key)
+            || reported_status(&value["status"])? != RunOutcome::Failed
+            || leased <= 0
+            || used < leased
+        {
+            return Err("Invalid worker memory report");
+        }
+        Told::Finished(key, RunOutcome::Failed, Some((used, leased)))
     } else {
         return Err("Invalid worker report line");
     };
@@ -116,7 +143,7 @@ pub(super) fn told_line(
         Told::Started(key) if seen.started.contains(key) || seen.finished.contains_key(key) => {
             Err("Worker report starts a node twice")
         }
-        Told::Finished(key, _) if seen.finished.contains_key(key) => {
+        Told::Finished(key, _, _) if seen.finished.contains_key(key) => {
             Err("Worker report finishes a node twice")
         }
         Told::StepStarted(step) if seen.steps_started.contains(step) => {
@@ -151,6 +178,12 @@ impl AssetWorker {
         for line in bytes[..whole].split_inclusive(|b| *b == b'\n') {
             match told_line(&line[..line.len() - 1], selection, &seen) {
                 Ok(line_told) => {
+                    if let Told::Finished(key, _, Some((_, bytes))) = &line_told
+                        && self.held.get(key).map(|lease| lease.memory_bytes) != Some(*bytes)
+                    {
+                        self.told.broken = Some("Worker memory report does not match the lease");
+                        break;
+                    }
                     seen.record(&line_told);
                     told.push(line_told);
                     end += line.len() as u64;
@@ -175,6 +208,9 @@ impl AssetWorker {
         }
         self.claim.project_told(session, &told).await?;
         for line in &told {
+            if let Told::Requested(key) = line {
+                self.waiting.insert(key.clone());
+            }
             self.told.seen.record(line);
         }
         self.told.read = end;
@@ -200,6 +236,7 @@ impl AssetClaim {
         .await?;
         for line in told {
             match line {
+                Told::Requested(_) => continue,
                 Told::StepStarted(step) | Told::Step(step, _) => {
                     let (kind, change) = match line {
                         Told::Step(_, ms) => (
@@ -245,9 +282,9 @@ impl AssetClaim {
                     )
                     .await?;
                 }
-                Told::Finished(key, status) => {
+                Told::Finished(key, status, memory) => {
                     tx = self
-                        .project_outcomes(tx, &BTreeMap::from([(key.clone(), *status)]))
+                        .project_outcomes(tx, &BTreeMap::from([(key.clone(), *status)]), *memory)
                         .await?;
                 }
             }

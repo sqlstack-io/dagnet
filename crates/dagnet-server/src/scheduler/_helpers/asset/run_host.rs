@@ -681,7 +681,10 @@ impl RunHost for AssetRunHost {
             .collect();
         fitted.selection = member.selection.union(&added).cloned().collect();
         let (transaction, nodes) = asset_nodes(transaction, snapshot_id).await?;
-        if !selected_resources(nodes, &parent.selection).is_empty() {
+        if selected_resources(nodes, &parent.selection)
+            .values()
+            .any(super::manual::unsupported)
+        {
             return Ok((
                 transaction,
                 VersionFit::Skipped(
@@ -1202,6 +1205,11 @@ fn asset_event(mut row: Row) -> Result<AssetRunEvent, ControlError> {
     }
     let change = &payload["change"]["change"];
     let text = |value: &serde_json::Value| value.as_str().map(str::to_owned);
+    if change["reason"] == crate::scheduler::constants::MEMORY_LIMIT_EXCEEDED {
+        for field in ["reason", "used_bytes", "leased_bytes"] {
+            row.insert(field.into(), change[field].clone());
+        }
+    }
     row.insert("node_key".into(), change["node_key"].clone());
     row.insert(
         "outcome".into(),

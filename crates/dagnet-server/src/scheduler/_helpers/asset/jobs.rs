@@ -60,9 +60,9 @@ impl AssetRun {
         tx: ControlTransaction,
     ) -> Result<ControlTransaction, ControlError> {
         let (tx, nodes) = asset_nodes(tx, self.snapshot_id).await?;
-        if let Some(key) = selected_resources(nodes, &self.selection)
-            .into_keys()
-            .next()
+        if let Some((key, _)) = selected_resources(nodes, &self.selection)
+            .into_iter()
+            .find(|(_, request)| super::manual::unsupported(request))
         {
             return Err(ControlError::ResourcesUnsupported(key));
         }

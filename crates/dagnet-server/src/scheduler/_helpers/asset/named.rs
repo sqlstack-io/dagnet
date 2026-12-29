@@ -199,7 +199,10 @@ async fn refit(
             )),
         ));
     }
-    if !selected_resources(nodes, &selection).is_empty() {
+    if selected_resources(nodes, &selection)
+        .values()
+        .any(super::manual::unsupported)
+    {
         return Ok((
             transaction,
             Err((

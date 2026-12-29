@@ -15,6 +15,26 @@ use tokio::sync::watch;
 use tokio::time::{Duration, Instant, MissedTickBehavior};
 use uuid::Uuid;
 
+pub(super) async fn start_local(
+    store: &ControlStore,
+    config: (
+        Hardware,
+        Option<Uuid>,
+        &[dagnet_server::launchers::models::LocalLauncher],
+    ),
+    (roles, stopped): (
+        &mut tokio::task::JoinSet<Result<(), ControlError>>,
+        watch::Receiver<bool>,
+    ),
+) -> Result<Option<Uuid>, ControlError> {
+    if config.2.is_empty() {
+        return Ok(None);
+    }
+    let (session, heartbeat) = register(store, config, stopped).await?;
+    roles.spawn(heartbeat);
+    Ok(Some(session))
+}
+
 pub(crate) async fn register(
     store: &ControlStore,
     (settings, id, launchers): (
@@ -23,7 +43,13 @@ pub(crate) async fn register(
         &[dagnet_server::launchers::models::LocalLauncher],
     ),
     mut stopped: watch::Receiver<bool>,
-) -> Result<impl Future<Output = Result<(), ControlError>> + Send + 'static, ControlError> {
+) -> Result<
+    (
+        Uuid,
+        impl Future<Output = Result<(), ControlError>> + Send + 'static,
+    ),
+    ControlError,
+> {
     for path in &settings.paths {
         let directory = path.canonicalize()?;
         for launcher in launchers {
@@ -57,7 +83,7 @@ pub(crate) async fn register(
     let mut deadline = Instant::now() + SESSION_TTL;
     let session = advertise(store, (host, None), &units).await?;
     let control = store.clone();
-    Ok(async move {
+    Ok((session, async move {
         let mut interval = tokio::time::interval(Duration::from_secs(10));
         interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
         interval.tick().await;
@@ -83,7 +109,7 @@ pub(crate) async fn register(
                 result = refresh => result?,
             };
         }
-    })
+    }))
 }
 
 async fn read(probes: Py<PyAny>) -> Result<(Py<PyAny>, Vec<Unit>), ControlError> {

@@ -1780,6 +1780,8 @@ export interface components {
             /** Format: uuid */
             lease_id?: string | null;
             /** Format: int64 */
+            leased_bytes?: number | null;
+            /** Format: int64 */
             memory_bytes?: number | null;
             /** @description The reason a run ended or a cancel gave. */
             message?: string | null;
@@ -1796,6 +1798,8 @@ export interface components {
             /** Format: int64 */
             storage_id: number;
             unit_id?: string | null;
+            /** Format: int64 */
+            used_bytes?: number | null;
         };
         /** @description What a run's page follows of one asset run in one read: its events since the cursor given, and its output when asked. */
         AssetRunFollow: {

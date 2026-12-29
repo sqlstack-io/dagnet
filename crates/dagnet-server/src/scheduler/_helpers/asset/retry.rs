@@ -25,7 +25,7 @@ async fn required_inputs(
     let (tx, nodes) = super::manual::asset_nodes(tx, snapshot).await?;
     let parents: BTreeMap<_, _> = nodes
         .into_iter()
-        .filter(|n| n.resources.is_none())
+        .filter(|n| !n.resources.as_ref().is_some_and(super::manual::unsupported))
         .map(|n| (n.key, n.depends_on))
         .collect();
     let mut visit: Vec<_> = selected.iter().collect();

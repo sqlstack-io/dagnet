@@ -36,8 +36,16 @@ impl LocalLauncher {
 }
 
 impl LocalSpawn {
-    pub(crate) fn with_output(mut self, output: std::fs::File, capture: bool) -> Self {
+    pub(crate) fn with_output(
+        mut self,
+        output: std::fs::File,
+        capture: bool,
+        placement: bool,
+    ) -> Self {
         self.command.stdout(output);
+        if placement {
+            self.command.stdin(Stdio::piped());
+        }
         if capture {
             self.command.stderr(Stdio::piped());
         }

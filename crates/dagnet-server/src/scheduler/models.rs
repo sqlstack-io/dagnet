@@ -369,6 +369,11 @@ pub struct AssetScheduler;
 #[derive(Debug)]
 pub struct AssetWorker {
     pub(crate) claim: AssetClaim,
+    pub(crate) placement: Option<(Uuid, SchedulerState)>,
+    pub(crate) replies: Option<tokio::sync::mpsc::UnboundedSender<Vec<u8>>>,
+    pub(crate) waiting: std::collections::BTreeSet<String>,
+    pub(crate) renewed: std::time::Instant,
+    pub(crate) held: BTreeMap<String, dagnet_control::inventory::models::Lease>,
     pub(crate) report: Option<std::fs::File>,
     pub(crate) output: Option<crate::run_output::models::OutputStore>,
     pub(crate) capture: Option<tokio::task::JoinHandle<Option<String>>>,
@@ -395,6 +400,7 @@ pub struct ReportProgress {
 /// The nodes a worker's report started and finished, and its preparation steps started and done.
 #[derive(Clone, Debug, Default)]
 pub struct ToldSoFar {
+    pub(crate) requested: std::collections::BTreeSet<String>,
     pub(crate) started: std::collections::BTreeSet<String>,
     pub(crate) finished: std::collections::BTreeMap<String, crate::runs::models::RunOutcome>,
     pub(crate) steps_started: std::collections::BTreeSet<String>,
@@ -831,6 +837,10 @@ pub struct AssetRunEvent {
     pub amount_microunits: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_bytes: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used_bytes: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leased_bytes: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }

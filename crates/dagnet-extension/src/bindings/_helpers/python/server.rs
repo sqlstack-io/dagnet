@@ -146,17 +146,14 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         let state = SchedulerState::new(health.server_id())
             .with_health(health.clone())
             .with_placement_timeout(config.server.placement_timeout.as_deref())?;
-        if !config.launchers.local.is_empty() {
-            roles.spawn(
-                super::inventory::register(
-                    &store,
-                    (config.hardware, config.host_id, &config.launchers.local),
-                    stopped.clone(),
-                )
-                .await?,
-            );
-        }
-        let variable=dagnet_commands::server_config::main::control_database_variable::control_database_variable(args,&config.server,"DAGNET_CONTROL_DATABASE_URL");
+        let placement = super::inventory::start_local(
+            &store,
+            (config.hardware, config.host_id, &config.launchers.local),
+            (&mut roles, stopped.clone()),
+        )
+        .await?
+        .map(|session| (session, state.clone()));
+        let variable = dagnet_commands::server_config::main::control_database_variable::control_database_variable(args, &config.server, "DAGNET_CONTROL_DATABASE_URL");
         let workers = dagnet_server::launchers::models::Workers::<
             dagnet_server::scheduler::models::AssetWorker,
         >::new(
@@ -165,7 +162,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
             (config.retention.snapshot_files_days.unwrap_or(7), grace),
         )
         .with_unused_environment_hours(hours)
-        .with_output(output.clone());
+        .with_asset_host(Some(output.clone()), placement);
         let pool_caps = workers.pool_caps();
         let control = store.clone();
         let signal = stopped.clone();
