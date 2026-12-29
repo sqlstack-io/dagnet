@@ -6,7 +6,7 @@ use crate::inventory::constants::WHOLE;
 use crate::inventory::models::{Allocation, Unit};
 use serde_json::Value;
 
-pub(crate) fn place<'a>(request: &Value, units: &[&'a Unit]) -> Option<Vec<Allocation<'a>>> {
+pub(crate) fn place(request: &Value, units: &[&Unit]) -> Option<Vec<Allocation>> {
     let mut amounts: BTreeMap<&str, Option<i64>> = BTreeMap::new();
     if request.get("cpu").is_some() || request.get("memory").is_some() {
         amounts.insert("cpu", request.get("cpu").map_or(Some(0), micros));
@@ -19,30 +19,30 @@ pub(crate) fn place<'a>(request: &Value, units: &[&'a Unit]) -> Option<Vec<Alloc
             amounts.insert(kind.as_str(), micros(amount));
         }
     }
-    let mut allocations = Vec::new();
+    let mut allocations: Vec<Allocation> = Vec::new();
     for (kind, amount) in amounts {
         let memory = match kind {
             "cpu" => bytes(request.get("memory")),
             "gpu" => bytes(request.get("gpu_memory")),
             _ => Some(0),
         }?;
-        allocate(
+        allocations = allocate(
             units,
             (kind, amount?, memory),
             &request["selector"],
-            &mut allocations,
+            allocations,
         )?;
     }
     (!allocations.is_empty()).then_some(allocations)
 }
 
 /// Prefer a fractional tail that does not consume a whole slot.
-fn allocate<'a>(
-    units: &[&'a Unit],
+fn allocate(
+    units: &[&Unit],
     (kind, amount, memory): (&str, i64, i64),
     selector: &Value,
-    allocations: &mut Vec<Allocation<'a>>,
-) -> Option<()> {
+    mut allocations: Vec<Allocation>,
+) -> Option<Vec<Allocation>> {
     let eligible = units.iter().copied().filter(|unit| {
         unit.kind == kind && unit.memory_bytes >= memory && matches_selector(unit, selector)
     });
@@ -70,13 +70,13 @@ fn allocate<'a>(
             part + (remaining / WHOLE).min((unit.capacity_microunits - part) / WHOLE) * WHOLE;
         if take > 0 || amount == 0 {
             allocations.push(Allocation {
-                unit_id: &unit.unit_id,
+                unit_id: unit.unit_id.clone(),
                 amount_microunits: take,
                 memory_bytes: memory,
             });
             remaining -= take;
             if remaining == 0 {
-                return Some(());
+                return Some(allocations);
             }
         }
     }
