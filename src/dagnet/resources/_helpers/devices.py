@@ -11,6 +11,16 @@ from dagnet.resources.constants import DRIVER_NOT_LOADED, GPU_PREFIX, UNLIMITED
 from dagnet.resources.models import ResourceUnit
 
 
+def cgroup() -> Path | None:
+    if psutil.LINUX:
+        root: Path = Path("/sys/fs/cgroup")
+        for line in Path("/proc/self/cgroup").read_text().splitlines():
+            if line.startswith("0::/"):
+                group: Path = (root / line[4:]).resolve()
+                return group if group.is_relative_to(root) and group.is_dir() else root
+    return None
+
+
 def cpu() -> ResourceUnit:
     process: psutil.Process = psutil.Process()
     cores: int = (
@@ -20,27 +30,20 @@ def cpu() -> ResourceUnit:
     )
     total: int = psutil.virtual_memory().total
     free: int = psutil.virtual_memory().available
-    if psutil.LINUX:
-        root: Path = Path("/sys/fs/cgroup")
-        for line in Path("/proc/self/cgroup").read_text().splitlines():
-            if not line.startswith("0::/"):
-                continue
-            group: Path = (root / line[4:]).resolve()
-            if not group.is_relative_to(root) or not group.is_dir():
-                group = root
-            for directory in (group, *group.parents):
-                limit: Path = directory / "memory.max"
-                if limit.exists() and (value := limit.read_text().strip()) != UNLIMITED:
-                    total = min(total, int(value))
-                    used: int = int((directory / "memory.current").read_text())
-                    free = min(free, max(0, int(value) - used))
-                quota: Path = directory / "cpu.max"
-                if quota.exists():
-                    amount, period = quota.read_text().split()
-                    if amount != UNLIMITED:
-                        cores = min(cores, max(1, int(amount) // int(period)))
-                if directory == root:
-                    break
+    if group := cgroup():
+        for directory in (group, *group.parents):
+            limit: Path = directory / "memory.max"
+            if limit.exists() and (value := limit.read_text().strip()) != UNLIMITED:
+                total = min(total, int(value))
+                used: int = int((directory / "memory.current").read_text())
+                free = min(free, max(0, int(value) - used))
+            quota: Path = directory / "cpu.max"
+            if quota.exists():
+                amount, period = quota.read_text().split()
+                if amount != UNLIMITED:
+                    cores = min(cores, max(1, int(amount) // int(period)))
+            if directory == Path("/sys/fs/cgroup"):
+                break
     return ResourceUnit(
         unit_id="cpu",
         kind="cpu",

@@ -3,9 +3,8 @@
 import json
 import os
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
-from threading import Lock
 from time import monotonic
 from types import SimpleNamespace
 from typing import TextIO
@@ -75,21 +74,6 @@ def record_outcomes(
     if report is not None:
         with report:
             json.dump(outcomes, report)
-
-
-def node_reporter(*, report: TextIO | None) -> Callable[..., None]:
-    """Tell the supervisor each node's start (status None) and finish as they happen, one JSON line each, before the outcomes."""
-    if report is None:
-        return lambda *, key, status: None
-    lock: Lock = Lock()
-
-    def write(*, key: str, status: str | None) -> None:
-        line: dict[str, str] = {"started": key} if status is None else {"finished": key, "status": status}
-        with lock:
-            report.write(json.dumps(line) + "\n")
-            report.flush()
-
-    return write
 
 
 @contextmanager

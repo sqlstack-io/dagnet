@@ -17,13 +17,13 @@ from dagnet.cli._helpers.capture import capture_command
 from dagnet.cli._helpers.check_report import report_checks
 from dagnet.cli._helpers.discovery import project_imports
 from dagnet.cli._helpers.run_outcomes import (
-    node_reporter,
     print_plan,
     record_outcomes,
     reported_plan,
 )
+from dagnet.cli.classes.node_reporter import NodeReporter
 from dagnet.cli.classes.worker_output import WorkerOutput
-from dagnet.cli.constants import CHECK, DAG, PLAN
+from dagnet.cli.constants import CHECK, DAG, PLACEMENT, PLAN
 from dagnet.cli.main._dag import render_dag
 from dagnet.engine.classes.asset_build import AssetBuild
 from dagnet.engine.classes.asset_plan import AssetPlan
@@ -58,11 +58,11 @@ def build_assets(args: SimpleNamespace) -> int:
         if args.command == PLAN:
             print_plan(plan=plan, requests=requests, as_json=args.json)
             return 0
-        if requests:
-            raise SnapshotError(
-                f"{min(requests)} requests resources. This build cannot run sized assets yet."
-            )
         claim: dict | None = getattr(args, "claim", None)
+        if requests and (claim is None or PLACEMENT not in claim or not claim[PLACEMENT]):
+            raise SnapshotError(
+                f"{min(requests)} requests resources. Run this job through a server with resource placement."
+            )
         if claim is not None:
             selected: set[str] = {f"asset:{key}" for key in plan.order} | {
                 f"check:{key}" for key in plan.check_order
@@ -107,6 +107,7 @@ def _execute(
     )
     claim: dict = getattr(args, "claim", None) or {}
     pinned: dict[str, str] | None = claim.get("pinned_inputs")
+    reporter: NodeReporter = NodeReporter(report=args.report, project=args.project, target=args.target)
     build: AssetBuild = AssetBuild(
         store=store,
         run_id=UUID(claim["artifact_run_id"])
@@ -117,7 +118,8 @@ def _execute(
         snapshot=args.artifact_snapshot,
         upstream=args.upstream,
         pinned_inputs=pinned,
-        on_node=node_reporter(report=args.report),
+        on_node=reporter.report_node,
+        isolated=reporter.execute,
         config_fingerprint=config_fingerprint(
             config=args.config, target=args.target, root=args.project.parent
         ),
