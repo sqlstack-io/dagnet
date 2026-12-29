@@ -12,6 +12,7 @@ pub(crate) mod output;
 pub(crate) mod problem_host;
 pub(crate) mod progress;
 pub(crate) mod read_host;
+pub(crate) mod retry;
 pub(crate) mod run_host;
 pub(crate) mod selection_host;
 pub(crate) mod worker;

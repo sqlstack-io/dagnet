@@ -61,8 +61,28 @@ impl AssetRun {
         let (tx, members) = self.members(tx).await?;
         let runs: Vec<&AssetRun> = std::iter::once(self).chain(&members).collect();
         let tx = queue_members(tx, &runs, AssetRun::project, append).await?;
+        Self::pending(tx, &runs).await
+    }
+
+    pub(crate) async fn refreeze(
+        &self,
+        tx: ControlTransaction,
+    ) -> Result<(ControlTransaction, bool), ControlError> {
+        let (tx, unclaimed) =
+            crate::runs::main::queue::refreeze_queued_run::refreeze_queued_run(tx, self.project())
+                .await?;
+        if !unclaimed {
+            return Ok((tx, false));
+        }
+        Ok((Self::pending(tx, &[self]).await?, true))
+    }
+
+    async fn pending(
+        tx: ControlTransaction,
+        runs: &[&AssetRun],
+    ) -> Result<ControlTransaction, ControlError> {
         let mut nodes: Vec<Value> = Vec::new();
-        for run in &runs {
+        for run in runs {
             for key in &run.selection {
                 nodes.push(
                     json!({"run_id":run.run_id,"node_key":key,"writes":run.write_set.contains(key)}),
