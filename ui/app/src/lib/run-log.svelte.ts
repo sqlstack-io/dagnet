@@ -42,13 +42,17 @@ function stepSummary(p: RunEventPhase): string {
 }
 
 const prepared = preparing({ stepNames: STEP_NAMES, phaseSummary: stepSummary });
-/** The preparation reads a launch as its start: a DagNet run's start is its worker's launch. */
-const launches = (events: readonly DagEvent[]) => events.map((e) => (e.type === 'run_started' ? { ...e, type: 'launched' } : e));
+/** A worker can finish before any node starts, for example when its input is missing. */
+const workerEvents = (events: readonly DagEvent[]) => events.map((e) => {
+	if (e.type === 'run_started') return { ...e, type: 'launched' };
+	if (e.type === 'run_finished') return { ...e, type: 'terminated' };
+	return e;
+});
 
 /** The run page's Preparing line, from the steps the worker reported. */
 export const PREPARATION = {
-	preparation: (events: readonly DagEvent[], runId: string, nodes: readonly RunNode[]) => prepared.preparation(launches(events), runId, nodes),
-	preparations: (events: readonly DagEvent[], nodes: readonly RunNode[], runs: ReadonlySet<string>) => prepared.preparations(launches(events), nodes, runs)
+	preparation: (events: readonly DagEvent[], runId: string, nodes: readonly RunNode[]) => prepared.preparation(workerEvents(events), runId, nodes),
+	preparations: (events: readonly DagEvent[], nodes: readonly RunNode[], runs: ReadonlySet<string>) => prepared.preparations(workerEvents(events), nodes, runs)
 };
 
 /** One of the run's events as a log line: its type in words, then its message. */
