@@ -366,6 +366,17 @@ def oversized(ctx):
     import subprocess, sys
     subprocess.run([sys.executable, "-c", "import time; data = bytearray(160 << 20); time.sleep(15)"], check=True)
     return 1
+
+@asset(tags=["daily"], resources=Resources(cpu=1))
+def delayed(ctx):
+    """Complete after the supervisor's lease expires."""
+    import time
+    Path({str(root / "started")!r}).touch()
+    for _ in range(300):
+        if Path({str(root / "finish")!r}).exists():
+            return 3
+        time.sleep(.1)
+    raise TimeoutError
 ''')
                 publish_default()
                 large = {**manual, "run_id": str(uuid4()), "select": ["asset:oversized"], "exclude": []}
@@ -385,7 +396,19 @@ def oversized(ctx):
                 assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
                 assert not db.execute("SELECT 1 FROM dgn_node_resource_waits").fetchone()
                 assert {"node_resource_leased", "node_resource_released"} <= {event["event_type"] for event in events}, events
-                print("PASS committed CPU and memory grant, child environment and release")
+                late = {**manual, "run_id": str(uuid4()), "select": ["asset:delayed"], "exclude": []}
+                assert launch(late)[0] == 200
+                wait_for((root / "started").exists, server, 60)
+                with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
+                    assert writer.execute("UPDATE dgn_node_resource_leases SET expires_at='2000-01-01T00:00:00.000000Z'").rowcount == 1
+                    writer.commit()
+                (root / "finish").touch()
+                row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", late["run_id"]).fetchone(), server, 60)
+                events = read(f"/runs/{late['run_id']}/events")
+                assert row == ("failed",) and not any(e.get("status") == "success" for e in events), events
+                assert [e["event_type"] for e in events if e["event_type"].startswith("node_resource_")] == ["node_resource_leased", "node_resource_expired"], events
+                assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
+                print("PASS CPU and memory leases, child environment, release and late-result fencing")
                 return
             if group_case == "inventory":
                 # Seed remote inventory until the remote worker protocol is available.

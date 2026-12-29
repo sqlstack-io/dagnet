@@ -20,6 +20,9 @@ impl AssetWorker {
         if let Some(broken) = self.told.broken {
             return Err(broken);
         }
+        if !self.held.is_empty() || !self.waiting.is_empty() {
+            return Err("Worker exited before reporting a leased node's outcome");
+        }
         let report = self.report.as_mut().ok_or("Missing worker report")?;
         report.rewind().map_err(|_| "Unreadable worker report")?;
         let selection = &self.claim.request.selection;
@@ -52,6 +55,14 @@ impl AssetWorker {
         }
         let nodes: BTreeMap<String, RunOutcome> =
             serde_json::from_slice(&bytes[last..]).map_err(|_| "Invalid worker report")?;
+        if seen.requested != self.told.seen.requested
+            || seen.requested.iter().any(|key| {
+                !seen.finished.contains_key(key)
+                    || seen.finished.get(key) != self.told.seen.finished.get(key)
+            })
+        {
+            return Err("Worker results do not match its lease requests");
+        }
         if seen
             .finished
             .iter()

@@ -1,12 +1,13 @@
 //! While a worker runs, its report says each preparation step and each node's start and finish, one JSON line each, before the final outcomes. Its contents are untrusted: a line that breaks the rules stops the reading and fails the run.
 use crate::runs::models::RunOutcome;
 use crate::scheduler::_helpers::asset::events::append;
-use crate::scheduler::models::{AssetClaim, AssetWorker, ToldSoFar};
+use crate::scheduler::models::{AssetClaim, AssetWorker, LeaseUpdate, ToldSoFar};
+use dagnet_control::inventory::models::NodeAttempt;
 use dagnet_control::scheduler::{main::check_lease::check_lease, models::SchedulerLease};
 use dagnet_store::store::{
     errors::ControlError,
     main::{begin::begin, commit::commit, query::query},
-    models::{ControlStore, LeaseStep, Parameter, TransactionMode},
+    models::{ControlStore, ControlTransaction, LeaseStep, Parameter, TransactionMode},
 };
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -178,6 +179,14 @@ impl AssetWorker {
         for line in bytes[..whole].split_inclusive(|b| *b == b'\n') {
             match told_line(&line[..line.len() - 1], selection, &seen) {
                 Ok(line_told) => {
+                    if let Told::Started(key) | Told::Finished(key, _, _) = &line_told
+                        && seen.requested.contains(key)
+                        && !self.held.contains_key(key)
+                        && !matches!(&line_told, Told::Finished(_, RunOutcome::Failed, None) if !self.waiting.contains(key) && self.told.seen.requested.contains(key))
+                    {
+                        self.told.broken = Some("Worker reported a node without a lease");
+                        break;
+                    }
                     if let Told::Finished(key, _, Some((_, bytes))) = &line_told
                         && self.held.get(key).map(|lease| lease.memory_bytes) != Some(*bytes)
                     {
@@ -197,7 +206,7 @@ impl AssetWorker {
         (told, end)
     }
 
-    /// Projects what the report told since the last poll; what fails to commit is read again next time.
+    /// Commit each report batch with its lease updates so a rejected lease rolls back a late result.
     pub(super) async fn project_told(
         &mut self,
         session: (&ControlStore, &SchedulerLease),
@@ -206,10 +215,41 @@ impl AssetWorker {
         if told.is_empty() {
             return Ok(());
         }
-        self.claim.project_told(session, &told).await?;
+        let mut tx = self.claim.project_told(session, &told).await?;
+        if let Some((session_id, _)) = &self.placement {
+            for line in &told {
+                let (key, update) = match line {
+                    Told::Started(key) => (key, LeaseUpdate::Renew),
+                    Told::Finished(key, status, _) => (key, LeaseUpdate::Finished(*status)),
+                    _ => continue,
+                };
+                let Some(held) = self.held.get(key) else {
+                    continue;
+                };
+                let node = NodeAttempt {
+                    run_id: self.claim.request.run_id,
+                    claim_id: self.claim.claim_id,
+                    session_id: *session_id,
+                    node_key: key,
+                    attempt: held.attempt,
+                };
+                tx = match update.apply((tx, session.1), &node, held.lease_id).await {
+                    Ok(tx) => tx,
+                    Err(ControlError::Invalid(_)) => {
+                        self.told.broken = Some("Worker reported an inactive node lease");
+                        return Ok(());
+                    }
+                    Err(error) => return Err(error),
+                };
+            }
+        }
+        commit(tx).await?;
         for line in &told {
             if let Told::Requested(key) = line {
                 self.waiting.insert(key.clone());
+            }
+            if let Told::Finished(key, _, _) = line {
+                self.held.remove(key);
             }
             self.told.seen.record(line);
         }
@@ -223,7 +263,7 @@ impl AssetClaim {
         &self,
         (store, lease): (&ControlStore, &SchedulerLease),
         told: &[Told],
-    ) -> Result<(), ControlError> {
+    ) -> Result<ControlTransaction, ControlError> {
         let run = self.request.run_id;
         let mut tx = check_lease(
             begin(store, TransactionMode::Write).await?,
@@ -289,7 +329,7 @@ impl AssetClaim {
                 }
             }
         }
-        commit(tx).await
+        Ok(tx)
     }
 }
 
