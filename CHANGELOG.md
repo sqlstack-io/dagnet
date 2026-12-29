@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.1](https://github.com/sqlstack-io/dagnet/compare/v0.34.0...v0.34.1) (2026-12-29)
+
+
+### Performance Improvements
+
+* reduce shared Overview render work and group visible runs once ([#158](https://github.com/sqlstack-io/dagnet/issues/158)) ([d59c386](https://github.com/sqlstack-io/dagnet/commit/d59c3864e06e673d6742c34c6f8ed0a787643b30))
+
 ## [0.34.0](https://github.com/sqlstack-io/dagnet/compare/v0.33.1...v0.34.0) (2026-12-29)
 
 
