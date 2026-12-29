@@ -158,6 +158,8 @@ fn record_grants(
             node_key: node.to_owned(),
             run_id: shares_location.then_some(from),
             job_key: None,
+            kind: None,
+            requested_at: None,
         });
     }
     Ok(cleared)
