@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.4](https://github.com/sqlstack-io/dagnet/compare/v0.31.3...v0.31.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* keep grouped runs on one checkout and restore Runs after version changes ([#132](https://github.com/sqlstack-io/dagnet/issues/132)) ([71d907a](https://github.com/sqlstack-io/dagnet/commit/71d907a983595d62b9b752dd2569179b1be0a8c8))
+
 ## [0.31.3](https://github.com/sqlstack-io/dagnet/compare/v0.31.2...v0.31.3) (2026-12-28)
 
 
