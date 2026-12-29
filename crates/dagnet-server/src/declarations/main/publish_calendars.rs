@@ -31,9 +31,12 @@ pub async fn publish_calendars(
     use crate::declarations::_helpers::checkpoint::{
         activate, deactivate, prior, schedule_id, supersede,
     };
-    let transaction = deactivate(transaction, snapshot).await?;
-    let (mut transaction, mut previous) =
-        previous_schedules(transaction, snapshot, &triggers).await?;
+    let (transaction, mut previous) = if triggers.is_empty() {
+        (transaction, BTreeMap::new())
+    } else {
+        previous_schedules(transaction, snapshot, &triggers).await?
+    };
+    let (mut transaction, outgoing) = deactivate(transaction, snapshot).await?;
     let mut problems: BTreeMap<Uuid, Vec<chrono::DateTime<chrono::Utc>>> = BTreeMap::new();
     let mut schedules: Vec<_> = Vec::new();
     let mut timings: Vec<_> = Vec::new();
@@ -62,7 +65,9 @@ pub async fn publish_calendars(
         transaction =
             write_schedules(transaction, snapshot, json!(schedules), json!(timings)).await?;
     }
-    transaction = supersede(transaction, snapshot).await?;
+    if outgoing {
+        transaction = supersede(transaction, snapshot).await?;
+    }
     Ok((transaction, problems))
 }
 
@@ -126,8 +131,5 @@ async fn previous_schedules(
         }
         previous.insert(stored.trigger_id, stored);
     }
-    (transaction, _) = query(transaction,
-        "UPDATE {prefix}triggers SET removed_in_snapshot_id=$1 WHERE location_id=$2 AND target=$3 AND removed_in_snapshot_id IS NULL",
-        vec![Parameter::Id(snapshot.snapshot_id), Parameter::Id(snapshot.location_id), Parameter::Text(snapshot.target.clone())]).await?;
     Ok((transaction, previous))
 }
