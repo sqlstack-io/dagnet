@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.35.0](https://github.com/sqlstack-io/dagnet/compare/v0.34.1...v0.35.0) (2026-12-29)
+
+
+### Features
+
+* show selected resource requirements and refuse unsupported builds ([#157](https://github.com/sqlstack-io/dagnet/issues/157)) ([8c8e209](https://github.com/sqlstack-io/dagnet/commit/8c8e2099ab0abd778b88cf275aa0e4e593ab92be))
+
+
+### Bug Fixes
+
+* keep compact Lineage headings and totals readable ([#159](https://github.com/sqlstack-io/dagnet/issues/159)) ([1d8a4ab](https://github.com/sqlstack-io/dagnet/commit/1d8a4ab092ac1299aee29513d0561f3cca6a9969))
+
 ## [0.34.1](https://github.com/sqlstack-io/dagnet/compare/v0.34.0...v0.34.1) (2026-12-29)
 
 
