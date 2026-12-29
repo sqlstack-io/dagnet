@@ -64,3 +64,31 @@ test('inline exceptions follow element boundaries and text utilities accept perc
 	assert.equal(result.errors.length, 1);
 	assert.match(result.errors[0], /font-size: 120%/);
 });
+
+test('utility exceptions do not move to another property', () => {
+	const before = `<!-- ui-literal: color: #fff; reason: white ink -->\n<span class="text-[#fff]"></span>`;
+	const result = checkFile('card.svelte', before, before.replace('text-', 'bg-'),
+		[{ oldLine: 2, removed: 1, newLine: 2, added: 1 }]);
+	assert.match(result.errors.join('\n'), /background-color: #fff/);
+	assert.match(result.errors.join('\n'), /stale/);
+});
+
+test('ignore comments and expression identifiers, retain literal branches and distinct utility roles', () => {
+	const source = `<!-- retired: gap-[5px] -->
+		<span style:color={row.red} style="background: {row.blue ? 'white' : row.grey}"
+			class="pt-[3px] shadow-[#fff] gap-y-[4px]"></span>`;
+	const { errors } = checkFile('card.svelte', '', source, added);
+	assert.equal(errors.length, 4);
+	for (const label of ['background: white', 'padding-top: 3px', 'box-shadow: #fff', 'row-gap: 4px']) {
+		assert.ok(errors.some(e => e.includes(label)), label);
+	}
+});
+
+test('nested colours and relative lengths have no token, and line height is not a size', () => {
+	const { errors } = css('gap: 3vmin; font-size: 2cap; color: rgb(10 20 30 / var(--opacity)); font: 13px/20px sans-serif');
+	assert.equal(errors.length, 4);
+	for (const value of ['3vmin', '2cap', 'rgb(10 20 30 / var(--opacity))']) {
+		assert.ok(errors.some(e => e.includes(`${value}. No matching token`)));
+	}
+	assert.match(errors[3], /13px.*--type-body/);
+});

@@ -13,8 +13,14 @@ postcss.parse(readFileSync(layout, 'utf8')).walkDecls(/^--/, d => {
 });
 const fallback = 'No matching token. Use an existing shared style or propose a new token.';
 const spacing = /^(?:(?:scroll-)?(?:gap|margin|padding)(?:-|$)|(?:row|column)-gap$|(?:letter|word|border)-spacing$|text-indent$)/;
-const length = /(?<![\w.-])-?(?:\d*\.)?\d+(?:px|r?em|ch|ex|pt|v[wh]|%|cm|mm|in|pc)(?![\w-])/gi;
-const colour = /#[\da-f]{3,8}\b|(?<![\w-])(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\([^()]*\)|(?<![\w-])[a-z]+(?![\w-])/gi;
+const length = /(?<![\w.-])-?(?:\d*\.)?\d+(?:px|r?(?:em|ch|ex|cap|ic|lh)|pt|(?:[sld]?v|cq)(?:[whib]|min|max)|%|cm|mm|in|pc|q)(?![\w-])/gi;
+const colour = /#[\da-f]{3,8}\b|(?<![\w-])(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|(?<![\w-])[a-z]+(?![\w-])/gi;
+const utilityProperties = {
+	bg: 'background-color', border: 'border-color', outline: 'outline-color', ring: '--tw-ring-color',
+	shadow: 'box-shadow', tracking: 'letter-spacing', 'gap-x': 'column-gap', 'gap-y': 'row-gap',
+	'space-x': 'margin-inline-end', 'space-y': 'margin-block-end'
+};
+const sides = { t: 'top', r: 'right', b: 'bottom', l: 'left', x: 'inline', y: 'block', s: 'inline-start', e: 'inline-end' };
 
 function suggestion(prop, literal, theme) {
 	let matches = [];
@@ -44,7 +50,8 @@ function declarations(file, text) {
 		const literals = [];
 		const clean = value.replace(/\/\*[\s\S]*?\*\/|url\([^)]*\)/g, '');
 		if (spacing.test(prop) || prop === 'font-size' || prop === 'font') {
-			literals.push(...(clean.match(length) ?? []).filter(item => parseFloat(item) !== 0));
+			const size = prop === 'font' ? clean.split(/\/(?![^()]*\))/)[0] : clean;
+			literals.push(...(size.match(length) ?? []).filter(item => parseFloat(item) !== 0));
 		}
 		if (/^(?:--|color$|background|border|outline|fill|stroke|box-shadow|text-shadow|.*-color$)/.test(prop)) {
 			literals.push(...(clean.match(colour) ?? []).filter(v => v.startsWith('#') || v.includes('(') || (v.toLowerCase() !== 'transparent' && color(v))));
@@ -66,10 +73,17 @@ function declarations(file, text) {
 		function visit(node) {
 			if (!node || typeof node !== 'object') return;
 			if (node.attributes?.length) tags.set(node.start, node.attributes.at(-1).end);
-			if (node.type === 'StyleDirective') add(node.start, node.end, node.name, text.slice(node.start, node.end));
-			if (node.type === 'Attribute' && node.name === 'style') {
-				const raw = text.slice(node.start, node.end);
-				for (const m of raw.matchAll(/([\w-]+)\s*:\s*([^;]+)/g)) {
+			if (node.type === 'StyleDirective' || (node.type === 'Attribute' && node.name === 'style')) {
+				// Preserve offsets and string literals, but never interpret JS names as CSS.
+				const raw = text.slice(node.start, node.end).split('');
+				function mask(part) {
+					if (!part || typeof part !== 'object') return;
+					if (part.type === 'Identifier') raw.fill(' ', part.start - node.start, part.end - node.start);
+					for (const child of Object.values(part)) mask(child);
+				}
+				mask(node.value);
+				if (node.type === 'StyleDirective') return add(node.start, node.end, node.name, raw.join(''));
+				for (const m of raw.join('').matchAll(/([\w-]+)\s*:\s*([^;]+)/g)) {
 					add(node.start + m.index, node.start + m.index + m[0].length, m[1], m[2].replace(/["']$/, ''));
 				}
 			}
@@ -77,12 +91,18 @@ function declarations(file, text) {
 		}
 		visit(ast.fragment);
 	}
-	const utility = /(?<![\w-])(text|bg|border|fill|stroke|outline|ring|gap(?:-[xy])?|space-[xy]|[pm][trblxyse]?|tracking)-\[([^\]]+)\]|\[([\w-]+):([^\]]+)\]/g;
-	for (const m of text.matchAll(utility)) {
+	const utility = /(?<![\w-])(text|bg|border|fill|stroke|outline|ring|shadow|gap(?:-[xy])?|space-[xy]|[pm][trblxyse]?|tracking)-\[([^\]]+)\]|\[([\w-]+):([^\]]+)\]/g;
+	const visible = text.replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, s => ' '.repeat(s.length));
+	for (const m of visible.matchAll(utility)) {
 		const key = m[1];
-		const prop = m[3] ?? (key === 'text' ? (m[2].match(length) ? 'font-size' : 'color') :
-			key === 'tracking' ? 'letter-spacing' : key.startsWith('p') ? 'padding' : key.startsWith('m') ? 'margin' : /^(space|gap)/.test(key) ? 'gap' : 'color');
-		add(m.index, m.index + m[0].length, prop, (m[2] ?? m[4]).replaceAll('_', ' '));
+		const value = (m[2] ?? m[4]).replaceAll('_', ' ');
+		let prop = m[3] ?? utilityProperties[key] ?? key;
+		if (key === 'text') prop = value.match(length) && !value.match(colour)?.some(v => v.includes('(')) ? 'font-size' : 'color';
+		if (key && /^[pm]/.test(key)) {
+			prop = key[0] === 'p' ? 'padding' : 'margin';
+			if (key[1]) prop += `-${sides[key[1]]}`;
+		}
+		add(m.index, m.index + m[0].length, prop, value);
 	}
 	entries.sort((a, b) => a.start - b.start);
 	const comments = [...text.matchAll(/\/\*\s*ui-literal:([\s\S]*?)\*\/|<!--\s*ui-literal:([\s\S]*?)-->/g)];
