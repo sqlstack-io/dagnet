@@ -154,7 +154,7 @@ async fn read_concurrently(readers: usize) -> ([usize; 3], [usize; 3]) {
     set_states(location, states(20, 1));
     let (cache, _) = start_node_states::<SetStates>(&store, &tokio::sync::broadcast::channel(1).0);
     let _ = take_bodies();
-    let first = current_view(&cache, (location, "development"), None)
+    let (first, _) = current_view(&cache, (location, "development"), None)
         .await
         .expect("first view");
     read_all(&first, readers).await;

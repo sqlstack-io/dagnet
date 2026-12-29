@@ -4,7 +4,7 @@ use tokio::sync::broadcast;
 use uuid::Uuid;
 
 use crate::api::models::NodeStatusUpdate;
-use crate::node_states::_helpers::views::{current_view, watch_target};
+use crate::node_states::_helpers::views::current_view;
 use crate::node_states::models::{NodeStateCache, NodeStatesWatch};
 use crate::node_states::types::NodeStateHost;
 use dagnet_store::store::errors::ControlError;
@@ -14,7 +14,6 @@ pub async fn watch_node_states<H: NodeStateHost>(
     scope: (Uuid, &str),
 ) -> Result<(broadcast::Receiver<NodeStatusUpdate>, NodeStatesWatch<H>), ControlError> {
     let updates = cache.updates.subscribe();
-    let watch = watch_target(cache, scope);
-    current_view(cache, scope, None).await?;
+    let (_, watch) = current_view(cache, scope, None).await?;
     Ok((updates, watch))
 }
