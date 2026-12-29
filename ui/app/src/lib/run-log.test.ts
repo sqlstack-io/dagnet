@@ -1,10 +1,25 @@
 import { expect, it, vi } from 'vitest';
 import { preparingSpan } from '@sqlstack/dagnet-ui/run-tree/preparing';
-import { PREPARATION } from './run-log.svelte';
+import { PREPARATION, retryRefusals } from './run-log.svelte';
 import type { DagEvent } from './run-page';
 
 vi.mock('$lib/app', () => ({ to: (path: string) => path }));
 vi.mock('$lib/place.svelte', () => ({ place: {} }));
+
+it('quotes only the current failed retry node’s complete refusal from Output', () => {
+	const attempt = { id: 'new', status: 'failed', parentRunId: 'group', rerunOfRunId: 'old' } as const;
+	const node = { runId: 'new', nodeKey: 'check:counted', status: 'failed' } as const;
+	const message = "The group retry cannot read its rebuilt result for 'orders'. Start a new group run to rebuild the missing input.";
+	const line = { stream: 'stdout', text: `counted fail ${message}` };
+	const logs = [{ id: 'new', output: [line] }];
+	expect(retryRefusals([attempt], [node], logs).get('new')).toEqual({ nodeKey: node.nodeKey, message: line.text });
+	expect(retryRefusals([attempt], [{ ...node, status: 'success' }], logs).size).toBe(0);
+	expect(retryRefusals([{ ...attempt, rerunOfRunId: null }], [node], logs).size).toBe(0);
+	expect(retryRefusals([attempt], [node, { ...node, runId: 'old' }], [
+		{ id: 'old', output: [line] },
+		{ id: 'new', output: [{ ...line, text: `other fail ${message}` }, { ...line, text: `${line.text} extra` }] }
+	]).size).toBe(0);
+});
 
 it('stops preparation when a worker finishes before starting a node, without stopping its sibling', () => {
 	const event = (runId: string, type: string, ms: number): DagEvent => ({

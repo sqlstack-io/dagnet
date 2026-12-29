@@ -3,7 +3,6 @@
 	// the selection bar and its narrowed rerun, the Log tab and the node's panel. `dgn server` doesn't draw a run's lineage yet.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import RootCauses from '@sqlstack/dagnet-ui/run-head/root-causes.svelte';
 	import RunHeader from '@sqlstack/dagnet-ui/run-head/run-header.svelte';
 	import RunCounts from '@sqlstack/dagnet-ui/run-head/run-counts.svelte';
 	import { nodeCounts } from '@sqlstack/dagnet-ui/run-head/node-counts';
@@ -36,7 +35,7 @@
 	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
 	import { planHref } from '$lib/plan';
 	import { nodeLabel } from '@sqlstack/dagnet-ui/run-labels';
-	import { DETAILS_DRAWER, LOG_TAB, NODE_DRAWER, NODE_MENU, PREPARATION, TREE_VIEW, clock, jobDrawer, logParts, type DagLine } from '$lib/run-log.svelte';
+	import { DETAILS_DRAWER, LOG_TAB, NODE_DRAWER, NODE_MENU, PREPARATION, TREE_VIEW, clock, jobDrawer, logParts, retryRefusals, type DagLine } from '$lib/run-log.svelte';
 
 	let { runId, served }: { runId: string; served: components['schemas']['PublicationSummary'] | null } = $props();
 
@@ -228,9 +227,15 @@
 	const parts = $derived(logParts(view.runLogs, { nodes: view.nodes, skipCause, edges: view.edges }, held));
 	const logCount = $derived(parts.reduce((sum, p) => sum + p.length, 0));
 	let printed = $state(false);
+	const attempts = $derived(!detail ? [] : isGroup ? latestAttempts(detail.children) : [detail.run]);
+	const refusals = $derived(retryRefusals(attempts, view.currentNodes, view.runLogs));
+	const causes = $derived(rootCauses(detail?.children ?? [], detail?.rootFailures ?? [], view.currentNodes).map(cause => {
+		const refusal = refusals.get(cause.run.id);
+		return refusal && !cause.failedNodes.length ? { ...cause, failedNodes: [refusal.nodeKey] } : cause;
+	}));
 </script>
 
-<RunView host={HOST} {view} {runId} {tree} grouped {terms} tagsOf={() => []} hasBottom {launch} onback={back}>
+<RunView host={HOST} {view} {runId} {tree} grouped {terms} groupCauses={causes} tagsOf={() => []} hasBottom {launch} onback={back}>
 	{#snippet header()}
 		<RunHeader
 			run={view.run}
@@ -283,12 +288,16 @@
 			<RunCounts {view} counts={nodeCounts(view.countedNodes, view.active)} />
 		</RunHeader>
 	{/snippet}
-	{#snippet failure()}
-		{#if detail?.rootFailures.length}
-			<RootCauses causes={rootCauses(detail.children, detail.rootFailures, view.nodes)} {clock} onopen={(id) => goto(to(`/runs/${id}`))} onmore={() => view.openDrawer(null)} onblocked={() => {}} />
-		{/if}
-	{/snippet}
+	{#snippet failure()}{/snippet}
 	{#snippet notices()}
+		{#each attempts as attempt}
+			{@const refusal = refusals.get(attempt.id)}
+			{#if refusal}
+				<p class="rebuilt" role="alert"><strong>From Output:</strong> {refusal.message}</p>
+			{:else if attempt.status === 'failed' && attempt.parentRunId && attempt.rerunOfRunId && !view.runLogs.some(log => log.id === attempt.id && log.output.length)}
+				<p class="rebuilt"><a href={to(`/runs/${attempt.id}/output/run`)}>See Output for {attempt.jobKey}</a></p>
+			{/if}
+		{/each}
 		{#each [...rebuilt] as [version, inputs]}
 			<p class="rebuilt">The retry rebuilt {[...inputs].join(', ')} on v{version} because the remaining jobs need those results.</p>
 		{/each}

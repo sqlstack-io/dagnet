@@ -41,6 +41,7 @@
 		onresetgraph,
 		header,
 		failure,
+		groupCauses,
 		notices,
 		toolbar,
 		graph,
@@ -71,6 +72,8 @@
 		header: Snippet<[boolean]>;
 		/** What made a single job's run fail; a group run's root causes are drawn here. */
 		failure: Snippet;
+		/** A host can fill in a missing failed node from the attempt's output. */
+		groupCauses?: ReturnType<typeof rootCauses<R>>;
 		/** The app's own notices between the banners and the view. */
 		notices: Snippet;
 		/** The row above the view. It gets the view switch to lead with, and what opens the rerun menu for the selection. */
@@ -218,7 +221,7 @@
 	/** A header job count shows only the jobs with that outcome. */
 	const outcomes = $derived(memberOutcomes(view.detail?.children ?? [], view.queued));
 	/** The jobs that failed on their own account, as the server lists them, for the line under the title as soon as one does. */
-	const causes = $derived(isGroup ? rootCauses(view.detail?.children ?? [], view.detail?.rootFailures ?? [], view.currentNodes) : []);
+	const causes = $derived(isGroup ? groupCauses ?? rootCauses(view.detail?.children ?? [], view.detail?.rootFailures ?? [], view.currentNodes) : []);
 	/** What held back each blocked job, by the run ID of its latest attempt, for its row. */
 	const blockers = $derived.by(() => {
 		const out = new Map<string, string>();
