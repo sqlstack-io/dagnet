@@ -141,13 +141,6 @@ pub(super) async fn serve(
     tokio::select! {result=compile()=>result?,reason=switch.requested()=>return Ok(DevEnd::Stopped(reason))}
     let url = format!("http://{endpoint}");
     if schedule {
-        let (session, heartbeat) = crate::bindings::_helpers::python::inventory::register(
-            &store,
-            (Default::default(), None, &[]),
-            signal.clone(),
-        )
-        .await?;
-        roles.spawn(Some("worker inventory"), heartbeat);
         let launcher = LocalLauncher {
             location: name.into_owned(),
             location_id,
@@ -159,6 +152,14 @@ pub(super) async fn serve(
             pool_caps: Default::default(),
             written: vec![],
         };
+        let mut state = SchedulerState::new(health.server_id()).with_health(health.clone());
+        let (session, heartbeat) = crate::bindings::_helpers::python::inventory::register(
+            (&store, &mut state),
+            (Default::default(), None, std::slice::from_ref(&launcher)),
+            signal.clone(),
+        )
+        .await?;
+        roles.spawn(Some("worker inventory"), heartbeat);
         let workers = Workers::<AssetWorker>::new(
             Launchers {
                 local: vec![launcher],
@@ -167,7 +168,6 @@ pub(super) async fn serve(
             "DAGNET_CONTROL_DATABASE_URL".into(),
             (7, Duration::from_secs(600)),
         );
-        let state = SchedulerState::new(health.server_id()).with_health(health.clone());
         let workers = workers.with_asset_host(None, Some((session, state.clone())));
         let control = store.clone();
         let shutdown = signal.clone();

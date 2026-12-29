@@ -5,6 +5,7 @@ use dagnet_control::inventory::constants::SESSION_TTL;
 use dagnet_control::inventory::main::advertise::advertise;
 use dagnet_control::inventory::main::withdraw::withdraw;
 use dagnet_control::inventory::models::Unit;
+use dagnet_server::scheduler::models::SchedulerState;
 use dagnet_store::causes::main::control_outage::control_outage;
 use dagnet_store::store::{errors::ControlError, models::ControlStore};
 use pyo3::{
@@ -16,7 +17,7 @@ use tokio::time::{Duration, Instant, MissedTickBehavior};
 use uuid::Uuid;
 
 pub(super) async fn start_local(
-    store: &ControlStore,
+    (store, state): (&ControlStore, &mut SchedulerState),
     config: (
         Hardware,
         Option<Uuid>,
@@ -30,13 +31,13 @@ pub(super) async fn start_local(
     if config.2.is_empty() {
         return Ok(None);
     }
-    let (session, heartbeat) = register(store, config, stopped).await?;
+    let (session, heartbeat) = register((store, state), config, stopped).await?;
     roles.spawn(heartbeat);
     Ok(Some(session))
 }
 
 pub(crate) async fn register(
-    store: &ControlStore,
+    (store, state): (&ControlStore, &mut SchedulerState),
     (settings, id, launchers): (
         Hardware,
         Option<Uuid>,
@@ -80,6 +81,7 @@ pub(crate) async fn register(
     .map_err(|error| ControlError::Invalid(format!("Cannot load hardware probes: {error}")))?;
     let host = Uuid::parse_str(&host).map_err(|error| ControlError::Invalid(error.to_string()))?;
     let (mut probes, units) = read(probes).await?;
+    state.recover_capacity(store, host, launchers).await?;
     let mut deadline = Instant::now() + SESSION_TTL;
     let session = advertise(store, (host, None), &units).await?;
     let control = store.clone();

@@ -143,11 +143,11 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
             Ok(std::time::Duration::from_secs(600)),
             dagnet_server::worker::main::parse_max_cancel_grace::parse_max_cancel_grace,
         )?;
-        let state = SchedulerState::new(health.server_id())
+        let mut state = SchedulerState::new(health.server_id())
             .with_health(health.clone())
             .with_placement_timeout(config.server.placement_timeout.as_deref())?;
         let placement = super::inventory::start_local(
-            &store,
+            (&store, &mut state),
             (config.hardware, config.host_id, &config.launchers.local),
             (&mut roles, stopped.clone()),
         )

@@ -3,13 +3,14 @@
 import os
 import subprocess
 import sys
-from contextlib import suppress
+from contextlib import ExitStack, suppress
 from pathlib import Path
 from typing import BinaryIO, cast
 
 import psutil
 
 from dagnet.resources._helpers.limits import bind_group, close_group
+from dagnet.resources.constants import CLAIM_FD, WORKER_CLAIM
 from dagnet.resources.exceptions import MemoryLimitExceeded
 
 
@@ -19,15 +20,36 @@ class NodeProcess:
         self.memory = memory
 
     def run(self, *, command: list[str], request: bytes, output: BinaryIO) -> int:
+        """On Unix a group leader holds the claim lock and kills the whole group on worker EOF."""
         env: dict[str, str] = dict(os.environ)
         if self.cpu:
             env["OMP_NUM_THREADS"] = env["POLARS_MAX_THREADS"] = str(self.cpu)
-        with subprocess.Popen(
-            [sys.executable, "-I", "-B", *command],
-            stdin=subprocess.PIPE,
-            stdout=output,
-            env=env,
-        ) as child:
+        with ExitStack() as stack:
+            leader: subprocess.Popen[bytes] | None = None
+            if psutil.POSIX:
+                leader = stack.enter_context(
+                    subprocess.Popen(
+                        [
+                            sys.executable,
+                            "-I",
+                            "-S",
+                            "-c",
+                            "import os,signal; os.read(0,1); os.killpg(0,signal.SIGKILL)",
+                        ],
+                        stdin=subprocess.PIPE,
+                        process_group=0,
+                        pass_fds=(CLAIM_FD,) if WORKER_CLAIM in env else (),
+                    )
+                )
+            child: subprocess.Popen[bytes] = stack.enter_context(
+                subprocess.Popen(
+                    [sys.executable, "-I", "-B", *command],
+                    stdin=subprocess.PIPE,
+                    stdout=output,
+                    env=env,
+                    process_group=leader.pid if leader else None,
+                )
+            )
             descendants: set[psutil.Process] = set()
             group: Path | None = None
             try:
@@ -57,6 +79,9 @@ class NodeProcess:
                         child.wait(timeout=1)
                 return child.returncode
             finally:
+                if leader is not None:
+                    cast(BinaryIO, leader.stdin).close()
+                    leader.wait()
                 child.kill()
                 for process in descendants:
                     with suppress(psutil.NoSuchProcess):

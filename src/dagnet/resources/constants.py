@@ -3,3 +3,5 @@
 UNLIMITED: str = "max"
 DRIVER_NOT_LOADED: int = 9
 GPU_PREFIX: str = "GPU-"
+WORKER_CLAIM: str = "DAGNET_WORKER_CLAIM"
+CLAIM_FD: int = 198
