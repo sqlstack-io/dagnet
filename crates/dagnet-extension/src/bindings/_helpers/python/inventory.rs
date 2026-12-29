@@ -5,7 +5,8 @@ use dagnet_control::inventory::constants::SESSION_TTL;
 use dagnet_control::inventory::main::advertise::advertise;
 use dagnet_control::inventory::main::withdraw::withdraw;
 use dagnet_control::inventory::models::Unit;
-use dagnet_server::scheduler::models::SchedulerState;
+use dagnet_server::scheduler::models::{Binding, SchedulerState};
+use dagnet_server::scheduler::types::{DeviceBinder, DeviceCleanup};
 use dagnet_store::causes::main::control_outage::control_outage;
 use dagnet_store::store::{errors::ControlError, models::ControlStore};
 use pyo3::{
@@ -15,6 +16,35 @@ use pyo3::{
 use tokio::sync::watch;
 use tokio::time::{Duration, Instant, MissedTickBehavior};
 use uuid::Uuid;
+
+#[derive(Debug)]
+struct LocalDevices(Py<PyAny>);
+
+#[derive(Debug)]
+struct BoundDevices(Py<PyAny>);
+
+impl DeviceBinder for LocalDevices {
+    fn bind(&self, devices: Vec<serde_json::Value>) -> Result<Binding, String> {
+        Python::attach(|py| -> PyResult<Binding> {
+            let leases = py
+                .import("json")?
+                .call_method1("loads", (serde_json::Value::Array(devices).to_string(),))?;
+            let (env, cleanup) = self.0.bind(py).call_method1("bind", (leases,))?.extract()?;
+            Ok(Binding {
+                env,
+                cleanup: Box::new(BoundDevices(cleanup)),
+            })
+        })
+        .map_err(|error| error.to_string())
+    }
+}
+
+impl DeviceCleanup for BoundDevices {
+    fn cleanup(self: Box<Self>) -> Result<(), String> {
+        Python::attach(|py| self.0.bind(py).call_method0("close").map(|_| ()))
+            .map_err(|error| error.to_string())
+    }
+}
 
 pub(super) async fn start_local(
     (store, state): (&ControlStore, &mut SchedulerState),
@@ -81,6 +111,9 @@ pub(crate) async fn register(
     .map_err(|error| ControlError::Invalid(format!("Cannot load hardware probes: {error}")))?;
     let host = Uuid::parse_str(&host).map_err(|error| ControlError::Invalid(error.to_string()))?;
     let (mut probes, units) = read(probes).await?;
+    state.binder = Some(std::sync::Arc::new(LocalDevices(Python::attach(|py| {
+        probes.clone_ref(py)
+    }))));
     state.recover_capacity(store, host, launchers).await?;
     let mut deadline = Instant::now() + SESSION_TTL;
     let session = advertise(store, (host, None), &units).await?;

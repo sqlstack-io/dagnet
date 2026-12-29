@@ -19,28 +19,28 @@ use uuid::Uuid;
 /// Read the candidate graph only for a retry, never on ordinary member claims.
 async fn required_inputs(
     tx: ControlTransaction,
-    snapshot: Uuid,
+    (snapshot, parent): (Uuid, &AssetRun),
     selected: &BTreeSet<String>,
 ) -> Result<(ControlTransaction, Option<BTreeSet<String>>), ControlError> {
     let (tx, nodes) = super::manual::asset_nodes(tx, snapshot).await?;
-    let parents: BTreeMap<_, _> = nodes
-        .into_iter()
-        .filter(|n| !n.resources.as_ref().is_some_and(super::manual::unsupported))
-        .map(|n| (n.key, n.depends_on))
-        .collect();
+    let parents: BTreeMap<_, _> = nodes.iter().map(|n| (&n.key, &n.depends_on)).collect();
     let mut visit: Vec<_> = selected.iter().collect();
     let mut inputs: BTreeSet<String> = BTreeSet::new();
     while let Some(key) = visit.pop() {
         let Some(upstream) = parents.get(key) else {
             return Ok((tx, None));
         };
-        for input in upstream {
+        for input in *upstream {
             if inputs.insert(input.clone()) {
                 visit.push(input);
             }
         }
     }
-    Ok((tx, Some(inputs)))
+    let resources =
+        super::manual::selected_resources(nodes, &inputs.union(selected).cloned().collect());
+    let (tx, missing) =
+        super::manual::unsupported(tx, (parent.location_id, &parent.target), resources).await?;
+    Ok((tx, missing.is_none().then_some(inputs)))
 }
 
 pub(crate) async fn candidate(
@@ -106,7 +106,7 @@ pub(crate) async fn candidate(
         .values()
         .flat_map(|r| r.selection.iter().cloned())
         .collect();
-    let (tx, inputs) = required_inputs(tx, snapshot, &selected).await?;
+    let (tx, inputs) = required_inputs(tx, (snapshot, parent), &selected).await?;
     let Some(inputs) = inputs else {
         return Ok((tx, None));
     };

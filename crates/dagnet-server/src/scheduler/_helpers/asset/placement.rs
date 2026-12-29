@@ -1,12 +1,13 @@
 //! A child may name a selected node, but only its pinned definition sets the amounts.
 use crate::runs::models::RunOutcome;
+use crate::scheduler::constants::{CPU, GPU};
 use crate::scheduler::models::{AssetRunHost, AssetWorker, LeaseUpdate};
 use dagnet_control::inventory::models::{Admission, NodeAttempt};
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::{
     errors::ControlError,
-    main::{begin::begin, commit::commit},
-    models::{ControlStore, TransactionMode},
+    main::{begin::begin, commit::commit, query_records::query_records},
+    models::{ControlStore, Parameter, TransactionMode},
 };
 use serde_json::json;
 use tokio::io::AsyncWriteExt;
@@ -26,6 +27,17 @@ pub(super) fn replies(mut pipe: tokio::process::ChildStdin) -> mpsc::UnboundedSe
 }
 
 impl AssetWorker {
+    pub(super) async fn clean_device(&mut self, key: &str) {
+        if let Some(binding) = self.cleanup.remove(key)
+            && !matches!(
+                tokio::task::spawn_blocking(move || binding.cleanup()).await,
+                Ok(Ok(()))
+            )
+        {
+            self.cleanup_failed.insert(key.to_owned());
+        }
+    }
+
     /// Refresh the run while waiting or holding capacity. Admission and renewal both require a responsive claim.
     pub(super) async fn update_capacity(
         &mut self,
@@ -118,6 +130,15 @@ impl AssetWorker {
                 }
                 Err(error) => return Err(error),
             };
+            let (tx, devices) = if matches!(&decision, Admission::Granted(_, leases) if leases.iter().any(|l| l.unit_id != CPU))
+            {
+                query_records::<serde_json::Value>(tx, "SELECT u.kind,l.unit_id,l.amount_microunits,l.memory_bytes,u.attributes \
+                    FROM {prefix}node_resource_leases l JOIN {prefix}sandbox_worker_units u USING(session_id,unit_id) \
+                    WHERE l.run_id=$1 AND l.node_key=$2 AND l.session_id=$3 AND u.kind<>'cpu' ORDER BY l.unit_id",
+                    vec![Parameter::Id(run.run_id),Parameter::Text(key.clone()),Parameter::Id(*session_id)]).await?
+            } else {
+                (tx, Vec::new())
+            };
             commit(tx).await?;
             let reply = match decision {
                 Admission::Waiting(_) => continue,
@@ -126,9 +147,46 @@ impl AssetWorker {
                 }
                 Admission::TimedOut => json!({"node_key":key,"reason":"placement_timeout"}),
                 Admission::Granted(_, leases) => {
-                    let lease = &leases[0];
-                    self.held.insert(key.clone(), lease.clone());
-                    json!({"node_key":key,"cpu":lease.amount_microunits / 1_000_000,"memory":lease.memory_bytes})
+                    let cpu = leases.iter().find(|lease| lease.unit_id == CPU);
+                    self.held
+                        .insert(key.clone(), cpu.unwrap_or(&leases[0]).clone());
+                    let mut reply = json!({"node_key":key,"cpu":cpu.map_or(0, |l| l.amount_microunits / 1_000_000),"memory":cpu.map_or(0, |l| l.memory_bytes),"gpu":0,"gpu_memory":0,"extra":{},"env":{}});
+                    if !devices.is_empty() {
+                        let mut amounts = std::collections::BTreeMap::<&str, i64>::new();
+                        for device in &devices {
+                            let kind = device["kind"].as_str().unwrap_or_default();
+                            *amounts.entry(kind).or_default() +=
+                                device["amount_microunits"].as_i64().unwrap_or_default();
+                            if kind == GPU {
+                                reply["gpu_memory"] = device["memory_bytes"].clone();
+                            }
+                        }
+                        for (kind, amount) in amounts {
+                            let value = json!(amount as f64 / 1_000_000.0);
+                            if kind == GPU {
+                                reply["gpu"] = value;
+                            } else {
+                                reply["extra"][kind] = value;
+                            }
+                        }
+                        let binder = scheduler.binder.clone();
+                        match tokio::task::spawn_blocking(move || {
+                            binder
+                                .ok_or_else(|| "Device binding unavailable".to_owned())?
+                                .bind(devices)
+                        })
+                        .await?
+                        {
+                            Ok(binding) => {
+                                reply["env"] = json!(binding.env);
+                                self.cleanup.insert(key.clone(), binding.cleanup);
+                            }
+                            Err(_) => {
+                                reply = json!({"node_key":key,"reason":"Device binding failed"})
+                            }
+                        }
+                    }
+                    reply
                 }
             };
             self.waiting.remove(&key);

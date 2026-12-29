@@ -32,7 +32,7 @@ try:
         print("DGN-SMOKE wheel", wheel, flush=True)
         path = archive.extract(wheel, tmp)
         subprocess.run(
-            [sys.executable, "-m", "pip", "install", "--no-cache-dir", path],
+            [sys.executable, "-m", "pip", "install", "--no-cache-dir", path, "uv==0.12.9"],
             check=True,
             timeout=120,
         )

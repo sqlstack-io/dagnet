@@ -25,12 +25,13 @@ from dagnet.provider.classes.session import ProviderSession
 from dagnet.provider.main.session import build_provider_session, provider_session_scope
 from dagnet.python_nodes.main.identity_pass import identity_pass
 from dagnet.resources.classes.node_process import NodeProcess
-from dagnet.resources.models import LeasedResources
 
 
-def sized_asset(request: NodeRequest) -> Manifest | PythonNodeSkipResult:
+def sized_asset(
+    *, request: NodeRequest, env: dict[str, str]
+) -> Manifest | PythonNodeSkipResult:
     with TemporaryFile() as output:
-        code: int = NodeProcess(cpu=request.cpu, memory=request.memory).run(
+        code: int = NodeProcess(cpu=request.cpu, memory=request.memory, env=env).run(
             command=[
                 "-c",
                 "import sys; data=sys.stdin.buffer.read(); sys.path.append(sys.argv[1]); "
@@ -98,7 +99,7 @@ def _execute_child(data: bytes) -> None:
                 pinned=request.pinned,
                 vars=request.vars,
                 reuse=False,
-                resources=LeasedResources(cpu=request.cpu, memory=request.memory),
+                resources=request.resources,
                 config_fingerprint=request.config_fingerprint,
             )
             result: ArtifactVersion | PythonNodeSkipResult = (
@@ -106,6 +107,10 @@ def _execute_child(data: bytes) -> None:
             )
         report.write(
             TypeAdapter(Manifest | PythonNodeSkipResult)
-            .dump_json(result if isinstance(result, PythonNodeSkipResult) else store.pending_manifest)
+            .dump_json(
+                result
+                if isinstance(result, PythonNodeSkipResult)
+                else store.pending_manifest
+            )
             .decode()
         )

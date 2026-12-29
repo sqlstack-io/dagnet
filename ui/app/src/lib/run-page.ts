@@ -171,8 +171,8 @@ async function readOn(scope: Scope, id: string, ended: boolean, h: Held): Promis
 			const message = e.reason === 'memory_limit_exceeded' && e.used_bytes && e.leased_bytes
 				? `Memory limit reached. Used ${formatBytes(e.used_bytes)}; allowed ${formatBytes(e.leased_bytes)}.`
 				: e.message ?? null;
-			const lease = e.lease_id && e.unit_id === 'cpu' ? [
-				e.amount_microunits && plural(e.amount_microunits / 1_000_000, 'CPU'),
+			const lease = e.lease_id && e.unit_id ? [
+				e.amount_microunits && (e.unit_id === 'cpu' ? plural(e.amount_microunits / 1_000_000, 'CPU') : `${e.amount_microunits / 1_000_000} × ${e.unit_id}`),
 				e.memory_bytes && `${formatBytes(e.memory_bytes)} memory`
 			].filter(Boolean).join(', ') : undefined;
 			h.events.push({ id: e.event_id, runId: id, type: STEP_EVENTS[e.event_type] ?? e.event_type, occurredAt: e.occurred_at, nodeKey: e.node_key ?? null, message, lease, outcome: e.outcome ?? null, producer: e.producer ?? null, phase });

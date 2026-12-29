@@ -1,6 +1,8 @@
 //! How the scheduler cycle retries, backs off, prunes ticks and words a skipped trigger.
 
 pub(crate) const OUTPUT_RETRIES: u64 = 3;
+pub(crate) const CPU: &str = "cpu";
+pub(crate) const GPU: &str = "gpu";
 pub(crate) const MEMORY_LIMIT_EXCEEDED: &str = "memory_limit_exceeded";
 /// The same step fenced this many times in a row fails the Scheduler row of server health and backs off.
 pub(crate) const REPEATED_FENCES: u32 = 3;

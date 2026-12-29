@@ -31,7 +31,9 @@ pub enum ControlError {
     OutputStore(String),
     #[error("invalid control-plane data: {0}")]
     Invalid(String),
-    #[error("{0} requests resources. This server cannot run sized assets yet.")]
+    #[error(
+        "{0} requests resources that no available worker can provide. Check worker capacity or exclude the node."
+    )]
     ResourcesUnsupported(String),
     /// The worker launcher's API failed or didn't answer, such as Docker or Podman restarting; the scheduler retries with back-off and reports the launcher degraded.
     #[error("worker launcher unavailable: {0}")]

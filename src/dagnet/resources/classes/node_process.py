@@ -20,9 +20,12 @@ if psutil.WINDOWS:
 
 
 class NodeProcess:
-    def __init__(self, *, cpu: int, memory: int) -> None:
+    def __init__(
+        self, *, cpu: int, memory: int, env: dict[str, str] | None = None
+    ) -> None:
         self.cpu = cpu
         self.memory = memory
+        self.env = env or {}
 
     def _watch(self, *, root: psutil.Process, descendants: set[psutil.Process]) -> None:
         used: int = 0
@@ -42,7 +45,7 @@ class NodeProcess:
 
     def run(self, *, command: list[str], request: bytes, output: BinaryIO) -> int:
         """On Unix a guardian holds the claim lock through child cleanup on worker EOF."""
-        env: dict[str, str] = dict(os.environ)
+        env: dict[str, str] = dict(os.environ) | self.env
         if self.cpu:
             env["OMP_NUM_THREADS"] = env["POLARS_MAX_THREADS"] = str(self.cpu)
         with ExitStack() as stack:
@@ -55,7 +58,14 @@ class NodeProcess:
                 stack.enter_context(control)
                 stack.enter_context(channel)
                 handles += (channel.fileno(),)
-                argv = [sys.executable, "-I", "-S", subreaper.__file__, str(channel.fileno()), *argv]
+                argv = [
+                    sys.executable,
+                    "-I",
+                    "-S",
+                    subreaper.__file__,
+                    str(channel.fileno()),
+                    *argv,
+                ]
             elif psutil.POSIX:
                 leader = stack.enter_context(
                     subprocess.Popen(
@@ -78,7 +88,9 @@ class NodeProcess:
                     stdin=subprocess.PIPE,
                     stdout=output,
                     env=env,
-                    process_group=leader.pid if leader else (0 if psutil.LINUX else None),
+                    process_group=leader.pid
+                    if leader
+                    else (0 if psutil.LINUX else None),
                     creationflags=CREATE_SUSPENDED if psutil.WINDOWS else 0,
                 )
             )
@@ -103,7 +115,9 @@ class NodeProcess:
                         code: int | None = child.poll()
                         peak: int | None = job.memory_failure()
                         if peak is not None:
-                            raise MemoryLimitExceeded(used_bytes=peak, leased_bytes=self.memory)
+                            raise MemoryLimitExceeded(
+                                used_bytes=peak, leased_bytes=self.memory
+                            )
                         if code is not None:
                             return code
                         with suppress(subprocess.TimeoutExpired):
