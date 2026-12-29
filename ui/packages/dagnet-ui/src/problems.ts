@@ -71,6 +71,39 @@ export function calendarWarning(c: Wire['LowCalendar'], now: number): string {
 		? `Calendar running low. Last scheduled time: ${formatStamp(c.horizon_end)}.`
 		: 'Calendar out of times. No more runs are scheduled.';
 }
+
+export function calendarNotice(c: Wire['CalendarProgress'] | Wire['LowCalendar'], now: number) {
+	if (!('generation' in c)) return {
+		warning: true, title: calendarWarning(c, now),
+		detail: 'Check the calendar and publish the default snapshot with future times.'
+	};
+	const version = `v${c.generation}`;
+	const last = c.horizon_end && Date.parse(c.horizon_end) > now
+		? `Last scheduled time: ${formatStamp(c.horizon_end)}.` : 'Out of times.';
+	if (c.failure) {
+		const remedy: Record<string, string> = {
+			unsupported: 'This location cannot renew calendars. Upgrade the location and reconnect it.',
+			callback_failed: 'Fix the calendar callback and publish the corrected default version.',
+			source_unavailable: 'Restore the published checkout and its environment, then reconnect the location.',
+			expired: 'The location did not reply in time. Reconnect the location.',
+			calendar_full: 'The calendar is full. Let pending runs start before the next retry.'
+		};
+		const action = remedy[c.failure] ?? 'The dates were invalid. Fix the callback and publish the corrected default version.';
+		return { warning: true, title: `Calendar renewal failed for ${version}. ${last}`,
+			detail: `${action}${c.retry_at ? ` Next retry: ${formatStamp(c.retry_at)}.` : ''}` };
+	}
+	if (c.pending_since) return c.recent_heartbeat
+		? { warning: !c.next_due_at, title: `Renewing calendar for ${version}. ${last}`, detail: c.next_due_at ? 'Existing dates still run while the location checks for new times.' : 'The location is checking for new times.' }
+		: { warning: true, title: `Waiting for location to renew ${version}. ${last}`, detail: 'Reconnect the location to resume calendar renewal.' };
+	const through = formatStamp(c.evaluated_through);
+	const renewed = c.renewed_at ? `Last renewed: ${formatStamp(c.renewed_at)}. ` : '';
+	return {
+		warning: !c.next_due_at,
+		title: c.next_due_at ? `Next run: ${formatStamp(c.next_due_at)}. Calendar covers ${version} through ${through}.`
+			: `Out of times. No runs scheduled for ${version} through ${through}.`,
+		detail: `${renewed}Next renewal: ${formatStamp(c.refresh_at)}.${!c.next_due_at ? ' Keep the location connected to check for new times.' : ''}`
+	};
+}
 export const earliest = <T>(items: T[], at: (item: T) => string) => items.reduce((a, b) => (at(a) <= at(b) ? a : b));
 export const membersOf = (items: { trigger_id: string }[]) => [...new Set(items.map((i) => i.trigger_id))].sort();
 

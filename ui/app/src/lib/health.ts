@@ -74,12 +74,15 @@ export async function listLocations(choices: readonly { location_id: string; nam
 	}));
 }
 
-export const [getLowCalendars, setLowCalendars] = createContext<() => readonly Wire['LowCalendar'][]>();
+export const [getCalendars, setCalendars] = createContext<() => readonly (Wire['LowCalendar'] | Wire['CalendarProgress'])[]>();
 
 /** The sidebar and calendar notices share the same permission-filtered read. */
 export async function problemSummary() {
 	const problems = await read<Wire['PlatformProblems_AssetLocationState_NoExtra']>('/platform/problems');
-	return { count: toProblems(problems, Date.now()).length, calendars: problems.low_calendars ?? [] };
+	const renewals = problems.calendar_renewals ?? [];
+	const renewable = new Set(renewals.map(c => c.trigger_id));
+	const finite = (problems.low_calendars ?? []).filter(c => !renewable.has(c.trigger_id));
+	return { count: toProblems(problems, Date.now()).length, calendars: [...finite, ...renewals] };
 }
 
 /** The server's live problems that reach this location target, worst first. */
