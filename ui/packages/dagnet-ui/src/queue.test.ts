@@ -33,6 +33,12 @@ describe('why a queued run waits', () => {
 		expect(describeNodeWaits(waits).filter((p) => p.href).map((p) => p.href)).toEqual(['/catalog/asset:orders', '/runs/run-7f3a', '/catalog/asset:returns', '/runs/run-9c1e', '/catalog/asset:customers']);
 		expect(nodeWaitTechnical(waits)).toBe('write claim on asset:orders held by run-7f3a (job orders_refresh_job)\nwrite claim on asset:returns held by run-9c1e\nwrite claim on asset:customers held by another location or target');
 	});
+	it('shows elapsed capacity wait without inventing a write holder', () => {
+		const wait = { nodeKey: 'asset:orders', kind: 'capacity_busy' as const, runId: null, requestedAt: '2026-12-25T10:00:00Z' };
+		const parts = describeNodeWaits([wait], Date.parse('2026-12-25T10:01:12Z'));
+		expect(parts.map((p) => p.text).join('')).toBe('Waiting for asset:orders (capacity busy for 1m 12s)');
+		expect(parts.filter((p) => p.href).map((p) => p.href)).toEqual(['/catalog/asset:orders']);
+	});
 });
 
 describe("a lost run's block", () => {

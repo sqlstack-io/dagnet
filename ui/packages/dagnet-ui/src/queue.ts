@@ -1,5 +1,5 @@
 import { shortRunId } from './run-id';
-import { formatStamp } from '@sqlstack/ui-kit/time';
+import { formatSeconds, formatStamp } from '@sqlstack/ui-kit/time';
 import type { Principal } from './principal';
 
 export type QueuedRun = {
@@ -15,7 +15,7 @@ export type QueuedRun = {
  * A node a started run waits for and the run holding it; a run in another location or target is never named (`runId` null).
  * A run listing also names the holder's job (`jobKey`, null for a run of no job); the run's log doesn't.
  */
-export type NodeWait = { nodeKey: string; runId: string | null; jobKey?: string | null };
+export type NodeWait = { nodeKey: string; runId: string | null; jobKey?: string | null; kind?: 'capacity_busy'; requestedAt?: string };
 
 /** Why the scheduler can't claim a queued run yet; a run in another location or target is never named (`runId` null). */
 export type QueueWait =
@@ -80,15 +80,21 @@ export function describeWait(wait: QueueWait): WaitPart[] {
 	}
 }
 
-/** The nodes a started run waits to write as linkable facts, e.g. "Waiting for orders (run 7f3a, orders_refresh_job), customers (run 9c1e)". */
-export function describeNodeWaits(waits: NodeWait[]): WaitPart[] {
+export function capacityWait(wait: NodeWait, now: number): string {
+	const start = Date.parse(wait.requestedAt ?? '');
+	return Number.isFinite(start) ? `capacity busy for ${formatSeconds(Math.max(0, now - start) / 1000)}` : 'capacity busy';
+}
+
+/** Why each node is waiting, with links only to visible holders. */
+export function describeNodeWaits(waits: NodeWait[], now = Date.now()): WaitPart[] {
 	return [
 		{ text: 'Waiting for ' },
 		...waits.flatMap((w, i) => [
 			...(i ? [{ text: ', ' }] : []),
 			{ text: w.nodeKey, href: `/catalog/${w.nodeKey}` },
 			{ text: ' (' },
-			w.runId ? runLink(w.runId) : { text: 'a run elsewhere' },
+			...(w.kind === 'capacity_busy' ? [{ text: capacityWait(w, now) + (w.runId ? ', ' : '') }] : []),
+			...(w.runId ? [runLink(w.runId)] : w.kind ? [] : [{ text: 'a run elsewhere' }]),
 			{ text: w.runId && w.jobKey ? `, ${w.jobKey})` : ')' }
 		])
 	];
@@ -96,7 +102,9 @@ export function describeNodeWaits(waits: NodeWait[]): WaitPart[] {
 
 /** The scheduler's own account of each node wait, for tooltips and debugging. */
 export function nodeWaitTechnical(waits: NodeWait[]): string {
-	return waits.map((w) => `write claim on ${w.nodeKey} held by ${w.runId ?? 'another location or target'}${w.runId && w.jobKey ? ` (job ${w.jobKey})` : ''}`).join('\n');
+	return waits.map((w) => w.kind === 'capacity_busy'
+		? `capacity_busy: ${w.nodeKey}${w.requestedAt ? ` since ${w.requestedAt}` : ''}`
+		: `write claim on ${w.nodeKey} held by ${w.runId ?? 'another location or target'}${w.runId && w.jobKey ? ` (job ${w.jobKey})` : ''}`).join('\n');
 }
 
 /** The wait as one plain line without links, for status lines and summaries. */

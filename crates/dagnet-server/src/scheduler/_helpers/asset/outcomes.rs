@@ -89,7 +89,22 @@ impl AssetClaim {
             } else {
                 "node_finished"
             };
-            let change = json!({"change":{"run_id":run,"event_id":id,"claim_id":self.claim_id,"change":{"kind":kind,"node_key":key,"status":status}}});
+            let mut change = json!({"change":{"run_id":run,"event_id":id,"claim_id":self.claim_id,"change":{"kind":kind,"node_key":key,"status":status}}});
+            if !check && *status == RunOutcome::Failed {
+                let prior;
+                (tx, prior) = query(
+                    tx,
+                    "SELECT payload FROM {events} WHERE event_id=$1",
+                    vec![Parameter::Text(id.to_string())],
+                )
+                .await?;
+                if let Some(reason) = prior
+                    .first()
+                    .and_then(|row| row["payload"]["change"]["change"].get("reason"))
+                {
+                    change["change"]["change"]["reason"] = reason.clone();
+                }
+            }
             let ids;
             (tx, ids) = append(tx, vec![((run, id), kind, change)]).await?;
             if check && self.request.selection.contains(key) {

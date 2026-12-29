@@ -58,6 +58,7 @@ pub async fn release_nodes(
     let (mut transaction, _) = append_run_events(transaction, events).await?;
     if nodes.is_none() {
         for statement in [
+            "DELETE FROM {prefix}node_resource_waits WHERE run_id=$1",
             "DELETE FROM {prefix}concurrency_slots WHERE run_id=$1",
             "UPDATE {prefix}runs SET worker_instance=NULL, container_id=NULL, claimed_at=NULL, \
              last_heartbeat_at=NULL WHERE run_id=$1",
@@ -158,6 +159,8 @@ fn record_grants(
             node_key: node.to_owned(),
             run_id: shares_location.then_some(from),
             job_key: None,
+            kind: None,
+            requested_at: None,
         });
     }
     Ok(cleared)

@@ -418,7 +418,7 @@
 									<div class="graph">{@render graph(true, narrowed, nodeless)}</div>
 								</div>
 							{:else if topView === 'timeline' || !hasGraph}
-								<RunTree host={TREE_VIEW} tree={shownTree} {preparing} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} note={noteOf} {attention} {origin} now={app.now} live={view.active} {done} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => onresetgraph?.()} />
+								<RunTree host={TREE_VIEW} tree={shownTree} singleWaits={detail.run.waitingFor} {preparing} excluded={excludedKeys} ontick={DEMO ? undefined : (row, all) => view.tick(row.selector, all)} note={noteOf} {attention} {origin} now={app.now} live={view.active} {done} bind:ui={treeState} selectedKeys={view.selection.keys} {stateFilter} onstate={(s) => (view.treeFilter = s)} {terms} {tagsOf} onselector={DEMO ? undefined : addSelector} onopennode={(key) => view.openDrawer(key)} focus={focusRow} onopenjob={openJob} onreset={() => onresetgraph?.()} />
 							{:else}
 								{@render graph(false, null, null)}
 							{/if}
