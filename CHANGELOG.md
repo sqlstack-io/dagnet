@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.9](https://github.com/sqlstack-io/dagnet/compare/v0.31.8...v0.31.9) (2026-12-29)
+
+
+### Bug Fixes
+
+* keep folder status words when they fit below the icon ([#143](https://github.com/sqlstack-io/dagnet/issues/143)) ([5401717](https://github.com/sqlstack-io/dagnet/commit/5401717b3f190132818ba3a36b056b6fc0ad4ae8))
+
 ## [0.31.8](https://github.com/sqlstack-io/dagnet/compare/v0.31.7...v0.31.8) (2026-12-29)
 
 
