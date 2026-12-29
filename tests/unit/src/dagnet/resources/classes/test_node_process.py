@@ -67,7 +67,9 @@ child.wait()
                         command=["-c", script], request=b"start", output=output
                     )
                 assert caught.value.leased_bytes == test_case.expected_bytes
-                assert caught.value.used_bytes >= test_case.expected_bytes
+                assert caught.value.used_bytes > 0
+                assert psutil.WINDOWS or caught.value.used_bytes >= test_case.expected_bytes
+                assert not psutil.WINDOWS or caught.value.used_bytes <= test_case.expected_bytes
                 output.seek(0)
                 pid: int = int(output.read())
                 with suppress(psutil.NoSuchProcess):
@@ -75,3 +77,27 @@ child.wait()
                 assert sibling.poll() is None
         finally:
             sibling.kill()
+
+
+@pytest.mark.skipif(not psutil.LINUX, reason="Linux adopts detached descendants")
+@pytest.mark.parametrize(
+    "test_case",
+    [NodeLimitTestCase("detached before the first watchdog sample", 1, 0)],
+    ids=lambda case: case.description,
+)
+def test_given_detached_descendant_when_node_returns_then_reap_before_release(
+    test_case: NodeLimitTestCase,
+) -> None:
+    script: str = """
+import subprocess, sys, time
+assert sys.stdin.read() == 'start'
+time.sleep(.15)
+child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(4)'], start_new_session=True)
+print(child.pid, flush=True)
+"""
+    with TemporaryFile() as output:
+        assert NodeProcess(cpu=test_case.cpu, memory=test_case.memory).run(
+            command=["-c", script], request=b"start", output=output
+        ) == 0
+        output.seek(0)
+        assert psutil.pid_exists(int(output.read())) == test_case.expected_alive

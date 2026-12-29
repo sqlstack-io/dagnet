@@ -11,7 +11,7 @@ from filelock import FileLock, Timeout
 from obstore.exceptions import AlreadyExistsError
 
 from dagnet.artifacts.main.version_prefix import version_prefix
-from dagnet.artifacts.models import Manifest
+from dagnet.artifacts.models import ArtifactVersion, Manifest
 
 
 class ArtifactIndex:
@@ -78,6 +78,16 @@ class ArtifactIndex:
             db.execute(
                 "DELETE FROM dgn_artifacts WHERE base=? AND prefix=? AND status='uploading'",
                 (self.base, prefix),
+            )
+
+    def record_result(self, *, version: ArtifactVersion, key: str | None) -> None:
+        with self.transaction() as db:
+            db.execute(
+                """
+                INSERT INTO dgn_asset_results(base,requested,source,cache_key,digest,cached)
+                SELECT base,prefix,prefix,?,digest,0 FROM dgn_artifacts WHERE base=? AND prefix=?
+                """,
+                (key, self.base, version_prefix(version)),
             )
 
     def record(

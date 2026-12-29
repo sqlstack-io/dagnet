@@ -31,7 +31,7 @@ impl AssetWorker {
             .map(|key| 6 * key.len() + 20)
             .sum::<usize>()
             + 2;
-        let lines = (3 * selection.len() + 2 * super::live_report::STEPS.len())
+        let lines = (4 * selection.len() + 2 * super::live_report::STEPS.len())
             * (super::live_report::longest_line(selection) + 1);
         let mut bytes: Vec<u8> = Vec::new();
         report
@@ -56,6 +56,7 @@ impl AssetWorker {
         let nodes: BTreeMap<String, RunOutcome> =
             serde_json::from_slice(&bytes[last..]).map_err(|_| "Invalid worker report")?;
         if seen.requested != self.told.seen.requested
+            || seen.released != self.told.seen.released
             || seen.requested.iter().any(|key| {
                 !seen.finished.contains_key(key)
                     || seen.finished.get(key) != self.told.seen.finished.get(key)

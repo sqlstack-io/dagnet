@@ -7,8 +7,10 @@ from pathlib import Path
 from threading import Condition, Lock
 from typing import TextIO
 
+from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
-from dagnet.artifacts.models import ArtifactVersion
+from dagnet.artifacts.main.version_prefix import version_prefix
+from dagnet.artifacts.models import ArtifactVersion, Manifest
 from dagnet.cli.main._sized_asset import sized_asset
 from dagnet.cli.models import NodeRequest
 from dagnet.engine.models import PythonNodeSkipResult
@@ -42,8 +44,8 @@ class NodeReporter:
             line.update(used_bytes=error.used_bytes, leased_bytes=error.leased_bytes)
         self._write(line)
 
-    def _lease(self, key: str) -> dict:
-        self._write({"requested": key})
+    def _exchange(self, *, key: str, action: str) -> dict:
+        self._write({action: key})
         while True:
             with self.ready:
                 if key in self.replies:
@@ -69,6 +71,8 @@ class NodeReporter:
     def execute(
         self,
         *,
+        store: BlobStore,
+        cache_key: str | None,
         version: ArtifactVersion,
         inputs: Mapping[str, ArtifactVersion],
         pinned: bool,
@@ -76,20 +80,29 @@ class NodeReporter:
         config_fingerprint: str,
     ) -> ArtifactVersion | PythonNodeSkipResult:
         key: str = f"asset:{version.asset}"
-        lease: dict = self._lease(key)
+        lease: dict = self._exchange(key=key, action="requested")
         if reason := lease.get("reason"):
             raise ArtifactError(reason)
         self.report_node(key=key, status=None)
-        return sized_asset(
-            NodeRequest(
-                project=self.project,
-                target=self.target,
-                version=version,
-                inputs=dict(inputs),
-                pinned=pinned,
-                vars=vars,
-                config_fingerprint=config_fingerprint,
-                cpu=lease["cpu"],
-                memory=lease["memory"],
-            )
+        request: NodeRequest = NodeRequest(
+            project=self.project,
+            target=self.target,
+            version=version,
+            inputs=dict(inputs),
+            pinned=pinned,
+            vars=vars,
+            config_fingerprint=config_fingerprint,
+            cpu=lease["cpu"],
+            memory=lease["memory"],
         )
+        with store.index.upload_lock(request.owner):
+            result: Manifest | PythonNodeSkipResult = sized_asset(request)
+            if isinstance(result, PythonNodeSkipResult):
+                return result
+            if self._exchange(key=key, action="release").get("released") is not True:
+                raise ArtifactError("The supervisor did not accept the lease release")
+            store.commit_manifest(result)
+            if store.manifest(version_prefix(version)) != result:
+                raise ArtifactError("Published manifest does not match the asset output")
+            store.index.record_result(version=version, key=cache_key)
+            return version

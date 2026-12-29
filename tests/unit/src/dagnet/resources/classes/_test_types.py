@@ -22,3 +22,4 @@ class NodeLimitTestCase:
     memory: int
     expected_threads: bytes = b""
     expected_bytes: int = 0
+    expected_alive: bool = False

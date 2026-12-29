@@ -11,7 +11,7 @@ from pydantic import TypeAdapter
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.open_artifact_store import open_artifact_store
-from dagnet.artifacts.models import ArtifactVersion
+from dagnet.artifacts.models import ArtifactVersion, Manifest
 from dagnet.cli._helpers.discover_plan import discover_plan
 from dagnet.cli._helpers.discovery import project_imports
 from dagnet.cli._helpers.run_outcomes import worker_report
@@ -28,7 +28,7 @@ from dagnet.resources.classes.node_process import NodeProcess
 from dagnet.resources.models import LeasedResources
 
 
-def sized_asset(request: NodeRequest) -> ArtifactVersion | PythonNodeSkipResult:
+def sized_asset(request: NodeRequest) -> Manifest | PythonNodeSkipResult:
     with TemporaryFile() as output:
         code: int = NodeProcess(cpu=request.cpu, memory=request.memory).run(
             command=[
@@ -45,10 +45,10 @@ def sized_asset(request: NodeRequest) -> ArtifactVersion | PythonNodeSkipResult:
                 f"Asset {request.version.asset} exited with status {code}"
             )
         output.seek(0)
-        result: ArtifactVersion | PythonNodeSkipResult = TypeAdapter(
-            ArtifactVersion | PythonNodeSkipResult
+        result: Manifest | PythonNodeSkipResult = TypeAdapter(
+            Manifest | PythonNodeSkipResult
         ).validate_json(output.read())
-        if isinstance(result, ArtifactVersion) and result != request.version:
+        if isinstance(result, Manifest) and result.version != request.version:
             raise ArtifactError("Asset output does not match the requested version")
         return result
 
@@ -87,6 +87,7 @@ def _execute_child(data: bytes) -> None:
             ),
         )
         with session, provider_session_scope(session), identity_pass():
+            store.upload_owner = request.owner
             task: (
                 ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult]
             ) = prepare_asset(
@@ -104,7 +105,7 @@ def _execute_child(data: bytes) -> None:
                 task if isinstance(task, ArtifactVersion) else task()
             )
         report.write(
-            TypeAdapter(ArtifactVersion | PythonNodeSkipResult)
-            .dump_json(result)
+            TypeAdapter(Manifest | PythonNodeSkipResult)
+            .dump_json(result if isinstance(result, PythonNodeSkipResult) else store.pending_manifest)
             .decode()
         )

@@ -1,5 +1,6 @@
 """Reserve a version before uploading, then publish its manifest last."""
 
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -29,9 +30,9 @@ def publish(
     now: datetime = datetime.now(UTC)
     expires_at: datetime | None = _expiry(version=version, now=now)
     reservation: Reservation = Reservation(
-        owner=uuid4(), version=version, files=tuple(files)
+        owner=store.upload_owner or uuid4(), version=version, files=tuple(files)
     )
-    with store.index.upload_lock(reservation.owner):
+    with nullcontext() if store.upload_owner else store.index.upload_lock(reservation.owner):
         store.index.begin(prefix=prefix, owner=reservation.owner)
         uploaded: list[Payload] = _upload(
             store=store, prefix=prefix, metadata=reservation, files=files
@@ -46,13 +47,7 @@ def publish(
             metadata=metadata or {},
             materialized=materialized,
         )
-        obstore.put(
-            store.backend,
-            f"{prefix}/_manifest.json",
-            manifest.model_dump_json(exclude_defaults=True).encode(),
-            mode="create",
-        )
-        store.index.record(manifest=manifest)
+        store.commit_manifest(manifest)
     return f"{store.uri}/{prefix}"
 
 

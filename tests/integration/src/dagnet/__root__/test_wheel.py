@@ -160,6 +160,7 @@ if sys.platform == "win32":
                 request=b"go",
                 output=output,
             )
+        print(f"Windows job peak: {failure.exception.used_bytes} bytes, limit: {failure.exception.leased_bytes} bytes")
         assert 0 < failure.exception.used_bytes <= failure.exception.leased_bytes == 128 << 20
 
 with case.assertRaises(ValueError):

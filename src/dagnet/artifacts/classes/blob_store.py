@@ -9,6 +9,7 @@ from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import unquote
+from uuid import UUID
 
 import obstore
 from obstore.exceptions import AlreadyExistsError
@@ -32,6 +33,8 @@ from dagnet.artifacts.models import (
 class BlobStore:
     def __init__(self, *, uri: str, cache: Path, database: Path) -> None:
         self.uri = uri.rstrip("/")
+        self.upload_owner: UUID | None = None
+        self.pending_manifest: Manifest | None = None
         self.cache = cache
         if self.uri.startswith("file://"):
             self.backend = LocalStore(
@@ -86,6 +89,20 @@ class BlobStore:
         if version_prefix(claim.version) != prefix:
             raise ArtifactError(f"Reservation mismatch: {prefix}")
         return claim
+
+    def commit_manifest(self, manifest: Manifest) -> None:
+        """A sized child returns the manifest to the worker holding its upload lock."""
+        if self.upload_owner is not None:
+            self.pending_manifest = manifest
+            return
+        prefix: str = version_prefix(manifest.version)
+        obstore.put(
+            self.backend,
+            f"{prefix}/_manifest.json",
+            manifest.model_dump_json(exclude_defaults=True).encode(),
+            mode="create",
+        )
+        self.index.record(manifest=manifest)
 
     def manifest(self, prefix: str) -> Manifest:
         manifest: Manifest = Manifest.model_validate_json(

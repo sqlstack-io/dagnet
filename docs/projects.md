@@ -116,7 +116,10 @@ and allowed bytes.
 Windows uses job objects. Linux limits CPU affinity and uses delegated
 cgroup v2 limits when available. Without a hard memory limit, the watchdog
 checks the process tree about once a second. It can catch excess use only
-after allocation, so leave memory headroom. Admission checks alone reserve
+after allocation, so leave memory headroom. Linux adopts detached descendants
+and Windows keeps them in the job. On macOS, keep processes attached to the
+node: the watchdog cannot guarantee cleanup of detached processes it never
+observes. Admission checks alone reserve
 capacity without enforcing a limit on the process.
 
 Local workers detect CPUs, memory and NVIDIA GPUs automatically. To add a
