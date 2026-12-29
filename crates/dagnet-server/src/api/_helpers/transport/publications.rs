@@ -11,8 +11,9 @@ use crate::declarations::{
         SOURCE_LINES_DOCUMENT,
     },
     main::{
-        compile_asset_groups::compile_asset_groups, publish_jobs::publish_jobs,
-        publish_schedules::publish_schedules, validate_triggers::validate_triggers,
+        compile_asset_groups::compile_asset_groups, publish_calendars::publish_calendars,
+        publish_jobs::publish_jobs, publish_schedules::publish_schedules,
+        validate_triggers::validate_triggers,
     },
     models::{
         AssetDeclarations, AssetDefinitions, CompiledSources, ProviderRecord, PublishedDeclarations,
@@ -250,6 +251,36 @@ pub(crate) async fn pending(
     ))
 }
 
+pub(crate) async fn calendar_poll(
+    State(store): State<ControlStore>,
+    Path((location, target)): Path<(Uuid, String)>,
+    Extension(identity): Extension<TokenIdentity>,
+    Json(session): Json<Uuid>,
+) -> Result<Json<Option<Value>>, ApiError> {
+    require_location(&identity, location)?;
+    Ok(Json(
+        crate::calendars::main::poll_calendar::poll_calendar(&store, (location, &target), session)
+            .await?,
+    ))
+}
+
+pub(crate) async fn calendar_complete(
+    State(store): State<ControlStore>,
+    Path((location, target)): Path<(Uuid, String)>,
+    Extension(identity): Extension<TokenIdentity>,
+    Json(reply): Json<crate::calendars::models::CalendarReply>,
+) -> Result<Json<String>, ApiError> {
+    require_location(&identity, location)?;
+    Ok(Json(
+        crate::calendars::main::complete_calendar::complete_calendar(
+            &store,
+            (location, &target),
+            reply,
+        )
+        .await?,
+    ))
+}
+
 pub(crate) async fn poll(
     State(store): State<ControlStore>,
     Path((location, target)): Path<(Uuid, String)>,
@@ -354,7 +385,16 @@ pub(crate) async fn finish(
             )
             .await?;
             let tx = publish_jobs(tx, &snapshot, &declarations.jobs, &declarations.groups).await?;
-            let (tx, dropped) = publish_schedules(tx, &snapshot, declarations.schedules).await?;
+            let (tx, dropped) = if declarations.calendar_renewals.is_empty() {
+                publish_schedules(tx, &snapshot, declarations.schedules).await?
+            } else {
+                publish_calendars(
+                    tx,
+                    &snapshot,
+                    (declarations.schedules, declarations.calendar_renewals),
+                )
+                .await?
+            };
             if !dropped.is_empty() {
                 return Err(ControlError::Invalid(
                     "Cannot discard pending calendar ticks".into(),

@@ -32,6 +32,7 @@ impl SchedulerState {
         };
         let phase = Instant::now();
         entering("electing or renewing the scheduler", state.lease.as_ref());
+        let recover = state.lease.is_none();
         let renewal = match state.lease.as_ref() {
             Some(lease) => renew_lease(store, lease).await.map(Some),
             None => acquire_lease(store, (state.holder, state.origin.as_deref())).await,
@@ -57,6 +58,7 @@ impl SchedulerState {
         let Some(lease) = state.lease.clone() else {
             return Ok((state, cycle));
         };
+        crate::calendars::main::renew::renew(store, &lease, recover).await?;
         entering("draining due triggers", Some(&lease));
         let phase = Instant::now();
         let (lease, mut cycle) =

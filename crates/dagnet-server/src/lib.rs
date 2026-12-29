@@ -4,6 +4,7 @@
 pub mod access;
 pub mod acknowledgements;
 pub mod api;
+pub mod calendars;
 pub mod declarations;
 pub mod discovered_sets;
 pub mod events;

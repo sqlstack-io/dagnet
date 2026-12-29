@@ -16,6 +16,14 @@ pub fn host_publication_routes(
     let location = location
         .route("/uploads", get(publications::uploads))
         .route("/pending", get(publications::pending))
+        .route(
+            "/calendars/poll",
+            axum::routing::post(publications::calendar_poll),
+        )
+        .route(
+            "/calendars/complete",
+            axum::routing::post(publications::calendar_complete),
+        )
         .layer(DefaultBodyLimit::max(
             dagnet_api::api::constants::BODY_BYTES,
         ))

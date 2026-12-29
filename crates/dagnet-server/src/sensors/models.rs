@@ -334,6 +334,8 @@ pub struct SensorAnswer {
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub(crate) struct SensorHeartbeat {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub calendar_renewal: bool,
     pub session_id: Uuid,
     pub event_id: Uuid,
     pub target: String,
