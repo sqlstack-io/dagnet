@@ -64,6 +64,11 @@ where
             .collect(),
         host: host_problems,
         failing_forwarding: Vec::new(),
+        calendar_renewals: scan
+            .calendar_renewals
+            .into_iter()
+            .filter(|calendar| shown((calendar.location_id, &calendar.target)))
+            .collect(),
         low_calendars: scan
             .scoped
             .low_calendars

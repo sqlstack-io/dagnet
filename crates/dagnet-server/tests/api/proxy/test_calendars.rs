@@ -177,8 +177,38 @@ fn given_a_renewed_calendar_when_the_scheduler_restarts_then_it_recovers_dates_a
                     .expect("reply")
             };
             let state = cycle(SchedulerState::new(Uuid::now_v7())).await;
+            use dagnet_server::{
+                access::models::Action, api::models::DefaultRole,
+                problems::main::read_person_problems::read_person_problems,
+                scheduler::models::AssetRunHost,
+            };
+            let reader =
+                dagnet_auth::credentials::main::identities::create_principal::create_principal(
+                    store,
+                    &crate::proxy::helpers::owner(),
+                    "calendar-reader",
+                )
+                .await
+                .expect("reader");
+            let progress = async |role| {
+                read_person_problems::<Action, AssetRunHost>(store, &AssetRunHost, reader, role)
+                    .await
+                    .expect("problems")
+                    .calendar_renewals
+            };
+            assert!(progress(DefaultRole::None).await.is_empty());
+            let offline = progress(DefaultRole::Viewer).await;
+            assert_eq!(offline.len(), 1);
+            assert_eq!(offline[0].evaluated_through, boundary);
+            assert!(offline[0].pending_since.is_some());
+            assert!(offline[0].recent_heartbeat.is_none());
             let first = poll().await;
             assert_eq!(poll().await, first);
+            assert!(
+                progress(DefaultRole::Viewer).await[0]
+                    .recent_heartbeat
+                    .is_some()
+            );
             assert!(
                 complete_calendar(
                     store,
@@ -236,6 +266,11 @@ fn given_a_renewed_calendar_when_the_scheduler_restarts_then_it_recovers_dates_a
             let state = cycle(state).await;
             let third = poll().await;
             assert_eq!(reply(third.clone(), vec![third.end]).await, "failed");
+            let failed = progress(DefaultRole::Viewer).await;
+            assert_eq!(failed[0].generation, 3);
+            assert_eq!(failed[0].failure.as_deref(), Some("invalid_window"));
+            assert!(failed[0].retry_at.is_some());
+            assert!(failed[0].pending_since.is_none());
             assert_eq!(reply(third, Vec::new()).await, "failed");
             let state = cycle(state).await;
             assert!(
