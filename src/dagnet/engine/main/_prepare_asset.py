@@ -40,6 +40,7 @@ def prepare_asset(
     vars: dict[str, object],
     config_fingerprint: str,
     reuse: bool,
+    pinned: bool = False,
     item: str | None = None,
     snapshot: str = DEFAULT_SNAPSHOT,
 ) -> ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult]:
@@ -75,6 +76,7 @@ def prepare_asset(
         store=store,
         function=function,
         inputs=inputs,
+        pinned=pinned,
         version=version,
         vars=vars,
         key=key,
@@ -88,6 +90,7 @@ def _execute(
     store: BlobStore,
     function: Callable[..., object],
     inputs: Mapping[str, ArtifactVersion],
+    pinned: bool,
     version: ArtifactVersion,
     vars: dict[str, object],
     key: str | None,
@@ -113,6 +116,7 @@ def _execute(
                     vars=vars,
                     store=store,
                     inputs=inputs,
+                    pinned=pinned,
                     downloads=downloads,
                 )
 

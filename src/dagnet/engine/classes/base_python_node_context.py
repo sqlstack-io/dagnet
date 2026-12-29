@@ -25,6 +25,7 @@ class BasePythonNodeContext:
         store: BlobStore,
         inputs: Mapping[str, ArtifactVersion],
         downloads: ExitStack,
+        pinned: bool = False,
     ) -> None:
         self.vars = vars
         self.log = logging.getLogger("dagnet.node")
@@ -32,6 +33,7 @@ class BasePythonNodeContext:
         self.providers = session.providers if session else None
         self._store = store
         self._inputs = inputs
+        self._pinned = pinned
         self._downloads = downloads
         self._loaded: dict[str, NodeResultEnvelope] = {}
 
@@ -53,9 +55,19 @@ class BasePythonNodeContext:
         if limit < 1:
             raise ArtifactError("limit must be positive")
         source: ArtifactVersion = self._source(node_function)
-        return tuple(
+        current: tuple[NodeResultEnvelope, ...] = ()
+        if self._pinned:
+            current = (self.result_of(node_function),)
+            if limit == 1:
+                return current
+        return current + tuple(
             self._read(item)
-            for item in result_history(store=self._store, source=source, limit=limit)
+            for item in result_history(
+                store=self._store,
+                source=source,
+                limit=limit - len(current),
+                before=current[0].ts if current else None,
+            )
         )
 
     def _read(self, manifest: Manifest) -> NodeResultEnvelope:

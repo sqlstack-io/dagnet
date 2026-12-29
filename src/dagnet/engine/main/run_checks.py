@@ -50,6 +50,7 @@ def run_checks(build: AssetBuild) -> dict[str, dict[str, object]]:
                 context: CheckContext = CheckContext(
                     store=build.store,
                     inputs=build.inputs(key),
+                    pinned=build.pinned_inputs is not None,
                     vars=deepcopy(build.vars),
                     downloads=downloads,
                 )

@@ -49,11 +49,13 @@ class AssetBuild:
         reuse: bool,
         snapshot: str = DEFAULT_SNAPSHOT,
         upstream: dict[str, str],
+        pinned_inputs: dict[str, str] | None = None,
         on_node: Callable[..., None] = lambda *, key, status: None,
     ) -> None:
         self.on_node = on_node
         self.store = store
         self.upstream = upstream
+        self.pinned_inputs = pinned_inputs
         self.run_id = run_id
         self.snapshot = snapshot
         self.vars = vars
@@ -153,6 +155,11 @@ class AssetBuild:
             ),
             None,
         )
+        if missing is not None and self.pinned_inputs is not None:
+            return (
+                f"The group retry cannot read its rebuilt result for '{missing}'. "
+                "Start a new group run to rebuild the missing input."
+            )
         both: str = f"{missing} {key}" if key in self.plan.checks else f"+{key}"
         return (
             None
@@ -173,6 +180,7 @@ class AssetBuild:
                 vars=deepcopy(self.vars),
                 config_fingerprint=self.config_fingerprint,
                 reuse=self.reuse,
+                pinned=self.pinned_inputs is not None,
                 snapshot=self.snapshot,
             )
         )
@@ -192,14 +200,23 @@ class AssetBuild:
                 inputs[name] = self.results[name]
                 continue
             if name not in self.kept:
+                version_id: UUID = self.run_id
+                if self.pinned_inputs is not None:
+                    pinned: str | None = self.pinned_inputs.get(f"asset:{name}")
+                    if pinned is None:
+                        continue
+                    version_id = UUID(pinned)
                 source: ArtifactVersion = ArtifactVersion(
                     asset=name,
-                    run_id=self.run_id,
+                    run_id=version_id,
                     retention=self.plan.assets[name].retention,
                     snapshot=self.snapshot,
                 )
                 history: tuple[Manifest, ...] = result_history(
-                    store=self.store, source=source, limit=1
+                    store=self.store,
+                    source=source,
+                    limit=1,
+                    exact=self.pinned_inputs is not None,
                 )
                 self.kept[name] = history[0].version if history else None
             if version := self.kept[name]:

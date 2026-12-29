@@ -1404,6 +1404,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/runs/retry-member/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmAssetRetry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/control/runs/retry-member/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["planAssetRetry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/runs/{run_id}/confirm-stopped": {
         parameters: {
             query?: never;
@@ -2005,6 +2037,10 @@ export interface components {
              */
             since?: string | null;
             status: components["schemas"]["HealthStatus"];
+        };
+        ConfirmRetry: {
+            plan: components["schemas"]["RetryPlan"];
+            request: components["schemas"]["RetryMemberRequest"];
         };
         /** @description A person's confirmation that a lost run's warehouse statements stopped, which clears every node it still blocks. */
         ConfirmStoppedRequest: {
@@ -3618,6 +3654,17 @@ export interface components {
          * @enum {string}
          */
         RetryMemberScope: "unfinished_nodes" | "whole_job";
+        /** @description The exact extra work a person saw before confirming a member retry. */
+        RetryPlan: {
+            /** Format: int64 */
+            generation: number;
+            rebuild: string[];
+            selections: {
+                [key: string]: string[];
+            };
+            /** Format: uuid */
+            snapshot_id: string;
+        };
         RoleAssignmentRequest: {
             /** Format: uuid */
             location_id?: string | null;
@@ -8533,6 +8580,98 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiErrorBody"];
                 };
+            };
+        };
+    };
+    confirmAssetRetry: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmRetry"];
+            };
+        };
+        responses: {
+            /** @description Whether the retry was new */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MutationResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    planAssetRetry: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-csrf": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description The retry on the current version, or null to keep its checkout */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["RetryPlan"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

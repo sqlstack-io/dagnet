@@ -4,6 +4,7 @@ import json
 import sys
 from contextlib import redirect_stdout
 from types import SimpleNamespace
+from uuid import UUID
 
 from uuid6 import uuid7
 
@@ -107,13 +108,18 @@ def _execute(
     store: BlobStore = open_artifact_store(
         project=args.project, target=args.target, config=args.config
     )
+    claim: dict = getattr(args, "claim", None) or {}
+    pinned: dict[str, str] | None = claim.get("pinned_inputs")
     build: AssetBuild = AssetBuild(
         store=store,
-        run_id=args.artifact_run_id,
+        run_id=UUID(claim["artifact_run_id"])
+        if pinned is not None
+        else args.artifact_run_id,
         vars=args.vars,
         reuse=not args.no_cache,
         snapshot=args.artifact_snapshot,
         upstream=args.upstream,
+        pinned_inputs=pinned,
         on_node=node_reporter(report=args.report),
         config_fingerprint=config_fingerprint(
             config=args.config, target=args.target, root=args.project.parent

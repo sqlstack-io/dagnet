@@ -8,6 +8,10 @@ use crate::runs::models::{
 };
 use crate::runs::types::RunHost;
 use crate::scheduler::main::rerun_person_run::rerun_person_run;
+use crate::scheduler::main::{
+    confirm_asset_retry::confirm_asset_retry, preview_asset_retry::preview_asset_retry,
+};
+use crate::scheduler::models::{ConfirmRetry, RetryPlan};
 use axum::{Extension, Json, extract::State};
 use dagnet_api::api::errors::ApiError;
 use dagnet_api::api::models::MutationResponse;
@@ -16,6 +20,34 @@ use dagnet_store::store::main::{commit::commit, write::write};
 use dagnet_store::store::models::ControlStore;
 
 type Person = (State<ControlStore>, Extension<AuditContext>);
+
+#[utoipa::path(post, path = "/api/control/runs/retry-member/plan", operation_id = "planAssetRetry",
+    params(("x-csrf" = String, Header)), request_body = RetryMemberRequest,
+    responses((status = 200, body = Option<RetryPlan>, description = "The retry on the current version, or null to keep its checkout"),
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody), (status = 401), (status = 403)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn plan_retry(
+    (State(store), Extension(context)): Person,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    Json(request): Json<RetryMemberRequest>,
+) -> Result<Json<Option<RetryPlan>>, ApiError> {
+    Ok(Json(
+        preview_asset_retry(&store, (&context, principal), &request).await?,
+    ))
+}
+
+#[utoipa::path(post, path = "/api/control/runs/retry-member/confirm", operation_id = "confirmAssetRetry",
+    params(("x-csrf" = String, Header)), request_body = ConfirmRetry,
+    responses((status = 200, body = MutationResponse, description = "Whether the retry was new"),
+        (status = 400, body = dagnet_api::api::models::ApiErrorBody), (status = 401), (status = 403)), security(("session" = []), ("cliSession" = [])))]
+pub(crate) async fn confirm_retry(
+    (State(store), Extension(context)): Person,
+    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    Json(request): Json<ConfirmRetry>,
+) -> Result<Json<MutationResponse>, ApiError> {
+    Ok(Json(MutationResponse {
+        applied: confirm_asset_retry(&store, (&context, principal), &request).await?,
+    }))
+}
 
 #[utoipa::path(post, path = "/api/control/runs/cancel", operation_id = "cancelPersonRun",
     params(("x-csrf" = String, Header)), request_body = CancelRunRequest,
