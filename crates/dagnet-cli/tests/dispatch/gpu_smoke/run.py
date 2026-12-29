@@ -22,8 +22,6 @@ from pathlib import Path
 
 import requests
 
-GPU = "NVIDIA GeForce RTX 3070"
-LIMIT = 0.13
 HERE = Path(__file__).parent
 session = requests.Session()
 
@@ -135,8 +133,11 @@ def main():
     parser.add_argument("run", type=int)
     parser.add_argument("sha")
     parser.add_argument("--key-env", required=True, metavar="NAME")
+    parser.add_argument("--max-rate", type=float, default=0.13, help="USD per hour")
     parser.add_argument("--start", action="store_true")
     args = parser.parse_args()
+    if not 0 < args.max_rate <= 0.22:
+        parser.error("expected a positive maximum rate up to $0.22/hour")
     if os.getenv("CI"):
         raise SystemExit("manual use only")
     credential = os.environ.get(args.key_env)
@@ -152,13 +153,22 @@ def main():
     catalog = api(
         "/catalog/gpus?include=AVAILABILITY&product=POD&cloud=COMMUNITY&count=1"
     ).json()
-    gpu = next(g for g in catalog["gpus"] if g["id"] == GPU)
-    if (
-        not gpu["community"]
-        or gpu["price"]["community"] > LIMIT
-        or gpu["availability"] == "NONE"
-    ):
+    candidates = [
+        g
+        for g in catalog["gpus"]
+        if g["community"]
+        and g["manufacturer"] == "NVIDIA"
+        and g["memory"] >= 8
+        and g["availability"] in {"LOW", "MEDIUM", "HIGH"}
+        and 0 < (g["price"]["community"] or 0) <= args.max_rate
+    ]
+    if not candidates:
         raise RuntimeError("GPU unavailable within budget")
+    gpu = min(candidates, key=lambda g: (g["memory"], g["price"]["community"]))
+    rate = gpu["price"]["community"]
+    print("Selected", gpu["id"], gpu["memory"], "GiB at", rate, "USD/hour")
+    env["EXPECTED_GPU"] = gpu["id"]
+    env["EXPECTED_GIB"] = str(gpu["memory"])
     env["PROBE"] = base64.b64encode(
         zlib.compress((HERE / "inventory.py").read_bytes())
     ).decode()
@@ -168,7 +178,7 @@ def main():
     body = dict(
         name=name,
         cloud="COMMUNITY",
-        gpu=dict(id=GPU, count=1),
+        gpu=dict(id=gpu["id"], count=1),
         image="python:3.12-slim",
         disk=5,
         ports=[],
@@ -191,8 +201,8 @@ def main():
         signal.alarm(420)
         pod = api("/pods", method="POST", json=body).json()
         pod_id = pod["id"]
-        print("Created", pod_id, flush=True)
-        if pod["cloud"] != "COMMUNITY" or pod["cost"] > LIMIT:
+        print("Created", pod_id, pod["cost"], "USD/hour", flush=True)
+        if pod["cloud"] != "COMMUNITY" or not 0 < pod["cost"] <= rate:
             raise RuntimeError("unexpected GPU rate")
         watch(pod_id)
     finally:

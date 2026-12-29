@@ -39,7 +39,11 @@ rows = list(csv.reader(result.splitlines(), skipinitialspace=True))
 assert len(rows) == 1
 index, device, model, total, free = rows[0]
 line("nvidia-smi", model, total, free, "MiB")
-assert "RTX 3070" in model and 7500 <= int(total) <= 8192
+expected = int(os.environ.pop("EXPECTED_GIB")) * 1024
+assert (
+    model == os.environ.pop("EXPECTED_GPU")
+    and expected * 0.92 <= int(total) <= expected
+)
 
 
 def compare(units):
