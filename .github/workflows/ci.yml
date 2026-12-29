@@ -135,15 +135,17 @@ jobs:
         run: make test UI=1
       - name: Check readiness with the installed dgn only
         run: make readiness
-      - name: Check retry input isolation on PostgreSQL
+      - name: Check retry input isolation and inventory on PostgreSQL
         env:
           PGURL: postgres://postgres:test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}
         run: |
           psql "$PGURL/postgres" -c 'CREATE DATABASE retry_inputs'
+          psql "$PGURL/postgres" -c 'CREATE DATABASE inventory'
           uv run --isolated --no-project --python 3.12 --with dist/test/dagnet-*.whl --with 'psycopg[binary]' python -I -c '
           import os, runpy
-          runpy.run_path("crates/dagnet-cli/tests/dispatch/readiness.py")["main"](
-              "concurrent_writer", postgres=os.environ["PGURL"] + "/retry_inputs")'
+          main = runpy.run_path("crates/dagnet-cli/tests/dispatch/readiness.py")["main"]
+          main("concurrent_writer", postgres=os.environ["PGURL"] + "/retry_inputs")
+          main("inventory", postgres=os.environ["PGURL"] + "/inventory")'
       - name: Run a scheduled job with the packaged server and location
         env:
           DAGNET_SOURCE: wheels

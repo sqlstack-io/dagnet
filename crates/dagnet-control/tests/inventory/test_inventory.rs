@@ -126,10 +126,13 @@ fn given_a_host_when_its_session_expires_then_only_the_replacement_can_report() 
             };
             let start = Utc::now();
             with_database_clock(start, async {
-                let session = advertise(store, (host, None), std::slice::from_ref(&unit))
-                    .await
-                    .expect("register");
-                assert!(advertise(&other, (host, None), &[]).await.is_err());
+                let units = std::slice::from_ref(&unit);
+                let (first, second) = tokio::join!(
+                    advertise(store, (host, None), units),
+                    advertise(&other, (host, None), units)
+                );
+                assert_ne!(first.is_ok(), second.is_ok());
+                let session = first.or(second).expect("one registration wins");
                 set_database_clock(start + TimeDelta::seconds(10));
                 unit.live_free_bytes = Some(1024);
                 advertise(store, (host, Some(session)), std::slice::from_ref(&unit))
