@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.1](https://github.com/sqlstack-io/dagnet/compare/v0.32.0...v0.32.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* keep the enclosing folder header in reach after collapse ([#148](https://github.com/sqlstack-io/dagnet/issues/148)) ([00057ad](https://github.com/sqlstack-io/dagnet/commit/00057add9926ec4ad245574e5442ce18dd8127bd))
+
 ## [0.32.0](https://github.com/sqlstack-io/dagnet/compare/v0.31.9...v0.32.0) (2026-12-29)
 
 
