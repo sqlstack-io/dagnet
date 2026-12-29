@@ -26,8 +26,8 @@ export const WHOLE_FIT_CARDS = 150;
 export const LABEL_MIN_ZOOM = 0.35;
 
 // Cards are drawn in stages, each kept while the card's name renders at about 10 px or more on screen:
-// the full card (name and status line) down to `FULL_ZOOM`, where the 11 px status line would read
-// under 9 px; then the same card with its name alone, enlarged up to `NAME_MAX_PX` canvas px so it
+// the full card down to `FULL_ZOOM`, where its 12.5 px text reads at 10 px;
+// then the same card with its name alone, enlarged up to `NAME_MAX_PX` canvas px so it
 // stays `NAME_SCREEN_PX` on screen, down to `NAME_ZOOM`; then a pill across the card's full width
 // down to `PILL_ZOOM`; then a dot.
 

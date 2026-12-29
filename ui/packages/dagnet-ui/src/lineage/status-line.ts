@@ -3,6 +3,7 @@
 // its icon, then the status word to its dot. (The checks badge is already an icon and a count.)
 
 import { measureText, type Measure } from '../compact-title';
+import { CARD_TITLE_PX } from '@sqlstack/ui-kit/graph/fit';
 import { STATUS_ROOM } from '@sqlstack/ui-kit/graph/geometry';
 
 const GAP = 6;
@@ -21,10 +22,10 @@ export type StatusFit = { label: boolean; driftWord: boolean };
 export function fitStatus(parts: StatusParts, measure: Measure = measureText, room = STATUS_ROOM): StatusFit {
 	const width = ({ label, driftWord }: StatusFit) => {
 		const items = [
-			parts.label !== undefined ? DOT + (label ? GAP + measure(parts.label, 11, 500) : 0) : null,
-			parts.when ? measure(parts.when, 11, 400) + (parts.label !== undefined ? SEP : 0) : null,
-			parts.drift ? CHIP + (driftWord ? measure(parts.drift, 10.5, 600) : -3) : null,
-			parts.checks ? measure(parts.checks, 11, 400) + CHECKS_EXTRA : null
+			parts.label !== undefined ? DOT + (label ? GAP + measure(parts.label, CARD_TITLE_PX, 500) : 0) : null,
+			parts.when ? measure(parts.when, CARD_TITLE_PX, 400) + (parts.label !== undefined ? SEP : 0) : null,
+			parts.drift ? CHIP + (driftWord ? measure(parts.drift, CARD_TITLE_PX, 600) : -3) : null,
+			parts.checks ? measure(parts.checks, CARD_TITLE_PX, 400) + CHECKS_EXTRA : null
 		].filter((w): w is number => w !== null);
 		return items.reduce((a, b) => a + b, 0) + GAP * Math.max(0, items.length - 1);
 	};

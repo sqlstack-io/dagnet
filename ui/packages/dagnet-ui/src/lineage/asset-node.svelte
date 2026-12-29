@@ -170,6 +170,7 @@
 		background: var(--card);
 		color: var(--foreground);
 		font-family: var(--font-sans);
+		font-size: 12.5px;
 		transition:
 			opacity 0.15s,
 			border-color 0.15s;
@@ -200,7 +201,6 @@
 		flex: 1;
 		overflow: hidden;
 		font-family: var(--font-mono);
-		font-size: 12.5px;
 		font-weight: 600;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -236,7 +236,6 @@
 		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--sb-stale) 16%, transparent);
 		color: var(--sb-stale);
-		font-size: 10.5px;
 		font-weight: 600;
 		line-height: 15px;
 	}
@@ -258,7 +257,6 @@
 		gap: 3px;
 		padding: 0 10px 8px 32px;
 		color: var(--muted-foreground);
-		font-size: 11px;
 	}
 	.facts { display: flex; gap: 6px; align-items: center; }
 	.facts b { padding: 1px 5px; border-radius: 4px; background: var(--muted); color: var(--foreground); font-weight: 500; }
@@ -281,7 +279,6 @@
 		border-top: 1px solid var(--border);
 		background: color-mix(in srgb, var(--tone) 9%, var(--card));
 		font-family: var(--font-mono);
-		font-size: 11px;
 		/* One line, whatever the parts: they are fitted to it (status-line.ts); none wraps or shrinks. */
 		white-space: nowrap;
 		overflow: hidden;

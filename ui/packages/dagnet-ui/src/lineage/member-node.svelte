@@ -77,6 +77,7 @@
 		background: var(--card);
 		color: var(--foreground);
 		font-family: var(--font-sans);
+		font-size: 12.5px;
 		transition: border-color 0.15s;
 	}
 	.node.expandable {
@@ -104,7 +105,6 @@
 		min-width: 0;
 		flex: 1;
 		overflow: hidden;
-		font-size: 12.5px;
 		font-weight: 600;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -112,7 +112,6 @@
 	.open {
 		flex: 0 0 auto;
 		color: var(--muted-foreground);
-		font-size: 11px;
 	}
 	.open:hover {
 		color: var(--primary);
@@ -124,7 +123,6 @@
 		gap: 6px;
 		padding: 0 10px 2px 10px;
 		color: var(--sb-text-faint);
-		font-size: 11px;
 		white-space: nowrap;
 	}
 	.facts :global(.glyph) {
@@ -165,7 +163,6 @@
 		padding: 0 10px;
 		border-top: 1px solid var(--border);
 		background: color-mix(in srgb, var(--tone) 9%, var(--card));
-		font-size: 11px;
 		white-space: nowrap;
 	}
 	/* A running job's card breathes, as its nodes' cards do. */
