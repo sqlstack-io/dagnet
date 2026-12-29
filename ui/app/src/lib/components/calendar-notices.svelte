@@ -13,14 +13,18 @@
 		.sort((a, b) => Number(b.warning) - Number(a.warning)));
 </script>
 
+{#snippet dated(text: string)}
+	{#each text.split(/(\d{4}-\d{2}-\d{2} \d{2}:\d{2})/) as part, i}{#if i % 2}<time>{part}</time>{:else}{part}{/if}{/each}
+{/snippet}
+
 {#if shown.length}
 	<section aria-label="Calendar status" role="status">
 		{#each shown as c (c.trigger_id)}
 			<div class="notice" class:warning={c.warning}>
 				{#if c.warning}<TriangleAlertIcon size={16} aria-hidden="true" />{:else}<CalendarIcon size={16} aria-hidden="true" />{/if}
 				<div>
-					<p><strong>{c.name}</strong>{server ? ` · ${c.location_name} · ${c.target}` : ''}: {c.title}</p>
-					<p class="remedy">{c.detail}</p>
+					<p><strong>{c.name}</strong>{server ? ` · ${c.location_name} · ${c.target}` : ''}: {@render dated(c.title)}</p>
+					<p class="remedy">{@render dated(c.detail)}</p>
 				</div>
 			</div>
 		{/each}
@@ -41,6 +45,7 @@
 		font-size: 13px;
 		overflow-wrap: anywhere;
 	}
+	time { white-space: nowrap; }
 	.warning { background: color-mix(in srgb, var(--sb-warning) 7%, var(--background)); }
 	.notice :global(svg) { margin-top: 2px; }
 	.warning :global(svg) { color: var(--sb-warning); }
