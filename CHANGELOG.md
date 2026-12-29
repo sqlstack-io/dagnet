@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.6](https://github.com/sqlstack-io/dagnet/compare/v0.31.5...v0.31.6) (2026-12-29)
+
+
+### Bug Fixes
+
+* keep Lineage card and box text readable through full zoom ([#136](https://github.com/sqlstack-io/dagnet/issues/136)) ([8003752](https://github.com/sqlstack-io/dagnet/commit/80037527c6516d0b6abb91399d521d5442512bea))
+
 ## [0.31.5](https://github.com/sqlstack-io/dagnet/compare/v0.31.4...v0.31.5) (2026-12-29)
 
 
