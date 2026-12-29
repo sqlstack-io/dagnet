@@ -488,6 +488,9 @@ pub struct JobPlanResponse {
     /// Selected nodes whose requests cannot fit on any one compatible host.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unplaceable: Vec<String>,
+    /// Why each unplaceable node cannot run, keyed by node.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub unplaceable_reasons: BTreeMap<String, String>,
     /// The run still waiting on the same named snapshot that the same build request would join instead of queuing its own.
     pub joins: Option<Uuid>,
 }

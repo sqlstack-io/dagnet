@@ -9,7 +9,9 @@ use crate::scheduler::_helpers::asset::manual::{
 use crate::scheduler::_helpers::asset::named::{generation_of, waiting_twin};
 use crate::scheduler::models::{AssetJobRunRequest, JobPlanResponse};
 use dagnet_auth::credentials::models::AuditContext;
-use dagnet_control::inventory::main::{capacity::capacity, unplaceable::unplaceable};
+use dagnet_control::inventory::main::{
+    capacity::capacity, reason::reason, unplaceable::unplaceable,
+};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::write::write;
 use dagnet_store::store::models::ControlStore;
@@ -41,6 +43,10 @@ pub async fn plan_person_job_run(
                 snapshot_id: job.snapshot_id,
                 generation,
                 selection: job.selection.into_iter().collect(),
+                unplaceable_reasons: unplaceable
+                    .iter()
+                    .map(|key| (key.clone(), reason(&job.resources[key]).to_owned()))
+                    .collect(),
                 resources: job.resources,
                 unplaceable,
                 joins,

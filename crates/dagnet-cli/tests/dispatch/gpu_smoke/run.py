@@ -158,7 +158,8 @@ def main():
         for g in catalog["gpus"]
         if g["community"]
         and g["manufacturer"] == "NVIDIA"
-        and g["memory"] >= 8
+        # Two 4 GiB clients plus driver and context memory.
+        and g["memory"] > 8
         and g["availability"] in {"LOW", "MEDIUM", "HIGH"}
         and 0 < (g["price"]["community"] or 0) <= args.max_rate
     ]

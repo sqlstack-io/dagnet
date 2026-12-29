@@ -488,7 +488,10 @@ def delayed(ctx):
                 marker = root / "executed"
                 declarations = {
                     "busy": 'gpu=1, gpu_memory="8Gi", selector={"gpu.model":["first"]}',
-                    "fraction": 'gpu=0.5',
+                    "fraction": 'gpu=0.5, gpu_memory="8Gi"',
+                    "mixed": 'gpu=1.5, gpu_memory="2Gi"',
+                    "percentage": 'gpu=0.125, gpu_memory="2Gi"',
+                    "unaligned": 'gpu=0.25, gpu_memory="1025Ki"',
                     "large": 'gpu=1, gpu_memory="9Gi"',
                     "split": 'gpu=1, selector={"gpu.model":["first"]}, extra={"fpga":0.123457}',
                     "wrong_model": 'gpu=1, selector={"gpu.model":["third"]}',
@@ -507,6 +510,11 @@ def {key}(ctx):
     Path({str(marker)!r}).touch()
     return 1
 ''')
+                invalid = nodes / "uncapped.py"
+                invalid.write_text('from dagnet.assets import Resources, asset\n@asset(resources=Resources(gpu=0.5))\ndef uncapped(ctx):\n    """Missing memory."""\n    return 1\n')
+                uncapped = run("plan", "--json")
+                assert uncapped.returncode and "requires gpu_memory" in uncapped.stderr, uncapped
+                invalid.unlink()
                 unknown = run("plan", "--json")
                 assert unknown.returncode and "Unknown resource profile for profile: board" in unknown.stderr, unknown
                 with (project / "dagnet_project.toml").open("a") as settings:
@@ -515,14 +523,18 @@ def {key}(ctx):
                 route = "/api/control/runs/plan"
                 assert launch(manual, route, as_user="guest")[0] == 403
                 status, plan = launch(manual, route)
-                assert status == 200 and plan["unplaceable"] == ["asset:fraction", "asset:large", "asset:over", "asset:split", "asset:wrong_model"], plan
+                assert status == 200 and plan["unplaceable"] == ["asset:fraction", "asset:large", "asset:mixed", "asset:over", "asset:percentage", "asset:split", "asset:unaligned", "asset:wrong_model"], plan
+                reasons = plan["unplaceable_reasons"]
+                assert sorted(reasons) == plan["unplaceable"] and all(reasons.values()), plan
+                assert "one GPU" in reasons["asset:mixed"] and "whole percentage" in reasons["asset:percentage"], reasons
+                assert "MiB" in reasons["asset:unaligned"] and "gpu=1" in reasons["asset:fraction"], reasons
                 assert plan["resources"]["asset:profile"] == plan["resources"]["asset:inline"] == {"extra": {"fpga": 0.123457}}
                 assert "asset:busy" in plan["resources"]
                 assert launch(manual)[0] == 409
                 assert not db.execute("SELECT 1 FROM dgn_runs").fetchone() and not marker.exists()
                 status, narrow = launch({**manual, "select": ["asset:orders", "asset:busy"], "exclude": ["asset:busy"]}, route)
                 assert narrow["selection"] == ["asset:orders", "check:counted"], narrow
-                assert status == 200 and not narrow.get("resources") and not narrow.get("unplaceable"), narrow
+                assert status == 200 and not narrow.get("resources") and not narrow.get("unplaceable") and "unplaceable_reasons" not in narrow, narrow
                 print("PASS scoped inventory, physical placement and refusal before enqueue")
                 (nodes / "devices.py").write_text(f'''import os
 from pathlib import Path

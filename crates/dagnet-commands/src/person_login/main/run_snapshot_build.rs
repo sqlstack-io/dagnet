@@ -125,6 +125,10 @@ fn planned(
             .map_or_else(String::new, |value| format!("  {value}"));
         lines.push((Stream::Stdout, format!("{key}{request}\n")));
         if unplaceable.contains(key) {
+            if let Some(reason) = answer["unplaceable_reasons"][key].as_str() {
+                lines.push((Stream::Stderr, format!("{key}: {reason}\n")));
+                continue;
+            }
             let hint = if answer["resources"][key]["gpu"]
                 .as_f64()
                 .is_some_and(|gpu| gpu != gpu.trunc())

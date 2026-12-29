@@ -56,6 +56,7 @@ def sized_asset(
 
 def _execute_child(data: bytes) -> None:
     request: NodeRequest = NodeRequest.model_validate_json(data)
+    NodeProcess.check_gpu(request.gpu)
     version: ArtifactVersion = request.version
     key: str = f"asset:{version.asset}"
     args: SimpleNamespace = configure_project(

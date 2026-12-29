@@ -11,6 +11,7 @@ from typing import BinaryIO, cast
 import psutil
 
 from dagnet.resources._helpers.limits import bind_group, close_group
+from dagnet.resources._helpers.mps import shared_devices
 from dagnet.resources._helpers import subreaper
 from dagnet.resources.constants import CLAIM_FD, CREATE_SUSPENDED, WORKER_CLAIM
 from dagnet.resources.exceptions import InventoryError, MemoryLimitExceeded
@@ -20,6 +21,15 @@ if psutil.WINDOWS:
 
 
 class NodeProcess:
+    @staticmethod
+    def check_gpu(gpu: float) -> None:
+        if not gpu.is_integer() and shared_devices() != {
+            os.environ["CUDA_VISIBLE_DEVICES"]
+        }:
+            raise InventoryError(
+                "The assigned GPU is no longer shared through NVIDIA MPS"
+            )
+
     def __init__(
         self, *, cpu: int, memory: int, env: dict[str, str] | None = None
     ) -> None:

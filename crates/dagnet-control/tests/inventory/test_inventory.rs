@@ -46,7 +46,7 @@ fn given_busy_devices_when_planning_then_only_single_host_total_capacity_counts(
             "busy".into(),
             json!({"gpu":1,"gpu_memory":"8Gi","selector":{"gpu.model":["large"]}}),
         ),
-        ("fraction".into(), json!({"gpu":0.000001})),
+        ("fraction".into(), json!({"gpu":0.01,"gpu_memory":"1024Ki"})),
         ("memory".into(), json!({"memory":"8192Mi"})),
         (
             "model".into(),
