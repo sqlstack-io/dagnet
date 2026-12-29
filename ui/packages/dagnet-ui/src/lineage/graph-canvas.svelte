@@ -145,6 +145,8 @@
 
 <style>
 	.graph-canvas {
+		/* Box headings stay visible when their cards go compact. Keep them inside the 30px row. */
+		--sb-box-text: clamp(12.5px, 10.25px * var(--sb-title-unzoom, 1), 18px);
 		position: relative;
 		width: 100%;
 		height: 100%;

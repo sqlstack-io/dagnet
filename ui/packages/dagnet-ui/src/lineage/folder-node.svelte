@@ -8,6 +8,7 @@
 	import CompactFace from '../compact-face.svelte';
 	import { measureSans } from '../compact-title';
 	import { fonts } from '../fonts.svelte';
+	import { CARD_TITLE_PX } from '@sqlstack/ui-kit/graph/fit';
 	import { FOLDER_STATUS_ROOM } from '@sqlstack/ui-kit/graph/geometry';
 
 	let { id, data }: NodeProps = $props();
@@ -28,7 +29,7 @@
 	);
 	const said = $derived(counts.map((c) => `${c.n} ${c.word}`).join(', '));
 	/** The room on a folder card's status line; each count is a 6 px dot and a 5 px gap, 10 px apart. Measured again once the font has loaded. */
-	const words = $derived((void fonts.ready, void fonts.version, counts.reduce((w, c) => w + 11 + measureSans(`${c.n} ${c.word}`, 11, 400), 10 * (counts.length - 1)) <= FOLDER_STATUS_ROOM));
+	const words = $derived((void fonts.ready, void fonts.version, counts.reduce((w, c) => w + 11 + measureSans(`${c.n} ${c.word}`, CARD_TITLE_PX, 400), 10 * (counts.length - 1)) <= FOLDER_STATUS_ROOM));
 	const tone = $derived(d.running ? 'var(--sb-running)' : d.failed ? 'var(--sb-error)' : d.stale ? 'var(--sb-stale)' : d.ok ? 'var(--sb-success)' : 'var(--sb-text-faint)');
 </script>
 
@@ -60,6 +61,7 @@
 		color: var(--foreground);
 		cursor: pointer;
 		font-family: var(--font-sans);
+		font-size: 12.5px;
 		transition: opacity 0.15s, border-color 0.15s;
 	}
 	.group:hover {
@@ -83,14 +85,12 @@
 		min-width: 0;
 		flex: 1;
 		overflow: hidden;
-		font-size: 12.5px;
 		font-weight: 600;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.count {
 		color: var(--sb-text-faint);
-		font-size: 11px;
 	}
 	/* The chevron's target: at least 28 px square on screen, however far the graph is zoomed out
 	   (--sb-unzoom, set by the graph). The whole card opens the folder too. */
@@ -113,7 +113,8 @@
 		gap: 10px;
 		padding: 0 10px 8px 32px;
 		color: var(--muted-foreground);
-		font-size: 11px;
+		/* Match the proportional digits measured by measureSans, even in a tabular host. */
+		font-variant-numeric: normal;
 	}
 	.status span {
 		display: inline-flex;

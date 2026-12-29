@@ -63,7 +63,7 @@
 		overflow: hidden;
 		white-space: nowrap;
 		border-bottom: 1px solid var(--border);
-		font-size: 12px;
+		font-size: var(--sb-box-text);
 	}
 	.head {
 		cursor: pointer;
