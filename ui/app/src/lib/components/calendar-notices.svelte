@@ -14,7 +14,7 @@
 		<TriangleAlertIcon size={16} aria-hidden="true" />
 		<div>
 			{#each shown as c (c.trigger_id)}
-				<p><strong>{c.name}</strong>{#if server} · {c.location_name} · {c.target}{/if}: {calendarWarning(c, now)}</p>
+				<p><strong>{c.name}</strong>{server ? ` · ${c.location_name} · ${c.target}` : ''}: {calendarWarning(c, now)}</p>
 			{/each}
 			<p class="remedy">Check the calendar and publish the default snapshot with future times.</p>
 		</div>

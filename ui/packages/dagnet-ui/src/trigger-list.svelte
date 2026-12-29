@@ -97,11 +97,12 @@
 
 	const runningCount = $derived(all.filter((t) => t.state === 'running').length);
 	const setInUiTotal = $derived(setInUiCount(all));
+	const exhausted = (t: Trigger) => t.kind === 'calendar_schedule' && t.state === 'running' && !t.inactive && !t.nextDueAt;
 
 	function nextDue(t: Trigger): string {
 		if (t.state === 'paused') return '—';
 		if (t.type === 'sensor') return 'On condition';
-		if (!t.nextDueAt) return t.kind === 'calendar_schedule' && !t.inactive ? 'Out of times' : '—';
+		if (!t.nextDueAt) return exhausted(t) ? 'Out of times' : '—';
 		if (Date.parse(t.nextDueAt) < now) return `Late: was due ${formatAgo(t.nextDueAt, now)}`;
 		return formatIn(t.nextDueAt, now);
 	}
@@ -141,7 +142,7 @@
 	placeholder="Search schedules, sensors and jobs"
 	total="{filtered.length} of {all.length} schedules and sensors"
 	counts={inactive ? [{ count: all.length, label: 'inactive here' }] : [
-		{ tone: 'var(--sb-success)', count: runningCount, label: 'on', reserve: true },
+		{ tone: all.some(exhausted) ? 'var(--sb-warning)' : 'var(--sb-success)', count: runningCount, label: 'on', reserve: true },
 		{ tone: 'var(--sb-text-faint)', count: all.length - runningCount, label: 'paused', reserve: true },
 		{
 			count: setInUiTotal,
@@ -231,7 +232,7 @@
 					</td>
 					<td class="status-col">
 						<span class="status-cell">
-							<StatusLabel tone={t.state === 'running' ? 'var(--sb-success)' : 'var(--sb-text-faint)'} label={t.inactive ? 'Not active' : t.state === 'running' ? 'On' : 'Paused'} />
+							<StatusLabel tone={exhausted(t) ? 'var(--sb-warning)' : t.state === 'running' ? 'var(--sb-success)' : 'var(--sb-text-faint)'} label={t.inactive ? 'Not active' : t.state === 'running' ? 'On' : 'Paused'} />
 							{#if !t.inactive && setInUi(t)}<SetInUiPin trigger={t} canReset={canToggle} onreset={() => reset(t)} />{/if}
 						</span>
 					</td>
