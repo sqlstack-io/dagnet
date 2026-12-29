@@ -1,7 +1,7 @@
 <script lang="ts">
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import { degradedLine, type HealthComponent } from './health';
-	let { parts, href }: { parts: HealthComponent[]; href: string } = $props();
+	let { parts, href }: { parts: HealthComponent[]; href?: string } = $props();
 
 	const line = $derived(degradedLine(parts));
 </script>
@@ -10,7 +10,7 @@
 	<div class="banner" role="status" aria-live="polite" data-testid="health-banner">
 		<span class="icon"><TriangleAlertIcon size={14} /></span>
 		<span>{line}</span>
-		<a {href}>View status →</a>
+		{#if href !== undefined}<a {href}>View status →</a>{/if}
 	</div>
 {/if}
 

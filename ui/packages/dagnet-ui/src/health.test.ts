@@ -1,6 +1,8 @@
+import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { HealthComponent, ServerHealth } from './types';
 import { degradedLine, degradedParts, outageOf, shellHealth } from './health';
+import HealthBanner from './health-banner.svelte';
 
 const part = (component: HealthComponent['component'], name: string, status: HealthComponent['status'], reason: string | null = null): HealthComponent => ({
 	component,
@@ -48,5 +50,10 @@ describe('shell health', () => {
 			line: 'Scheduler: Starting (and 1 more)',
 			none: null
 		});
+		const parts = degradedParts(degraded);
+		const status = render(HealthBanner, { props: { parts } }).body;
+		expect(status).toContain('Scheduler: Starting (and 1 more)');
+		expect(status).not.toContain('<a ');
+		expect(render(HealthBanner, { props: { parts, href: '/demo/status' } }).body).toContain('href="/demo/status"');
 	});
 });
