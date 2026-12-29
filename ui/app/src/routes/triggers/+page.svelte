@@ -8,7 +8,7 @@
 	import { createResource } from '$lib/resource.svelte';
 	import { useNow } from '$lib/now.svelte';
 
-	const triggers = createResource(listTriggers, ['triggers', 'ticks', 'runs']);
+	const triggers = createResource(listTriggers, ['triggers', 'ticks', 'runs', 'snapshot']);
 	const now = useNow();
 </script>
 

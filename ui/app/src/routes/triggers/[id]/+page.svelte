@@ -14,7 +14,7 @@
 	import { useNow } from '$lib/now.svelte';
 
 	const id = $derived(page.params.id ?? '');
-	const res = createResource((scope) => readTrigger(scope, id), ['triggers', 'ticks', 'runs']);
+	const res = createResource((scope) => readTrigger(scope, id), ['triggers', 'ticks', 'runs', 'snapshot']);
 	const now = useNow();
 	const t = $derived(res.data ?? null);
 </script>
