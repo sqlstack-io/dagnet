@@ -16,10 +16,11 @@ use dagnet_control::inventory::{
     models::{Admission, NodeAttempt, Unit},
 };
 use dagnet_control::scheduler::main::acquire_lease::acquire_lease;
+use dagnet_server::changes::models::Change;
 use dagnet_server::evidence::models::RunRecallScope;
 use dagnet_server::runs::models::RunOutcome;
 use dagnet_server::runs::types::RunReadHost;
-use dagnet_server::scheduler::models::{AssetRunHost, LeaseUpdate, SchedulerState};
+use dagnet_server::scheduler::models::{AssetClaim, AssetRunHost, LeaseUpdate, SchedulerState};
 use dagnet_store::store::testing::with_database_clock;
 use dagnet_store::store::{
     main::{compress::compress, query::query, write::write},
@@ -185,10 +186,22 @@ fn given_a_lease_when_the_run_claim_changes_then_the_old_worker_cannot_read_it()
             else {
                 panic!("only one node fits alongside orders")
             };
-            assert!(matches!(
-                place("support", Some("1s")).await.expect("busy"),
-                Admission::Waiting(_)
-            ));
+            let mut notifications = Vec::new();
+            for _ in 0..2 {
+                notifications.push(
+                    write(store, |tx| async move {
+                        let (tx, result) = SchedulerState::new(host)
+                            .with_placement_timeout(Some("1s"))?
+                            .admit_node((tx, leader), &attempt("support"))
+                            .await?;
+                        assert!(matches!(result, Admission::Waiting(_)));
+                        let changed = tx.changes.0.contains(&Change::Run(run_id).into());
+                        Ok((tx, changed))
+                    })
+                    .await
+                    .expect("busy"),
+                );
+            }
             with_database_clock(Utc::now() + Duration::seconds(2), async {
                 assert!(matches!(
                     place("support", Some("1s")).await.expect("limit"),
@@ -334,6 +347,31 @@ fn given_a_lease_when_the_run_claim_changes_then_the_old_worker_cannot_read_it()
                 advertise(store, (host, None), &[])
                     .await
                     .expect("host can rejoin");
+                write(store, |tx| async move {
+                    query(tx, "UPDATE dgn_runs SET worker_instance=$1 WHERE run_id=$2",
+                        vec![Parameter::Id(claim_id),Parameter::Id(run_id)]).await
+                }).await.expect("restore original claim for final report");
+                let claim = AssetClaim {
+                    claim_id,
+                    request: serde_json::from_value(serde_json::json!({
+                        "run_id":run_id,"location_id":location_id,"target":"orders",
+                        "snapshot_id":Uuid::now_v7(),"job_key":"orders_job",
+                        "selection":["orders","products","customers","support","inventory","shipments"],
+                        "write_set":[],"settings":{},"pools":{}
+                    })).expect("request"),
+                };
+                let mut outcomes = std::collections::BTreeMap::from([
+                    ("orders".into(), RunOutcome::Failed), (first.into(), RunOutcome::Success),
+                    (second.into(), RunOutcome::Failed), ("support".into(), RunOutcome::Success),
+                    ("inventory".into(), RunOutcome::Skipped), ("shipments".into(), RunOutcome::Failed),
+                ]);
+                assert!(claim.progress((store,current),Some(RunOutcome::Failed),"",&outcomes).await.is_err());
+                outcomes.insert("support".into(), RunOutcome::Failed);
+                claim.progress((store,current),Some(RunOutcome::Failed),"",&outcomes).await.expect("replay placement failures");
+                let log = history().await.expect("terminal events");
+                assert_eq!(log.iter().filter(|e| e.message.as_deref()==Some("placement_timeout")).count(),1);
+                assert!(log.iter().any(|e| e.node_key.as_deref()==Some(first) && e.outcome.as_deref()==Some("success")));
+                assert_eq!(notifications, [true, false]);
             })
             .await;
             let expired = rows(store,"SELECT event_type FROM dgn_lifecycle_event_log WHERE run_id=$1 AND event_type='node_resource_expired'",vec![Parameter::Text(run_id.to_string())]).await;

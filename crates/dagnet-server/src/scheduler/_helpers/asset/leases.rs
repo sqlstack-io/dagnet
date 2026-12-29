@@ -41,7 +41,16 @@ impl SchedulerState {
             },
         )
         .await?;
-        let (tx, decision) = admit(tx, node, self.placement_timeout).await?;
+        let (tx, existing_wait) = query(
+            tx,
+            "SELECT 1 AS waiting FROM {prefix}node_resource_waits WHERE run_id=$1 AND node_key=$2",
+            vec![
+                Parameter::Id(node.run_id),
+                Parameter::Text(node.node_key.into()),
+            ],
+        )
+        .await?;
+        let (mut tx, decision) = admit(tx, node, self.placement_timeout).await?;
         let tx = match &decision {
             Admission::Granted(host, leases) => {
                 record(
@@ -52,7 +61,13 @@ impl SchedulerState {
                 )
                 .await?
             }
-            Admission::Waiting(_) => tx,
+            Admission::Waiting(_) => {
+                if existing_wait.is_empty() {
+                    tx.changes
+                        .insert(crate::changes::models::Change::Run(node.run_id));
+                }
+                tx
+            }
             Admission::TimedOut => failed(tx, node, "placement_timeout").await?,
             Admission::Unplaceable => {
                 failed(
