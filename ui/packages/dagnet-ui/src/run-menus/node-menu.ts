@@ -13,6 +13,8 @@ export type NodeMenuHost<R extends Run = Run> = {
 	/** An ad-hoc build's own flags, which its rerun keeps. */
 	carriedFlags: (command: readonly string[] | null) => string[];
 	words: {
+		/** What a restart may rebuild in addition to unfinished nodes. */
+		restart?: string;
 		/** What a cancel does to a job, as a sentence. */
 		cancels: string;
 		/** What a forced cancel doesn't wait for, ending "Stops its worker now, …". */

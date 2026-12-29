@@ -170,6 +170,7 @@ export const NODE_MENU: NodeMenuHost<Run> = {
 	rerunsByNode: (run) => run.kind !== 'job_group',
 	carriedFlags: () => [],
 	words: {
+		restart: 'Unfinished nodes will rerun. DagNet will ask before rebuilding inputs on a newer version.',
 		cancels: 'Cancels the job.',
 		unwaited: 'Stops its worker now, without waiting for its steps to stop.'
 	}

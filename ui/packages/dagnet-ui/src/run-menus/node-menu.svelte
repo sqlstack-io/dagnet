@@ -159,7 +159,7 @@
 	function restart(jobs: string[]) {
 		ask = {
 			title: `Stop and rerun ${names(jobs)}?`,
-			body: 'Only unfinished nodes will rerun.',
+			body: host.words.restart ?? 'Only unfinished nodes will rerun.',
 			retrying: jobs,
 			restarting: true,
 			confirm: 'Rerun',
