@@ -7,8 +7,9 @@ from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.engine.constants import UNKNOWN_TARGET_CODE
 from dagnet.engine.main._asset_declarations import asset_declarations
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
-from dagnet.python_nodes.models import AssetDefinition, CheckDefinition, Resources
+from dagnet.python_nodes.models import AssetDefinition, CheckDefinition
 from dagnet.resources.main.read_resource_profiles import read_resource_profiles
+from dagnet.resources.models import Resources
 
 
 class AssetPlan:

@@ -21,11 +21,11 @@ from dagnet.python_nodes.models import (
     DiscoverDefinition,
     NodeSetRef,
     ResourceRef,
-    Resources,
     RetryPolicy,
     SourceColumnEntry,
 )
 from dagnet.python_nodes.types import ColumnLineageRefSpec, PythonNodeColumnSpec
+from dagnet.resources.models import Resources
 
 
 def apply_asset(  # noqa: PLR0913

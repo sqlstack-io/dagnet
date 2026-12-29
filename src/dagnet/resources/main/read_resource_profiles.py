@@ -2,7 +2,7 @@
 
 from pydantic import TypeAdapter
 
-from dagnet.python_nodes.models import Resources
+from dagnet.resources.models import Resources
 from dagnet.resources.types import ResourceName
 
 
