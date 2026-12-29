@@ -23,6 +23,7 @@
 	<DataTable class="static" embedded {columns} rows={report.components} key={(part) => `${part.component}:${part.locationId ?? ''}`} empty="No parts reported.">
 		{#snippet row(part)}
 			{@const detail = detailOf(part.component, part.locationId)}
+			{@const showDetail = detail && (detail.host || detail.writerHold || detail.errorChain.length || detail.requestIds.length)}
 			<tr data-component={part.component}>
 				<td>
 					{part.name}
@@ -30,9 +31,9 @@
 				</td>
 				<td><span class="state"><i style:background={tone[part.status]}></i>{label[part.status]}</span></td>
 				<td class="since" title={formatStamp(part.since)}>{#if part.since}{formatClock(part.since, now)}<span class="age">{formatAgo(part.since, now)}</span>{:else}—{/if}</td>
-				<td class="reason" class:empty={!part.reason}>
+				<td class="reason" class:empty={!part.reason && !showDetail}>
 					{part.reason ?? '—'}
-					{#if detail && (detail.host || detail.writerHold || detail.errorChain.length || detail.requestIds.length)}
+					{#if detail && showDetail}
 						<div class="detail" data-testid="health-detail">
 							{#if detail.host}<div>Host <code>{detail.host}</code></div>{/if}
 							{#if detail.writerHold}<div data-testid="writer-hold">Writing now: {detail.writerHold}</div>{/if}
@@ -62,7 +63,7 @@
 		.health tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 		.health tr td { padding: 0; border: none; white-space: normal; overflow-wrap: anywhere; }
 		.health td:first-child { font-weight: 500; }
-		.empty:not(:has(.detail)) { display: none; }
+		.empty { display: none; }
 		.health .reason { grid-column: 1 / -1; grid-row: 2; max-width: none; }
 		.health .since, .health .worked { grid-column: 1 / -1; color: var(--muted-foreground); font-size: 12px; }
 		.since::before { content: 'Since '; }
