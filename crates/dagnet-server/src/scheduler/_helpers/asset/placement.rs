@@ -1,6 +1,6 @@
 //! A child may name a selected node, but only its pinned definition sets the amounts.
 use crate::runs::models::RunOutcome;
-use crate::scheduler::models::{AssetWorker, LeaseUpdate};
+use crate::scheduler::models::{AssetRunHost, AssetWorker, LeaseUpdate};
 use dagnet_control::inventory::models::{Admission, NodeAttempt};
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::{
@@ -26,6 +26,7 @@ pub(super) fn replies(mut pipe: tokio::process::ChildStdin) -> mpsc::UnboundedSe
 }
 
 impl AssetWorker {
+    /// Refresh the run while waiting or holding capacity. Admission and renewal both require a responsive claim.
     pub(super) async fn update_capacity(
         &mut self,
         (store, leader): (&ControlStore, &SchedulerLease),
@@ -42,7 +43,17 @@ impl AssetWorker {
             attempt: run.member_attempt.unwrap_or(1).into(),
             session_id: *session_id,
         };
-        let renew = self.renewed.elapsed() >= dagnet_control::inventory::constants::SESSION_TTL / 3;
+        let renew = end.is_none()
+            && (!self.held.is_empty() || !self.waiting.is_empty())
+            && self.renewed.elapsed() >= dagnet_control::inventory::constants::SESSION_TTL / 3;
+        if renew {
+            crate::runs::main::execution::refresh_claim::refresh_claim::<AssetRunHost>(
+                (store, store),
+                (run.run_id, self.claim.claim_id),
+                Default::default(),
+            )
+            .await?;
+        }
         for key in self.held.keys().cloned().collect::<Vec<_>>() {
             let update = match end {
                 Some(status) => LeaseUpdate::Finished(status),

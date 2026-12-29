@@ -398,6 +398,9 @@ def delayed(ctx):
                 assert row == ("failed",) and failure, (row, events)
                 assert failure["used_bytes"] >= failure["leased_bytes"] == 128 << 20, failure
                 assert db.execute("SELECT node_key FROM dgn_node_resource_leases").fetchall() == [("asset:items",)]
+                # A live lease alone cannot keep the run monitor from declaring the worker lost.
+                beat = query("SELECT last_heartbeat_at FROM dgn_runs WHERE run_id=?", manual["run_id"]).fetchone()[0]
+                wait_for(lambda: query("SELECT 1 FROM dgn_runs WHERE run_id=? AND status='running' AND last_heartbeat_at>?", manual["run_id"], beat).fetchone(), server, 30)
                 (root / "resume").touch()
                 run_id = manual["run_id"]
                 row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", run_id).fetchone(), server, 60)
