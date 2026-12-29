@@ -7,6 +7,8 @@
 	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { runStatusLabel, runStatusTone } from '../run-status';
 	import { graphHost } from './graph-host';
+	import { getContext } from 'svelte';
+	import { COMPACT_TAILS, type CompactTails } from '../compact-tails';
 
 	import type { FolderBoxData } from './folder-graph';
 	import { clickGuard } from './click-guard';
@@ -17,7 +19,9 @@
 	type JobBoxData = { jobKey: string; nodeCount: number; drawnElsewhere: number; collapsed: boolean; ontoggle?: (jobKey: string) => void; lastRun?: RunRef | null; discovered?: DiscoveredBox };
 
 	// A job group's member box, or an open lineage folder, whose header closes it.
-	let { data, positionAbsoluteX }: NodeProps = $props();
+	let { data, positionAbsoluteX, width }: NodeProps = $props();
+	const canvas = getContext<CompactTails | undefined>(COMPACT_TAILS);
+	const hiddenWidth = $derived(Math.max(0, positionAbsoluteX + (width ?? 0) - (canvas?.right() ?? Infinity)));
 	const d = $derived(data as JobBoxData);
 	const folder = $derived('folder' in data ? (data as FolderBoxData) : null);
 	// An open folder's header drags its box like a title bar; a click that did not move closes it.
@@ -36,7 +40,7 @@
 		<span class="head-hit" aria-hidden="true" onpointerdown={guard.down} onclick={close}></span>
 		<!-- raw-button: the header of a box on the lineage canvas: dragging it moves the box, a click closes it -->
 		<!-- A box that can't close, as a loop too large for one card, has no chevron and only drags. -->
-		<button class="head folder-head" style:--box-left="{positionAbsoluteX}px" title={folder.ontoggle ? `Close ${named}; drag to move it` : `${named}; drag to move it`} aria-expanded={folder.ontoggle ? true : undefined} onpointerdown={guard.down} onclick={close}>
+		<button class="head folder-head" style:--hidden-width="{hiddenWidth}px" title={folder.ontoggle ? `Close ${named}; drag to move it` : `${named}; drag to move it`} aria-expanded={folder.ontoggle ? true : undefined} onpointerdown={guard.down} onclick={close}>
 			{#if folder.ontoggle}<ChevronDownIcon size={14} class="chevron" />{/if}
 			<span class="name" title={named}>{folder.label}</span>
 			<span class="faint">· {plural(folder.nodeCount, folder.noun ?? 'node')}{#if folder.stale} · <span class="stale">{folder.stale} stale</span>{/if}{#if folder.failed} · <span class="failed">{folder.failed} failed</span>{/if}</span>
@@ -186,7 +190,7 @@
 	}
 	/* Reserve the off-screen part after the totals, keeping the whole header clickable. */
 	:global(.graph-canvas.compact:not(.below-fit)) .folder-head .faint {
-		margin-right: max(0px, 100% + var(--box-left) + 20px - var(--sb-view-right));
+		margin-right: var(--hidden-width);
 	}
 	.folder-head .faint {
 		flex: none;

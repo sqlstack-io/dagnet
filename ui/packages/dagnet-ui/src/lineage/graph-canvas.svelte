@@ -65,6 +65,7 @@
 	// scaled by the compositor, and redrawn sharp once when it settles.
 	const SETTLE_MS = 200;
 	let settledZoom = $state(1);
+	let settledRight = $state(Infinity);
 	let moving = $state(false);
 	let settleTimer: ReturnType<typeof setTimeout> | undefined;
 	/** The view the background grid was last drawn for, in flow coordinates. */
@@ -79,7 +80,7 @@
 		const height = (element?.clientHeight ?? 0) / viewport.zoom;
 		const [left, top] = [-viewport.x / viewport.zoom, -viewport.y / viewport.zoom];
 		// Fit folder titles to the visible part of the box without reflowing on each pan step.
-		element?.style.setProperty('--sb-view-right', `${left + width}px`);
+		settledRight = left + width;
 		// Redrawn only when the view has come near the edge of what is drawn, or zoomed far out of it.
 		const g = gridArea;
 		const covered = left >= g.x && top >= g.y && left + width <= g.x + g.width && top + height <= g.y + g.height && g.width <= 4 * width + 2 * GRID;
@@ -134,7 +135,7 @@
 	const parents = $derived(new Map(titled.map((c) => [c.id, c.parent])));
 	// The prefix each pill name shares with a sibling's, dropped first when it doesn't fit.
 	const leads = $derived(siblingLeads(titled, tails));
-	setContext<CompactTails>(COMPACT_TAILS, { tail: (id) => tails.get(id), parent: (id) => parents.get(id), lead: (id) => leads.get(id) ?? 0, zoom: () => settledZoom });
+	setContext<CompactTails>(COMPACT_TAILS, { tail: (id) => tails.get(id), parent: (id) => parents.get(id), lead: (id) => leads.get(id) ?? 0, zoom: () => settledZoom, right: () => settledRight });
 	const compact = $derived(level > 0);
 	const titleUnzoom = $derived(compact ? 1 / Math.max(settledZoom, LABEL_MIN_ZOOM) : 1);
 	const controlScale = $derived(unzoom(settledZoom));
