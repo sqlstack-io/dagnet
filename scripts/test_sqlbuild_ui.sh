@@ -23,3 +23,5 @@ trap 'rm -f "$spec"' EXIT
 cp "$dagnet/scripts/lineage-text.spec.ts" "$spec"
 if [[ -z ${CHROME_PATH:-} ]]; then npx playwright install chromium --only-shell; fi
 npx playwright test --project=layout "$spec"
+# The pinned group-run fixture expects the folder to show 1 running, 1 ok and 158 waiting in words.
+npx playwright test --project=layout group-run.spec.ts -g 'folder cards count its waiting nodes'
