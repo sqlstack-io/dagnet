@@ -22,6 +22,8 @@ tokio::task_local! {
     pub static WRITER_TURN: Cell<WriterTurnCount>;
     /// The rows a task's statements returned so far, when it counts them.
     pub static ROWS: Cell<usize>;
+    /// SQLite VM instructions from successful statements in this task, including reads outside writer turns.
+    pub static STEPS: Cell<u64>;
     /// Each transaction begun so far by a task that records them, in order, by mode with the statements it issued.
     pub static TURNS: RefCell<Vec<(TransactionMode, usize)>>;
 }
@@ -38,6 +40,7 @@ pub fn count_statement<E>(
     result: &Result<Vec<crate::store::types::Row>, E>,
 ) {
     let _ = STATEMENTS.try_with(|count| count.set(count.get() + 1));
+    let _ = STEPS.try_with(|count| count.set(count.get() + steps));
     let _ = TURNS.try_with(|turns| {
         turns
             .borrow_mut()

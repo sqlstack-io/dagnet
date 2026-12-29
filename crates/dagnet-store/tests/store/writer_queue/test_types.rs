@@ -2,6 +2,13 @@
 
 use crate::store_test_types::Backend;
 
+pub(super) struct StepTestCase {
+    pub(super) description: &'static str,
+    pub(super) mode: dagnet_store::store::models::TransactionMode,
+    pub(super) sql: &'static str,
+    pub(super) expected_rows: usize,
+}
+
 #[derive(Debug)]
 pub(super) struct WriterBudgetTestCase {
     pub(super) description: &'static str,
