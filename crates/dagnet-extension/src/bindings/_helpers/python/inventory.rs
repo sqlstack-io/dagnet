@@ -1,16 +1,18 @@
 //! A single advertisement for all local launchers on one execution host.
 
 use dagnet_commands::server_config::models::Hardware;
+use dagnet_control::inventory::constants::SESSION_TTL;
 use dagnet_control::inventory::main::advertise::advertise;
 use dagnet_control::inventory::main::withdraw::withdraw;
 use dagnet_control::inventory::models::Unit;
+use dagnet_store::causes::main::control_outage::control_outage;
 use dagnet_store::store::{errors::ControlError, models::ControlStore};
 use pyo3::{
     Py, PyAny, PyResult, Python,
     types::{PyAnyMethods, PyDict, PyDictMethods},
 };
 use tokio::sync::watch;
-use tokio::time::{Duration, MissedTickBehavior};
+use tokio::time::{Duration, Instant, MissedTickBehavior};
 use uuid::Uuid;
 
 pub(crate) async fn register(
@@ -52,6 +54,7 @@ pub(crate) async fn register(
     .map_err(|error| ControlError::Invalid(format!("Cannot load hardware probes: {error}")))?;
     let host = Uuid::parse_str(&host).map_err(|error| ControlError::Invalid(error.to_string()))?;
     let (mut probes, units) = read(probes).await?;
+    let mut deadline = Instant::now() + SESSION_TTL;
     let session = advertise(store, (host, None), &units).await?;
     let control = store.clone();
     Ok(async move {
@@ -59,14 +62,26 @@ pub(crate) async fn register(
         interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
         interval.tick().await;
         loop {
-            tokio::select! {
-                _ = stopped.changed() => return withdraw(&control, session).await,
-                _ = interval.tick() => {
-                    let units;
-                    (probes, units) = read(probes).await?;
-                    advertise(&control, (host, Some(session)), &units).await?;
+            let expired = tokio::time::sleep_until(deadline);
+            let refresh = async {
+                interval.tick().await;
+                let (next, units) = read(probes).await?;
+                let started = Instant::now();
+                match advertise(&control, (host, Some(session)), &units).await {
+                    Ok(_) => deadline = started + SESSION_TTL,
+                    Err(error) if error.transient() || control_outage(&error) => {
+                        interval.reset_after(Duration::from_secs(1));
+                    }
+                    Err(error) => return Err(error),
                 }
-            }
+                Ok(next)
+            };
+            probes = tokio::select! {
+                biased;
+                _ = stopped.changed() => return withdraw(&control, session).await,
+                _ = expired => return Err(ControlError::Invalid(format!("sandbox worker session for host {host} expired without a heartbeat"))),
+                result = refresh => result?,
+            };
         }
     })
 }
