@@ -16,6 +16,25 @@ import type { DagEvent } from '$lib/run-page';
 
 export type DagLine = LogLine<RunNode>;
 
+/** The worker has no refusal code. Quote only its complete line for the failed node in this attempt. */
+export function retryRefusals(attempts: readonly Pick<Run, 'id' | 'status' | 'parentRunId' | 'rerunOfRunId'>[], nodes: readonly Pick<RunNode, 'runId' | 'nodeKey' | 'status'>[], logs: readonly { id: string; output: readonly { text: string; stream: string }[] }[]) {
+	const retries = new Set(attempts.filter(r => r.status === 'failed' && r.parentRunId && r.rerunOfRunId).map(r => r.id));
+	const excerpts = new Map<string, { nodeKey: string; message: string }>();
+	if (!retries.size) return excerpts;
+	const failed = new Set(nodes.filter(n => n.status === 'failed').map(n => `${n.runId}/${n.nodeKey}`));
+	for (const { id, output } of logs) {
+		if (!retries.has(id)) continue;
+		for (const { text, stream } of output) {
+			const match = /^(\S+) (fail|failed:) (The group retry cannot read its rebuilt result for '[^'\r\n]+'\. Start a new group run to rebuild the missing input\.)$/.exec(text);
+			if (!match) continue;
+			const check = match[2] === 'fail';
+			const key = `${check ? 'check' : 'asset'}:${match[1]}`;
+			if (stream === (check ? 'stdout' : 'stderr') && failed.has(`${id}/${key}`)) excerpts.set(id, { nodeKey: key, message: text });
+		}
+	}
+	return excerpts;
+}
+
 /** The app's clock, which the page and its panels read. */
 export const clock = $state({ now: Date.now() });
 if (typeof window !== 'undefined') setInterval(() => (clock.now = Date.now()), 1000);
