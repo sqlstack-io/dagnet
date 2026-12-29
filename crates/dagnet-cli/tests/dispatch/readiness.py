@@ -184,9 +184,25 @@ trusted_peers = ["127.0.0.1"]
 [retention]
 scheduler_event_days = 30
 ''')
-        if group_case and group_case not in {"between", "retry"}:
+        if group_case and group_case not in {"between", "retry", "inventory"}:
             launched = config.read_text()
             config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
+        if group_case == "inventory":
+            hardware = root / "hardware"
+            hardware.mkdir(mode=0o700)
+            probe = hardware / "board.py"
+            probe.write_text('''from dagnet.hardware import ResourceProbe, ResourceUnit
+class Board(ResourceProbe):
+    kind = "fpga"
+    def probe(self):
+        return [ResourceUnit(unit_id="board", kind=self.kind, divisible=True, total_capacity=0.123457)]
+''')
+            probe.chmod(0o600)
+            configured = config.read_text() + f'\n[hardware]\npaths = [{json.dumps(str(hardware))}]\n'
+            config.write_text(configured.replace("[server]", '[server]\nmax_cancel_grace = "5s"'))
+            invalid = run("server", "--config", str(config))
+            assert invalid.returncode and "max_cancel_grace" in invalid.stderr, invalid
+            config.write_text(configured)
         server, _ = start("server", "--config", str(config))
         wait_for(lambda: serving(origin), server)
         if postgres:
@@ -252,6 +268,19 @@ scheduler_event_days = 30
             == person
         )
         print("PASS sign-in")
+        if group_case == "inventory":
+            capacity = f"{origin}/api/locations/{location}/targets/local/capacity"
+            try:
+                with urlopen(Request(capacity, headers={"X-Dagnet-User": "guest"}), timeout=5):
+                    raise AssertionError("A guest must not see hardware")
+            except HTTPError as error:
+                assert error.code == 403, error
+            with urlopen(Request(capacity, headers=headers), timeout=5) as reply:
+                devices = json.load(reply)
+            board = next(unit for unit in devices if unit["kind"] == "fpga")
+            assert board["total_capacity"] == 0.123457 and board["divisible"], board
+            assert board["enforcement"] == "admission", board
+            print("PASS worker registration after invalid configuration and capacity access")
         scope = ["--server", origin, "--location-id", location, "--target", "local"]
         env[LOCATION_TOKEN_ENV] = json.loads(
             invoke(
@@ -287,13 +316,13 @@ scheduler_event_days = 30
                 assert response.status == 204
             assert publish.wait(timeout=60) == 0
 
-        def launch(request, route="/api/control/runs"):
+        def launch(request, route="/api/control/runs", *, as_user="orders"):
             try:
                 with urlopen(
                     Request(
                         origin + route,
                         data=json.dumps(request).encode(),
-                        headers=headers,
+                        headers={**headers, "X-Dagnet-User": as_user},
                     ),
                     timeout=5,
                 ) as reply:
@@ -317,6 +346,61 @@ scheduler_event_days = 30
             scheduled = jobs / "orders_job.toml"
             scheduled.write_text(scheduled.read_text().split("schedule =")[0])
             nodes = project / "python/nodes"
+            if group_case == "inventory":
+                # Seed remote inventory until the remote worker protocol is available.
+                elsewhere = json.loads(invoke("admin", "create-location", "products", "--json"))["location_id"]
+                writer = cleanup.enter_context(psycopg.connect(postgres) if postgres else sqlite3.connect(database))
+                remote = str(uuid4())
+                for site, target, host in [(location, "local", remote), (elsewhere, "local", str(uuid4())), (location, "other", str(uuid4()))]:
+                    session = str(uuid4())
+                    sql = "INSERT INTO dgn_sandbox_worker_sessions SELECT ?,?,?,?,?,'admission',last_seen_at,expires_at FROM dgn_sandbox_worker_sessions WHERE location_id IS NULL"
+                    writer.execute(sql.replace("?", "%s") if postgres else sql, (session, person, site, target, host))
+                    for card in ("first", "second"):
+                        sql = "INSERT INTO dgn_sandbox_worker_units VALUES(?,?,'gpu',1000000,FALSE,8589934592,0,?)"
+                        writer.execute(sql.replace("?", "%s") if postgres else sql, (session, card, json.dumps({"model": card})))
+                writer.commit()
+                with urlopen(Request(capacity, headers=headers), timeout=5) as reply:
+                    assert {unit["host_id"] for unit in json.load(reply)} == {board["host_id"], remote}
+                marker = root / "executed"
+                declarations = {
+                    "busy": 'gpu=1, gpu_memory="8Gi", selector={"gpu.model":["first"]}',
+                    "fraction": 'gpu=0.5',
+                    "large": 'gpu=1, gpu_memory="9Gi"',
+                    "split": 'gpu=1, extra={"fpga":0.123457}',
+                    "wrong_model": 'gpu=1, selector={"gpu.model":["third"]}',
+                    "inline": 'extra={"fpga":0.123457}',
+                    "over": 'extra={"fpga":0.123458}',
+                }
+                requests = {key: f"Resources({args})" for key, args in declarations.items()}
+                requests["profile"] = '"board"'
+                with (nodes / "inventory.py").open("w") as fixture:
+                    fixture.write('from pathlib import Path\nfrom dagnet.assets import Resources, asset\n')
+                    for key, request in requests.items():
+                        fixture.write(f'''
+@asset(tags=["daily"], resources={request})
+def {key}(ctx):
+    """Check inventory."""
+    Path({str(marker)!r}).touch()
+    return 1
+''')
+                unknown = run("plan", "--json")
+                assert unknown.returncode and "Unknown resource profile for profile: board" in unknown.stderr, unknown
+                with (project / "dagnet_project.toml").open("a") as settings:
+                    settings.write('\n[resource_profiles.board]\nextra = {fpga=0.123457}\n')
+                publish_default()
+                route = "/api/control/runs/plan"
+                assert launch(manual, route, as_user="guest")[0] == 403
+                status, plan = launch(manual, route)
+                assert status == 200 and plan["unplaceable"] == ["asset:fraction", "asset:large", "asset:over", "asset:split", "asset:wrong_model"], plan
+                assert plan["resources"]["asset:profile"] == plan["resources"]["asset:inline"] == {"extra": {"fpga": 0.123457}}
+                assert "asset:busy" in plan["resources"]
+                assert launch(manual)[0] == 409
+                assert not db.execute("SELECT 1 FROM dgn_runs").fetchone() and not marker.exists()
+                status, narrow = launch({**manual, "select": ["asset:orders", "asset:busy"], "exclude": ["asset:busy"]}, route)
+                assert narrow["selection"] == ["asset:orders", "check:counted"], narrow
+                assert status == 200 and not narrow.get("resources") and not narrow.get("unplaceable"), narrow
+                print("PASS scoped inventory, physical placement and refusal before enqueue")
+                return
             producer = nodes / "orders.py"
             original = producer.read_text()
             consumer = nodes / "verify.py"
@@ -1346,11 +1430,13 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         sized = ("job:orders_job", "--snapshot", "sized", "--json", *scope)
         needs = json.loads(invoke("plan", *sized))
         assert needs["resources"] == {"asset:returns": {"gpu": 0.5, "gpu_memory": "8Gi"}}, needs
+        assert needs["unplaceable"] == ["asset:returns"], needs
         refused = run("build", *sized)
         assert refused.returncode and "requests resources" in refused.stderr, refused
         assert not db.execute("SELECT 1 FROM dgn_runs WHERE snapshot_id=?", (needs["snapshot_id"],)).fetchone()
         narrow = json.loads(invoke("plan", *sized, "--exclude", "asset:returns"))
         assert "asset:orders" in narrow["selection"] and not narrow.get("resources"), narrow
+        assert not narrow.get("unplaceable"), narrow
         print("PASS selected resource requests before enqueue")
         newest = json.loads(invoke(*same))
         assert not newest["joined"] and newest["run_id"] != pinned["run_id"], newest
@@ -1392,5 +1478,6 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
 
 if __name__ == "__main__":
     main()
+    main("inventory")
     for case in ("cold", "warm", "asset", "intact", "between", "selection", "retry", "rebuild", "failed_rebuild", "changed_plan", "concurrent_writer", "missing_rebuild", "resources", "retry_resources"):
         main(case)

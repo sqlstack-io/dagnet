@@ -1,11 +1,13 @@
-"""Capacity requested by an asset or profile."""
+"""Capacity requested by assets and reported by hardware probes."""
 
+from decimal import Decimal
 from typing import Annotated, Self
 
-from pydantic import BaseModel, Field, StrictInt, model_validator
+from pydantic import BaseModel, Field, StrictBool, StrictInt, model_validator
 
 from dagnet.python_nodes.constants import GPU
 from dagnet.python_nodes.exceptions import PythonNodeDiscoveryError
+from dagnet.resources.exceptions import InventoryError
 from dagnet.resources.types import ResourceAmount, ResourceName, ResourceSize
 
 
@@ -21,6 +23,14 @@ class Resources(BaseModel, frozen=True, extra="forbid"):
 
     @model_validator(mode="after")
     def checked_request(self) -> Self:
+        for amount in (self.gpu, *self.extra.values()):
+            if amount is None:
+                continue
+            micros: Decimal = Decimal(str(amount)) * 1_000_000
+            if micros != micros.to_integral_value() or micros > 2**63 - 1:
+                raise PythonNodeDiscoveryError(
+                    f"Device amount {amount} must fit in integer millionths"
+                )
         if not (self.cpu or self.memory or self.gpu or self.extra):
             raise PythonNodeDiscoveryError(
                 "Request CPU, memory, GPU or a custom device"
@@ -46,3 +56,27 @@ class Resources(BaseModel, frozen=True, extra="forbid"):
                     f"Selector {key!r} requires an amount for {kind}"
                 )
         return self
+
+
+class ResourceUnit(BaseModel, frozen=True, extra="forbid"):
+    unit_id: Annotated[str, Field(min_length=1)]
+    kind: ResourceName
+    total_capacity: Annotated[Decimal, Field(gt=0, decimal_places=6)] = Decimal(1)
+    divisible: StrictBool = False
+    attributes: dict[str, str] = {}
+    memory_bytes: Annotated[StrictInt, Field(ge=0)] = 0
+    live_free_bytes: Annotated[StrictInt, Field(ge=0)] | None = None
+
+    def reading(self, labels: dict[str, str]) -> dict:
+        if (
+            self.live_free_bytes is not None
+            and self.live_free_bytes > self.memory_bytes
+        ):
+            raise InventoryError(f"Free memory exceeds total memory on {self.unit_id}")
+        amount: int = int(self.total_capacity * 1_000_000)
+        if amount > 2**63 - 1:
+            raise InventoryError(f"Capacity too large on {self.unit_id}")
+        return self.model_dump(exclude={"total_capacity"}) | {
+            "capacity_microunits": amount,
+            "attributes": labels | self.attributes,
+        }

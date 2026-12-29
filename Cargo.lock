@@ -1137,6 +1137,7 @@ dependencies = [
  "dagnet-auth",
  "dagnet-cli",
  "dagnet-commands",
+ "dagnet-control",
  "dagnet-core",
  "dagnet-discovery",
  "dagnet-engine",

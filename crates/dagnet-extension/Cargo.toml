@@ -22,6 +22,7 @@ axum.workspace = true
 reqwest.workspace = true
 dagnet-api.workspace = true
 dagnet-auth.workspace = true
+dagnet-control.workspace = true
 dagnet-server.workspace = true
 dagnet-store.workspace = true
 chrono.workspace = true

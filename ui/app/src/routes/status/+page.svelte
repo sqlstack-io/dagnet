@@ -4,6 +4,15 @@
 	import Status from '@sqlstack/dagnet-ui/status.svelte';
 	import { health } from '$lib/app';
 	import { getCalendars } from '$lib/health';
+	import { place } from '$lib/place.svelte';
+	import { createResource } from '$lib/resource.svelte';
+	import { readAt } from '$lib/runs';
+	import type { components } from '@sqlstack/dagnet-ui/schema';
+
+	const capacity = createResource(
+		({ locationId, target }) => readAt<components['schemas']['WorkerCapacity'][]>(`/api/locations/${locationId}/targets/${encodeURIComponent(target)}/capacity`),
+		[], { everyMs: 10_000, scope: () => place.can('job.run') ? place.scope : null }
+	);
 
 	const calendars = getCalendars();
 	const faults = $derived.by(() => {
@@ -33,4 +42,4 @@
 
 <Topbar title="Status" />
 <CalendarNotices {now} server />
-<Status {health} {now} {faults} />
+<Status {health} {now} {faults} capacity={place.scope && place.can('job.run') ? capacity : undefined} />

@@ -141,6 +141,15 @@ pub(super) async fn serve(
     tokio::select! {result=compile()=>result?,reason=switch.requested()=>return Ok(DevEnd::Stopped(reason))}
     let url = format!("http://{endpoint}");
     if schedule {
+        roles.spawn(
+            Some("worker inventory"),
+            crate::bindings::_helpers::python::inventory::register(
+                &store,
+                (Default::default(), None, &[]),
+                signal.clone(),
+            )
+            .await?,
+        );
         let launcher = LocalLauncher {
             location: name.into_owned(),
             location_id,
