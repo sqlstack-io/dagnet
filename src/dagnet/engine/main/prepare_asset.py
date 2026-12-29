@@ -5,10 +5,8 @@ from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from uuid import UUID
 
 from dagnet.artifacts.classes.blob_store import BlobStore
-from dagnet.artifacts.constants import DEFAULT_SNAPSHOT
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion
@@ -20,6 +18,7 @@ from dagnet.engine.main._reuse_result import reuse_result
 from dagnet.engine.models import PythonNodeResult, PythonNodeSkipResult
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition, RetryPolicy
+from dagnet.resources.models import LeasedResources
 from dagnet.runtime.asset_io.main.save_output import save_output
 from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
 from dagnet.runtime.execution_limits.main.enforce_execution_deadline import (
@@ -35,25 +34,18 @@ def prepare_asset(
     *,
     store: BlobStore,
     function: Callable[..., object],
-    run_id: UUID,
+    version: ArtifactVersion,
     inputs: Mapping[str, ArtifactVersion],
     vars: dict[str, object],
     config_fingerprint: str,
     reuse: bool,
     pinned: bool = False,
-    item: str | None = None,
-    snapshot: str = DEFAULT_SNAPSHOT,
+    resources: LeasedResources = LeasedResources(),
+    isolated: Callable[..., ArtifactVersion | PythonNodeSkipResult] | None = None,
 ) -> ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult]:
     definition: AssetDefinition | None = read_asset_definition(function)
     if definition is None:
         raise ArtifactError("Expected an @asset function")
-    version: ArtifactVersion = ArtifactVersion(
-        asset=definition.name,
-        run_id=run_id,
-        retention=definition.retention,
-        item=item,
-        snapshot=snapshot,
-    )
     prefix: str = version_prefix(version)
     key: str | None = None
     if definition.cache:
@@ -67,12 +59,22 @@ def prepare_asset(
         )
     if reuse and key is not None:
         reused: ArtifactVersion | None = reuse_result(
-            store=store, requested=prefix, cache_key=key, snapshot=snapshot
+            store=store, requested=prefix, cache_key=key, snapshot=version.snapshot
         )
         if reused is not None:
             return reused
+    if isolated is not None:
+        return partial(
+            isolated,
+            version=version,
+            inputs=inputs,
+            pinned=pinned,
+            vars=vars,
+            config_fingerprint=config_fingerprint,
+        )
     return partial(
         _execute,
+        resources=resources,
         store=store,
         function=function,
         inputs=inputs,
@@ -87,6 +89,7 @@ def prepare_asset(
 
 def _execute(
     *,
+    resources: LeasedResources,
     store: BlobStore,
     function: Callable[..., object],
     inputs: Mapping[str, ArtifactVersion],
@@ -112,6 +115,7 @@ def _execute(
                 directory.mkdir()
                 return AssetContext(
                     root=directory,
+                    resources=resources,
                     cancel_scope=scope,
                     vars=vars,
                     store=store,

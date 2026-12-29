@@ -16,7 +16,7 @@ from dagnet.engine.classes.asset_plan import AssetPlan
 from dagnet.engine.classes.dag_engine import DagEngine
 from dagnet.engine.constants import CANCEL_GRACE_SECONDS
 from dagnet.engine.classes.node_output import NodeOutput
-from dagnet.engine.main._prepare_asset import prepare_asset
+from dagnet.engine.main.prepare_asset import prepare_asset
 from dagnet.engine.main._result_history import result_history
 from dagnet.engine.main.stops_build import stops_build
 from dagnet.engine.models import (
@@ -50,9 +50,11 @@ class AssetBuild:
         snapshot: str = DEFAULT_SNAPSHOT,
         upstream: dict[str, str],
         pinned_inputs: dict[str, str] | None = None,
-        on_node: Callable[..., None] = lambda *, key, status: None,
+        on_node: Callable[..., None] = lambda *, key, status, error=None: None,
+        isolated: Callable[..., ArtifactVersion | PythonNodeSkipResult] | None = None,
     ) -> None:
         self.on_node = on_node
+        self.isolated = isolated
         self.store = store
         self.upstream = upstream
         self.pinned_inputs = pinned_inputs
@@ -175,13 +177,13 @@ class AssetBuild:
             prepare_asset(
                 store=self.store,
                 function=self.plan.functions[key],
-                run_id=self.run_id,
+                version=ArtifactVersion(asset=key, run_id=self.run_id, retention=self.plan.assets[key].retention, snapshot=self.snapshot),
                 inputs=self.inputs(key),
                 vars=deepcopy(self.vars),
                 config_fingerprint=self.config_fingerprint,
                 reuse=self.reuse,
                 pinned=self.pinned_inputs is not None,
-                snapshot=self.snapshot,
+                isolated=self.isolated if key in self.plan.resources else None,
             )
         )
         if isinstance(task, ArtifactVersion):
@@ -226,7 +228,8 @@ class AssetBuild:
     def execute(
         self, *, key: str, slot: BlobStore
     ) -> ArtifactVersion | PythonNodeSkipResult | Exception:
-        self.on_node(key=f"asset:{key}", status=None)
+        if key not in self.plan.resources:
+            self.on_node(key=f"asset:{key}", status=None)
         try:
             with NodeOutput.scope(f"asset:{key}"):
                 return self.pending.pop(key)()
@@ -252,6 +255,7 @@ class AssetBuild:
             self.verdicts.record(key, "success")
         self.on_node(
             key=f"asset:{key}",
+            error=result if isinstance(result, Exception) else None,
             status="failed"
             if isinstance(result, Exception)
             else "skipped"
