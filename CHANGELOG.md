@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.0](https://github.com/sqlstack-io/dagnet/compare/v0.33.1...v0.34.0) (2026-12-29)
+
+
+### Features
+
+* group retained publications by snapshot and page older versions ([#155](https://github.com/sqlstack-io/dagnet/issues/155)) ([889e674](https://github.com/sqlstack-io/dagnet/commit/889e674f6c84c57594b2e369b5315cd59c455f55))
+
 ## [0.33.1](https://github.com/sqlstack-io/dagnet/compare/v0.33.0...v0.33.1) (2026-12-29)
 
 
