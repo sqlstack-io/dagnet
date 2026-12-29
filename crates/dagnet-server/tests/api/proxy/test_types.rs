@@ -5,6 +5,11 @@ use dagnet_auth::access::{
     types::{AccessAction, AmbientGrant},
 };
 use dagnet_server::api::models::DefaultRole;
+pub(crate) struct LeaseReadTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: Backend,
+    pub(crate) expected_amount: i64,
+}
 pub(crate) struct HttpLoginTestCase {
     pub(crate) description: &'static str,
     pub(crate) enabled: bool,

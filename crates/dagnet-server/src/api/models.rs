@@ -518,6 +518,7 @@ impl DevelopmentScope {
     crate::api::_helpers::transport::settings::artifact_stores,
     crate::api::_helpers::transport::changes::subscribe,
     crate::api::_helpers::transport::changes::subscribe_person,
+    crate::api::_helpers::machine::leases::leases,
     crate::api::_helpers::machine::output::output_batch,
     crate::api::_helpers::machine::work::progress,
     crate::api::_helpers::machine::trigger_reads::events,
