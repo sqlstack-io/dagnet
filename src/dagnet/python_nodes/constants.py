@@ -2,6 +2,7 @@
 
 CONTEXT_PARAMETER_NAMES: frozenset[str] = frozenset({"ctx", "context", "_ctx", "hook_context"})
 ITEM_DEPENDENCY_KIND: str = "item"
+GPU: str = "gpu"
 
 IGNORED_PATH_PARTS: frozenset[str] = frozenset(
     {".venv", "venv", "env", ".tox", ".nox", "site-packages", "dist-packages", "__pycache__"}

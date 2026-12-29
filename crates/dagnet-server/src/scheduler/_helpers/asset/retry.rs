@@ -23,7 +23,11 @@ async fn required_inputs(
     selected: &BTreeSet<String>,
 ) -> Result<(ControlTransaction, Option<BTreeSet<String>>), ControlError> {
     let (tx, nodes) = super::manual::asset_nodes(tx, snapshot).await?;
-    let parents: BTreeMap<_, _> = nodes.into_iter().map(|n| (n.key, n.depends_on)).collect();
+    let parents: BTreeMap<_, _> = nodes
+        .into_iter()
+        .filter(|n| n.resources.is_none())
+        .map(|n| (n.key, n.depends_on))
+        .collect();
     let mut visit: Vec<_> = selected.iter().collect();
     let mut inputs: BTreeSet<String> = BTreeSet::new();
     while let Some(key) = visit.pop() {

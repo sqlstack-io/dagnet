@@ -27,6 +27,7 @@ def discover_plan(
             no_audits=args.no_audits,
             target=args.target,
             targets=set(args.config["targets"]),
+            resource_profiles=args.config.get("resource_profiles"),
             checks_only=args.command == CHECK,
         )
     return plan, providers

@@ -482,10 +482,11 @@ export function planState<V extends string, C extends string, P extends PagePlan
 	const blockedNodes = $derived(cantRunKeys(cantRun));
 	/** Why Run waits on a group's members that couldn't be planned, naming them. */
 	const memberFailure = $derived(planCurrent && members ? memberFailureReason(members) : null);
+	const planBlock = $derived(planCurrent ? plan?.blockedReason : undefined);
 	const canLaunch = $derived(
 		jobWork
 			? !jobProblem && !own.problem && !typing && allowed && own.ready
-			: fresh && !check?.error && !jobProblem && !typing && allowed && planned && !cantRun.length && !memberFailure
+			: fresh && !check?.error && !jobProblem && !typing && allowed && planned && !cantRun.length && !memberFailure && !planBlock
 	);
 	/** The command of the newer plan that replaced the one on screen, which this person asked for elsewhere, such as in another tab. */
 	const replacedBy = $derived(jobWork ? (own.error ? own.error.replacedBy : null) : planError?.key === requestKey ? planError.replacedBy : null);
@@ -583,7 +584,7 @@ export function planState<V extends string, C extends string, P extends PagePlan
 						(planned
 							? typing
 								? 'Finish the option you are typing'
-								: (memberFailure ?? (cantRun.length ? cantRunReason(cantRun) : undefined))
+								: (memberFailure ?? planBlock ?? (cantRun.length ? cantRunReason(cantRun) : undefined))
 							: planError?.key === requestKey
 								? planError.message
 								: 'Waiting for the plan'))
