@@ -1182,6 +1182,24 @@ fn asset_event(mut row: Row) -> Result<AssetRunEvent, ControlError> {
         Some(other) => other,
         None => serde_json::Value::Null,
     };
+    if matches!(
+        row["event_type"].as_str(),
+        Some("node_resource_leased" | "node_resource_released" | "node_resource_expired")
+    ) {
+        for key in [
+            "lease_id",
+            "node_key",
+            "attempt",
+            "host_id",
+            "unit_id",
+            "amount_microunits",
+            "memory_bytes",
+            "reason",
+        ] {
+            row.insert(key.into(), payload[key].clone());
+        }
+        return dagnet_store::store::main::decode_row::decode_row(row);
+    }
     let change = &payload["change"]["change"];
     let text = |value: &serde_json::Value| value.as_str().map(str::to_owned);
     row.insert("node_key".into(), change["node_key"].clone());

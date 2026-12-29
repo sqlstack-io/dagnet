@@ -2,20 +2,18 @@
 
 use chrono::TimeDelta;
 use dagnet_store::store::errors::ControlError;
-use dagnet_store::store::main::{
-    decompress::decompress, query::query, query_records::query_records,
-};
+use dagnet_store::store::main::{query::query, query_records::query_records};
 use dagnet_store::store::models::{ControlTransaction, Parameter};
-use serde_json::Value;
 use uuid::Uuid;
 
 use crate::inventory::_helpers::placement::place;
+use crate::inventory::_helpers::waiters::{no_capable_host, ordered, resources};
 use crate::inventory::models::{Admission, Allocation, Lease, NodeAttempt, Reading, Unit, Waiter};
 
 pub async fn admit(
     tx: ControlTransaction,
     node: &NodeAttempt<'_>,
-    timeout: TimeDelta,
+    timeout: Option<TimeDelta>,
 ) -> Result<(ControlTransaction, Admission), ControlError> {
     let now = tx.now;
     let key = vec![
@@ -24,19 +22,13 @@ pub async fn admit(
         Parameter::Integer(node.attempt),
     ];
     let mut parameters = key.clone();
-    parameters.extend([
-        Parameter::Time(now),
-        Parameter::Id(node.claim_id),
-        Parameter::Id(node.session_id),
-    ]);
+    parameters.extend([Parameter::Time(now), Parameter::Id(node.claim_id)]);
     let (tx, active) = query(tx,
         "INSERT INTO {prefix}node_resource_waits(run_id,node_key,attempt,requested_at) \
          SELECT r.run_id,n.node_key,$3,$4 FROM {prefix}runs r \
          JOIN {prefix}run_nodes n ON n.run_id=r.run_id \
-         JOIN {prefix}sandbox_worker_sessions s ON s.session_id=$6 AND s.expires_at>$4 \
          WHERE r.run_id=$1 AND n.node_key=$2 AND r.worker_instance=$5 AND r.cancel_requested_at IS NULL \
          AND r.status IN ('launched','running') AND n.status='pending' \
-         AND (s.location_id IS NULL OR (s.location_id=r.location_id AND s.target=r.target)) \
          AND NOT EXISTS (SELECT 1 FROM {prefix}write_claim_waits WHERE run_id=$1 AND node_key=$2) \
          AND NOT EXISTS (SELECT 1 FROM {prefix}node_resource_leases WHERE run_id=$1 AND node_key=$2) \
          ON CONFLICT(run_id,node_key) DO UPDATE SET attempt=excluded.attempt \
@@ -46,29 +38,21 @@ pub async fn admit(
             "node no longer eligible for placement".into(),
         ));
     }
-    let body = tx.hex_column("d.body");
-    let (tx, waiters) = query_records::<Waiter>(tx, &format!(
-        "SELECT w.run_id,w.node_key,w.requested_at,{body} AS body FROM {{prefix}}node_resource_waits w \
-         JOIN {{prefix}}runs r ON r.run_id=w.run_id \
-         JOIN {{prefix}}snapshot_nodes n ON n.snapshot_id=r.snapshot_id AND n.node_key=w.node_key \
-         JOIN {{prefix}}node_definitions d ON d.node_hash=n.node_hash \
-         JOIN {{prefix}}sandbox_worker_sessions s ON s.session_id=$1 \
-         WHERE r.cancel_requested_at IS NULL AND r.status IN ('launched','running') \
-         AND (s.location_id IS NULL OR (s.location_id=r.location_id AND s.target=r.target)) \
-         ORDER BY r.priority DESC,r.queued_at,r.run_id,w.requested_at,w.node_key"),
-        vec![Parameter::Id(node.session_id)]).await?;
-    let rank = waiters
-        .iter()
-        .position(|w| w.run_id == node.run_id && w.node_key == node.node_key)
-        .ok_or_else(|| ControlError::Invalid("missing node declaration".into()))?;
-    let requested = waiters[rank].requested_at;
+    let (tx, waiters) = ordered(tx, node).await?;
+    let current = &waiters[waiters.len() - 1];
+    let requested = current.requested_at;
     let clear =
         "DELETE FROM {prefix}node_resource_waits WHERE run_id=$1 AND node_key=$2 AND attempt=$3";
-    if now - requested >= timeout {
+    let cutoff = timeout.and_then(|limit| now.checked_sub_signed(limit));
+    if cutoff.is_some_and(|at| requested <= at) {
         return Ok((query(tx, clear, key).await?.0, Admission::TimedOut));
     }
-    let (tx, result) = reserve(tx, node, &waiters[..=rank], now - timeout).await?;
+    let (tx, result) = reserve(tx, node, &waiters, cutoff).await?;
     let Some((host, leases)) = result else {
+        let (tx, missing) = no_capable_host(tx, current).await?;
+        if missing {
+            return Ok((query(tx, clear, key).await?.0, Admission::Unplaceable));
+        }
         return Ok((tx, Admission::Waiting(requested)));
     };
     Ok((
@@ -81,13 +65,14 @@ async fn reserve(
     tx: ControlTransaction,
     node: &NodeAttempt<'_>,
     queue: &[Waiter],
-    cutoff: chrono::DateTime<chrono::Utc>,
+    cutoff: Option<chrono::DateTime<chrono::Utc>>,
 ) -> Result<(ControlTransaction, Option<(Uuid, Vec<Lease>)>), ControlError> {
+    let now = tx.now;
     let (tx, readings) = query_records::<Reading>(tx,
         "SELECT s.host_id,s.last_seen_at,s.enforcement,u.unit_id,u.kind,u.divisible,u.attributes, \
          u.capacity_microunits,u.memory_bytes,u.live_free_bytes FROM {prefix}sandbox_worker_sessions s \
-         JOIN {prefix}sandbox_worker_units u USING(session_id) WHERE s.session_id=$1 ORDER BY u.unit_id",
-        vec![Parameter::Id(node.session_id)]).await?;
+         JOIN {prefix}sandbox_worker_units u USING(session_id) WHERE s.session_id=$1 AND s.expires_at>$2 ORDER BY u.unit_id",
+        vec![Parameter::Id(node.session_id), Parameter::Time(now)]).await?;
     let Some(first) = readings.first() else {
         return Ok((tx, None));
     };
@@ -143,7 +128,7 @@ fn available(
     readings: &[Reading],
     held: &[Lease],
     queue: &[Waiter],
-    cutoff: chrono::DateTime<chrono::Utc>,
+    cutoff: Option<chrono::DateTime<chrono::Utc>>,
 ) -> Result<Option<Vec<Allocation>>, ControlError> {
     let total: Vec<&Unit> = readings.iter().map(|r| &r.unit).collect();
     let mut free: Vec<Unit> = total.iter().map(|unit| (*unit).clone()).collect();
@@ -157,12 +142,10 @@ fn available(
         }
     }
     for (index, waiter) in queue.iter().enumerate() {
-        if waiter.requested_at <= cutoff {
+        if cutoff.is_some_and(|at| waiter.requested_at <= at) {
             continue;
         }
-        let node: Value = serde_json::from_slice(&decompress(&waiter.body)?)
-            .map_err(|error| ControlError::Schema(error.to_string()))?;
-        let request = &node["definition"]["resources"];
+        let request = &resources(waiter)?;
         let units: Vec<_> = free.iter().collect();
         if index + 1 == queue.len() {
             return Ok(place(request, &units));

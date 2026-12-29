@@ -90,8 +90,8 @@ export function bannersFor(detail: BannerDetail, now: number, cause: string | nu
 		out.push({
 			key: 'waiting-for',
 			tone: 'info',
-			title: 'Waiting for nodes another run is writing.',
-			body: describeNodeWaits(run.waitingFor),
+			title: run.waitingFor.some((w) => w.kind === 'capacity_busy') ? 'Nodes are waiting to start.' : 'Waiting for nodes another run is writing.',
+			body: describeNodeWaits(run.waitingFor, now),
 			detail: nodeWaitTechnical(run.waitingFor)
 		});
 	}

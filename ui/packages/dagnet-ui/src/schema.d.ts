@@ -1549,6 +1549,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{run_id}/leases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["leases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/livez": {
         parameters: {
             query?: never;
@@ -1745,8 +1761,12 @@ export interface components {
             session_id: string;
             target: string;
         };
-        /** @description One event of an asset run, without its payload beyond the node, outcome and reason it names. */
+        /** @description One event of an asset run. Only resource events include a lease and its unit. */
         AssetRunEvent: {
+            /** Format: int64 */
+            amount_microunits?: number | null;
+            /** Format: int64 */
+            attempt?: number | null;
             /**
              * Format: int64
              * @description How long a finished preparation step took.
@@ -1754,7 +1774,13 @@ export interface components {
             duration_ms?: number | null;
             event_id: string;
             event_type: string;
+            /** Format: uuid */
+            host_id?: string | null;
             invocation_id: string;
+            /** Format: uuid */
+            lease_id?: string | null;
+            /** Format: int64 */
+            memory_bytes?: number | null;
             /** @description The reason a run ended or a cancel gave. */
             message?: string | null;
             /** @description The node or check the event is about. */
@@ -1764,10 +1790,12 @@ export interface components {
             /** @description How the node, check or run ended, for an event that ends one. */
             outcome?: string | null;
             producer?: string | null;
+            reason?: string | null;
             /** @description The preparation step a step event is about, such as `fetched`. */
             step?: string | null;
             /** Format: int64 */
             storage_id: number;
+            unit_id?: string | null;
         };
         /** @description What a run's page follows of one asset run in one read: its events since the cursor given, and its output when asked. */
         AssetRunFollow: {
@@ -2600,6 +2628,21 @@ export interface components {
             job: string;
             value: unknown;
         };
+        /** @description One grant to a node attempt. The session, not the unit name, identifies its owner. */
+        Lease: {
+            /** Format: int64 */
+            amount_microunits: number;
+            /** Format: int64 */
+            attempt: number;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: uuid */
+            lease_id: string;
+            /** Format: int64 */
+            memory_bytes: number;
+            node_key: string;
+            unit_id: string;
+        };
         /** @description One current target a person may view, with the actions they hold on it. */
         LocationAccess: {
             actions: components["schemas"]["Action"][];
@@ -2792,10 +2835,15 @@ export interface components {
         NodeWait: {
             /** @description The holding run's job, in a run listing; absent for a run of no job, a holder that isn't named, and in the run's log. */
             job_key?: string | null;
+            kind?: null | components["schemas"]["NodeWaitKind"];
             node_key: string;
+            /** Format: date-time */
+            requested_at?: string | null;
             /** Format: uuid */
             run_id?: string | null;
         };
+        /** @enum {string} */
+        NodeWaitKind: "capacity_busy";
         /** @description An upstream member a group member reads without waiting for, by `wait_for = { exclude }`, as it stood when the member was claimed: its latest attempt in the group run and that attempt's status, both absent when it had none. */
         NotWaitedFor: {
             job_key: string;
@@ -9056,6 +9104,41 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ApiErrorBody"];
                 };
+            };
+        };
+    };
+    leases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lease"][];
+                };
+            };
+            /** @description Invalid credential */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Run not authorized */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
