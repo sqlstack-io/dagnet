@@ -44,13 +44,9 @@ impl AssetWorker {
         };
         let renew = self.renewed.elapsed() >= dagnet_control::inventory::constants::SESSION_TTL / 3;
         for key in self.held.keys().cloned().collect::<Vec<_>>() {
-            let outcome = end
-                .filter(|o| *o == RunOutcome::Cancelled)
-                .or_else(|| self.told.seen.finished.get(&key).copied())
-                .or(end);
-            let update = match outcome {
+            let update = match end {
                 Some(status) => LeaseUpdate::Finished(status),
-                None if renew => LeaseUpdate::Renew,
+                None if renew && self.stopping.is_none() => LeaseUpdate::Renew,
                 None => continue,
             };
             let tx = begin(store, TransactionMode::Write).await?;
@@ -61,19 +57,29 @@ impl AssetWorker {
             };
             match update.apply((tx, leader), &node, id).await {
                 Ok(tx) => commit(tx).await?,
-                Err(ControlError::Invalid(_)) if end.is_none() => continue,
+                Err(ControlError::Invalid(_)) if end.is_none() => {
+                    self.told.broken = Some("Worker lost its node lease");
+                    break;
+                }
                 Err(ControlError::Invalid(_)) => {
                     let tx = begin(store, TransactionMode::Write).await?;
                     commit(LeaseUpdate::Fenced.apply((tx, leader), &node, id).await?).await?;
                 }
                 Err(error) => return Err(error),
             }
-            if outcome.is_some() {
+            if end.is_some() {
                 self.held.remove(&key);
             }
         }
         if renew {
             self.renewed = std::time::Instant::now();
+        }
+        if self.told.broken.is_some()
+            && !self.held.is_empty()
+            && self.exit.is_none()
+            && let Some(child) = self.child.as_mut()
+        {
+            child.kill().await?;
         }
         if self.told.broken.is_some()
             || end.is_some()
