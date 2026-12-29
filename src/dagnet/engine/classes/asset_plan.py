@@ -2,15 +2,13 @@
 
 from collections.abc import Callable, Iterable
 
-from pydantic import TypeAdapter
-
 from dagnet._native import asset_order
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.engine.constants import UNKNOWN_TARGET_CODE
 from dagnet.engine.main._asset_declarations import asset_declarations
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition, CheckDefinition, Resources
-from dagnet.python_nodes.types import ResourceName
+from dagnet.resources.main.read_resource_profiles import read_resource_profiles
 
 
 class AssetPlan:
@@ -27,9 +25,7 @@ class AssetPlan:
         only: set[str] | None = None,
         resource_profiles: object = None,
     ) -> None:
-        profiles: dict[str, Resources] = TypeAdapter(
-            dict[ResourceName, Resources]
-        ).validate_python({} if resource_profiles is None else resource_profiles)
+        profiles: dict[str, Resources] = read_resource_profiles(resource_profiles)
         self.resources: dict[str, dict[str, object]] = {}
         self.off_target: dict[str, str] = {}
         self.assets: dict[str, AssetDefinition] = {}

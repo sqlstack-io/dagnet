@@ -12,13 +12,8 @@ from pydantic import BaseModel, Field, StrictInt, model_validator
 from dagnet._native import retry_policy_exceptions
 from dagnet.python_nodes.constants import GPU
 from dagnet.python_nodes.exceptions import PythonNodeDiscoveryError
-from dagnet.python_nodes.types import (
-    NodeSetKind,
-    PythonCheckSeverity,
-    ResourceAmount,
-    ResourceName,
-    ResourceSize,
-)
+from dagnet.python_nodes.types import NodeSetKind, PythonCheckSeverity
+from dagnet.resources.types import ResourceAmount, ResourceName, ResourceSize
 
 
 @dataclass(frozen=True)

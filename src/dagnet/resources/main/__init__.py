@@ -1,0 +1,1 @@
+"""Resolve project resource profiles."""
