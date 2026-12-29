@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.37.0](https://github.com/sqlstack-io/dagnet/compare/v0.36.0...v0.37.0) (2026-12-29)
+
+
+### Features
+
+* enforce CPU and memory grants for local assets ([#168](https://github.com/sqlstack-io/dagnet/issues/168)) ([21fb886](https://github.com/sqlstack-io/dagnet/commit/21fb8868ad5e1bf7c3665568f079e74bcaebbfd3))
+* reserve worker capacity for individual nodes ([#166](https://github.com/sqlstack-io/dagnet/issues/166)) ([48b2a8f](https://github.com/sqlstack-io/dagnet/commit/48b2a8f342420de715814e8a055b31160bdb31b5))
+
 ## [0.36.0](https://github.com/sqlstack-io/dagnet/compare/v0.35.0...v0.36.0) (2026-12-29)
 
 
