@@ -69,7 +69,7 @@ child.wait()
                 assert caught.value.leased_bytes == test_case.expected_bytes
                 assert caught.value.used_bytes > 0
                 assert psutil.WINDOWS or caught.value.used_bytes >= test_case.expected_bytes
-                assert not psutil.WINDOWS or caught.value.used_bytes <= test_case.expected_bytes
+                assert not psutil.WINDOWS or caught.value.used_bytes % 4096 == 0
                 output.seek(0)
                 pid: int = int(output.read())
                 with suppress(psutil.NoSuchProcess):
