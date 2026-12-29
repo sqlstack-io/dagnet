@@ -66,6 +66,11 @@ export function skippedByPlace<T extends { location_id?: string | null; target?:
 }
 
 export const calendarEnd = (c: Wire['LowCalendar']) => c.horizon_end ?? c.refresh_at;
+export function calendarWarning(c: Wire['LowCalendar'], now: number): string {
+	return c.horizon_end && Date.parse(c.horizon_end) > now
+		? `Calendar running low. Last scheduled time: ${formatStamp(c.horizon_end)}.`
+		: 'Calendar out of times. No more runs are scheduled.';
+}
 export const earliest = <T>(items: T[], at: (item: T) => string) => items.reduce((a, b) => (at(a) <= at(b) ? a : b));
 export const membersOf = (items: { trigger_id: string }[]) => [...new Set(items.map((i) => i.trigger_id))].sort();
 
@@ -146,7 +151,7 @@ export function toProblems(problems: PlatformProblemsWire, now: number): Problem
 		});
 	}
 	for (const [key, calendars] of byPlace(problems.low_calendars)) {
-		const soonest = earliest(calendars, calendarEnd);
+		const soonest = calendars.find(c => !c.horizon_end) ?? earliest(calendars, calendarEnd);
 		const place = placeOf(soonest.location_name, soonest.target);
 		rows.push({
 			id: `calendar:${key}`,
@@ -156,10 +161,7 @@ export function toProblems(problems: PlatformProblemsWire, now: number): Problem
 			members: membersOf(calendars),
 			active: true,
 			locationKey: key,
-			message:
-				calendars.length === 1
-					? `${soonest.name} in ${place} ${soonest.horizon_end ? 'is running out of dates' : 'has no dates left'}; the location works out more at its next refresh.`
-					: `${calendars.length} calendars in ${place} are running out of dates, starting with ${soonest.name}.`
+			message: `${soonest.name} in ${place}: ${calendarWarning(soonest, now)}${calendars.length > 1 ? ` ${calendars.length - 1} more need attention.` : ''}`
 		});
 	}
 	for (const [key, triggers] of byPlace(problems.skipped_triggers)) {

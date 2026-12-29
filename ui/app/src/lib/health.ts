@@ -1,5 +1,6 @@
 // What the Health page and Overview read of `dgn server`: the chosen location target's check-ins and verdict, the
 // publication it serves, and the server's live problems.
+import { createContext } from 'svelte';
 import type { components } from '@sqlstack/dagnet-ui/schema';
 import { instancesOf, poolCapWarningsOf, type LocationFacts } from '@sqlstack/dagnet-ui/location-detail';
 import type { LocationRow } from '@sqlstack/dagnet-ui/locations';
@@ -73,9 +74,12 @@ export async function listLocations(choices: readonly { location_id: string; nam
 	}));
 }
 
-/** The server's open problems, as the sidebar counts them. */
-export async function countProblems(now: number): Promise<number> {
-	return toProblems(await read<Wire['PlatformProblems_AssetLocationState_NoExtra']>('/platform/problems'), now).length;
+export const [getLowCalendars, setLowCalendars] = createContext<() => readonly Wire['LowCalendar'][]>();
+
+/** The sidebar and calendar notices share the same permission-filtered read. */
+export async function problemSummary() {
+	const problems = await read<Wire['PlatformProblems_AssetLocationState_NoExtra']>('/platform/problems');
+	return { count: toProblems(problems, Date.now()).length, calendars: problems.low_calendars ?? [] };
 }
 
 /** The server's live problems that reach this location target, worst first. */

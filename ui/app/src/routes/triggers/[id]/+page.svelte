@@ -4,6 +4,7 @@
 	import SensorPanel from '@sqlstack/dagnet-ui/sensor-panel.svelte';
 	import TriggerDetail from '@sqlstack/dagnet-ui/trigger-detail.svelte';
 	import Topbar from '$lib/components/app-topbar.svelte';
+	import CalendarNotices from '$lib/components/calendar-notices.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
 	import { PRODUCT, to } from '$lib/app';
 	import { readTrigger } from '$lib/jobs';
@@ -13,12 +14,13 @@
 	import { useNow } from '$lib/now.svelte';
 
 	const id = $derived(page.params.id ?? '');
-	const res = createResource((scope) => readTrigger(scope, id), ['triggers', 'ticks', 'runs']);
+	const res = createResource((scope) => readTrigger(scope, id), ['triggers', 'ticks', 'runs', 'snapshot']);
 	const now = useNow();
 	const t = $derived(res.data ?? null);
 </script>
 
 <Topbar title={t ? `${t.name} · Trigger` : 'Trigger'} />
+<CalendarNotices now={now.value} trigger={id} />
 <div class="flex min-h-0 flex-1 flex-col">
 	<div class="head">
 		<a href={to('/triggers')} class="back">← Schedules and sensors</a>

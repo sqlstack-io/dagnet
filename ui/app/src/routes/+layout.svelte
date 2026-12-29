@@ -33,7 +33,7 @@
 	import { setGraphHost } from '@sqlstack/dagnet-ui/lineage/graph-host';
 	import LayoutWorker from '@sqlstack/dagnet-ui/lineage/layout.worker?worker';
 	import { VOCABULARY } from '$lib/catalog';
-	import { countProblems } from '$lib/health';
+	import { problemSummary, setLowCalendars } from '$lib/health';
 	import { useNow } from '$lib/now.svelte';
 	import { startSelection } from '$lib/selection';
 	import { createResource } from '$lib/resource.svelte';
@@ -112,8 +112,9 @@
 	]);
 	type Counts = { openProblems: number };
 	/** The server's open problems, the badge on Locations. */
-	const problemCount = createResource(() => countProblems(Date.now()), ['location_health', 'ticks', 'runs'], { serverWide: true, everyMs: 30_000 });
-	const counts = $derived<Counts | null>(problemCount.data === undefined ? null : { openProblems: problemCount.data });
+	const problems = createResource(() => person.bootstrap ? problemSummary() : Promise.resolve(null), ['location_health', 'ticks', 'runs', 'triggers', 'snapshot'], { serverWide: true, everyMs: 30_000 });
+	const counts = $derived<Counts | null>(problems.data ? { openProblems: problems.data.count } : null);
+	setLowCalendars(() => person.bootstrap && !problems.error ? problems.data?.calendars ?? [] : []);
 	/** Status is public: it shows without a session. */
 	const statusPage = $derived(path === '/status');
 
