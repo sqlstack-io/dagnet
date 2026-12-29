@@ -25,7 +25,7 @@ def publish_checkout(
     pin_queued: bool = False,
     layout: ProjectLayout = LAYOUT,
 ) -> int:
-    checkout: Checkout = read_checkout(root=root, typed=typed)
+    checkout: Checkout = read_checkout(root=root, typed=typed, layout=layout)
     print(f"Publishing snapshot {checkout.name}...", file=sys.stderr)
     with TemporaryDirectory() as scratch:
         archive: Path = Path(scratch) / "project.tar.zst"

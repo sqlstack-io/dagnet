@@ -527,6 +527,19 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
                     assert children == [2, 2], page
             print("PASS grouped checkout", group_case)
             return
+        # Only source paths count against the approval limit, not generated worker files.
+        subprocess.run(["git", "init", "-q"], cwd=project, check=True)
+        sources = project / "inventory"
+        sources.mkdir()
+        for index in range(200):
+            (sources / f"orders_{index:04}_{'a' * 80}.txt").touch()
+        refused = run("publish", "--snapshot", "default", "--no-browser", *scope)
+        assert refused.returncode and "publication approval request is too large" in refused.stderr, refused
+        assert not db.execute("SELECT 1 FROM dgn_publications").fetchone()
+        # Moving staged additions out of the published tree leaves no source deletions.
+        subprocess.run(["git", "add", "inventory"], cwd=project, check=True)
+        (project / ".dagnet").mkdir(exist_ok=True)
+        sources.rename(project / ".dagnet" / "generated")
         publish_default()
         (checked_in,) = wait_for(
             lambda: db.execute(

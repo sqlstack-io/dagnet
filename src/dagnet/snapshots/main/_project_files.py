@@ -1,16 +1,24 @@
 """Select checkout files without following links or including worker state."""
 
 import subprocess
+import tomllib
 from collections.abc import Iterator
 from pathlib import Path
 
 from pathspec import GitIgnoreSpec
 from pathspec.util import CheckResult
 
+from dagnet.snapshots.constants import EXCLUDED
 from dagnet.snapshots.exceptions import SnapshotError
+from dagnet.snapshots.main._open_source import open_source
+from dagnet.snapshots.models import ProjectLayout
 
 
-def project_files(*, root: Path, excluded: frozenset[str]) -> list[Path]:
+def project_files(
+    *, root: Path, layout: ProjectLayout, deletions: set[Path] | None = None
+) -> list[Path]:
+    """Select archive members, optionally including deleted sources for approval."""
+    excluded: frozenset[str] = EXCLUDED | layout.private | {layout.local}
     if any((path / ".git").exists() for path in (root, *root.parents)):
         result: subprocess.CompletedProcess = subprocess.run(
             [
@@ -36,9 +44,14 @@ def project_files(*, root: Path, excluded: frozenset[str]) -> list[Path]:
         }
     else:
         paths = set(_walk(root=root, rules=[], excluded=excluded))
+    if deletions:
+        paths |= deletions
     files: list[Path] = []
     for relative in sorted(paths, key=Path.as_posix):
         if excluded.intersection(relative.parts):
+            continue
+        if deletions and relative in deletions:
+            files.append(relative)
             continue
         path: Path = root / relative
         if path.resolve() != path or path.is_symlink():
@@ -49,7 +62,21 @@ def project_files(*, root: Path, excluded: frozenset[str]) -> list[Path]:
             continue
         elif path.exists():
             raise SnapshotError(f"Expected a regular file: {relative}")
-    return files
+    private: set[Path] = _environment_files(root=root, layout=layout)
+    return [path for path in files if root / path not in private]
+
+
+def _environment_files(*, root: Path, layout: ProjectLayout) -> set[Path]:
+    private: set[Path] = set()
+    for name in (layout.project, layout.local):
+        if not (root / name).exists():
+            continue
+        with open_source(root=root, path=Path(name)) as reader:
+            config: dict = tomllib.load(reader)
+        for layer in (config, *config.get("targets", {}).values()):
+            if value := layer.get("env_file"):
+                private.add((root / value).resolve())
+    return private
 
 
 def _walk(
