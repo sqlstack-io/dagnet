@@ -16,6 +16,14 @@ class DeviceMaskTestCase:
 
 
 @dataclass(frozen=True)
+class BindingTestCase:
+    description: str
+    second_kind: str
+    expected_message: str
+    expected_cleanup: str
+
+
+@dataclass(frozen=True)
 class NodeLimitTestCase:
     description: str
     cpu: int

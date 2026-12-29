@@ -5,15 +5,18 @@ import json
 import os
 import runpy
 import stat
+from contextlib import ExitStack
 from pathlib import Path
 from uuid import UUID, uuid4
 
 from filelock import FileLock
 
+from dagnet.python_nodes.constants import GPU
 from dagnet.resources._helpers.devices import cpu, nvidia
+from dagnet.resources.classes.lease_binder import LeaseBinder
 from dagnet.resources.classes.resource_probe import ResourceProbe
 from dagnet.resources.exceptions import InventoryError
-from dagnet.resources.models import ResourceUnit
+from dagnet.resources.models import BoundEnvironment, ResourceLease, ResourceUnit
 
 
 class HostInventory:
@@ -34,9 +37,11 @@ class HostInventory:
     def __init__(self, *, paths: list[str], labels: dict[str, str]) -> None:
         self.labels = labels
         self.probes: list[ResourceProbe] = []
-        sources: dict[str, str] = dict.fromkeys(
+        self.binders: dict[str, LeaseBinder] = {}
+        probes: dict[str, str] = dict.fromkeys(
             ("cpu", "gpu", "memory", "gpu_memory"), "built-in"
         )
+        binders: dict[str, str] = probes.copy()
         for directory in paths:
             root: Path = Path(directory)
             if not root.is_absolute() or not root.is_dir():
@@ -54,7 +59,7 @@ class HostInventory:
                         if (
                             not inspect.isclass(cls)
                             or cls.__module__ != str(path)
-                            or not issubclass(cls, ResourceProbe)
+                            or not issubclass(cls, (ResourceProbe, LeaseBinder))
                         ):
                             continue
                         kind: object = getattr(cls, "kind", None)
@@ -62,15 +67,21 @@ class HostInventory:
                             raise InventoryError(
                                 f"{cls.__name__} needs a resource kind"
                             )
+                        sources: dict[str, str] = (
+                            binders if issubclass(cls, LeaseBinder) else probes
+                        )
                         if kind in sources:
                             raise InventoryError(
                                 f"Resource kind {kind} already defined by {sources[kind]}"
                             )
                         sources[kind] = str(path)
-                        self.probes.append(cls())
+                        if issubclass(cls, LeaseBinder):
+                            self.binders[kind] = cls()
+                        else:
+                            self.probes.append(cls())
                 except Exception as error:
                     raise InventoryError(
-                        f"Cannot load hardware probe from {path}: {error}"
+                        f"Cannot load hardware probe or binder from {path}: {error}"
                     ) from error
 
     @staticmethod
@@ -78,13 +89,40 @@ class HostInventory:
         for source in (path, *path.parents):
             info: os.stat_result = source.lstat()
             if stat.S_ISLNK(info.st_mode):
-                raise InventoryError(f"Hardware paths cannot be symbolic links: {source}")
+                raise InventoryError(
+                    f"Hardware paths cannot be symbolic links: {source}"
+                )
             if hasattr(os, "geteuid"):
                 shared: int = info.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
                 if info.st_uid not in (0, os.geteuid()) or (
                     shared and (source == path or not info.st_mode & stat.S_ISVTX)
                 ):
-                    raise InventoryError(f"Use an operator-only hardware path: {source}")
+                    raise InventoryError(
+                        f"Use an operator-only hardware path: {source}"
+                    )
+
+    def bind(self, devices: list[dict]) -> tuple[dict[str, str], ExitStack]:
+        """The supervisor keeps the returned stack until the node tree stops."""
+        leases: list[ResourceLease] = [ResourceLease(**device) for device in devices]
+        gpu_ids: list[str] = [lease.unit_id for lease in leases if lease.kind == GPU]
+        env: dict[str, str] = (
+            {"CUDA_VISIBLE_DEVICES": ",".join(gpu_ids)} if gpu_ids else {}
+        )
+        with ExitStack() as cleanup:
+            for lease in leases:
+                if lease.kind == GPU:
+                    continue
+                binder: LeaseBinder | None = self.binders.get(lease.kind)
+                if binder is None:
+                    raise InventoryError(f"No binder for {lease.kind}")
+                cleanup.callback(binder.cleanup, lease)
+                bound: BoundEnvironment = binder.bind(lease)
+                for name, value in bound.env.items():
+                    if env.setdefault(name, value) != value:
+                        raise InventoryError(
+                            f"Conflicting device environment variable: {name}"
+                        )
+            return env, cleanup.pop_all()
 
     def read(self) -> str:
         units: list[ResourceUnit] = [cpu(), *nvidia()]
