@@ -194,7 +194,7 @@ use dagnet_control::scheduler::models::SchedulerLease;
 pub struct SchedulerState {
     pub(crate) holder: Uuid,
     pub(crate) lease: Option<SchedulerLease>,
-    pub(crate) placement_timeout: chrono::TimeDelta,
+    pub(crate) placement_timeout: Option<chrono::TimeDelta>,
     pub(crate) pruned_at: Option<std::time::Instant>,
     /// The address people reach the UI at, which sensor events link runs under.
     pub(crate) origin: Option<String>,
@@ -213,7 +213,7 @@ impl SchedulerState {
         Self {
             holder,
             lease: None,
-            placement_timeout: crate::scheduler::constants::DEFAULT_PLACEMENT_TIMEOUT,
+            placement_timeout: None,
             pruned_at: None,
             origin: None,
             health: None,
@@ -794,7 +794,7 @@ pub struct AssetRunNodes {
     pub nodes: Vec<AssetNodeRecord>,
 }
 
-/// One event of an asset run, without its payload beyond the node, outcome and reason it names.
+/// One event of an asset run. Only resource events include a lease and its unit.
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct AssetRunEvent {
     pub storage_id: i64,
@@ -819,6 +819,20 @@ pub struct AssetRunEvent {
     /// How long a finished preparation step took.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lease_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attempt: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount_microunits: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_bytes: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// What an asset run recorded about how it ended; its nodes' printed output is in the run's output index.

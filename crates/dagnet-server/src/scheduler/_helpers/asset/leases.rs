@@ -6,10 +6,11 @@ use dagnet_control::inventory::{
     main::admit::admit,
     models::{Admission, Lease, NodeAttempt},
 };
+use dagnet_control::scheduler::{main::check_lease::check_lease, models::SchedulerLease};
 use dagnet_store::store::{
     errors::ControlError,
     main::{query::query, query_records::query_records},
-    models::{ControlTransaction, Parameter},
+    models::{ControlTransaction, LeaseStep, Parameter},
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -17,34 +18,72 @@ use uuid::Uuid;
 impl SchedulerState {
     pub fn with_placement_timeout(mut self, setting: Option<&str>) -> Result<Self, ControlError> {
         if let Some(text) = setting {
-            self.placement_timeout = dagnet_cursor::algebra::main::parse_duration::parse_duration(text.trim())
+            self.placement_timeout = Some(dagnet_cursor::algebra::main::parse_duration::parse_duration(text.trim())
             .and_then(|duration| duration.fixed_seconds())
             .filter(|seconds| *seconds > 0)
             .and_then(TimeDelta::try_seconds)
-            .ok_or_else(||ControlError::Invalid(format!("placement_timeout must be a positive fixed duration such as \"10m\", not {text:?}")))?;
+            .ok_or_else(||ControlError::Invalid(format!("placement_timeout must be a positive fixed duration such as \"10m\", not {text:?}")))?);
         }
         Ok(self)
     }
 
     pub async fn admit_node(
         &self,
-        tx: ControlTransaction,
+        (tx, leader): (ControlTransaction, &SchedulerLease),
         node: &NodeAttempt<'_>,
     ) -> Result<(ControlTransaction, Admission), ControlError> {
-        let (tx, decision) = admit(tx, node, self.placement_timeout).await?;
-        let Admission::Granted(host, leases) = &decision else {
-            return Ok((tx, decision));
-        };
-        let tx = record(
+        let tx = check_lease(
             tx,
-            (node.run_id, *host),
-            leases,
-            ("node_resource_leased", "capacity_available"),
+            leader,
+            LeaseStep {
+                name: "placing a node",
+                run_id: Some(node.run_id),
+            },
         )
         .await?;
+        let (tx, decision) = admit(tx, node, self.placement_timeout).await?;
+        let tx = match &decision {
+            Admission::Granted(host, leases) => {
+                record(
+                    tx,
+                    (node.run_id, *host),
+                    leases,
+                    ("node_resource_leased", "capacity_available"),
+                )
+                .await?
+            }
+            Admission::Waiting(_) => tx,
+            Admission::TimedOut => failed(tx, node, "placement_timeout").await?,
+            Admission::Unplaceable => {
+                failed(
+                    tx,
+                    node,
+                    "unplaceable: no live worker for this target can fit the request",
+                )
+                .await?
+            }
+        };
         Ok((tx, decision))
     }
 }
+
+/// End only this node. Other nodes may still hold resources in the same run.
+async fn failed(
+    tx: ControlTransaction,
+    node: &NodeAttempt<'_>,
+    reason: &str,
+) -> Result<ControlTransaction, ControlError> {
+    let id = Uuid::new_v5(&node.claim_id, node.node_key.as_bytes());
+    let run = node.run_id;
+    let now = tx.now;
+    let payload = json!({"change":{"run_id":run,"event_id":id,"claim_id":node.claim_id,
+        "change":{"kind":"node_finished","node_key":node.node_key,"status":"failed","reason":reason}}});
+    let (tx, ids) = append(tx, vec![((run, id), "node_finished", payload)]).await?;
+    let (tx, _) = query(tx, "UPDATE {prefix}run_nodes SET status='failed',ended_at=$3,finished_storage_id=$4,changed_storage_id=$4,error_code=$5 WHERE run_id=$1 AND node_key=$2",
+        vec![Parameter::Id(run),Parameter::Text(node.node_key.into()),Parameter::Time(now),Parameter::Integer(ids[0]),Parameter::Text(reason.split(':').next().unwrap_or(reason).into())]).await?;
+    advance(tx, run, ids[0]).await
+}
+
 async fn record(
     tx: ControlTransaction,
     (run, host): (Uuid, Uuid),
@@ -61,6 +100,14 @@ async fn record(
     let Some(&cursor) = cursors.last() else {
         return Ok(tx);
     };
+    advance(tx, run, cursor).await
+}
+
+async fn advance(
+    tx: ControlTransaction,
+    run: Uuid,
+    cursor: i64,
+) -> Result<ControlTransaction, ControlError> {
     Ok(query(
         tx,
         "UPDATE {prefix}runs SET last_event_storage_id=$1 WHERE run_id=$2",
@@ -73,10 +120,19 @@ impl LeaseUpdate {
     /// Require an original lease ID so delayed updates cannot change a replacement allocation.
     pub async fn apply(
         self,
-        tx: ControlTransaction,
+        (tx, leader): (ControlTransaction, &SchedulerLease),
         node: &NodeAttempt<'_>,
         lease_id: Uuid,
     ) -> Result<ControlTransaction, ControlError> {
+        let tx = check_lease(
+            tx,
+            leader,
+            LeaseStep {
+                name: "updating a node lease",
+                run_id: Some(node.run_id),
+            },
+        )
+        .await?;
         let now = tx.now;
         let key = vec![
             Parameter::Id(node.run_id),

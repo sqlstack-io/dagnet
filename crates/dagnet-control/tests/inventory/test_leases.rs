@@ -61,7 +61,7 @@ fn given_a_whole_waiter_when_half_is_free_then_a_later_half_cannot_jump_the_queu
                     Ok((tx,()))
                 }).await.expect("snapshot and run");
                 let request = |node_key, claim_id| write(store,move |tx|async move {
-                    admit(tx,&NodeAttempt{run_id,claim_id,node_key,attempt:1,session_id},TimeDelta::seconds(10)).await
+                    admit(tx,&NodeAttempt{run_id,claim_id,node_key,attempt:1,session_id},Some(TimeDelta::seconds(10))).await
                 });
                 assert!(request("first",Uuid::now_v7()).await.is_err());
                 let Admission::Granted(owner,leases) = request("first",claim_id).await.expect("half") else {panic!("half fits")};
@@ -75,8 +75,16 @@ fn given_a_whole_waiter_when_half_is_free_then_a_later_half_cannot_jump_the_queu
                 set_database_clock(start+TimeDelta::seconds(11));
                 assert!(matches!(request("whole",claim_id).await.expect("timeout"),Admission::TimedOut));
                 assert!(matches!(request("later",claim_id).await.expect("released wait"),Admission::Granted(..)));
+                let unlimited = || write(store,move |tx|async move {
+                    admit(tx,&NodeAttempt{run_id,claim_id,node_key:"whole",attempt:2,session_id},None).await
+                });
+                let Admission::Waiting(since) = unlimited().await.expect("busy") else { panic!("must wait") };
                 withdraw(store,session_id).await.expect("withdraw");
-                set_database_clock(start+TimeDelta::seconds(31));
+                set_database_clock(start+TimeDelta::hours(7));
+                let other = advertise(store,(Uuid::now_v7(),None),std::slice::from_ref(&unit)).await.expect("another capable host");
+                assert!(matches!(unlimited().await.expect("still capable"),Admission::Waiting(at) if at == since));
+                withdraw(store,other).await.expect("last live host leaves");
+                assert!(matches!(unlimited().await.expect("no capable host"),Admission::Unplaceable));
                 assert!(advertise(store,(host,None),&[unit]).await.is_err());
             }).await;
             close_test_store(fixture).await;

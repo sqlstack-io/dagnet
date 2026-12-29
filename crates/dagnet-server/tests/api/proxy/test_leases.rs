@@ -13,10 +13,13 @@ use dagnet_api::tls::main::client_builder::client_builder;
 use dagnet_auth::credentials::{main::tokens::issue_token::issue_token, models::CredentialScope};
 use dagnet_control::inventory::{
     main::advertise::advertise,
-    models::{NodeAttempt, Unit},
+    models::{Admission, NodeAttempt, Unit},
 };
+use dagnet_control::scheduler::main::acquire_lease::acquire_lease;
+use dagnet_server::evidence::models::RunRecallScope;
 use dagnet_server::runs::models::RunOutcome;
-use dagnet_server::scheduler::models::{LeaseUpdate, SchedulerState};
+use dagnet_server::runs::types::RunReadHost;
+use dagnet_server::scheduler::models::{AssetRunHost, LeaseUpdate, SchedulerState};
 use dagnet_store::store::testing::with_database_clock;
 use dagnet_store::store::{
     main::{compress::compress, query::query, write::write},
@@ -67,12 +70,19 @@ fn given_a_lease_when_the_run_claim_changes_then_the_old_worker_cannot_read_it()
             )
             .await
             .expect("worker");
+            let scheduler = acquire_lease(store, (host, None))
+                .await
+                .expect("acquire")
+                .expect("leader");
+            let leader = &scheduler;
             write(store, |mut tx| async move {
-                let body = compress(br#"{"definition":{"resources":{"cpu":2}}}"#)?;
+                let body = compress(br#"{"definition":{"resources":{"cpu":2,"memory":"4Gi"}}}"#)?;
                 (tx,_) = query(tx,"INSERT INTO dgn_node_definitions(node_hash,body) VALUES('orders',$1)",vec![Parameter::Bytes(body)]).await?;
-                (tx,_) = query(tx,"INSERT INTO dgn_snapshot_nodes(snapshot_id,node_key,node_kind,node_hash) SELECT snapshot_id,'orders','asset','orders' FROM dgn_runs WHERE run_id=$1",vec![Parameter::Id(run_id)]).await?;
-                (tx,_) = query(tx,"INSERT INTO dgn_run_nodes(run_id,node_key,status,writes) VALUES($1,'orders','pending',FALSE)",vec![Parameter::Id(run_id)]).await?;
-                SchedulerState::new(host).with_placement_timeout(Some("1m"))?.admit_node(tx,&NodeAttempt{run_id,claim_id,node_key:"orders",attempt:1,session_id}).await
+                for name in ["orders","products","customers","support","inventory","shipments"] {
+                    (tx,_) = query(tx,"INSERT INTO dgn_snapshot_nodes(snapshot_id,node_key,node_kind,node_hash) SELECT snapshot_id,$2,'asset','orders' FROM dgn_runs WHERE run_id=$1",vec![Parameter::Id(run_id),Parameter::Text(name.into())]).await?;
+                    (tx,_) = query(tx,"INSERT INTO dgn_run_nodes(run_id,node_key,status,writes) VALUES($1,$2,'pending',FALSE)",vec![Parameter::Id(run_id),Parameter::Text(name.into())]).await?;
+                }
+                SchedulerState::new(host).with_placement_timeout(Some("6h"))?.admit_node((tx,leader),&NodeAttempt{run_id,claim_id,node_key:"orders",attempt:1,session_id}).await
             }).await.expect("admit");
             let audit = owner();
             let expires = Utc::now() + Duration::hours(1);
@@ -135,14 +145,126 @@ fn given_a_lease_when_the_run_claim_changes_then_the_old_worker_cannot_read_it()
                 test_case.description
             );
             assert_eq!(leases[0].as_object().expect("lease").len(), 7);
-            let events = rows(store,"SELECT CAST(payload_json AS TEXT) AS body FROM dgn_lifecycle_event_log WHERE run_id=$1 AND event_type='node_resource_leased'",vec![Parameter::Text(run_id.to_string())]).await;
-            let event: Value =
-                serde_json::from_str(events[0]["body"].as_str().expect("event text"))
-                    .expect("event JSON");
-            assert_eq!(event["lease_id"], leases[0]["lease_id"]);
-            assert_eq!(event["host_id"], host.to_string());
             let lease_id: Uuid =
                 serde_json::from_value(leases[0]["lease_id"].clone()).expect("lease UUID");
+            let history = || {
+                write(store, move |tx| async move {
+                    let scope = RunRecallScope::of_invocations(vec![format!("scheduler/{run_id}")]);
+                    AssetRunHost::run_events(tx, &scope, (0, 100, &[])).await
+                })
+            };
+            let events = history().await.expect("run events");
+            assert_eq!(events[0].lease_id, Some(lease_id));
+            assert_eq!(events[0].host_id, Some(host));
+            assert_eq!(events[0].memory_bytes, Some(4 << 30));
+            let attempt = |node_key| NodeAttempt {
+                run_id,
+                claim_id,
+                node_key,
+                attempt: 1,
+                session_id,
+            };
+            let place = |key, limit| {
+                write(store, move |tx| async move {
+                    SchedulerState::new(host)
+                        .with_placement_timeout(limit)?
+                        .admit_node((tx, leader), &attempt(key))
+                        .await
+                })
+            };
+            let (a, b) = tokio::join!(place("products", None), place("customers", None));
+            let mut contenders = [
+                ("products", a.expect("products")),
+                ("customers", b.expect("customers")),
+            ];
+            contenders.sort_by_key(|(_, result)| matches!(result, Admission::Waiting(_)));
+            let [
+                (first, Admission::Granted(_, held)),
+                (second, Admission::Waiting(_)),
+            ] = contenders
+            else {
+                panic!("only one node fits alongside orders")
+            };
+            assert!(matches!(
+                place("support", Some("1s")).await.expect("busy"),
+                Admission::Waiting(_)
+            ));
+            with_database_clock(Utc::now() + Duration::seconds(2), async {
+                assert!(matches!(
+                    place("support", Some("1s")).await.expect("limit"),
+                    Admission::TimedOut
+                ));
+                assert!(place("support", None).await.is_err());
+                assert!(matches!(
+                    place(second, None).await.expect("unlimited"),
+                    Admission::Waiting(_)
+                ));
+            })
+            .await;
+            let release = |key, id, outcome| {
+                write(store, move |tx| async move {
+                    Ok((
+                        LeaseUpdate::Finished(outcome)
+                            .apply((tx, leader), &attempt(key), id)
+                            .await?,
+                        (),
+                    ))
+                })
+            };
+            release(first, held[0].lease_id, RunOutcome::Success)
+                .await
+                .expect("success");
+            assert!(
+                release(first, held[0].lease_id, RunOutcome::Success)
+                    .await
+                    .is_err()
+            );
+            let Admission::Granted(_, second_held) = place(second, None).await.expect("free")
+            else {
+                panic!("capacity returned")
+            };
+            release(second, second_held[0].lease_id, RunOutcome::Failed)
+                .await
+                .expect("failed");
+            let Admission::Granted(_, third) = place("inventory", None).await.expect("returned")
+            else {
+                panic!("capacity returned")
+            };
+            assert!(matches!(
+                place("shipments", None).await.expect("busy"),
+                Admission::Waiting(_)
+            ));
+            advertise(store, (host, Some(session_id)), &[])
+                .await
+                .expect("worker no longer advertises CPU");
+            assert!(matches!(
+                place("shipments", None).await.expect("lost capacity"),
+                Admission::Unplaceable
+            ));
+            assert!(place("shipments", None).await.is_err());
+            release("inventory", third[0].lease_id, RunOutcome::Cancelled)
+                .await
+                .expect("cancelled");
+            let log = history().await.expect("history");
+            assert!(log.iter().any(|e| {
+                e.node_key.as_deref() == Some("shipments")
+                    && e.message
+                        .as_deref()
+                        .is_some_and(|s| s.contains("no live worker"))
+                    && e.outcome.as_deref() == Some("failed")
+            }));
+            assert!(
+                log.iter()
+                    .any(|e| e.message.as_deref() == Some("placement_timeout")
+                        && e.outcome.as_deref() == Some("failed"))
+            );
+            assert_eq!(
+                log.iter()
+                    .filter(|e| e.event_type == "node_resource_released")
+                    .map(|e| e.reason.as_deref())
+                    .collect::<Vec<_>>(),
+                [Some("success"), Some("failed"), Some("cancelled")]
+            );
             let update = |change: LeaseUpdate| {
                 write(store, move |tx| async move {
                     let node = NodeAttempt {
@@ -152,7 +274,7 @@ fn given_a_lease_when_the_run_claim_changes_then_the_old_worker_cannot_read_it()
                         attempt: 1,
                         session_id,
                     };
-                    Ok((change.apply(tx, &node, lease_id).await?, ()))
+                    Ok((change.apply((tx, leader), &node, lease_id).await?, ()))
                 })
             };
             update(LeaseUpdate::Renew).await.expect("current claim");
@@ -184,8 +306,31 @@ fn given_a_lease_when_the_run_claim_changes_then_the_old_worker_cannot_read_it()
             assert!(update(LeaseUpdate::Fenced).await.is_err());
             with_database_clock(Utc::now() + Duration::minutes(1), async {
                 assert!(advertise(store, (host, None), &[]).await.is_err());
-                update(LeaseUpdate::Fenced).await.expect("old tree stopped");
+                let next = acquire_lease(store, (host, None))
+                    .await
+                    .expect("acquire")
+                    .expect("new epoch");
                 assert!(update(LeaseUpdate::Fenced).await.is_err());
+                let current = &next;
+                let fence = || {
+                    write(store, move |tx| async move {
+                        let node = NodeAttempt {
+                            run_id,
+                            claim_id,
+                            node_key: "orders",
+                            attempt: 1,
+                            session_id,
+                        };
+                        Ok((
+                            LeaseUpdate::Fenced
+                                .apply((tx, current), &node, lease_id)
+                                .await?,
+                            (),
+                        ))
+                    })
+                };
+                fence().await.expect("old tree stopped");
+                assert!(fence().await.is_err());
                 advertise(store, (host, None), &[])
                     .await
                     .expect("host can rejoin");

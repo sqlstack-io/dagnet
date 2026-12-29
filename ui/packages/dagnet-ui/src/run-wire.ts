@@ -47,7 +47,7 @@ export type RunWire = {
 	cancel_forced?: boolean;
 	last_heartbeat_at?: string | null;
 	node_counts_json: Record<string, number>;
-	waiting_for?: { node_key: string; run_id?: string | null; job_key?: string | null }[];
+	waiting_for?: { node_key: string; run_id?: string | null; job_key?: string | null; kind?: 'capacity_busy' | null; requested_at?: string | null }[];
 	not_waited_for?: { job_key: string; run_id?: string | null; status?: RunStatus | null }[];
 	/** Sent by a listing of the queue: the run's place in claim order and what holds it back. */
 	queue?: { position: number; waits: QueueWaitWire[] } | null;
@@ -115,7 +115,10 @@ export function toRun(wire: RunWire, locationId: string, childRunCount: number):
 		parentRunId: wire.parent_run_id ?? null,
 		rootRunId: wire.root_run_id,
 		childRunCount,
-		waitingFor: (wire.waiting_for ?? []).map((w) => ({ nodeKey: w.node_key, runId: w.run_id ?? null, jobKey: w.job_key ?? null })),
+		waitingFor: (wire.waiting_for ?? []).map((w) => ({
+			nodeKey: w.node_key, runId: w.run_id ?? null, jobKey: w.job_key ?? null,
+			...(w.kind ? { kind: w.kind, requestedAt: w.requested_at ?? undefined } : {})
+		})),
 		triggerId: wire.trigger_id ?? null,
 		triggerName: wire.trigger_name ?? null,
 		tickId: wire.tick_id ?? null,

@@ -81,6 +81,23 @@ the listed values exactly. A worker label supplies the attribute on each
 device unless the device reports its own value. Use the model name shown
 on the worker, including any prefix.
 
+## Limit how long a node waits for capacity
+
+By default the scheduler has no time limit while a worker can fit the request
+but is busy. The run shows the waiting node and the time it has waited.
+To bound that wait, set a positive fixed duration on the server:
+
+```toml
+[server]
+placement_timeout = "6h"
+```
+
+The limit starts when the node first waits for capacity, not when the run
+enters the queue. Reaching it fails the node with `placement_timeout`.
+If no live worker available to this target can fit the request, the node
+fails without waiting for the limit. The setting does not enable execution
+of assets with resource requests.
+
 ## Report worker capacity
 
 People who can run jobs on a target can see its workers on **Status**,

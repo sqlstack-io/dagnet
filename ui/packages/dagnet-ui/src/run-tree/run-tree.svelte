@@ -17,7 +17,7 @@
 	// column, each row with its bar; beside the Graph it is the filter. It opens collapsed and nothing
 	// opens by itself: an open folder shows all its nodes, and only the lines in view are drawn. Zoom and
 	// pan change two CSS variables, not the rows.
-	import { nodeWaitTechnical, waitText, type NodeWait } from '@sqlstack/dagnet-ui/queue';
+	import { capacityWait, nodeWaitTechnical, waitText, type NodeWait } from '@sqlstack/dagnet-ui/queue';
 	import { shortRunId } from '@sqlstack/dagnet-ui/run-id';
 	import { runStatusLabel } from '@sqlstack/dagnet-ui/run-status';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
@@ -74,6 +74,7 @@
 		preparing: prep = null,
 		prepared = null,
 		excluded = new Set(),
+		singleWaits = [],
 		note,
 		terms = [],
 		tagsOf,
@@ -87,6 +88,7 @@
 		/** What the app adds: its links, its words for a node, and where the name column's width is kept. */
 		host: RunTreeViewHost<N>;
 		tree: TreeRow<R, N>[];
+		singleWaits?: readonly NodeWait[];
 		/** Node keys the default view shows. */
 		attention: ReadonlySet<string>;
 		/** Ms since the epoch that the axis starts at. */
@@ -154,8 +156,10 @@
 	const hasJobs = $derived(tree.some((r) => r.kind === 'job'));
 	const OVERSCAN = 8;
 
-	/** The scheduler's write-claim waits by node row ID: the run holding the claim (null for a run elsewhere) and its job. */
-	const claims = $derived(new Map<string, NodeWait>(tree.flatMap((job) => (job.run?.waitingFor ?? []).map((w) => [`n:${job.runId}:${w.nodeKey}`, w] as const))));
+	/** A single run has no job row to carry its waits. */
+	const claims = $derived(new Map<string, NodeWait>(hasJobs
+		? tree.flatMap((job) => (job.run?.waitingFor ?? []).map((w) => [`n:${job.runId}:${w.nodeKey}`, w] as const))
+		: singleWaits.map((w) => [`n:${tree[0]?.runId}:${w.nodeKey}`, w] as const)));
 	/** Each job run's job, to name a claim's holder in this run when the server doesn't. */
 	const jobNames = $derived(new Map(tree.map((job) => [job.runId, job.label])));
 
@@ -644,7 +648,8 @@
 				{@render prepLine(prep, prepOpen, () => toggleOpen(PREP, prepOpen), 0, null)}
 				{#if prepOpen}{#each prep.parts as step, i (i)}{@render stepLine(prep, step, 1)}{/each}{/if}
 			{/if}
-			<div style:transform="translateY({first * ROW}px)">
+			<!-- Keep notes in the same stacking context as the live time marker. -->
+			<div style:position="relative" style:top="{first * ROW}px">
 				{#each inView as line (key(line))}
 					{#if line.kind === 'prep'}
 						{@render prepLine(jobPreparing(line.runId), line.open, () => toggleOpen(line.id, line.open), line.depth, jobNames.get(line.runId) ?? null)}
@@ -739,7 +744,7 @@
 										{@const wait = claims.get(r.id)!}
 										{@const holder = wait.runId}
 										{@const job = holder && (wait.jobKey ?? jobNames.get(holder))}
-										<span class="note waiting" title={nodeWaitTechnical([wait])}>claim held by {#if holder}<a href={host.to(`/runs/${holder}`)}>run {shortRunId(holder)}</a>{#if job}{` (${job})`}{/if}{:else}a run elsewhere{/if}</span>
+										<span class="note waiting" class:capacity={wait.kind === 'capacity_busy'} title={nodeWaitTechnical([wait])}>{#if wait.kind === 'capacity_busy'}{capacityWait(wait, now)}{:else}claim held by {#if holder}<a href={host.to(`/runs/${holder}`)}>run {shortRunId(holder)}</a>{#if job}{` (${job})`}{/if}{:else}a run elsewhere{/if}{/if}</span>
 									{:else if r.kind === 'node' && attention.has(r.node!.nodeKey) && r.worst === 'waiting'}
 										<span class="note waiting">ready · waiting to start</span>
 									{:else if r.kind === 'node' && note}
@@ -1071,6 +1076,11 @@
 	.note.waiting {
 		left: 8px;
 		color: var(--sb-text-faint);
+	}
+	.note.capacity {
+		z-index: 1;
+		background: var(--background);
+		color: var(--muted-foreground);
 	}
 	.note a {
 		color: inherit;
