@@ -19,7 +19,7 @@ export type DagLine = LogLine<RunNode>;
 /** The worker has no refusal code. Quote only its complete line for the failed node in this attempt. */
 export function retryRefusals(attempts: readonly Pick<Run, 'id' | 'status' | 'parentRunId' | 'rerunOfRunId'>[], nodes: readonly Pick<RunNode, 'runId' | 'nodeKey' | 'status'>[], logs: readonly { id: string; output: readonly { text: string; stream: string }[] }[]) {
 	const retries = new Set(attempts.filter(r => r.status === 'failed' && r.parentRunId && r.rerunOfRunId).map(r => r.id));
-	const excerpts = new Map<string, { nodeKey: string; message: string }>();
+	const excerpts = new Map<string, { nodeKey: string; prefix: string; message: string }>();
 	if (!retries.size) return excerpts;
 	const failed = new Set(nodes.filter(n => n.status === 'failed').map(n => `${n.runId}/${n.nodeKey}`));
 	for (const { id, output } of logs) {
@@ -29,7 +29,7 @@ export function retryRefusals(attempts: readonly Pick<Run, 'id' | 'status' | 'pa
 			if (!match) continue;
 			const check = match[2] === 'fail';
 			const key = `${check ? 'check' : 'asset'}:${match[1]}`;
-			if (stream === (check ? 'stdout' : 'stderr') && failed.has(`${id}/${key}`)) excerpts.set(id, { nodeKey: key, message: text });
+			if (stream === (check ? 'stdout' : 'stderr') && failed.has(`${id}/${key}`)) excerpts.set(id, { nodeKey: key, prefix: `${match[1]} ${match[2]}`, message: match[3] });
 		}
 	}
 	return excerpts;

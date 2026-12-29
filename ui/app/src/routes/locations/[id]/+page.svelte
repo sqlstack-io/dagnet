@@ -73,7 +73,7 @@
 								<tr class="border-t" class:selectable={row.generation != null}>
 									<td><code>{#if row.generation != null}<a href={to(`/locations/${locationId}?snapshot=${encodeURIComponent(row.name)}`)}>{row.name}</a>{:else}{row.name}{/if}</code></td>
 									<td>{row.generation == null ? '—' : `v${row.generation}`}</td>
-									<td><code>{row.branch ?? '—'}</code></td>
+									<td><code class="branch">{row.branch ?? '—'}</code></td>
 									<td>{row.published_by ?? '—'}</td>
 									<td title={formatStamp(row.published_at)}>{formatAgo(row.published_at, now.value)}</td>
 									<td><code title={row.environment_hash ?? undefined}>{row.environment_hash?.slice(0, 10) ?? '—'}</code></td>
@@ -101,6 +101,7 @@
 <style>
 	th, td { padding: 8px 12px 8px 0; overflow-wrap: anywhere; }
 	th { font-weight: 500; white-space: nowrap; }
+	.branch { display: block; min-width: 10ch; }
 	.selectable { position: relative; cursor: pointer; }
 	.selectable a { cursor: pointer; color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 	.selectable:hover, .selectable:focus-within { background: var(--muted); }

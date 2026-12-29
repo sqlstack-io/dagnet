@@ -12,7 +12,7 @@ it('quotes only the current failed retry node’s complete refusal from Output',
 	const message = "The group retry cannot read its rebuilt result for 'orders'. Start a new group run to rebuild the missing input.";
 	const line = { stream: 'stdout', text: `counted fail ${message}` };
 	const logs = [{ id: 'new', output: [line] }];
-	expect(retryRefusals([attempt], [node], logs).get('new')).toEqual({ nodeKey: node.nodeKey, message: line.text });
+	expect(retryRefusals([attempt], [node], logs).get('new')).toEqual({ nodeKey: node.nodeKey, prefix: 'counted fail', message });
 	expect(retryRefusals([attempt], [{ ...node, status: 'success' }], logs).size).toBe(0);
 	expect(retryRefusals([{ ...attempt, rerunOfRunId: null }], [node], logs).size).toBe(0);
 	expect(retryRefusals([attempt], [node, { ...node, runId: 'old' }], [

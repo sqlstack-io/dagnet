@@ -23,16 +23,17 @@
 	<DataTable class="static" embedded {columns} rows={report.components} key={(part) => `${part.component}:${part.locationId ?? ''}`} empty="No parts reported.">
 		{#snippet row(part)}
 			{@const detail = detailOf(part.component, part.locationId)}
+			{@const showDetail = detail && (detail.host || detail.writerHold || detail.errorChain.length || detail.requestIds.length)}
 			<tr data-component={part.component}>
 				<td>
 					{part.name}
 					{#if part.component === 'server'}<span class="faint">v{report.server.version}</span>{/if}
 				</td>
 				<td><span class="state"><i style:background={tone[part.status]}></i>{label[part.status]}</span></td>
-				<td title={formatStamp(part.since)}>{#if part.since}{formatClock(part.since, now)}<span class="age">{formatAgo(part.since, now)}</span>{:else}—{/if}</td>
-				<td class="reason">
+				<td class="since" title={formatStamp(part.since)}>{#if part.since}{formatClock(part.since, now)}<span class="age">{formatAgo(part.since, now)}</span>{:else}—{/if}</td>
+				<td class="reason" class:empty={!part.reason && !showDetail}>
 					{part.reason ?? '—'}
-					{#if detail && (detail.host || detail.writerHold || detail.errorChain.length || detail.requestIds.length)}
+					{#if detail && showDetail}
 						<div class="detail" data-testid="health-detail">
 							{#if detail.host}<div>Host <code>{detail.host}</code></div>{/if}
 							{#if detail.writerHold}<div data-testid="writer-hold">Writing now: {detail.writerHold}</div>{/if}
@@ -41,7 +42,7 @@
 						</div>
 					{/if}
 				</td>
-				<td title={formatStamp(part.lastSuccess)}>{part.component === 'server' ? `up ${formatAgo(report.server.startedAt, now).replace(/ ago$/, '')}` : part.lastSuccess ? formatAgo(part.lastSuccess, now) : 'Not yet'}</td>
+				<td class="worked" title={formatStamp(part.lastSuccess)}>{part.component === 'server' ? `up ${formatAgo(report.server.startedAt, now).replace(/ ago$/, '')}` : part.lastSuccess ? formatAgo(part.lastSuccess, now) : 'Not yet'}</td>
 			</tr>
 		{/snippet}
 	</DataTable>
@@ -49,12 +50,25 @@
 
 <style>
 	.health {
+		container-type: inline-size;
 		font-size: 13px;
 	}
 	.age::before { content: ' · '; }
-	@media (max-width: 520px) {
-		.age { display: block; }
-		.age::before { content: none; }
+	/* A sidebar can leave less than the five columns need even on a tablet. */
+	@container (max-width: 720px) {
+		.health :global(table) { display: block; min-width: 0 !important; }
+		.health :global(colgroup) { display: none; }
+		.health :global(thead) { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+		.health :global(tbody) { display: block; }
+		.health tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+		.health tr td { padding: 0; border: none; white-space: normal; overflow-wrap: anywhere; }
+		.health td:first-child { font-weight: 500; }
+		.empty { display: none; }
+		.health .reason { grid-column: 1 / -1; grid-row: 2; max-width: none; }
+		.health .since, .health .worked { grid-column: 1 / -1; color: var(--muted-foreground); font-size: 12px; }
+		.since::before { content: 'Since '; }
+		tr:not([data-component='server']) .worked::before { content: 'Last worked: '; }
+		tr[data-component='server'] .worked::first-letter { text-transform: uppercase; }
 	}
 	.state {
 		display: inline-flex;
