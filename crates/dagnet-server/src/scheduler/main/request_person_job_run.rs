@@ -8,7 +8,7 @@ use crate::runs::main::history::{
     refuse_derived_run_id::refuse_derived_run_id, request_retry::request_retry,
 };
 use crate::scheduler::_helpers::asset::manual::{
-    authorize_launch, authorized_job, queue_own, validate_launch,
+    authorize_launch, authorized_job, queue_own, unsupported, validate_launch,
 };
 use crate::scheduler::_helpers::asset::named::{join_waiting, waiting_twin};
 use crate::scheduler::models::{AssetJobRunRequest, JobRunResponse};
@@ -50,7 +50,11 @@ async fn queue(
     }
     let (transaction, (context, job)) =
         authorized_job(transaction, (&context, principal), (request, default_role)).await?;
-    if let Some(key) = job.resources.keys().next() {
+    if let Some((key, _)) = job
+        .resources
+        .iter()
+        .find(|(_, request)| unsupported(request))
+    {
         return Err(ControlError::ResourcesUnsupported(key.clone()));
     }
     let (transaction, twin) = waiting_twin(transaction, request).await?;

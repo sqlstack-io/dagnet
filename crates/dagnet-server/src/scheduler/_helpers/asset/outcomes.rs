@@ -28,7 +28,7 @@ impl AssetWorker {
             .map(|key| 6 * key.len() + 20)
             .sum::<usize>()
             + 2;
-        let lines = (2 * selection.len() + 2 * super::live_report::STEPS.len())
+        let lines = (3 * selection.len() + 2 * super::live_report::STEPS.len())
             * (super::live_report::longest_line(selection) + 1);
         let mut bytes: Vec<u8> = Vec::new();
         report
@@ -78,6 +78,7 @@ impl AssetClaim {
         &self,
         mut tx: ControlTransaction,
         nodes: &BTreeMap<String, RunOutcome>,
+        memory: Option<(i64, i64)>,
     ) -> Result<ControlTransaction, ControlError> {
         let run = self.request.run_id;
         let now = tx.now;
@@ -90,7 +91,13 @@ impl AssetClaim {
                 "node_finished"
             };
             let mut change = json!({"change":{"run_id":run,"event_id":id,"claim_id":self.claim_id,"change":{"kind":kind,"node_key":key,"status":status}}});
-            if !check && *status == RunOutcome::Failed {
+            if let Some((used, leased)) = memory {
+                let detail = &mut change["change"]["change"];
+                detail["reason"] = json!(crate::scheduler::constants::MEMORY_LIMIT_EXCEEDED);
+                detail["used_bytes"] = json!(used);
+                detail["leased_bytes"] = json!(leased);
+                (tx, _) = query(tx,"UPDATE {prefix}run_nodes SET error_code='memory_limit_exceeded' WHERE run_id=$1 AND node_key=$2",vec![Parameter::Id(run), Parameter::Text(key.clone())]).await?;
+            } else if !check && *status == RunOutcome::Failed {
                 let prior;
                 (tx, prior) = query(
                     tx,
@@ -98,11 +105,13 @@ impl AssetClaim {
                     vec![Parameter::Text(id.to_string())],
                 )
                 .await?;
-                if let Some(reason) = prior
-                    .first()
-                    .and_then(|row| row["payload"]["change"]["change"].get("reason"))
-                {
-                    change["change"]["change"]["reason"] = reason.clone();
+                if let Some(row) = prior.first() {
+                    let previous = &row["payload"]["change"]["change"];
+                    for field in ["reason", "used_bytes", "leased_bytes"] {
+                        if let Some(value) = previous.get(field) {
+                            change["change"]["change"][field] = value.clone();
+                        }
+                    }
                 }
             }
             let ids;

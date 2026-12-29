@@ -139,6 +139,10 @@ pub(crate) async fn refuse_unknown_job<T>(
     )))
 }
 
+pub(crate) fn unsupported(request: &serde_json::Value) -> bool {
+    request.get("gpu").is_some() || request.get("extra").is_some()
+}
+
 /// Only a selected asset can require placement or disclose its request in Plan.
 pub(crate) fn selected_resources(
     nodes: Vec<AssetNode>,
