@@ -29,7 +29,15 @@ use windows_sys::Win32::System::Threading::{
     PROCESS_SET_QUOTA, PROCESS_TERMINATE, ResumeThread, THREAD_SUSPEND_RESUME,
 };
 
-use crate::ownership::models::Claim;
+use crate::ownership::models::{Claim, NodeJob};
+use windows_sys::Win32::System::IO::{CreateIoCompletionPort, GetQueuedCompletionStatus};
+use windows_sys::Win32::System::JobObjects::{
+    JOB_OBJECT_LIMIT_AFFINITY, JOB_OBJECT_LIMIT_JOB_MEMORY, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    JOBOBJECT_ASSOCIATE_COMPLETION_PORT, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JobObjectAssociateCompletionPortInformation, JobObjectExtendedLimitInformation,
+    SetInformationJobObject,
+};
+use windows_sys::Win32::System::SystemServices::JOB_OBJECT_MSG_JOB_MEMORY_LIMIT;
 
 pub(crate) fn job_name(claim: &Claim<'_>) -> Vec<u16> {
     format!(
@@ -244,9 +252,9 @@ pub(crate) fn terminate(job: &OwnedHandle) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Put the suspended child in the job, give it a job handle, then let it run.
+/// Assign a suspended child before its first instruction.
 #[allow(unsafe_code)]
-pub(crate) fn adopt(job: &OwnedHandle, process_id: u32) -> std::io::Result<()> {
+fn assign(job: &OwnedHandle, process_id: u32) -> std::io::Result<OwnedHandle> {
     // SAFETY: opens our own unreaped, suspended child, so its ID cannot have been reused.
     let process = unsafe {
         OpenProcess(
@@ -263,6 +271,13 @@ pub(crate) fn adopt(job: &OwnedHandle, process_id: u32) -> std::io::Result<()> {
     if unsafe { AssignProcessToJobObject(job.as_raw_handle(), process.as_raw_handle()) } == 0 {
         return Err(std::io::Error::last_os_error());
     }
+    Ok(process)
+}
+
+/// The run worker keeps its named job alive, unlike a sized node.
+#[allow(unsafe_code)]
+pub(crate) fn adopt(job: &OwnedHandle, process_id: u32) -> std::io::Result<()> {
+    let process = assign(job, process_id)?;
     let mut copy: HANDLE = std::ptr::null_mut();
     // SAFETY: duplicates our job handle into the child, which keeps the named job alive until it exits.
     let duplicated = unsafe {
@@ -280,6 +295,114 @@ pub(crate) fn adopt(job: &OwnedHandle, process_id: u32) -> std::io::Result<()> {
         return Err(std::io::Error::last_os_error());
     }
     resume(process_id)
+}
+
+impl NodeJob {
+    /// Nest a private job under the run's job, retaining no handle in the child.
+    #[allow(unsafe_code)]
+    pub fn start(pid: u32, affinity: usize, memory: usize) -> std::io::Result<Self> {
+        // SAFETY: null security attributes and name request an unnamed, non-inheritable job.
+        let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+        if job.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        let job = owned(job);
+        // SAFETY: INVALID_HANDLE_VALUE requests a private port without an associated file.
+        let port =
+            unsafe { CreateIoCompletionPort(INVALID_HANDLE_VALUE, std::ptr::null_mut(), 0, 1) };
+        if port.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        let port = owned(port);
+        let association = JOBOBJECT_ASSOCIATE_COMPLETION_PORT {
+            CompletionKey: job.as_raw_handle(),
+            CompletionPort: port.as_raw_handle(),
+        };
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if affinity != 0 {
+            limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_AFFINITY;
+            limits.BasicLimitInformation.Affinity = affinity;
+        }
+        if memory != 0 {
+            limits.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_JOB_MEMORY;
+            limits.JobMemoryLimit = memory;
+        }
+        // SAFETY: the open handles and both input records remain live for the calls, with matching classes and sizes.
+        let configured = unsafe {
+            SetInformationJobObject(
+                job.as_raw_handle(),
+                JobObjectAssociateCompletionPortInformation,
+                (&raw const association).cast(),
+                size_of_val(&association) as u32,
+            ) != 0
+                && SetInformationJobObject(
+                    job.as_raw_handle(),
+                    JobObjectExtendedLimitInformation,
+                    (&raw const limits).cast(),
+                    size_of_val(&limits) as u32,
+                ) != 0
+        };
+        if !configured {
+            return Err(std::io::Error::last_os_error());
+        }
+        let _process = assign(&job, pid)?;
+        resume(pid)?;
+        Ok(Self { job, port })
+    }
+
+    /// Return peak committed bytes when the OS denies a memory allocation.
+    #[allow(unsafe_code)]
+    pub fn memory_failure(&self) -> std::io::Result<Option<usize>> {
+        loop {
+            let mut event = 0;
+            let mut key = 0;
+            let mut data = std::ptr::null_mut();
+            // SAFETY: the port belongs only to this job. All three outputs are writable; data is never dereferenced.
+            if unsafe {
+                GetQueuedCompletionStatus(
+                    self.port.as_raw_handle(),
+                    &raw mut event,
+                    &raw mut key,
+                    &raw mut data,
+                    0,
+                )
+            } == 0
+            {
+                let error = std::io::Error::last_os_error();
+                if error.raw_os_error() == Some(windows_sys::Win32::Foundation::WAIT_TIMEOUT as i32)
+                {
+                    return Ok(None);
+                }
+                return Err(error);
+            }
+            if event == JOB_OBJECT_MSG_JOB_MEMORY_LIMIT {
+                let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+                // SAFETY: the job is live and info is writable for one extended limits record.
+                if unsafe {
+                    QueryInformationJobObject(
+                        self.job.as_raw_handle(),
+                        JobObjectExtendedLimitInformation,
+                        (&raw mut info).cast(),
+                        size_of_val(&info) as u32,
+                        std::ptr::null_mut(),
+                    )
+                } == 0
+                {
+                    return Err(std::io::Error::last_os_error());
+                }
+                return Ok(Some(info.PeakJobMemoryUsed));
+            }
+        }
+    }
+
+    pub fn stop(&self) -> std::io::Result<()> {
+        terminate(&self.job)?;
+        while active_processes(&self.job)? != 0 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        Ok(())
+    }
 }
 
 #[allow(unsafe_code)]

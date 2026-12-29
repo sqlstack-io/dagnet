@@ -144,6 +144,24 @@ assert [_native.retry_delay_seconds(retry_policy=policy, retry_index=i) for i in
 ]
 
 case: TestCase = TestCase()
+if sys.platform == "win32":
+    from tempfile import TemporaryFile
+
+    from dagnet.resources.classes.node_process import NodeProcess
+    from dagnet.resources.exceptions import MemoryLimitExceeded
+
+    with TemporaryFile() as output:
+        node = NodeProcess(cpu=1, memory=128 << 20)
+        start = "import sys, psutil; assert sys.stdin.read() == 'go'; assert len(psutil.Process().cpu_affinity()) == 1"
+        assert node.run(command=["-c", start], request=b"go", output=output) == 0
+        with case.assertRaises(MemoryLimitExceeded) as failure:
+            node.run(
+                command=["-c", start + "; import subprocess; subprocess.run([sys.executable, '-c', 'data = bytearray(160 << 20)'])"],
+                request=b"go",
+                output=output,
+            )
+        assert 0 < failure.exception.used_bytes <= failure.exception.leased_bytes == 128 << 20
+
 with case.assertRaises(ValueError):
     RetryPolicy(retry_on=[KeyError, 42])
 with case.assertRaises(PythonNodeDiscoveryError):

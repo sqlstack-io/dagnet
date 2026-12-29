@@ -132,7 +132,8 @@ pub(super) fn told_line(
             || !seen.started.contains(&key)
             || reported_status(&value["status"])? != RunOutcome::Failed
             || leased <= 0
-            || used < leased
+            || used <= 0
+            || (!cfg!(windows) && used < leased)
         {
             return Err("Invalid worker memory report");
         }
