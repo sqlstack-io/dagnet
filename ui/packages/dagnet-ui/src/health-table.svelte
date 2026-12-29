@@ -29,8 +29,8 @@
 					{#if part.component === 'server'}<span class="faint">v{report.server.version}</span>{/if}
 				</td>
 				<td><span class="state"><i style:background={tone[part.status]}></i>{label[part.status]}</span></td>
-				<td title={formatStamp(part.since)}>{#if part.since}{formatClock(part.since, now)}<span class="age">{formatAgo(part.since, now)}</span>{:else}—{/if}</td>
-				<td class="reason">
+				<td class="since" title={formatStamp(part.since)}>{#if part.since}{formatClock(part.since, now)}<span class="age">{formatAgo(part.since, now)}</span>{:else}—{/if}</td>
+				<td class="reason" class:empty={!part.reason}>
 					{part.reason ?? '—'}
 					{#if detail && (detail.host || detail.writerHold || detail.errorChain.length || detail.requestIds.length)}
 						<div class="detail" data-testid="health-detail">
@@ -41,7 +41,7 @@
 						</div>
 					{/if}
 				</td>
-				<td title={formatStamp(part.lastSuccess)}>{part.component === 'server' ? `up ${formatAgo(report.server.startedAt, now).replace(/ ago$/, '')}` : part.lastSuccess ? formatAgo(part.lastSuccess, now) : 'Not yet'}</td>
+				<td class="worked" title={formatStamp(part.lastSuccess)}>{part.component === 'server' ? `up ${formatAgo(report.server.startedAt, now).replace(/ ago$/, '')}` : part.lastSuccess ? formatAgo(part.lastSuccess, now) : 'Not yet'}</td>
 			</tr>
 		{/snippet}
 	</DataTable>
@@ -52,9 +52,19 @@
 		font-size: 13px;
 	}
 	.age::before { content: ' · '; }
-	@media (max-width: 520px) {
-		.age { display: block; }
-		.age::before { content: none; }
+	@media (max-width: 640px) {
+		.health :global(table) { display: block; min-width: 0 !important; }
+		.health :global(colgroup) { display: none; }
+		.health :global(thead) { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+		.health :global(tbody) { display: block; }
+		.health tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+		.health tr td { padding: 0; border: none; white-space: normal; overflow-wrap: anywhere; }
+		.health td:first-child { font-weight: 500; }
+		.empty:not(:has(.detail)) { display: none; }
+		.health .reason { grid-column: 1 / -1; grid-row: 2; max-width: none; }
+		.health .since, .health .worked { grid-column: 1 / -1; color: var(--muted-foreground); font-size: 12px; }
+		.since::before { content: 'Since '; }
+		.worked::before { content: 'Last worked: '; }
 	}
 	.state {
 		display: inline-flex;

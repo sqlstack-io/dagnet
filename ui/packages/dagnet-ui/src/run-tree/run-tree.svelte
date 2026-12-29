@@ -1022,6 +1022,12 @@
 		color: var(--sb-error);
 		font-weight: 500;
 	}
+	@media (max-width: 520px) {
+		/* The timeline already names the failure beside the bar. Keep room for the job and version. */
+		.run-tree:not(.filter) .job .counts b { display: none; }
+		.run-tree:not(.filter) .job .name { gap: 5px; }
+		.run-tree:not(.filter) .job .total { min-width: 0; }
+	}
 	.blocked {
 		color: var(--muted-foreground);
 		cursor: help;

@@ -293,7 +293,7 @@
 		{#each attempts as attempt}
 			{@const refusal = refusals.get(attempt.id)}
 			{#if refusal}
-				<p class="rebuilt" role="alert"><strong>From Output:</strong> {refusal.message}</p>
+				<p class="rebuilt" role="alert"><strong>From Output:</strong> <code>{refusal.prefix}</code> <span>{refusal.message}</span></p>
 			{:else if attempt.status === 'failed' && attempt.parentRunId && attempt.rerunOfRunId && !view.runLogs.some(log => log.id === attempt.id && log.output.length)}
 				<p class="rebuilt"><a href={to(`/runs/${attempt.id}/output/run`)}>See Output for {attempt.jobKey}</a></p>
 			{/if}
@@ -337,6 +337,8 @@
 
 <style>
 	.rebuilt { padding: 8px 24px; font-size: 13px; overflow-wrap: anywhere; }
+	.rebuilt code { color: var(--sb-error); }
+	.rebuilt span { display: block; margin-top: 4px; }
 	.faint {
 		color: var(--muted-foreground);
 	}
