@@ -10,8 +10,11 @@ from typing import BinaryIO, cast
 import psutil
 
 from dagnet.resources._helpers.limits import bind_group, close_group
-from dagnet.resources.constants import CLAIM_FD, WORKER_CLAIM
+from dagnet.resources.constants import CLAIM_FD, CREATE_SUSPENDED, WORKER_CLAIM
 from dagnet.resources.exceptions import MemoryLimitExceeded
+
+if psutil.WINDOWS:
+    from dagnet._native import NodeJob
 
 
 class NodeProcess:
@@ -48,12 +51,17 @@ class NodeProcess:
                     stdout=output,
                     env=env,
                     process_group=leader.pid if leader else None,
+                    creationflags=CREATE_SUSPENDED if psutil.WINDOWS else 0,
                 )
             )
             descendants: set[psutil.Process] = set()
             group: Path | None = None
+            job: NodeJob | None = None
             try:
                 root: psutil.Process = psutil.Process(child.pid)
+                if psutil.WINDOWS:
+                    affinity: int = sum(1 << i for i in root.cpu_affinity()[: self.cpu])
+                    job = NodeJob(child.pid, affinity, self.memory)
                 if psutil.LINUX:
                     if self.cpu:
                         root.cpu_affinity(root.cpu_affinity()[: self.cpu])
@@ -62,6 +70,16 @@ class NodeProcess:
                     group = bind_group(pid=child.pid, cpu=self.cpu, memory=self.memory)
                 with cast(BinaryIO, child.stdin) as pipe:
                     pipe.write(request)
+                if job is not None:
+                    while True:
+                        code: int | None = child.poll()
+                        peak: int | None = job.memory_failure()
+                        if peak is not None:
+                            raise MemoryLimitExceeded(used_bytes=peak, leased_bytes=self.memory)
+                        if code is not None:
+                            return code
+                        with suppress(subprocess.TimeoutExpired):
+                            child.wait(timeout=1)
                 while child.poll() is None:
                     with suppress(psutil.NoSuchProcess):
                         descendants.update(root.children(recursive=True))
@@ -79,6 +97,8 @@ class NodeProcess:
                         child.wait(timeout=1)
                 return child.returncode
             finally:
+                if job is not None:
+                    job.stop()
                 if leader is not None:
                     cast(BinaryIO, leader.stdin).close()
                     leader.wait()

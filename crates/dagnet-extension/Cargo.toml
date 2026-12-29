@@ -42,5 +42,8 @@ dagnet-python.workspace = true
 dagnet-core.workspace = true
 pyo3.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+dagnet-process.workspace = true
+
 [lints]
 workspace = true

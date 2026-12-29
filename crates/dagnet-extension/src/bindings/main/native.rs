@@ -4,6 +4,8 @@ use pyo3::{pymodule, wrap_pyfunction};
 #[pymodule]
 pub(crate) fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     dagnet_python::runtime::main::register::register(module)?;
+    #[cfg(windows)]
+    module.add_class::<crate::bindings::_helpers::python::node_job::NodeJob>()?;
     module.add(
         "_UI_ASSET_COUNT",
         crate::bindings::_helpers::python::ui_assets::ui_assets().len(),
