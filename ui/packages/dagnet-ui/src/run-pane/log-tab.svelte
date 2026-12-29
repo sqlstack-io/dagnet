@@ -325,11 +325,12 @@
 		...(printed ? [] : [{ id: 'tag', label: '', width: '78px' }]),
 		{ id: 'what', label: printed ? 'Message' : 'Event', minWidth: 300, truncate: false }
 	]);
-	// Below the minimum column widths, keep the time and links above each printed message.
+	// Below the minimum column widths, keep the time and links above each event or printed message.
 	let panelWidth = $state(0);
 	const minimum = $derived(tableMinWidth(columns.map((c) => c.resize ? { ...c, minWidth: c.resize.min } : c), 0));
-	const stacked = $derived(printed && panelWidth > 0 && panelWidth < minimum);
-	const logColumns = $derived(stacked ? [{ id: 'what', label: 'Output', minWidth: 0, truncate: false }] : columns);
+	const stacked = $derived(panelWidth > 0 && panelWidth < minimum);
+	const logColumns = $derived(stacked ? [{ id: 'what', label: printed ? 'Output' : 'Events', minWidth: 0, truncate: false }] : columns);
+	const detailSpan = $derived(stacked ? 1 : logColumns.length - 1);
 	// The table's header pins right under this toolbar as the log scrolls.
 	let headHeight = $state(0);
 </script>
@@ -409,15 +410,18 @@
 			{#snippet jobName()}
 				{#if memberOf(e.runId)}<a class="member" href={host.to(`/runs/${e.runId}`)} aria-label={memberOf(e.runId)} title="{memberOf(e.runId)}: open its run {shortRunId(e.runId)}"><MiddleTruncate text={memberOf(e.runId)!} title={null} /></a>{:else if e.jobKey}<span class="member"><MiddleTruncate text={e.jobKey} /></span>{/if}
 			{/snippet}
+			{#snippet tag()}
+				{#if e.tag && !e.tag.repeats}<span class="tag" style:--tone={e.tag.tone}>{e.tag.text}</span>{/if}
+			{/snippet}
 			<tr class:error={e.level === 'error'} class:warn={e.level === 'warn'} class:stderr={e.stream === 'stderr'}>
 				{#if !stacked}
 					<td class="faint nowrap mono stamp" title={formatStamp(e.at)}>{fullStamp(e.at)}</td>
 					<td class="mono" class:faint={!e.nodeKey} title={e.nodeKey ? `Show only ${e.nodeKey} in the log` : undefined}>{@render nodeName()}</td>
 					{#if grouped}<td class="jobcell">{@render jobName()}</td>{/if}
+					{#if !printed}<td class="tagcell">{@render tag()}</td>{/if}
 				{/if}
-				{#if !printed}<td class="tagcell">{#if e.tag && !e.tag.repeats}<span class="tag" style:--tone={e.tag.tone}>{e.tag.text}</span>{/if}</td>{/if}
-				<td class:out={e.stream} class:opens={!!e.details?.length} onclick={() => {
-						if (!e.details?.length) return;
+				<td class:out={e.stream} class:opens={!!e.details?.length} onclick={(event) => {
+						if (!e.details?.length || (stacked && (event.target as Element).closest('a'))) return;
 						detailOpen = toggle(detailOpen, e.id);
 						if (detailOpen.has(e.id) && e.node?.status === 'failed') onopenfailure?.(e.node);
 					}}>
@@ -426,6 +430,7 @@
 							<span>{fullStamp(e.at)}</span>
 							{#if e.nodeKey}{@render nodeName()}{/if}
 							{#if grouped}{@render jobName()}{/if}
+							{#if !printed}{@render tag()}{/if}
 						</div>
 					{/if}{#if e.omitted && e.nodeKey}
 						<!-- The live view is capped: earlier lines are in the paged viewer, not here. -->
@@ -437,7 +442,7 @@
 						{#if lines.length > FOLD}<Button variant="link" size="inline" class="mt-0.5 flex font-sans text-[11.5px]" onclick={() => (open = toggle(open, e.id))}>{open.has(e.id) ? 'Show less' : `Show all ${lines.length} lines`}</Button>{/if}
 					{:else}
 						<!-- What happened, wrapping on the left; its caret and the app's buttons beside its first line. -->
-						<div class="what">
+						<div class="what" class:stacked>
 							{#if e.category === 'nodes' && e.id.startsWith('node-')}
 								<!-- A node's outcome line: its glyph in its colour, then what it did. -->
 								{@const said = e.since ? `${e.text} · ${soFarText(e.since, clock.now)}` : e.text}
@@ -458,8 +463,8 @@
 			{#if detailOpen.has(e.id) && e.details?.length}
 				<!-- The row's details, in place: a small key/value table, long text behind "show more". -->
 				<tr class="detail">
-					<td></td>
-					<td colspan={(printed ? 2 : 3) + (grouped ? 1 : 0)}>
+					{#if !stacked}<td></td>{/if}
+					<td colspan={detailSpan}>
 						<dl>
 							{#each e.details as [k, v], i (i)}<dt>{k}</dt><dd>{v}</dd>{/each}
 						</dl>
@@ -494,8 +499,8 @@
 			{#if opened(e)}
 				<!-- What the app lists under the row, such as a node's queries. -->
 				<tr class="detail">
-					<td></td>
-					<td colspan={(printed ? 2 : 3) + (grouped ? 1 : 0)}>{@render below?.(e)}</td>
+					{#if !stacked}<td></td>{/if}
+					<td colspan={detailSpan}>{@render below?.(e)}</td>
 				</tr>
 			{/if}
 	{/snippet}
@@ -683,6 +688,7 @@
 		white-space: nowrap;
 	}
 	/* With no details to open, the row is the only place to read it, so it wraps. */
+	.what.stacked .said,
 	.what .said.whole {
 		overflow: visible;
 		white-space: pre-wrap;
