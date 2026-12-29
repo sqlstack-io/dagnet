@@ -19,15 +19,13 @@
 	const lead = $derived(discoveredStep(id) ? (tails?.lead(id) ?? 0) : 0);
 	/** The name's size on screen, fitted at the pill stage's lowest zoom; measured again once its font has loaded. */
 	const fit = $derived((void fonts.ready, void fonts.version, pillFit(tail, lead, measureCompact, more ? ` +${more}` : '')));
-	/** The badge's size on screen. */
-	const BADGE_PX = 9;
 </script>
 
 <div class="cface" class:group={kind === 'group'} style:--tone={tone} aria-hidden="true">
 	<div class="pill" class:running title={title} data-kind={kind} data-parent={tails?.parent(id) ?? ''}>
 		<span class="dot"></span>
 		<span class="nm" data-tail={tail} style:font-size="calc({fit.px}px * var(--sb-title-unzoom, 1))">{fit.text}</span>
-		{#if badge != null}<span class="cbadge" style:font-size="calc({BADGE_PX}px * var(--sb-title-unzoom, 1))">{badge}</span>{/if}
+		{#if badge != null}<span class="cbadge">{badge}</span>{/if}
 	</div>
 </div>
 
@@ -142,6 +140,7 @@
 	/* On the pill's top right, outside the name's room. */
 	.cbadge {
 		position: absolute;
+		font-size: calc(var(--sb-badge-text, 9px) * var(--u));
 		top: 0;
 		right: calc(10px * var(--u));
 		padding: 0 0.35em;
@@ -153,5 +152,10 @@
 		font-variant-numeric: tabular-nums;
 		font-weight: 600;
 		line-height: 1.3;
+	}
+	/* Keep the count above the name's line box, even at the fit floor. */
+	:global(.graph-canvas:not(.below-fit)) .cbadge {
+		line-height: 1;
+		transform: translateY(-85%);
 	}
 </style>

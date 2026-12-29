@@ -17,7 +17,7 @@
 	type JobBoxData = { jobKey: string; nodeCount: number; drawnElsewhere: number; collapsed: boolean; ontoggle?: (jobKey: string) => void; lastRun?: RunRef | null; discovered?: DiscoveredBox };
 
 	// A job group's member box, or an open lineage folder, whose header closes it.
-	let { data }: NodeProps = $props();
+	let { data, positionAbsoluteX }: NodeProps = $props();
 	const d = $derived(data as JobBoxData);
 	const folder = $derived('folder' in data ? (data as FolderBoxData) : null);
 	// An open folder's header drags its box like a title bar; a click that did not move closes it.
@@ -36,7 +36,7 @@
 		<span class="head-hit" aria-hidden="true" onpointerdown={guard.down} onclick={close}></span>
 		<!-- raw-button: the header of a box on the lineage canvas: dragging it moves the box, a click closes it -->
 		<!-- A box that can't close, as a loop too large for one card, has no chevron and only drags. -->
-		<button class="head folder-head" title={folder.ontoggle ? `Close ${named}; drag to move it` : `${named}; drag to move it`} aria-expanded={folder.ontoggle ? true : undefined} onpointerdown={guard.down} onclick={close}>
+		<button class="head folder-head" style:--box-left="{positionAbsoluteX}px" title={folder.ontoggle ? `Close ${named}; drag to move it` : `${named}; drag to move it`} aria-expanded={folder.ontoggle ? true : undefined} onpointerdown={guard.down} onclick={close}>
 			{#if folder.ontoggle}<ChevronDownIcon size={14} class="chevron" />{/if}
 			<span class="name" title={named}>{folder.label}</span>
 			<span class="faint">· {plural(folder.nodeCount, folder.noun ?? 'node')}{#if folder.stale} · <span class="stale">{folder.stale} stale</span>{/if}{#if folder.failed} · <span class="failed">{folder.failed} failed</span>{/if}</span>
@@ -147,12 +147,13 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		height: 30px;
+		height: var(--sb-heading-height, 30px);
 		padding: 0 12px;
 		overflow: hidden;
 		white-space: nowrap;
 		border-bottom: 1px solid var(--border);
 		font-size: var(--sb-box-text);
+		line-height: 1;
 	}
 	.name {
 		font-family: var(--font-mono);
@@ -162,6 +163,8 @@
 		width: 100%;
 		gap: 6px;
 		padding-left: 8px;
+		line-height: 1.25;
+		overflow: visible;
 		cursor: pointer;
 		text-align: left;
 	}
@@ -177,8 +180,16 @@
 		background: var(--sb-hover);
 	}
 	.folder-head .name {
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	/* Reserve the off-screen part after the totals, keeping the whole header clickable. */
+	:global(.graph-canvas.compact:not(.below-fit)) .folder-head .faint {
+		margin-right: max(0px, 100% + var(--box-left) + 20px - var(--sb-view-right));
+	}
+	.folder-head .faint {
+		flex: none;
 	}
 	.folder-head :global(.chevron) {
 		flex: 0 0 auto;

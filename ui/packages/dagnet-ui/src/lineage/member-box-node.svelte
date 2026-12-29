@@ -58,12 +58,13 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		height: 30px;
+		height: var(--sb-heading-height, 30px);
 		padding-right: 12px;
 		overflow: hidden;
 		white-space: nowrap;
 		border-bottom: 1px solid var(--border);
 		font-size: var(--sb-box-text);
+		line-height: 1;
 	}
 	.head {
 		cursor: pointer;

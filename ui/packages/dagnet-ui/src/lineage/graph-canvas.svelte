@@ -78,6 +78,8 @@
 		const width = (element?.clientWidth ?? 0) / viewport.zoom;
 		const height = (element?.clientHeight ?? 0) / viewport.zoom;
 		const [left, top] = [-viewport.x / viewport.zoom, -viewport.y / viewport.zoom];
+		// Fit folder titles to the visible part of the box without reflowing on each pan step.
+		element?.style.setProperty('--sb-view-right', `${left + width}px`);
 		// Redrawn only when the view has come near the edge of what is drawn, or zoomed far out of it.
 		const g = gridArea;
 		const covered = left >= g.x && top >= g.y && left + width <= g.x + g.width && top + height <= g.y + g.height && g.width <= 4 * width + 2 * GRID;
@@ -138,15 +140,18 @@
 	const controlScale = $derived(unzoom(settledZoom));
 </script>
 
-<div class="graph-canvas sb-flow" class:framed class:compact class:moving class:unfitted={!fitted && nodes.length > 0} class:laying={graph?.laying} data-compact={level || undefined} data-stage={stage} style:--sb-inv={1 / settledZoom} style:--sb-title-unzoom={titleUnzoom} style:--sb-unzoom={controlScale} bind:this={element} onpointerdowncapture={onpointerdown} onpointermovecapture={onpointermove} onclickcapture={onclick}>
+<div class="graph-canvas sb-flow" class:framed class:compact class:moving class:below-fit={settledZoom < LABEL_MIN_ZOOM} class:unfitted={!fitted && nodes.length > 0} class:laying={graph?.laying} data-compact={level || undefined} data-stage={stage} style:--sb-inv={1 / settledZoom} style:--sb-title-unzoom={titleUnzoom} style:--sb-unzoom={controlScale} bind:this={element} onpointerdowncapture={onpointerdown} onpointermovecapture={onpointermove} onclickcapture={onclick}>
 	<FlowSurface bind:nodes bind:edges bind:fit bind:viewFor bind:fitted bind:viewport bind:setViewport {gridArea} flow={{ ...flow, edgeTypes: allEdgeTypes }} {fitOnInit} {readable} {fitFloor} {minFitZoom} {fitLabel} {controls} {showLock} {children} />
 	{#if graph?.laying}<div class="laying-note" role="status">Laying out…</div>{/if}
 </div>
 
 <style>
 	.graph-canvas {
-		/* Box headings stay visible when their cards go compact. Keep them inside the 30px row. */
-		--sb-box-text: clamp(12.5px, 10.25px * var(--sb-title-unzoom, 1), 18px);
+		/* Leave room for descenders and counts in the taller heading at the fit floor. */
+		--sb-box-text: max(12.5px, 10.1px * var(--sb-title-unzoom, 1));
+		/* The last 14 units of the 54-unit row clear the first pill's count. */
+		--sb-heading-height: 40px;
+		--sb-badge-text: 10.1px;
 		position: relative;
 		width: 100%;
 		height: 100%;
@@ -155,6 +160,10 @@
 		min-height: 0;
 		overflow: hidden;
 		background: var(--sb-inset);
+	}
+	.below-fit {
+		--sb-box-text: 18px;
+		--sb-badge-text: 9px;
 	}
 	.framed {
 		border: 1px solid var(--border);
