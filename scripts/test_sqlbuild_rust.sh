@@ -39,6 +39,9 @@ if pinned:
 cargo test -p sqlbuild-orchestration --lib
 
 # Build the Python extension and sqb against the same resolved graph as the Rust tests.
+# Only these smoke wheels skip the consumer's dependency optimisation. The test profile above
+# and the packages built for distribution keep their normal settings.
+printf '\n[profile.dev.package."*"]\nopt-level = 0\n' >> .cargo/config.toml
 uv python install 3.12
 python=$(uv python find --managed-python 3.12)
 for manifest in crates/sqlbuild-{python,cli}/Cargo.toml; do
