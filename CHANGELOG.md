@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.5](https://github.com/sqlstack-io/dagnet/compare/v0.40.4...v0.40.5) (2026-12-30)
+
+
+### Performance Improvements
+
+* reuse shared module dependencies within an identity pass ([#187](https://github.com/sqlstack-io/dagnet/issues/187)) ([d8b63f9](https://github.com/sqlstack-io/dagnet/commit/d8b63f92e57836e4cff31676b9e8e327a4523850))
+
 ## [0.40.4](https://github.com/sqlstack-io/dagnet/compare/v0.40.3...v0.40.4) (2026-12-30)
 
 
