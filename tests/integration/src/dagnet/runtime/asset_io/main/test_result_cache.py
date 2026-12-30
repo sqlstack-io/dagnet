@@ -322,7 +322,7 @@ def test_given_a_named_snapshot_when_building_then_it_writes_apart_and_default_n
         ReachedEditCase("injected code", "python/providers/catalog.py", "return 0", "return 20", b"priced 6 20 3 date"),
         ReachedEditCase("provider import", "python/quantity.py", "OFFSET = 0", "OFFSET = 10", b"priced 6 10 3 date"),
         ReachedEditCase("resolved settings", "catalog.env", "SIZE=3", "SIZE=7", b"priced 6 0 7 date"),
-        ReachedEditCase("typed configuration", "dagnet_local.toml", "2026-01-01", '"2026-01-01"', b"priced 6 0 3 str"),
+        ReachedEditCase("typed configuration", "catalog.env", "2026-01-01", "2026-01-02", b"priced 6 0 3 date 2026-01-02"),
     ],
     ids=lambda case: case.description,
 )
@@ -331,20 +331,21 @@ def test_given_a_cached_asset_when_a_module_it_reaches_changes_then_it_runs_agai
 ) -> None:
     (tmp_path / "dagnet_project.toml").write_text('[targets.dev]\nartifact_store = "file://outputs"\nenv_file = "catalog.env"\n')
     files: dict[str, str] = {
-        "dagnet_local.toml": "[targets.dev]\nday = 2026-01-01\n",
-        "catalog.env": "CATALOG_BATCH_SIZE=3\n",
+        "catalog.env": "CATALOG_BATCH_SIZE=3\nDAY=2026-01-01\n",
         "python/quantity.py": "OFFSET = 0\n",
         "python/providers/catalog.py": """
+from datetime import date
 from dagnet.providers import Provider
 from python.quantity import OFFSET
 
 class Catalog(Provider):
     catalog_batch_size: int
+    day: date
     def model_post_init(self, context):
         print('configured catalog')
     def setup(self, ctx):
         print('setup catalog')
-        self._day = type(ctx.target_config.day).__name__
+        self._day = type(self.day).__name__
     def rate(self):
         return 0 + OFFSET
 
@@ -354,7 +355,7 @@ class Unused(Provider):
         "python/nodes/orders.py": (
             "from dagnet.assets import asset\nfrom python.helpers.pricing import price\n\n\n"
             "@asset(cache=True)\ndef orders(ctx, catalog):\n"
-            "    values = [price(3), catalog.rate(), catalog.catalog_batch_size, catalog._day]\n"
+            "    values = [price(3), catalog.rate(), catalog.catalog_batch_size, catalog._day, catalog.day.isoformat()]\n"
             "    print('priced', *values)\n    return values\n"
         ),
         "python/helpers/pricing.py": (

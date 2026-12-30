@@ -91,8 +91,9 @@ def _declarations(
             root=args.project.parent, plan=plan, providers=providers, nodes=nodes
         )
     root: Path = args.project.parent / "orchestration"
-    sources: dict[tuple[str, str], dict] = {}
-    for folder in ("jobs", "schedules", "calendars", "job_groups"):
+    result.update(args.declarations)
+    sources: dict[tuple[str, str], dict] = args.sources
+    for folder in ("schedules", "calendars"):
         declarations: dict = {}
         for path in sorted((root / folder).rglob("*.toml")):
             text: str = path.read_text(encoding="utf-8")

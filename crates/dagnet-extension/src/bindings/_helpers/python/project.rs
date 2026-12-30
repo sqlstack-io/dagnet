@@ -8,6 +8,7 @@ use dagnet_project::debug_report::models::{DebugLine, DebugProvider, DebugRuntim
 use dagnet_project::init_command::main::{
     init_project_name::init_project_name, scaffold_blank_project::scaffold_blank_project,
 };
+use dagnet_project::standalone::main::{check_project::check_project, check_run::check_run};
 use pyo3::exceptions::{PyOSError, PyValueError};
 use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult, pyfunction};
 use pyo3::wrap_pyfunction;
@@ -115,7 +116,24 @@ fn project_report(
         "providers":lines(debug_provider_lines(&providers,verbose,"dgn")),"missing_secrets":missing}).to_string()
 }
 
+#[pyfunction]
+fn project_limits(
+    project: &str,
+    local: Option<&str>,
+    files: Vec<(String, String, bool)>,
+    target: &str,
+) -> PyResult<Vec<std::collections::BTreeMap<String, std::collections::BTreeMap<String, u32>>>> {
+    let limits = check_project(project, local).map_err(PyValueError::new_err)?;
+    files
+        .iter()
+        .map(|(path, text, group)| {
+            check_run((path, text), *group, &limits, target).map_err(PyValueError::new_err)
+        })
+        .collect()
+}
+
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(project_limits, module)?)?;
     module.add_function(wrap_pyfunction!(init_project, module)?)?;
     module.add_function(wrap_pyfunction!(provider_variables, module)?)?;
     module.add_function(wrap_pyfunction!(project_report, module)?)

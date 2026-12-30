@@ -1,23 +1,15 @@
 """Resolve the project, active target and named job before opening a store."""
 
-import tomllib
-from pathlib import Path
 from types import SimpleNamespace
 
 from dagnet.artifacts.exceptions import ArtifactError
-from dagnet.cli._helpers.build_settings import build_settings
+from dagnet.cli._helpers.build_settings import build_settings, read_files
 from dagnet.cli.constants import CHECK, CLONE, DAG, DEBUG, JANITOR
 
 
 def configure_project(args: SimpleNamespace) -> SimpleNamespace:
-    root: Path = Path(getattr(args, "project_dir", ".")).resolve()
-    args.project = root / "dagnet_project.toml"
-    args.config = tomllib.loads(args.project.read_text(encoding="utf-8"))
-    local: Path = root / "dagnet_local.toml"
-    if local.is_file():
-        args.config = _overlay(
-            config=args.config, local=tomllib.loads(local.read_text(encoding="utf-8"))
-        )
+    target: str | None
+    args, target = read_files(args)
     janitor: bool = args.command == JANITOR
     if args.command == DAG:
         args.target = getattr(args, "target", None)
@@ -31,11 +23,12 @@ def configure_project(args: SimpleNamespace) -> SimpleNamespace:
             raise ArtifactError("Expected one job selector")
         args.job = names[0] if names else None
     job: dict = (
-        {} if args.job is None else _read_job(root=root, name=args.job, janitor=janitor)
+        {}
+        if args.job is None
+        else _read_job(jobs=args.declarations["jobs"], name=args.job, janitor=janitor)
     )
     args.job_config = job
     targets: list[str] = job.get("targets", [])
-    target: str | None = args.target or args.config.get("default_target")
     if targets and target not in targets:
         if janitor and args.target is None and len(targets) == 1:
             target = targets[0]
@@ -51,27 +44,10 @@ def configure_project(args: SimpleNamespace) -> SimpleNamespace:
     return build_settings(args)
 
 
-def _overlay(*, config: dict, local: dict) -> dict:
-    for key, value in local.items():
-        if isinstance(value, dict) and isinstance(config.get(key), dict):
-            config[key] = _overlay(config=config[key], local=value)
-        else:
-            config[key] = value
-
-    return config
-
-
-def _read_job(*, root: Path, name: str, janitor: bool) -> dict:
-    matches: list[dict] = []
-    for path in sorted((root / "orchestration/jobs").rglob("*.toml")):
-        job: dict = tomllib.loads(path.read_text(encoding="utf-8"))
-        if job.get("name") == name:
-            matches.append(job)
-    if not matches:
+def _read_job(*, jobs: dict, name: str, janitor: bool) -> dict:
+    if name not in jobs:
         raise ArtifactError(f"Unknown job: {name}")
-    if len(matches) > 1:
-        raise ArtifactError(f"Duplicate job: {name}")
-    job = matches[0]
+    job: dict = jobs[name]
     if CLONE in job or janitor != (JANITOR in job):
         raise ArtifactError(f"Wrong job type for {name}")
     if not janitor and not job.get("select"):

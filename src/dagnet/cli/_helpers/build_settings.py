@@ -1,8 +1,10 @@
 """Resolve the build layers before planning."""
 
+import tomllib
+from pathlib import Path
 from types import SimpleNamespace
 
-from dagnet._native import effective_config_vars
+from dagnet._native import effective_config_vars, project_limits
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.cli.constants import CHECK, DAG, PLAN
 
@@ -17,6 +19,8 @@ def build_settings(args: SimpleNamespace) -> SimpleNamespace:
         args.fail_fast = False
         args.no_cache = True
     elif args.command != PLAN:
+        args.fail_fast = args.fail_fast or settings.get("fail_fast", False)
+        args.no_cache = args.no_cache or settings.get("no_cache", False)
         args.concurrency = args.concurrency or settings.get(
             "concurrency",
             target.get(
@@ -25,11 +29,6 @@ def build_settings(args: SimpleNamespace) -> SimpleNamespace:
         )
         if type(args.concurrency) is not int or args.concurrency < 1:
             raise ArtifactError("settings.concurrency must be >= 1")
-    unknown: set[str] = settings.keys() - {"vars", "concurrency"}
-    if unknown:
-        raise ArtifactError(
-            f"Unsupported job settings for {args.job}: {sorted(unknown)}"
-        )
     if job:
         args.select = [job["select"]]
         if job.get("exclude"):
@@ -44,3 +43,52 @@ def build_settings(args: SimpleNamespace) -> SimpleNamespace:
     )
 
     return args
+
+
+def read_files(args: SimpleNamespace) -> tuple[SimpleNamespace, str | None]:
+    root: Path = Path(getattr(args, "project_dir", ".")).resolve()
+    args.project = root / "dagnet_project.toml"
+    project: str = args.project.read_text(encoding="utf-8")
+    local: Path = root / "dagnet_local.toml"
+    overlay: str | None = local.read_text(encoding="utf-8") if local.is_file() else None
+    overrides: dict = tomllib.loads(overlay or "")
+    args.config = _overlay(config=tomllib.loads(project), local=overrides)
+    target: str | None = (
+        getattr(args, "target", None)
+        or overrides.get("target")
+        or args.config.get("default_target")
+    )
+    files: list[tuple[str, str, bool]] = []
+    for folder, group in (("jobs", False), ("job_groups", True)):
+        for path in sorted((root / "orchestration" / folder).rglob("*.toml")):
+            files.append(
+                (
+                    path.relative_to(root).as_posix(),
+                    path.read_text(encoding="utf-8"),
+                    group,
+                )
+            )
+    limits: list[dict] = project_limits(project, overlay, files, target or "")
+    args.declarations = {"jobs": {}, "job_groups": {}}
+    args.sources = {}
+    for (path, text, group), pairs in zip(files, limits, strict=True):
+        folder: str = "job_groups" if group else "jobs"
+        declaration: dict = tomllib.loads(text)
+        key: str = declaration["name"]
+        if key in args.declarations[folder]:
+            raise ArtifactError(f"Duplicate declaration: {key}")
+        if pairs:
+            declaration["pools"] = pairs
+        args.declarations[folder][key] = declaration
+        args.sources[folder, key] = {"source_file": path, "line": 1, "code": text}
+    return args, target
+
+
+def _overlay(*, config: dict, local: dict) -> dict:
+    for key, value in local.items():
+        if isinstance(value, dict) and isinstance(config.get(key), dict):
+            config[key] = _overlay(config=config[key], local=value)
+        else:
+            config[key] = value
+
+    return config
