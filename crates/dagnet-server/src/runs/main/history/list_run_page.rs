@@ -15,18 +15,19 @@ pub(crate) async fn list_run_page<H: RunHost>(
     mut query: RunRowQuery,
 ) -> Result<(ControlTransaction, RunPage<H::Record>), ControlError> {
     normalize(&mut query);
-    let scope = vec![Parameter::Id(location_id), Parameter::Text(target.into())];
     let (
         transaction,
         RunPage {
+            stamps,
             runs: ids,
             children,
             counts,
             next_cursor,
             unreadable,
         },
-    ) = select_page::<H>(transaction, &scope, &query).await?;
+    ) = select_page::<H>(transaction, (location_id, target), &query).await?;
     let mut page = RunPage {
+        stamps,
         runs: Vec::new(),
         unreadable,
         children,
@@ -34,7 +35,7 @@ pub(crate) async fn list_run_page<H: RunHost>(
         next_cursor,
     };
     if !ids.is_empty() {
-        let mut parameters = scope;
+        let mut parameters = vec![Parameter::Id(location_id), Parameter::Text(target.into())];
         parameters.push(Parameter::Integer(ids.len() as i64));
         parameters.extend(ids.into_iter().map(Parameter::Id));
         let filter = format!(

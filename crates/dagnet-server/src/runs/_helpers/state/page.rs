@@ -1,12 +1,13 @@
 //! Select the rows before loading host requests, events and waits. Counts ignore only the selected tab.
 
-use crate::runs::models::{RunKind, RunOrigin, RunPage, RunRowQuery, RunSummary, RunTabCounts};
+use crate::runs::models::{
+    RunOrigin, RunPage, RunPageStamp, RunRowQuery, RunSummary, RunTabCounts,
+};
 use crate::runs::types::RunHost;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query as read;
 use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
-use std::collections::BTreeMap;
 use uuid::Uuid;
 
 fn includes(values: &[String], value: &str) -> bool {
@@ -100,13 +101,11 @@ pub(crate) fn normalize(query: &mut RunRowQuery) {
     filter.text = filter.text.trim().to_lowercase();
 }
 
-pub(crate) async fn select_page<H: RunHost>(
-    transaction: ControlTransaction,
-    scope: &[Parameter],
+fn node_filter<H: RunHost>(
+    (location, target): (Uuid, &str),
     query: &RunRowQuery,
-) -> Result<(ControlTransaction, RunPage<Uuid>), ControlError> {
-    let limit = query.limit.unwrap_or(50).clamp(1, 1000) as usize;
-    let mut parameters = scope.to_vec();
+) -> (String, Vec<Parameter>) {
+    let mut parameters = vec![Parameter::Id(location), Parameter::Text(target.into())];
     let node = if let Some(key) = query.filter.node_keys.first() {
         parameters.push(Parameter::Text(key.clone()));
         format!(
@@ -116,6 +115,39 @@ pub(crate) async fn select_page<H: RunHost>(
     } else {
         String::new()
     };
+    (node, parameters)
+}
+
+/// Check only the displayed IDs and their indexed children, not the whole filter window.
+pub(crate) async fn page_stamps<H: RunHost>(
+    transaction: ControlTransaction,
+    scope: (Uuid, &str),
+    query: &RunRowQuery,
+    ids: impl Iterator<Item = Uuid>,
+) -> Result<(ControlTransaction, Vec<RunPageStamp>), ControlError> {
+    let (node, mut parameters) = node_filter::<H>(scope, query);
+    let first = parameters.len() + 1;
+    parameters.extend(ids.map(Parameter::Id));
+    if parameters.len() < first {
+        return Ok((transaction, Vec::new()));
+    }
+    let sql = format!(
+        "SELECT p.run_id, p.last_heartbeat_at, \
+        (SELECT COUNT(*) FROM {{prefix}}runs r WHERE r.parent_run_id=p.run_id \
+         AND r.location_id=$1 AND r.target=$2 {node}) AS children \
+        FROM {{prefix}}runs p WHERE p.location_id=$1 AND p.target=$2 AND p.run_id IN ({}) ORDER BY p.run_id",
+        Parameter::placeholders(first..=parameters.len())
+    );
+    query_records(transaction, &sql, parameters).await
+}
+
+pub(crate) async fn select_page<H: RunHost>(
+    transaction: ControlTransaction,
+    scope: (Uuid, &str),
+    query: &RunRowQuery,
+) -> Result<(ControlTransaction, RunPage<Uuid>), ControlError> {
+    let limit = query.limit.unwrap_or(50).clamp(1, 1000) as usize;
+    let (node, mut parameters) = node_filter::<H>(scope, query);
     let (name, join) = if H::DEFAULT_SNAPSHOT_NAME.is_some()
         && !query.filter.snapshot_names.is_empty()
     {
@@ -141,7 +173,7 @@ pub(crate) async fn select_page<H: RunHost>(
         WHERE r.location_id=$1 AND r.target=$2 {node} {parent} {after} ORDER BY r.queued_at DESC, r.run_id DESC LIMIT 1000"
         )
     };
-    let (transaction, queue) = read(transaction, "SELECT COUNT(*) AS total FROM (SELECT 1 FROM {prefix}runs WHERE location_id=$1 AND target=$2 AND status='queued' AND worker_instance IS NULL LIMIT 1000) q", scope.to_vec()).await?;
+    let (transaction, queue) = read(transaction, "SELECT COUNT(*) AS total FROM (SELECT 1 FROM {prefix}runs WHERE location_id=$1 AND target=$2 AND status='queued' AND worker_instance IS NULL LIMIT 1000) q", parameters[..2].to_vec()).await?;
     let mut counts = RunTabCounts {
         queue: queue[0]["total"].as_u64().unwrap_or_default(),
         ..Default::default()
@@ -164,7 +196,6 @@ pub(crate) async fn select_page<H: RunHost>(
             query_records::<RunSummary>(transaction, &sql(&after), parameters).await?;
     }
     let mut ids: Vec<Uuid> = Vec::new();
-    let mut groups: Vec<Parameter> = Vec::new();
     let mut end = None;
     let mut more = rows.len() == crate::runs::constants::RUN_WINDOW;
     for row in &rows {
@@ -173,9 +204,6 @@ pub(crate) async fn select_page<H: RunHost>(
                 more = true;
                 continue;
             }
-            if row.kind == RunKind::JobGroup.as_str() {
-                groups.push(Parameter::Id(row.run_id));
-            }
             ids.push(row.run_id);
         }
         if ids.len() < limit || ids.last() == Some(&row.run_id) {
@@ -183,29 +211,17 @@ pub(crate) async fn select_page<H: RunHost>(
         }
     }
     let next_cursor = more.then(|| serde_json::json!(end).to_string());
-    let mut children: BTreeMap<Uuid, usize> = BTreeMap::new();
-    if !groups.is_empty() {
-        let mut args = scope.to_vec();
-        if let Some(key) = query.filter.node_keys.first() {
-            args.push(Parameter::Text(key.clone()));
-        }
-        let first = args.len() + 1;
-        args.extend(groups);
-        let sql = format!(
-            "SELECT r.parent_run_id, COUNT(*) AS total FROM {{prefix}}runs r WHERE r.location_id=$1 AND r.target=$2 {node} AND r.parent_run_id IN ({}) GROUP BY r.parent_run_id",
-            Parameter::placeholders(first..=args.len())
-        );
-        let totals;
-        (transaction, totals) = read(transaction, &sql, args).await?;
-        for row in totals {
-            let id = serde_json::from_value(row["parent_run_id"].clone())
-                .map_err(|e| ControlError::Invalid(e.to_string()))?;
-            children.insert(id, row["total"].as_u64().unwrap_or_default() as usize);
-        }
-    }
+    let (transaction, stamps) =
+        page_stamps::<H>(transaction, scope, query, ids.iter().copied()).await?;
+    let children: std::collections::BTreeMap<Uuid, usize> = stamps
+        .iter()
+        .filter(|s| s.children > 0)
+        .map(|s| (s.run_id, s.children))
+        .collect();
     Ok((
         transaction,
         RunPage {
+            stamps,
             runs: ids,
             unreadable: Vec::new(),
             children,

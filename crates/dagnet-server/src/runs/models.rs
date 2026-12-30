@@ -1003,9 +1003,19 @@ pub(crate) struct RunTabCounts {
     pub queue: u64,
 }
 
+/// Values that can change without a run notification, including when retention removes a member.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub(crate) struct RunPageStamp {
+    pub run_id: Uuid,
+    pub last_heartbeat_at: Option<DateTime<Utc>>,
+    pub children: usize,
+}
+
 /// Filtered runs with counts from before the tab filter and children from before any row filter.
 #[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub(crate) struct RunPage<R> {
+    #[serde(skip)]
+    pub stamps: Vec<RunPageStamp>,
     pub runs: Vec<R>,
     pub unreadable: Vec<UnreadableRun>,
     pub children: BTreeMap<Uuid, usize>,

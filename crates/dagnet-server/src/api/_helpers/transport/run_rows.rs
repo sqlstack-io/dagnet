@@ -77,6 +77,7 @@ fn slot<R>(
 
 fn copy_page<H: RunReadHost>(page: &RunPage<H::Record>) -> Option<RunPage<H::Record>> {
     Some(RunPage {
+        stamps: page.stamps.clone(),
         runs: H::copy_run_page(&page.runs)?,
         unreadable: page.unreadable.clone(),
         children: page.children.clone(),
@@ -119,7 +120,20 @@ where
             &store,
             ((&context, principal), default_role),
             scope,
-            |transaction, nodes| async move {
+            |mut transaction, nodes| async move {
+                if let Some(page) = held.as_ref() {
+                    let stamps;
+                    (transaction, stamps) = crate::runs::_helpers::state::page::page_stamps::<H>(
+                        transaction,
+                        scope,
+                        &query,
+                        page.stamps.iter().map(|stamp| stamp.run_id),
+                    )
+                    .await?;
+                    if stamps != page.stamps {
+                        *held = None;
+                    }
+                }
                 let (transaction, mut page) = if let Some(page) =
                     held.as_ref().and_then(copy_page::<H>)
                 {

@@ -44,6 +44,7 @@ export function createRunsState(host: RunsHost) {
 	let expanded = $state<Set<string>>(new Set());
 	let children = $state<Record<string, RunRow[]>>({});
 	let request = 0;
+	let countsRequest = 0;
 	let pagesShown = 1;
 
 	const memoryKey = (locationId: string) => `${host.userName ?? ''}|${locationId}|${key}`;
@@ -60,6 +61,7 @@ export function createRunsState(host: RunsHost) {
 			if (!nextCursor || loadingMore) return;
 			loadingMore = true;
 		} else {
+			countsRequest++;
 			loading = true;
 			if (mode === 'reset') resetting = true;
 		}
@@ -90,7 +92,7 @@ export function createRunsState(host: RunsHost) {
 			if (result.counts) {
 				counts = result.counts;
 				countsError = false;
-			} else if (mode !== 'more') void loadCounts(id);
+			} else if (mode !== 'more') void loadCounts(countsRequest);
 			error = null;
 			updatedAt = Date.now();
 			if (mode === 'reset') remembered.set(memoryKey(scope.locationId), { rows: result.rows, nextCursor, counts });
@@ -99,6 +101,7 @@ export function createRunsState(host: RunsHost) {
 			error = message(e);
 			// A refusal also drops the earlier rows, so a person whose access went sees the refusal, not old data.
 			if (isRefusal(e)) {
+				countsRequest++;
 				remembered.delete(memoryKey(scope.locationId));
 				rows = [];
 				unreadable = [];
@@ -119,13 +122,13 @@ export function createRunsState(host: RunsHost) {
 		if (!scope || !host.client.runTabCounts) return;
 		try {
 			const result = await host.client.runTabCounts(scope, toQuery(params, Date.now(), 'all'));
-			if (id !== request) return;
+			if (id !== countsRequest) return;
 			counts = result;
 			countsError = false;
 			const kept = remembered.get(memoryKey(scope.locationId));
 			if (kept) kept.counts = counts;
 		} catch {
-			if (id === request) countsError = true;
+			if (id === countsRequest) countsError = true;
 		}
 	}
 
@@ -153,7 +156,8 @@ export function createRunsState(host: RunsHost) {
 			const kept = remembered.get(memoryKey(host.scope!.locationId));
 			rows = kept?.rows ?? [];
 			nextCursor = kept?.nextCursor ?? null;
-			if (kept?.counts) counts = kept.counts;
+			counts = kept?.counts ?? null;
+			countsError = false;
 			selected = new Set();
 			armed = null;
 			void loadRows('reset');

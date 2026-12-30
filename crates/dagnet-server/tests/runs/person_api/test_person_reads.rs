@@ -146,6 +146,32 @@ fn given_a_held_run_page_when_readers_change_then_each_gets_only_their_own_view(
             );
             let (_, filtered) = read(store, (tester, DefaultRole::Viewer), &groups).await;
             assert_eq!(filtered, fresh, "{}", test_case.description);
+            write(store, |transaction| async move {
+                let ended = transaction.now - chrono::TimeDelta::days(100);
+                query(
+                    transaction,
+                    "UPDATE {prefix}runs SET ended_at=$1 WHERE run_id=$2",
+                    vec![Parameter::Time(ended), Parameter::Id(run_id)],
+                )
+                .await
+            })
+            .await
+            .expect("age the run");
+            let retention = dagnet_server::platform::models::ControlRetention {
+                run_summary_days: 90,
+                scheduler_event_days: 30,
+                heartbeat_days: 2,
+            };
+            let removed =
+                dagnet_server::platform::main::maintenance::retain_control::retain_control(
+                    store,
+                    retention,
+                    &[],
+                )
+                .await
+                .expect("retain");
+            assert_eq!(removed, 1);
+            assert_eq!(get(tester, DefaultRole::Viewer).await.1["runs"], json!([]));
             drop(router);
             close_test_store(fixture).await;
         });
