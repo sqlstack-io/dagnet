@@ -67,15 +67,15 @@
 		narrowingTag: (_, jobKey) => ({ text: 'partial', title: `Ran part of ${jobKey ?? 'the job'}` })
 	};
 	const list = createRunsState(host);
-	const queue = createResource((s) => runsClient.listQueue(s), ['runs']);
 	const p = $derived(list.params);
+	const queue = createResource((s) => runsClient.listQueue(s), ['runs'], { scope: () => p.view === 'queue' ? scope : null });
 	let timelineQuery = $state('');
 </script>
 
 <Topbar title="Runs">
 	<Button size="bar" variant="default" disabled={!place.can('job.run')} title={place.can('job.run') ? undefined : 'Requires job.run'} onclick={() => goto(to('/plan'))}><PlayIcon class="size-3.5 fill-current stroke-none" />New run</Button>
 </Topbar>
-<RunsToolbar {list} namedSnapshots queued={queue.data ? queue.data.length : queue.error ? null : undefined} />
+<RunsToolbar {list} namedSnapshots queued={queue.data ? queue.data.length : queue.error ? null : list.counts?.queue} />
 {#if p.view === 'timeline'}
 	<div class="timeline-page"><RunTimeline read={readTimeline} {to} bind:query={timelineQuery} /></div>
 {:else if p.view === 'queue'}

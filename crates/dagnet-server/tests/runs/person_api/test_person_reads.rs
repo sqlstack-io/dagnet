@@ -44,6 +44,26 @@ fn given_a_held_run_page_when_readers_change_then_each_gets_only_their_own_view(
             let store = &fixture.store;
             migrate_store(store).await.expect("migrate");
             let (location, run_id) = queued_run(store).await;
+            let (_, other_run) = crate::runs::helpers::queued_run_at(store, "returns").await;
+            // The embedding host grants its anonymous principal view, without evidence.
+            let anonymous = (
+                dagnet_auth::credentials::constants::ANONYMOUS_PRINCIPAL,
+                DefaultRole::Viewer,
+            );
+            let listing = format!("/api/control/locations/{location}/targets/{TARGET}/runs");
+            let (status, allowed) = read(store, anonymous, &listing).await;
+            assert_eq!(status, 200, "{allowed}");
+            assert_eq!(allowed["runs"].as_array().unwrap().len(), 1);
+            assert_eq!(allowed["runs"][0]["request_json"]["selection"], json!([]));
+            let (_, page) = read(store, anonymous, &format!("{listing}/page")).await;
+            assert_eq!(page["runs"], allowed["runs"]);
+            assert_eq!(page["counts"], json!({"active":1,"queued":1,"queue":1}));
+            let other = format!(
+                "{listing}/page?query=%7B%22filter%22%3A%7B%22ids%22%3A%5B%22{other_run}%22%5D%7D%7D"
+            );
+            let (_, excluded) = read(store, anonymous, &other).await;
+            assert_eq!(excluded["runs"], json!([]));
+            assert_eq!(excluded["counts"], json!({"active":0,"queued":0,"queue":1}));
             let owner = AuditContext {
                 actor: "owner".into(),
                 granting_role: "admin".into(),
@@ -100,7 +120,7 @@ fn given_a_held_run_page_when_readers_change_then_each_gets_only_their_own_view(
             write(store, |transaction| async move {
                 query(
                     transaction,
-                    "UPDATE {prefix}runs SET status='failed' WHERE run_id=$1",
+                    "UPDATE {prefix}runs SET kind='group', status='failed' WHERE run_id=$1",
                     vec![Parameter::Id(run_id)],
                 )
                 .await
@@ -121,6 +141,11 @@ fn given_a_held_run_page_when_readers_change_then_each_gets_only_their_own_view(
             let (_, fresh) = get(tester, DefaultRole::Viewer).await;
             assert_eq!(fresh["runs"][0]["status"], "failed");
             assert_eq!(fresh["counts"]["queued"], 0);
+            let groups = format!(
+                "{path}?query=%7B%22filter%22%3A%7B%22kinds%22%3A%5B%22job_group%22%5D%7D%7D"
+            );
+            let (_, filtered) = read(store, (tester, DefaultRole::Viewer), &groups).await;
+            assert_eq!(filtered, fresh, "{}", test_case.description);
             drop(router);
             close_test_store(fixture).await;
         });
@@ -150,7 +175,7 @@ fn given_the_person_read_routes_mounted_with_another_host_when_a_person_reads_th
             default_role: DefaultRole::Viewer,
             path: "/runs/page?query=%7B%22tab%22%3A%22failed%22%7D",
             expected_status: 200,
-            expected_body: json!({"runs": [], "unreadable": [], "children": {}, "counts": {"active": 1, "queued": 1}, "next_cursor": null}),
+            expected_body: json!({"runs": [], "unreadable": [], "children": {}, "counts": {"active": 1, "queued": 1, "queue": 1}, "next_cursor": null}),
         },
         PersonReadTestCase {
             description: "run pages still check target access before returning counts",

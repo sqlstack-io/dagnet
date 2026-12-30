@@ -44,6 +44,7 @@ export function createRunsState(host: RunsHost) {
 	let expanded = $state<Set<string>>(new Set());
 	let children = $state<Record<string, RunRow[]>>({});
 	let request = 0;
+	let pagesShown = 1;
 
 	const memoryKey = (locationId: string) => `${host.userName ?? ''}|${locationId}|${key}`;
 
@@ -54,7 +55,6 @@ export function createRunsState(host: RunsHost) {
 	async function loadRows(mode: 'reset' | 'refresh' | 'more') {
 		const scope = host.scope;
 		if (!scope) return;
-		const id = ++request;
 		const query = toQuery(params, Date.now());
 		if (mode === 'more') {
 			if (!nextCursor || loadingMore) return;
@@ -63,15 +63,29 @@ export function createRunsState(host: RunsHost) {
 			loading = true;
 			if (mode === 'reset') resetting = true;
 		}
+		const id = ++request;
 		try {
+			const wanted = mode === 'refresh' ? Math.max(PAGE, rows.length) : PAGE;
 			const result = await host.client.listRunRows(scope, {
 				...query,
 				cursor: mode === 'more' ? nextCursor : null,
-				limit: mode === 'refresh' ? Math.max(PAGE, rows.length) : PAGE
+				limit: wanted
 			});
 			if (id !== request) return;
+			// A sparse filter or a long list can span several server windows. Never
+			// follow more cursors on a refresh than the reader already loaded.
+			let pages = 1;
+			while (mode === 'refresh' && result.counts && result.nextCursor && result.rows.length < wanted && pages < pagesShown) {
+				const next = await host.client.listRunRows(scope, { ...query, cursor: result.nextCursor, limit: wanted - result.rows.length });
+				if (id !== request) return;
+				result.rows = [...result.rows, ...next.rows];
+				result.unreadable = [...result.unreadable, ...next.unreadable];
+				result.nextCursor = next.nextCursor;
+				pages++;
+			}
+			pagesShown = mode === 'more' ? pagesShown + 1 : pages;
 			rows = mode === 'more' ? [...rows, ...result.rows] : result.rows;
-			unreadable = result.unreadable;
+			unreadable = mode === 'more' && result.counts ? [...unreadable, ...result.unreadable] : result.unreadable;
 			nextCursor = result.nextCursor;
 			if (result.counts) {
 				counts = result.counts;

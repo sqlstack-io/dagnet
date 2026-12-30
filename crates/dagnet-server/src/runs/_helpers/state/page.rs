@@ -1,8 +1,9 @@
 //! Select the rows before loading host requests, events and waits. Counts ignore only the selected tab.
 
-use crate::runs::models::{RunOrigin, RunPage, RunRowQuery, RunSummary, RunTabCounts};
+use crate::runs::models::{RunKind, RunOrigin, RunPage, RunRowQuery, RunSummary, RunTabCounts};
 use crate::runs::types::RunHost;
 use dagnet_store::store::errors::ControlError;
+use dagnet_store::store::main::query::query as read;
 use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 use std::collections::BTreeMap;
@@ -18,7 +19,7 @@ fn matches(row: &RunSummary, query: &RunRowQuery) -> bool {
         && query.parent_run_id != row.parent_run_id
         || query.since.is_some_and(|since| row.queued_at < since)
         || query.until.is_some_and(|until| row.queued_at >= until)
-        || !includes(&filter.kinds, &row.kind)
+        || !filter.kinds.is_empty() && !filter.kinds.iter().any(|kind| kind.as_str() == row.kind)
         || !includes(&filter.origins, &row.origin)
         || !includes(&filter.statuses, &row.status)
         || !includes(
@@ -99,35 +100,17 @@ pub(crate) fn normalize(query: &mut RunRowQuery) {
     filter.text = filter.text.trim().to_lowercase();
 }
 
-fn cursor(query: &RunRowQuery) -> Result<(u32, usize), ControlError> {
-    let invalid = || ControlError::Invalid("Invalid run page cursor".into());
-    let (window, offset) = query
-        .cursor
-        .as_deref()
-        .unwrap_or("0:0")
-        .split_once(':')
-        .ok_or_else(invalid)?;
-    let window = window.parse::<u32>().map_err(|_| invalid())?;
-    let offset = offset.parse::<usize>().map_err(|_| invalid())?;
-    if offset >= crate::runs::constants::RUN_WINDOW {
-        return Err(invalid());
-    }
-    Ok((window, offset))
-}
-
 pub(crate) async fn select_page<H: RunHost>(
     transaction: ControlTransaction,
     scope: &[Parameter],
     query: &RunRowQuery,
 ) -> Result<(ControlTransaction, RunPage<Uuid>), ControlError> {
-    let (window, offset) = cursor(query)?;
     let limit = query.limit.unwrap_or(50).clamp(1, 1000) as usize;
     let mut parameters = scope.to_vec();
-    parameters.push(Parameter::Integer(i64::from(window) * 1000));
     let node = if let Some(key) = query.filter.node_keys.first() {
         parameters.push(Parameter::Text(key.clone()));
         format!(
-            "AND EXISTS (SELECT 1 FROM {{prefix}}run_nodes n WHERE n.run_id=r.run_id AND n.node_key=$4 AND n.kind IN ({}))",
+            "AND EXISTS (SELECT 1 FROM {{prefix}}run_nodes n WHERE n.run_id=r.run_id AND n.node_key=$3 AND n.kind IN ({}))",
             H::LISTED_NODE_KINDS
         )
     } else {
@@ -143,43 +126,83 @@ pub(crate) async fn select_page<H: RunHost>(
     } else {
         ("NULL", "")
     };
-    let sql = format!(
-        "SELECT r.run_id, r.parent_run_id, r.queued_at, r.kind, r.origin, r.status, r.job_key, \
+    let parent = if let Some(id) = query.parent_run_id {
+        parameters.push(Parameter::Id(id));
+        format!("AND r.parent_run_id=${}", parameters.len())
+    } else {
+        String::new()
+    };
+    let sql = |after: &str| {
+        format!(
+            "SELECT r.run_id, r.parent_run_id, r.queued_at, r.kind, r.origin, r.status, r.job_key, \
         {name} AS snapshot_name, t.name AS trigger_name, r.requested_by, u.name AS requester_name \
         FROM {{prefix}}runs r LEFT JOIN {{prefix}}triggers t ON t.trigger_id=r.trigger_id \
         LEFT JOIN {{prefix}}principals u ON 'principal:' || CAST(u.principal_id AS TEXT)=r.requested_by {join} \
-        WHERE r.location_id=$1 AND r.target=$2 {node} ORDER BY r.queued_at DESC, r.run_id DESC LIMIT 1000 OFFSET $3"
-    );
-    let (mut transaction, rows) =
-        query_records::<RunSummary>(transaction, &sql, parameters.clone()).await?;
-    let mut counts = RunTabCounts::default();
-    if window != 0 {
-        parameters[2] = Parameter::Integer(0);
-        let newest;
-        (transaction, newest) = query_records::<RunSummary>(transaction, &sql, parameters).await?;
-        for row in &newest {
+        WHERE r.location_id=$1 AND r.target=$2 {node} {parent} {after} ORDER BY r.queued_at DESC, r.run_id DESC LIMIT 1000"
+        )
+    };
+    let (transaction, queue) = read(transaction, "SELECT COUNT(*) AS total FROM (SELECT 1 FROM {prefix}runs WHERE location_id=$1 AND target=$2 AND status='queued' AND worker_instance IS NULL LIMIT 1000) q", scope.to_vec()).await?;
+    let mut counts = RunTabCounts {
+        queue: queue[0]["total"].as_u64().unwrap_or_default(),
+        ..Default::default()
+    };
+    let (mut transaction, mut rows) =
+        query_records::<RunSummary>(transaction, &sql(""), parameters.clone()).await?;
+    if let Some(cursor) = &query.cursor {
+        let (time, id): (chrono::DateTime<chrono::Utc>, Uuid) = serde_json::from_str(cursor)
+            .map_err(|_| ControlError::Invalid("Invalid run page cursor".into()))?;
+        for row in &rows {
             selected(row, query, Some(&mut counts));
         }
+        parameters.extend([Parameter::Time(time), Parameter::Id(id)]);
+        let after = format!(
+            "AND (r.queued_at, r.run_id) < (${}, ${})",
+            parameters.len() - 1,
+            parameters.len()
+        );
+        (transaction, rows) =
+            query_records::<RunSummary>(transaction, &sql(&after), parameters).await?;
     }
-    let mut children: BTreeMap<Uuid, usize> = BTreeMap::new();
     let mut ids: Vec<Uuid> = Vec::new();
+    let mut groups: Vec<Parameter> = Vec::new();
+    let mut end = None;
+    let mut more = rows.len() == crate::runs::constants::RUN_WINDOW;
     for row in &rows {
-        if let Some(parent) = row.parent_run_id {
-            *children.entry(parent).or_default() += 1;
-        }
-        if selected(row, query, (window == 0).then_some(&mut counts)) {
+        if selected(row, query, query.cursor.is_none().then_some(&mut counts)) {
+            if ids.len() == limit {
+                more = true;
+                continue;
+            }
+            if row.kind == RunKind::JobGroup.as_str() {
+                groups.push(Parameter::Id(row.run_id));
+            }
             ids.push(row.run_id);
         }
+        if ids.len() < limit || ids.last() == Some(&row.run_id) {
+            end = Some((row.queued_at, row.run_id));
+        }
     }
-    let next_cursor = if offset + limit < ids.len() {
-        Some(format!("{window}:{}", offset + limit))
-    } else if rows.len() == crate::runs::constants::RUN_WINDOW {
-        Some(format!("{}:0", u64::from(window) + 1))
-    } else {
-        None
-    };
-    let ids = ids.into_iter().skip(offset).take(limit).collect::<Vec<_>>();
-    children.retain(|id, _| ids.contains(id));
+    let next_cursor = more.then(|| serde_json::json!(end).to_string());
+    let mut children: BTreeMap<Uuid, usize> = BTreeMap::new();
+    if !groups.is_empty() {
+        let mut args = scope.to_vec();
+        if let Some(key) = query.filter.node_keys.first() {
+            args.push(Parameter::Text(key.clone()));
+        }
+        let first = args.len() + 1;
+        args.extend(groups);
+        let sql = format!(
+            "SELECT r.parent_run_id, COUNT(*) AS total FROM {{prefix}}runs r WHERE r.location_id=$1 AND r.target=$2 {node} AND r.parent_run_id IN ({}) GROUP BY r.parent_run_id",
+            Parameter::placeholders(first..=args.len())
+        );
+        let totals;
+        (transaction, totals) = read(transaction, &sql, args).await?;
+        for row in totals {
+            let id = serde_json::from_value(row["parent_run_id"].clone())
+                .map_err(|e| ControlError::Invalid(e.to_string()))?;
+            children.insert(id, row["total"].as_u64().unwrap_or_default() as usize);
+        }
+    }
     Ok((
         transaction,
         RunPage {

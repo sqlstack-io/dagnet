@@ -949,7 +949,7 @@ pub struct AppendedEvent {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub(crate) struct RunFilter {
-    pub kinds: Vec<String>,
+    pub kinds: Vec<RunKind>,
     pub origins: Vec<String>,
     pub statuses: Vec<String>,
     pub job_keys: Vec<String>,
@@ -984,6 +984,7 @@ pub(crate) struct RunSummary {
     pub run_id: Uuid,
     pub parent_run_id: Option<Uuid>,
     pub queued_at: DateTime<Utc>,
+    /// The stored spelling, so the full record decoder can mark an unknown kind unreadable without losing the page.
     pub kind: String,
     pub origin: String,
     pub status: String,
@@ -994,14 +995,16 @@ pub(crate) struct RunSummary {
     pub requester_name: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, utoipa::ToSchema)]
 pub(crate) struct RunTabCounts {
     pub active: usize,
     pub queued: usize,
+    /// The unfiltered queue view, capped at the same 1000 entries as the queue listing.
+    pub queue: u64,
 }
 
 /// Filtered runs with counts from before the tab filter and children from before any row filter.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, utoipa::ToSchema)]
 pub(crate) struct RunPage<R> {
     pub runs: Vec<R>,
     pub unreadable: Vec<UnreadableRun>,

@@ -8,6 +8,7 @@ use crate::changes::types::ChangeMessage;
 use crate::runs::main::history::list_run_page::list_run_page;
 use crate::runs::models::{HeldRunPage, RunPage, RunRowQuery};
 use crate::runs::types::RunReadHost;
+use crate::scheduler::models::AssetRunRecord;
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
@@ -84,6 +85,13 @@ fn copy_page<H: RunReadHost>(page: &RunPage<H::Record>) -> Option<RunPage<H::Rec
     })
 }
 
+#[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/page", operation_id = "listPersonRunPage",
+    params(("location_id" = Uuid, Path), ("target" = String, Path),
+        ("query" = Option<String>, Query, description = "JSON object with tab, filter, since, until, includeChildren, parentRunId, cursor and limit (default 50, maximum 1000). Continue with next_cursor.")),
+    responses((status = 200, body = RunPage<AssetRunRecord>, description = "Filtered runs newest first, with active and queued counts from the newest window before the tab filter"),
+        (status = 400, description = "Invalid filter or cursor"),
+        (status = 401, description = "Session rejected"),
+        (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn run_rows<A: PersonAction, H: RunReadHost>(
     (State(store), Extension(context)): (State<ControlStore>, Extension<AuditContext>),
     (Extension(default_role), Extension(AuthenticatedPerson(principal, _))): (
