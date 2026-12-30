@@ -145,6 +145,7 @@ def orders(ctx):
         ):
             node.write_text(source.replace("POLICY", policy))
             verify_attempts(enabled, disabled)
+        attempts.unlink()
         other = jobs.with_name("second_job.toml")
         other.write_text(job.replace("orders_job", "second_job") + "[retry]\nattempts=2\n")
         for policy in ("", "retry=RetryPolicy(max_attempts=1)"):
