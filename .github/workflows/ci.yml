@@ -284,7 +284,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure() && steps.installed.outcome == 'failure'
         with:
-          name: installed-browser-failures-${{ github.run_attempt }}
+          name: browser-failures-${{ github.run_attempt }}
           path: |
             consumer-ui/ui/test-results/**/trace.zip
             consumer-ui/ui/test-results/**/error-context.md
