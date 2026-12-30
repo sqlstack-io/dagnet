@@ -274,12 +274,22 @@ jobs:
           merge-multiple: true
           path: dist/real
       - name: Exercise both installed servers in Chromium and SQLBuild's Python bindings
+        id: installed
         run: |
           sudo systemctl start postgresql.service
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "ALTER USER postgres PASSWORD 'postgres'"
           bash scripts/test_installed.sh consumer-ui dist/real
         env:
           SQB_TEST_CONTROL_POSTGRES_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.installed.outcome == 'failure'
+        with:
+          name: browser-failures-${{ github.run_attempt }}
+          path: |
+            consumer-ui/ui/test-results/**/trace.zip
+            consumer-ui/ui/test-results/**/error-context.md
+          retention-days: 7
+          if-no-files-found: ignore
 
   verify:
     name: Verify

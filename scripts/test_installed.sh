@@ -17,7 +17,7 @@ cd ui
 # group-run.spec.ts runs in layout. job-folders exercises both the group and its run on the server.
 specs=(e2e/real/{job-folders,run-events,crash,retry-failure,retry-unstarted}.spec.ts)
 for spec in "${specs[@]}"; do test -s "$spec"; done
-time npx playwright test --project=real --workers=2 "${specs[@]}"
+time npx playwright test --project=real --workers=2 --trace=retain-on-failure "${specs[@]}"
 
 # Only the browser harness is shared. The standalone server must not be able to import SQLBuild.
 test ! -e e2e/real/dagnet-installed.spec.ts

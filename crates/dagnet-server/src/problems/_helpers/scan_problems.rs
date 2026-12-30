@@ -52,18 +52,32 @@ pub(crate) async fn scan_problems<A: AcknowledgementHost, H: ProblemHost>(
         "json_extract(a.checkpoint_json,'$.renewal.evaluated_through') AS evaluated_through, \
          json_extract(a.checkpoint_json,'$.definition.schedule.times[#-1]') AS horizon_end"
     };
+    let publications = if transaction.is_postgres() {
+        "to_regclass('{prefix}publications') IS NOT NULL"
+    } else {
+        "EXISTS (SELECT 1 FROM sqlite_schema WHERE type='table' AND name='{prefix}publications')"
+    };
     let (transaction, active) = query(
         transaction,
-        "SELECT 1 FROM {prefix}calendar_results WHERE acceptance IS NOT NULL LIMIT 1",
+        &format!(
+            "SELECT CASE WHEN {publications} THEN 1 ELSE 0 END AS uploaded \
+                  FROM {{prefix}}calendar_results WHERE acceptance IS NOT NULL LIMIT 1"
+        ),
         vec![],
     )
     .await?;
-    let (transaction, calendar_renewals) = if active.is_empty() {
-        (transaction, Vec::new())
-    } else {
+    let (transaction, calendar_renewals) = if let Some(row) = active.first() {
+        let (generation, join) = if row["uploaded"] == 1 {
+            (
+                "COALESCE(p.generation,v.generation)",
+                "LEFT JOIN {prefix}publications p ON p.snapshot_id=t.snapshot_id",
+            )
+        } else {
+            ("v.generation", "")
+        };
         dagnet_store::store::main::query_records::query_records(
         transaction,
-        &format!("SELECT t.trigger_id,t.name,t.location_id,l.name AS location_name,t.target,COALESCE(p.generation,v.generation) AS generation, \
+        &format!("SELECT t.trigger_id,t.name,t.location_id,l.name AS location_name,t.target,{generation} AS generation, \
           s.next_due_at,a.refresh_at,{dates},f.failure,f.retry_at, \
           CASE WHEN f.request_id IS NULL THEN q.requested_at END AS pending_since, \
           (SELECT MAX(i.last_seen_at) FROM {{prefix}}location_instances i WHERE i.location_id=t.location_id \
@@ -73,7 +87,7 @@ pub(crate) async fn scan_problems<A: AcknowledgementHost, H: ProblemHost>(
           FROM {{prefix}}triggers t JOIN {{prefix}}trigger_state s ON s.trigger_id=t.trigger_id \
           JOIN {{prefix}}locations l ON l.location_id=t.location_id AND l.archived_at IS NULL \
           JOIN {{prefix}}snapshots v ON v.snapshot_id=t.snapshot_id \
-          LEFT JOIN {{prefix}}publications p ON p.snapshot_id=t.snapshot_id \
+          {join} \
           JOIN {{prefix}}calendar_results a ON a.request_id=(SELECT r.request_id FROM {{prefix}}calendar_results r \
            WHERE r.trigger_id=t.trigger_id AND r.snapshot_id=t.snapshot_id AND r.acceptance IS NOT NULL \
            ORDER BY r.acceptance DESC LIMIT 1) \
@@ -84,6 +98,8 @@ pub(crate) async fn scan_problems<A: AcknowledgementHost, H: ProblemHost>(
           WHERE t.removed_in_snapshot_id IS NULL AND s.status='running' ORDER BY l.name,t.target,t.name"),
         vec![Parameter::Time(now - TimeDelta::seconds(LOCATION_SILENCE_SECONDS))],
     ).await?
+    } else {
+        (transaction, Vec::new())
     };
     commit(transaction).await?;
     let silent = H::Fact::from(ProblemFact::NotCheckingIn).problem_tier();

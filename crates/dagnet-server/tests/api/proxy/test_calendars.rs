@@ -7,7 +7,10 @@ use crate::{
 use chrono::{Duration, Utc};
 use dagnet_server::{
     calendars::{
-        main::{complete_calendar::complete_calendar, poll_calendar::poll_calendar},
+        main::{
+            complete_calendar::complete_calendar, poll_calendar::poll_calendar,
+            poll_calendar_request::poll_calendar_request,
+        },
         models::{CalendarAnswer, CalendarReply, CalendarRequest},
     },
     scheduler::models::{AssetScheduler, SchedulerState},
@@ -20,7 +23,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 #[test]
-fn given_a_disconnected_location_when_it_returns_after_coverage_ends_then_the_gap_runs_once() {
+fn given_a_watched_location_when_it_returns_after_coverage_ends_then_the_gap_runs_once() {
     let test_cases = [
         PublicationTestCase {
             description: "SQLite",
@@ -62,6 +65,30 @@ fn given_a_disconnected_location_when_it_returns_after_coverage_ends_then_the_ga
                 "{}",
                 test_case.description
             );
+            // The host publishes snapshots itself and doesn't install the checkout component.
+            let mut tx = begin(store, TransactionMode::Write).await.expect("fixture");
+            for table in [
+                "publication_approvals",
+                "publications",
+                "development_locations",
+            ] {
+                tx = query(
+                    tx,
+                    &format!("ALTER TABLE {{prefix}}{table} RENAME TO standalone_{table}"),
+                    vec![],
+                )
+                .await
+                .expect("remove standalone tables")
+                .0;
+            }
+            commit(tx).await.expect("host schema");
+            let session = Uuid::now_v7();
+            let poll = async || {
+                poll_calendar_request(store, scope, session)
+                    .await
+                    .expect("host poll")
+            };
+            assert!(poll().await.is_none());
             let (state, cycle) = SchedulerState::scheduler_cycle::<AssetScheduler>(
                 store,
                 SchedulerState::new(Uuid::now_v7()),
@@ -69,13 +96,47 @@ fn given_a_disconnected_location_when_it_returns_after_coverage_ends_then_the_ga
             .await
             .expect("empty");
             assert_eq!(cycle.ticks, 0);
-            let work = poll_calendar(store, scope, Uuid::now_v7())
-                .await
-                .expect("poll")
-                .expect("pending");
-            let request: CalendarRequest =
-                serde_json::from_value(work["request"].clone()).expect("request");
+            let request = poll().await.expect("pending");
             assert_eq!(request.start, boundary);
+            assert_eq!(poll().await.as_ref(), Some(&request));
+            let snapshot = request.snapshot_id;
+            let end = request.end;
+            use dagnet_server::location_health::main::recent_health::recent_health;
+            let tx = begin(store, TransactionMode::Read)
+                .await
+                .expect("health read");
+            let (tx, standalone) = recent_health::<dagnet_server::scheduler::models::AssetReport>(
+                tx,
+                scope.0,
+                Some(scope.1),
+            )
+            .await
+            .expect("standalone check-in");
+            assert_eq!(standalone.len(), 1);
+            let (tx, host) =
+                recent_health::<crate::proxy::test_types::HostReport>(tx, scope.0, None)
+                    .await
+                    .expect("host health after renewal poll");
+            assert!(host.is_empty());
+            commit(tx).await.expect("finish health read");
+            let problems = async || {
+                dagnet_server::problems::main::read_person_problems::read_person_problems::<
+                    dagnet_server::access::models::Action,
+                    dagnet_server::scheduler::models::AssetRunHost,
+                >(
+                    store,
+                    &dagnet_server::scheduler::models::AssetRunHost,
+                    setup.administrator,
+                    dagnet_server::api::models::DefaultRole::Viewer,
+                )
+                .await
+                .expect("calendar progress without a publications table")
+            };
+            let pending = problems().await.calendar_renewals;
+            assert_eq!(pending.len(), 1);
+            assert_eq!(pending[0].generation, 1);
+            assert!(pending[0].pending_since.is_some());
+            assert!(pending[0].recent_heartbeat.is_some());
             let answer = CalendarAnswer::Completed {
                 times: vec![boundary, boundary],
                 evaluated_through: request.end,
@@ -87,6 +148,28 @@ fn given_a_disconnected_location_when_it_returns_after_coverage_ends_then_the_ga
                     .expect("reply"),
                 "renewed"
             );
+            assert!(poll().await.is_none());
+            let renewed = problems().await.calendar_renewals;
+            assert_eq!(renewed[0].evaluated_through, end);
+            assert!(renewed[0].pending_since.is_none());
+            assert!(renewed[0].renewed_at.is_some());
+            // Return to the standalone run host for dispatch and restart recovery.
+            let mut tx = begin(store, TransactionMode::Write).await.expect("fixture");
+            for table in [
+                "publications",
+                "publication_approvals",
+                "development_locations",
+            ] {
+                tx = query(
+                    tx,
+                    &format!("ALTER TABLE standalone_{table} RENAME TO {{prefix}}{table}"),
+                    vec![],
+                )
+                .await
+                .expect("restore standalone tables")
+                .0;
+            }
+            commit(tx).await.expect("standalone schema");
             let (state, cycle) = SchedulerState::scheduler_cycle::<AssetScheduler>(store, state)
                 .await
                 .expect("catch up");
@@ -112,9 +195,7 @@ fn given_a_disconnected_location_when_it_returns_after_coverage_ends_then_the_ga
             let runs:Vec<Value>=read_records(store,"SELECT r.snapshot_id,(SELECT COUNT(*) FROM dgn_snapshots) AS versions,(SELECT COUNT(*) FROM dgn_publications) AS publications FROM dgn_runs r",vec![]).await.expect("runs");
             assert_eq!(
                 runs,
-                vec![
-                    json!({"snapshot_id":work["request"]["snapshot_id"],"versions":1,"publications":1})
-                ]
+                vec![json!({"snapshot_id":snapshot,"versions":1,"publications":1})]
             );
             close_test_store(fixture).await;
         });
