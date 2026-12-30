@@ -1,11 +1,11 @@
 //! Expiry alone cannot prove that the last process on this host has stopped.
-use crate::launchers::{models::LocalLauncher, types::SupervisedWorker};
 use crate::runs::main::claims::claim_id::claim_id;
-use crate::scheduler::models::{AssetWorker, LeaseUpdate, SchedulerState, StrandedNode};
+use crate::sandbox_workers::{models::LocalSandboxWorker, types::SupervisedRunProcess};
+use crate::scheduler::models::{AssetRunProcess, LeaseUpdate, SchedulerState, StrandedNode};
 use dagnet_control::inventory::models::NodeAttempt;
 use dagnet_control::scheduler::main::acquire_lease::acquire_lease;
 use dagnet_process::ownership::main::{
-    recover_worker::recover_worker, worker_exited::worker_exited,
+    recover_run_process::recover_run_process, run_process_exited::run_process_exited,
 };
 use dagnet_store::store::{
     errors::ControlError,
@@ -19,7 +19,7 @@ impl SchedulerState {
         &mut self,
         store: &ControlStore,
         host: Uuid,
-        launchers: &[LocalLauncher],
+        sandbox_workers: &[LocalSandboxWorker],
     ) -> Result<(), ControlError> {
         let tx = begin(store, TransactionMode::Read).await?;
         let now = tx.now;
@@ -40,16 +40,17 @@ impl SchedulerState {
             if owners.contains_key(&node.run_id) {
                 continue;
             }
-            let launcher = launchers
+            let sandbox_worker = sandbox_workers
                 .iter()
                 .find(|l| l.location_id == node.location_id && l.target == node.target)
                 .ok_or_else(|| {
                     ControlError::Invalid(format!(
-                        "Restore the local launcher for run {} before reclaiming capacity",
+                        "Restore the local sandbox worker for run {} before reclaiming capacity",
                         node.run_id
                     ))
                 })?;
-            let claim = launcher.claim(claim_id(node.run_id), AssetWorker::WORKER_NAMES);
+            let claim =
+                sandbox_worker.claim(claim_id(node.run_id), AssetRunProcess::RUN_PROCESS_NAMES);
             #[cfg(unix)]
             if !claim
                 .project_dir
@@ -58,14 +59,14 @@ impl SchedulerState {
                 .is_file()
             {
                 return Err(ControlError::Invalid(format!(
-                    "Cannot verify the worker lock for run {}",
+                    "Cannot verify the run process lock for run {}",
                     node.run_id
                 )));
             }
-            let owner = recover_worker(&claim)?;
-            if !worker_exited(&owner)? {
+            let owner = recover_run_process(&claim)?;
+            if !run_process_exited(&owner)? {
                 return Err(ControlError::Invalid(format!(
-                    "Worker for run {} is still running. Stop it before restarting this host.",
+                    "Run process for run {} is still running. Stop it before restarting this host.",
                     node.run_id
                 )));
             }

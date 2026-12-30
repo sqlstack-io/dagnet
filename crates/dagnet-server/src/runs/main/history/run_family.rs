@@ -65,7 +65,7 @@ pub async fn run_family<R: FamilyMember>(
     ))
 }
 
-/// Which of `run_ids` a worker has claimed.
+/// Which of `run_ids` a run process has claimed.
 async fn claimed_runs(
     transaction: ControlTransaction,
     run_ids: &[Uuid],

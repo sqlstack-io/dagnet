@@ -1,4 +1,4 @@
-//! One rule turns a run's node facts into its outcome, for the worker that reports it and the server that accepts it.
+//! One rule turns a run's node facts into its outcome, for the run process that reports it and the server that accepts it.
 
 use std::collections::{BTreeMap, BTreeSet};
 

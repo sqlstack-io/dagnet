@@ -185,11 +185,11 @@ allow_http_login=true
 sharing="mps"
 [targets.local]
 artifact_store="{(root / "objects").as_uri()}"
-[[launchers.local]]
+[[sandbox_workers.local]]
 location="orders"
 target="local"
 server_url="{origin}"
-max_workers=2
+slots=2
 project_dir="{project}"
 executable="{dgn}"
 [trusted_proxy]

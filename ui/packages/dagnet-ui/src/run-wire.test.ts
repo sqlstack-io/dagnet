@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { RUN_WINDOW, queueEntriesOf, runRowPageOver, toRun, type RunListingWire, type RunWire } from './run-wire';
+import { schedulerEventType, schedulerFact } from './runs';
+
+it('reads and filters process loss under the stored scheduler event key', () => {
+	expect(schedulerFact('run_worker_lost')).toBe('run_process_lost');
+	expect(schedulerEventType('run_process_lost')).toBe('run_worker_lost');
+	expect(schedulerFact('run_queued')).toBe('queued');
+	expect(schedulerEventType('queued')).toBe('run_queued');
+	expect(schedulerFact('run_finished')).toBeUndefined();
+	expect(schedulerEventType('run_finished')).toBe('run_finished');
+});
 
 const run = (id: number, status: RunWire['status'], parent: string | null = null): RunWire => ({
 	run_id: `run-${id}`,

@@ -101,8 +101,8 @@ describe('the Rerun rows of a group run under way', () => {
 });
 
 describe('the jobs a person retries on their own, from the row or the panel', () => {
-	it("offers a failed job whose latest attempt ran none of its nodes, as when its worker couldn't start", () => {
-		const START = { phase: 'worker_start', code: 'PythonNodeDiscoveryError', message: null } as Run['failure'];
+	it("offers a failed job whose latest attempt ran none of its nodes, as when its run process couldn't start", () => {
+		const START = { phase: 'run_process_start', code: 'PythonNodeDiscoveryError', message: null } as Run['failure'];
 		const children = [
 			// load's retry couldn't start; its first attempt, which failed a node, doesn't count.
 			job('l1', 'load', 'failed'),

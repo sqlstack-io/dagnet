@@ -4,7 +4,7 @@
 
 import type { LogLine } from './log';
 
-/** Whether a row counts as an error: a failed line of a node, or the run losing its worker; not the run's own summary line. */
+/** Whether a row counts as an error: a failed line of a node, or the run losing its run process; not the run's own summary line. */
 export function isError(e: Pick<LogLine, 'level' | 'category' | 'loss'>): boolean {
 	return e.level === 'error' && (e.category !== 'run' || !!e.loss);
 }

@@ -1,4 +1,4 @@
-//! Windows: each claim's worker runs in a private named job owned by, and open only to, this account.
+//! Windows: each claim's run process runs in a private named job owned by, and open only to, this account.
 
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 
@@ -166,7 +166,7 @@ pub(crate) fn create_job(claim: &Claim<'_>) -> std::io::Result<OwnedHandle> {
     if error == ERROR_ALREADY_EXISTS {
         return Err(std::io::Error::new(
             std::io::ErrorKind::AlreadyExists,
-            "a worker job with this claim's name already exists",
+            "a run process job with this claim's name already exists",
         ));
     }
     Ok(job)
@@ -438,7 +438,7 @@ fn resume(process_id: u32) -> std::io::Result<()> {
         more = unsafe { Thread32Next(snapshot.as_raw_handle(), &raw mut entry) } != 0;
     }
     if resumed == 0 {
-        return Err(std::io::Error::other("worker has no thread to resume"));
+        return Err(std::io::Error::other("run process has no thread to resume"));
     }
     Ok(())
 }

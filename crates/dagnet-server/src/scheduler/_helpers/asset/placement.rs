@@ -1,7 +1,7 @@
 //! A child may name a selected node, but only its pinned definition sets the amounts.
 use crate::runs::models::RunOutcome;
 use crate::scheduler::constants::{CPU, GPU};
-use crate::scheduler::models::{AssetRunHost, AssetWorker, LeaseUpdate};
+use crate::scheduler::models::{AssetRunHost, AssetRunProcess, LeaseUpdate};
 use dagnet_control::inventory::models::{Admission, NodeAttempt};
 use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::{
@@ -26,7 +26,7 @@ pub(super) fn replies(mut pipe: tokio::process::ChildStdin) -> mpsc::UnboundedSe
     send
 }
 
-impl AssetWorker {
+impl AssetRunProcess {
     pub(super) async fn clean_device(&mut self, key: &str) {
         if let Some(binding) = self.cleanup.remove(key)
             && !matches!(
@@ -81,7 +81,7 @@ impl AssetWorker {
             match update.apply((tx, leader), &node, id).await {
                 Ok(tx) => commit(tx).await?,
                 Err(ControlError::Invalid(_)) if end.is_none() => {
-                    self.told.broken = Some("Worker lost its node lease");
+                    self.told.broken = Some("Run process lost its node lease");
                     break;
                 }
                 Err(ControlError::Invalid(_)) => {
@@ -124,7 +124,7 @@ impl AssetWorker {
             let (tx, decision) = match scheduler.admit_node((tx, leader), &node).await {
                 Ok(result) => result,
                 Err(ControlError::Invalid(_)) => {
-                    self.told.broken = Some("Invalid worker placement request");
+                    self.told.broken = Some("Invalid run process placement request");
                     self.replies = None;
                     return Ok(());
                 }

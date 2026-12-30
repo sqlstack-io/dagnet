@@ -1,4 +1,4 @@
-//! Workers hold their claim's ownership from before their first instruction until they exit.
+//! Run processes hold their claim's ownership from before their first instruction until they exit.
 
 mod _helpers;
 pub mod constants;

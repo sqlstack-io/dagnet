@@ -1,4 +1,4 @@
-"""Keep scheduler and worker liveness independent of the control writer."""
+"""Keep scheduler and run process liveness independent of the control writer."""
 
 from __future__ import annotations
 

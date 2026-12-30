@@ -1,4 +1,4 @@
-//! A single advertisement for all local launchers on one execution host.
+//! A single advertisement for all local sandbox workers on one execution host.
 
 use dagnet_commands::server_config::models::Hardware;
 use dagnet_control::inventory::constants::SESSION_TTL;
@@ -60,7 +60,7 @@ pub(super) async fn start_local(
     config: (
         Hardware,
         Option<Uuid>,
-        &[dagnet_server::launchers::models::LocalLauncher],
+        &[dagnet_server::sandbox_workers::models::LocalSandboxWorker],
     ),
     (roles, stopped): (
         &mut tokio::task::JoinSet<Result<(), ControlError>>,
@@ -77,10 +77,10 @@ pub(super) async fn start_local(
 
 pub(crate) async fn register(
     (store, state): (&ControlStore, &mut SchedulerState),
-    (settings, id, launchers): (
+    (settings, id, sandbox_workers): (
         Hardware,
         Option<Uuid>,
-        &[dagnet_server::launchers::models::LocalLauncher],
+        &[dagnet_server::sandbox_workers::models::LocalSandboxWorker],
     ),
     mut stopped: watch::Receiver<bool>,
 ) -> Result<
@@ -92,8 +92,8 @@ pub(crate) async fn register(
 > {
     for path in &settings.paths {
         let directory = path.canonicalize()?;
-        for launcher in launchers {
-            if directory.starts_with(launcher.project_dir.canonicalize()?) {
+        for sandbox_worker in sandbox_workers {
+            if directory.starts_with(sandbox_worker.project_dir.canonicalize()?) {
                 return Err(ControlError::Invalid(format!(
                     "Hardware folder {} must be outside the project",
                     path.display()
@@ -129,7 +129,7 @@ pub(crate) async fn register(
     state.binder = Some(std::sync::Arc::new(LocalDevices(Python::attach(|py| {
         probes.clone_ref(py)
     }))));
-    state.recover_capacity(store, host, launchers).await?;
+    state.recover_capacity(store, host, sandbox_workers).await?;
     let mut deadline = Instant::now() + SESSION_TTL;
     let session = advertise(store, (host, None), &units).await?;
     let control = store.clone();

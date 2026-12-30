@@ -1,4 +1,4 @@
-// How long a run's worker spent preparing before its first node started.
+// How long a run process spent preparing before its first node started.
 
 import type { RunEventPhase, RunNode } from '../runs';
 
@@ -20,15 +20,15 @@ export type PreparingStep = { start: number; end: number; label: string };
  */
 export type PreparingPart = { start: number; end: number; name: string; done: string; label: string };
 
-/** The worker's preparation, in epoch ms: from its launch to the first node's start, or to now while it prepares; its steps in order. */
+/** The run process's preparation, in epoch ms: from its launch to the first node's start, or to now while it prepares; its steps in order. */
 export type PreparingSpan = { start: number; end: number; live: boolean; steps: string[]; timed: PreparingStep[]; parts: PreparingPart[]; under: string | null };
 
-/** A step the worker reported starting and not yet finished: since when, and its name as under way, such as `compiling`. */
+/** A step the run process reported starting and not yet finished: since when, and its name as under way, such as `compiling`. */
 export type StepUnderWay = { start: number; name: string };
 
 /**
  * What a run's preparation is made of, worked out once each time its events or nodes change. `under` is the
- * step started last that hasn't finished; workers that report only finished steps leave it null.
+ * step started last that hasn't finished; run processes that report only finished steps leave it null.
  */
 export type Preparation = { start: number; firstStart: number | null; ended: boolean; last: number; steps: string[]; timed: PreparingStep[]; parts: PreparingPart[]; under: StepUnderWay | null };
 
@@ -37,13 +37,13 @@ export function preparing(host: PreparingHost) {
 	/** A step's names; a step the app doesn't name is named after its phase. */
 	const stepNames = (phase: string): StepNames => host.stepNames[phase] ?? [phase.replace(/_/g, ' '), phase.replace(/_/g, ' '), phase.replace(/_/g, ' ')];
 
-	/** One run's preparation, or null before its worker launched or when it has no events of its own. */
+	/** One run's preparation, or null before its run process launched or when it has no events of its own. */
 	function preparation(events: readonly PreparingEvent[], runId: string, nodes: readonly RunNode[]): Preparation | null {
 		return preparations(events, nodes, new Set([runId])).get(runId) ?? null;
 	}
 
 	/**
-	 * The preparation of each of `runIds` whose worker launched, by run ID: a group run's jobs each have their own. One
+	 * The preparation of each of `runIds` whose run process launched, by run ID: a group run's jobs each have their own. One
 	 * pass over the events and one over the nodes, in loops, so a group run's update costs no call per event or node.
 	 */
 	function preparations(events: readonly PreparingEvent[], nodes: readonly RunNode[], runIds: ReadonlySet<string>): Map<string, Preparation> {
@@ -69,7 +69,7 @@ export function preparing(host: PreparingHost) {
 		return out;
 	}
 
-	/** A run's preparation from its own events, or null before its worker launched. */
+	/** A run's preparation from its own events, or null before its run process launched. */
 	function prepared(own: readonly PreparingEvent[], firstStart: number | null): Preparation | null {
 		let launched: PreparingEvent | undefined;
 		for (const e of own) if (e.type === 'launched') (launched ??= e);
@@ -98,10 +98,10 @@ export function preparing(host: PreparingHost) {
 			const end = Date.parse(e.occurredAt);
 			const ms = e.phase!.durationMs;
 			const from = Math.max(start, end - ms!);
-			// The worker's clock stamps the step and the server's the launch; a step skew leaves empty is dropped.
+			// The run process's clock stamps the step and the server's the launch; a step skew leaves empty is dropped.
 			return ms && from < end ? [{ start: from, end, label: steps[i] }] : [];
 		});
-		// Every step, each within the launch so a skewed clock can't draw it before the worker started.
+		// Every step, each within the launch so a skewed clock can't draw it before the run process started.
 		const parts = phases.map((e, i) => {
 			const end = Math.max(start, Date.parse(e.occurredAt));
 			const [name, done] = stepNames(e.phase!.phase);

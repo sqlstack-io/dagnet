@@ -1,4 +1,4 @@
-//! A relaunched worker's credential is the run's only live one, so a worker of an earlier launch can't report for it.
+//! A relaunched run process's credential is the run's only live one, so a run process of an earlier launch can't report for it.
 
 use chrono::{DateTime, Utc};
 use uuid::Uuid;

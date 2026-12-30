@@ -14,8 +14,8 @@ from dagnet.artifacts.main.open_artifact_store import open_artifact_store
 from dagnet.artifacts.models import ArtifactVersion, Manifest
 from dagnet.cli._helpers.discover_plan import discover_plan
 from dagnet.cli._helpers.discovery import project_imports
-from dagnet.cli._helpers.run_outcomes import worker_report
-from dagnet.cli.classes.worker_output import WorkerOutput
+from dagnet.cli._helpers.run_outcomes import run_process_report
+from dagnet.cli.classes.run_process_output import RunProcessOutput
 from dagnet.cli.main._project import configure_project
 from dagnet.cli.models import NodeRequest
 from dagnet.engine.classes.node_output import NodeOutput
@@ -73,8 +73,8 @@ def _execute_child(data: bytes) -> None:
         )
     )
     with (
-        worker_report() as report,
-        WorkerOutput.scope(True),
+        run_process_report() as report,
+        RunProcessOutput.scope(True),
         NodeOutput.scope(key),
         project_imports(args.project.parent),
     ):

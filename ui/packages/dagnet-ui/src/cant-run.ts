@@ -106,7 +106,7 @@ export function cantRunRows(entries: PlanCantRun[], upstreamOf: (key: string) =>
 }
 
 /**
- * A run node's missing-secret message, as a worker writes it and the server lists it: `provider X: A, B not set (missing from
+ * A run node's missing-secret message, as a run process writes it and the server lists it: `provider X: A, B not set (missing from
  * the location's environment and from .env)`. Error redaction can take a variable of a provider named like a secret
  * (`orders_api_key: [REDACTED]`), so the variables come from the run's status reason where it has them.
  */

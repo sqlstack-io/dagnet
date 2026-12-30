@@ -162,6 +162,16 @@ def main(group_case=None, *, postgres=None) -> None:
             "location_id"
         ]
         config = root / "server.toml"
+        for settings, unknown in (
+            ("[[launchers.local]]", "unknown field `launchers`"),
+            ("[[launchers.docker]]", "unknown field `launchers`"),
+            ("[[sandbox_workers.local]]\nmax_workers = 2", "unknown field `max_workers`"),
+            ("[[sandbox_workers.docker]]\nmax_workers = 3", "unknown field `max_workers`"),
+            ("[server]\nmax_workers = 2", "unknown field `max_workers`"),
+        ):
+            config.write_text(settings)
+            rejected = run("server", "--config", str(config))
+            assert rejected.returncode != 0 and unknown in rejected.stderr, rejected.stderr
         config.write_text(f'''[server]
 host = "127.0.0.1"
 port = {port}
@@ -170,11 +180,11 @@ stale_claim_timeout = "45m"
 [targets.local]
 artifact_store = "{(root / "objects").as_uri()}"
 allow_named_snapshots = true
-[[launchers.local]]
+[[sandbox_workers.local]]
 location = "orders"
 target = "local"
 server_url = "{origin}"
-max_workers = {2 if rebuild or group_case == "placement" else 1}
+slots = {2 if rebuild or group_case == "placement" else 1}
 project_dir = {json.dumps(str(project))}
 executable = {json.dumps(str(executable))}
 [trusted_proxy]
@@ -186,7 +196,7 @@ scheduler_event_days = 30
 ''')
         if group_case and group_case not in {"between", "retry", "inventory", "placement"}:
             launched = config.read_text()
-            config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
+            config.write_text(launched.split("[[sandbox_workers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
         if group_case == "inventory":
             hardware = root / "hardware"
             hardware.mkdir(mode=0o700)
@@ -1545,7 +1555,7 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         assert environments and all((path / ".used").is_file() for path in environments), environments
         print("PASS named snapshot launch")
         launched = config.read_text()
-        config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
+        config.write_text(launched.split("[[sandbox_workers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
         stop(server)
         server, _ = start("server", "--config", str(config))
         wait_for(lambda: serving(origin), server)
@@ -1632,7 +1642,7 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         assert built == ["asset:orders"], built
         print("PASS a waiting rerun keeps its source's generation and nodes")
         print("PASS identical waiting runs join")
-        config.write_text(launched.split("[[launchers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
+        config.write_text(launched.split("[[sandbox_workers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
         stop(server)
         server, _ = start("server", "--config", str(config))
         wait_for(lambda: serving(origin), server)

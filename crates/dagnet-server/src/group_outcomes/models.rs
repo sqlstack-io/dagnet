@@ -128,7 +128,7 @@ pub struct RunRootCauses {
     pub upstream_skipped_node_count: i64,
 }
 
-/// A node of an upstream member's latest ended attempt, as the member's worker reported it.
+/// A node of an upstream member's latest ended attempt, as the member's run process reported it.
 #[derive(Debug)]
 pub(crate) struct EndedNode {
     pub(crate) key: String,

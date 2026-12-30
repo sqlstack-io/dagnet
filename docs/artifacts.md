@@ -1,6 +1,6 @@
-# Share outputs between workers
+# Share outputs between run processes
 
-Set `artifact_store` for each target in `dagnet_project.toml`. Workers on the same target need access to the same directory or bucket. Give separate targets different locations.
+Set `artifact_store` for each target in `dagnet_project.toml`. Run processes on the same target need access to the same directory or bucket. Give separate targets different locations.
 
 ```toml
 default_target = "dev"
@@ -9,7 +9,7 @@ default_target = "dev"
 artifact_store = "file://.dagnet/artifacts/"
 ```
 
-Relative paths start at the project file's directory. For workers on different machines, use a shared directory or an `s3://` URI. Configure S3 credentials on the workers and set a bucket lifecycle rule to abort incomplete multipart uploads after one day. Do not expire completed objects with that rule.
+Relative paths start at the project file's directory. For run processes on different machines, use a shared directory or an `s3://` URI. Configure S3 credentials on the run processes and set a bucket lifecycle rule to abort incomplete multipart uploads after one day. Do not expire completed objects with that rule.
 
 ## Return a directory from an asset
 
@@ -32,7 +32,7 @@ def summary(ctx):
         return {"count": int(stream.read())}
 ```
 
-Use `directory.download()` for the full directory or `directory.uri` for a reader with access to the store. For a single file, import `ArtifactFile` from `dagnet.artifacts` and return `ArtifactFile.from_path()` with the file path. Return JSON values directly. Install the corresponding libraries on both workers to share Polars, pandas or PyArrow tables as Parquet. For pandas, also install PyArrow.
+Use `directory.download()` for the full directory or `directory.uri` for a reader with access to the store. For a single file, import `ArtifactFile` from `dagnet.artifacts` and return `ArtifactFile.from_path()` with the file path. Return JSON values directly. Install the corresponding libraries on both run processes to share Polars, pandas or PyArrow tables as Parquet. For pandas, also install PyArrow.
 
 ## Reuse an asset result
 

@@ -302,10 +302,10 @@ impl DueKind {
     }
 }
 
-/// Failures the scheduler has retried in a row: worker launcher requests, fences of one step, and cycles stopped at the control database's statement limit since the last that completed, with since when and how long such a streak may last before health says the scheduler is failing.
+/// Failures the scheduler has retried in a row: sandbox worker requests, fences of one step, and cycles stopped at the control database's statement limit since the last that completed, with since when and how long such a streak may last before health says the scheduler is failing.
 #[derive(Clone, Debug)]
 pub struct SchedulerRetries {
-    pub launcher_failures: u32,
+    pub sandbox_worker_failures: u32,
     /// The step the latest cycles were fenced in, when a lease check named it.
     pub fenced_step: Option<dagnet_store::store::models::LeaseStep>,
     /// How many cycles in a row ended fenced in `fenced_step`.
@@ -320,7 +320,7 @@ pub struct SchedulerRetries {
 impl Default for SchedulerRetries {
     fn default() -> Self {
         Self {
-            launcher_failures: 0,
+            sandbox_worker_failures: 0,
             fenced_step: None,
             fences: 0,
             rejoining: false,
@@ -387,7 +387,7 @@ pub struct DueTrigger<Definition, Job, Kind> {
 pub struct AssetScheduler;
 
 #[derive(Debug)]
-pub struct AssetWorker {
+pub struct AssetRunProcess {
     pub(crate) claim: AssetClaim,
     pub(crate) ownership: Option<dagnet_process::ownership::models::RecoveredOwnership>,
     pub(crate) placement: Option<(Uuid, SchedulerState)>,
@@ -402,16 +402,16 @@ pub struct AssetWorker {
     pub(crate) output: Option<crate::run_output::models::OutputStore>,
     pub(crate) capture: Option<tokio::task::JoinHandle<Option<String>>>,
     pub(crate) output_warning: Option<String>,
-    pub(crate) child: Option<crate::launchers::models::WorkerChild>,
+    pub(crate) child: Option<crate::sandbox_workers::models::RunProcessChild>,
     pub(crate) stopping: Option<(std::time::Instant, &'static str)>,
-    pub(crate) exit: Option<dagnet_cli::workers::models::WorkerExit>,
+    pub(crate) exit: Option<dagnet_cli::run_processes::models::RunProcessExit>,
     pub(crate) forced: bool,
     pub(crate) killed: bool,
-    /// What the worker's report has told so far, read while the worker runs.
+    /// What the run process's report has told so far, read while the run process runs.
     pub(crate) told: ReportProgress,
 }
 
-/// How far the server has read a worker's report, and the node starts and finishes it projected from it.
+/// How far the server has read a run process's report, and the node starts and finishes it projected from it.
 #[derive(Debug, Default)]
 pub struct ReportProgress {
     /// The bytes read, up to the end of the last whole line.
@@ -421,7 +421,7 @@ pub struct ReportProgress {
     pub(crate) broken: Option<&'static str>,
 }
 
-/// The nodes a worker's report started and finished, and its preparation steps started and done.
+/// The nodes a run process's report started and finished, and its preparation steps started and done.
 #[derive(Clone, Debug, Default)]
 pub struct ToldSoFar {
     pub(crate) requested: std::collections::BTreeSet<String>,
@@ -674,16 +674,16 @@ pub enum AssetChange {
         #[serde(default)]
         reason_code: Option<crate::runs::models::RunReasonCode>,
     },
-    /// The worker started a preparation step before its first node, such as fetching the snapshot.
+    /// The run process started a preparation step before its first node, such as fetching the snapshot.
     StepStarted {
         step: String,
     },
-    /// The worker finished a preparation step, which took `duration_ms`.
+    /// The run process finished a preparation step, which took `duration_ms`.
     StepFinished {
         step: String,
         duration_ms: u64,
     },
-    /// The worker started building the node; its finish follows.
+    /// The run process started building the node; its finish follows.
     NodeStarted {
         node_key: String,
     },
@@ -787,7 +787,7 @@ pub struct AssetRunRecord {
     #[serde(default)]
     pub last_heartbeat_at: Option<DateTime<Utc>>,
     #[serde(default)]
-    pub worker_stop: Option<crate::runs::models::WorkerStop>,
+    pub run_process_stop: Option<crate::runs::models::RunProcessStop>,
     pub node_counts_json: std::collections::BTreeMap<String, i64>,
     pub last_event_storage_id: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]

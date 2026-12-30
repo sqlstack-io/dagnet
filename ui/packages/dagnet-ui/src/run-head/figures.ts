@@ -21,10 +21,10 @@ export const JOB_LOUD = ['failed', 'blocked', 'running', 'ready', 'waiting until
 
 /**
  * A group run's jobs by outcome, one count each. `outcomes` is each job's outcome, `readyRetries` the ready jobs that
- * retry a failed attempt, `workers` the jobs holding a worker now while the run goes, and `filter` the outcome the
+ * retry a failed attempt, `runProcesses` the jobs holding a run process now while the run goes, and `filter` the outcome the
  * tree is narrowed to.
  */
-export function jobFigures(outcomes: ReadonlyMap<string, string>, readyRetries: number, workers: number | null, filter: string | null, setFilter: (outcome: string | null) => void): Fig[] {
+export function jobFigures(outcomes: ReadonlyMap<string, string>, readyRetries: number, runProcesses: number | null, filter: string | null, setFilter: (outcome: string | null) => void): Fig[] {
 	const counts = new Map<string, number>();
 	for (const o of outcomes.values()) counts.set(o, (counts.get(o) ?? 0) + 1);
 	return JOB_OUTCOMES.map((o): Fig => {
@@ -38,7 +38,7 @@ export function jobFigures(outcomes: ReadonlyMap<string, string>, readyRetries: 
 			note: o.text === 'ready' && readyRetries ? `${readyRetries} retry` : undefined,
 			on,
 			toggle: () => setFilter(on ? null : o.text),
-			title: `${on ? 'Show every job in the tree' : (JOB_TITLES[o.text] ?? `Show only the ${o.text} jobs in the tree`)}${o.text === 'running' && workers !== null ? `\nWorkers in use now: ${workers}` : ''}`
+			title: `${on ? 'Show every job in the tree' : (JOB_TITLES[o.text] ?? `Show only the ${o.text} jobs in the tree`)}${o.text === 'running' && runProcesses !== null ? `\nRun processes in use now: ${runProcesses}` : ''}`
 		};
 	});
 }

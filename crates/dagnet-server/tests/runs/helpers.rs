@@ -14,7 +14,8 @@ use dagnet_server::runs::models::{
 };
 use dagnet_server::runs::types::{
     AdmissionRequest, ChangeRequestFields, FamilyMember, NodeFailure, NodeReport, NodeScope,
-    RunChangeKind, RunHost, RunReadHost, RunRecordFields, RunRequestFields, StopEvent, WorkerClaim,
+    RunChangeKind, RunHost, RunProcessClaim, RunReadHost, RunRecordFields, RunRequestFields,
+    StopEvent,
 };
 use dagnet_server::scheduler::models::{AssetRunHost, AssetRunRecord};
 use dagnet_store::store::errors::ControlError;
@@ -191,18 +192,18 @@ impl RunChangeKind for FakeChange {
             Self::StatementsConfirmedStopped { node_keys, .. } => {
                 ChangeView::StatementsConfirmedStopped { node_keys }
             }
-            Self::WorkerLost { worker_id, .. } => ChangeView::WorkerLost {
-                worker_id: *worker_id,
+            Self::RunProcessLost { run_process_id, .. } => ChangeView::RunProcessLost {
+                run_process_id: *run_process_id,
             },
             Self::WarehouseUser { user } => ChangeView::WarehouseUser { user },
             Self::UntaggedStatements { count } => ChangeView::UntaggedStatements { count: *count },
             Self::WarehouseDeadline { at } => ChangeView::WarehouseDeadline { at: *at },
             Self::ClaimsReleased { node_keys } => ChangeView::ClaimsReleased { node_keys },
-            Self::WorkerSignalled {
+            Self::RunProcessSignalled {
                 signal,
                 at,
                 grace_seconds,
-            } => ChangeView::WorkerSignalled {
+            } => ChangeView::RunProcessSignalled {
                 signal: *signal,
                 at: *at,
                 grace_seconds: *grace_seconds,
@@ -235,14 +236,16 @@ impl RunChangeKind for FakeChange {
             Self::ForceCancelRequested { .. } => "run_force_cancel_requested",
             Self::AuditFailuresIgnored { .. } => "run_audit_failures_ignored",
             Self::StatementsConfirmedStopped { .. } => "run_statements_confirmed_stopped",
-            Self::WorkerLost { .. } => "run_worker_lost",
+            Self::RunProcessLost { .. } => "run_worker_lost",
             Self::WarehouseUser { .. } => "run_warehouse_user",
             Self::UntaggedStatements { .. } => {
                 dagnet_server::runs::constants::UNTAGGED_STATEMENTS_EVENT
             }
             Self::WarehouseDeadline { .. } => "run_warehouse_deadline",
             Self::ClaimsReleased { .. } => "run_claims_released",
-            Self::WorkerSignalled { .. } => dagnet_server::runs::constants::WORKER_SIGNALLED_EVENT,
+            Self::RunProcessSignalled { .. } => {
+                dagnet_server::runs::constants::RUN_PROCESS_SIGNALLED_EVENT
+            }
             Self::Finished { .. } => "run_terminated",
         }
     }
@@ -396,7 +399,7 @@ impl ChangeRequestFields for FakeChangeRequest {
     }
 }
 
-impl WorkerClaim for FakeClaim {
+impl RunProcessClaim for FakeClaim {
     type Request = FakeRequest;
     fn claimed(claim_id: Uuid, request: FakeRequest, _: Option<String>) -> Self {
         Self { claim_id, request }
@@ -453,8 +456,8 @@ impl RunRecordFields for FakeRecord {
     fn set_waiting_for(&mut self, waits: Vec<dagnet_server::runs::models::NodeWait>) {
         self.waiting_for = waits;
     }
-    fn set_worker_stop(&mut self, stop: Option<dagnet_server::runs::models::WorkerStop>) {
-        self.worker_stop = stop;
+    fn set_run_process_stop(&mut self, stop: Option<dagnet_server::runs::models::RunProcessStop>) {
+        self.run_process_stop = stop;
     }
     fn set_not_waited_for(
         &mut self,

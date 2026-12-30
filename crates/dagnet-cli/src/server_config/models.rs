@@ -10,7 +10,7 @@ pub struct ServerSection {
     pub host: Option<IpAddr>,
     pub port: Option<u16>,
     pub database_env: Option<String>,
-    /// Connections the PostgreSQL control database pool may open; by default 10 plus 2 per launcher worker.
+    /// Connections the PostgreSQL control database pool may open; by default 10 plus 2 per run process.
     pub database_connections: Option<NonZeroU32>,
     pub password_origin: Option<String>,
     #[serde(default)]
@@ -23,7 +23,7 @@ pub struct ServerSection {
     pub placement_timeout: Option<String>,
     /// How long a lost run blocks the nodes it may still write, such as `30m`.
     pub stale_claim_timeout: Option<String>,
-    /// The longest a stopping worker's Python steps get to run their cancel callbacks, whatever grace they report, such as `10m`.
+    /// The longest a stopping run process's Python steps get to run their cancel callbacks, whatever grace they report, such as `10m`.
     pub max_cancel_grace: Option<String>,
     /// Milliseconds an API request takes before the server logs where its time went.
     pub slow_request_ms: Option<u32>,
@@ -74,7 +74,7 @@ pub struct RetentionSection {
     pub run_output_days: Option<u16>,
     /// Days a location's copy of an older snapshot's files stays after its last publish or run.
     pub snapshot_files_days: Option<u16>,
-    /// Hours a worker environment, one per `uv.lock`, stays after a run last started from it.
+    /// Hours a run process environment, one per `uv.lock`, stays after a run last started from it.
     pub unused_environment_hours: Option<u16>,
     /// Days the control database keeps the requests the server recorded in diagnostics.
     pub server_request_days: Option<u16>,

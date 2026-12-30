@@ -41,7 +41,7 @@ pub(crate) fn validate_authority<Q: ChangeRequestFields>(
                 | ChangeView::LostRunBlockCleared { .. }
                 | ChangeView::StatementsConfirmedStopped { .. }
         ),
-        RunAuthority::Worker { run_id, claim_id } => {
+        RunAuthority::RunProcess { run_id, claim_id } => {
             run_id == request.run_id()
                 && request.claim_id() == Some(claim_id)
                 && matches!(
@@ -106,7 +106,7 @@ pub(crate) fn transition<Q: ChangeRequestFields>(request: &Q) -> Transition<'_> 
     match request.change().view() {
         ChangeView::LaunchFailed { .. } => Transition::LaunchFailed,
         ChangeView::StatementsConfirmedStopped { .. } => Transition::Invalid,
-        ChangeView::Launched { .. } | ChangeView::WorkerSignalled { .. } => Transition::Claimed,
+        ChangeView::Launched { .. } | ChangeView::RunProcessSignalled { .. } => Transition::Claimed,
         ChangeView::LaunchRetrying { .. }
         | ChangeView::LaunchInterrupted { .. }
         | ChangeView::Started => Transition::Starting,
@@ -128,7 +128,7 @@ pub(crate) fn transition<Q: ChangeRequestFields>(request: &Q) -> Transition<'_> 
         | ChangeView::Report
         | ChangeView::NodesHeldBack { .. } => Transition::Progress,
 
-        ChangeView::WorkerLost { worker_id } => Transition::WorkerLost(worker_id),
+        ChangeView::RunProcessLost { run_process_id } => Transition::RunProcessLost(run_process_id),
         ChangeView::Unresponsive => Transition::Unresponsive,
         ChangeView::Recovered => Transition::Recovered,
         ChangeView::CancelRequested { reason, .. } => Transition::Cancel {
@@ -140,12 +140,12 @@ pub(crate) fn transition<Q: ChangeRequestFields>(request: &Q) -> Transition<'_> 
             reason,
         },
         ChangeView::Finished { outcome, .. } => Transition::Finish {
-            requires_worker: !matches!(outcome, RunOutcome::Failed | RunOutcome::Cancelled),
+            requires_run_process: !matches!(outcome, RunOutcome::Failed | RunOutcome::Cancelled),
         },
     }
 }
 
-/// A successful finish must be the outcome the run's settled node facts give, by the rule the worker applies.
+/// A successful finish must be the outcome the run's settled node facts give, by the rule the run process applies.
 pub(crate) async fn check_finish<H: RunHost, Q: ChangeRequestFields>(
     transaction: ControlTransaction,
     request: &Q,

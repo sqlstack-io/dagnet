@@ -10,7 +10,7 @@ use crate::runs::_helpers::lifecycle::events::append_run_events;
 use crate::runs::_helpers::lifecycle::nodes::{project_node, project_planned};
 use crate::runs::main::retries::member_unfinished::member_unfinished;
 
-use crate::runs::constants::{EXTERNAL_WORK_ERROR_CODE, WORKER_LOST_ERROR_CODE};
+use crate::runs::constants::{EXTERNAL_WORK_ERROR_CODE, RUN_PROCESS_LOST_ERROR_CODE};
 use crate::runs::main::claims::release_nodes::release_nodes;
 use crate::runs::models::ChangingRun;
 use crate::runs::models::{ChangeView, FinishedNodeView};
@@ -71,7 +71,7 @@ pub(crate) async fn project_run_state<H: RunHost, Q: ChangeRequestFields>(
         | ChangeView::LaunchRetrying
         | ChangeView::LaunchInterrupted
         | ChangeView::ForceCancelRequested { .. }
-        | ChangeView::WorkerSignalled { .. }
+        | ChangeView::RunProcessSignalled { .. }
         | ChangeView::NodeStopping { .. }
         | ChangeView::CheckStarted { .. }
         | ChangeView::CheckFinished { .. }
@@ -124,9 +124,9 @@ pub(crate) async fn project_run_state<H: RunHost, Q: ChangeRequestFields>(
         ChangeView::Unresponsive => Projection::Unresponsive,
         ChangeView::Recovered => Projection::Recovered,
         ChangeView::CancelRequested { .. } => Projection::CancelRequested,
-        ChangeView::WorkerLost { .. } => Projection::WorkerLost {
+        ChangeView::RunProcessLost { .. } => Projection::RunProcessLost {
             external: EXTERNAL_WORK_ERROR_CODE,
-            lost: WORKER_LOST_ERROR_CODE,
+            lost: RUN_PROCESS_LOST_ERROR_CODE,
         },
         ChangeView::Finished {
             outcome,
@@ -148,7 +148,7 @@ pub(crate) async fn project_run_state<H: RunHost, Q: ChangeRequestFields>(
     .await
 }
 
-/// Whether a failed group member, whose command exited 0, left nothing unfinished of its own: none of its checks failed or was left running by a lost worker, and every node it did not build was skipped because another member's node did not succeed. A node skipped without a cause keeps the member failed, even when a retry counts it as finished.
+/// Whether a failed group member, whose command exited 0, left nothing unfinished of its own: none of its checks failed or was left running by a lost run process, and every node it did not build was skipped because another member's node did not succeed. A node skipped without a cause keeps the member failed, even when a retry counts it as finished.
 async fn blocked_member<H: RunHost>(
     transaction: ControlTransaction,
     run_id: Uuid,
