@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.0](https://github.com/sqlstack-io/dagnet/compare/v0.38.1...v0.39.0) (2026-12-30)
+
+
+### Features
+
+* share NVIDIA GPUs through operator-managed MPS ([#172](https://github.com/sqlstack-io/dagnet/issues/172)) ([c4c9559](https://github.com/sqlstack-io/dagnet/commit/c4c95593f5c06b746c9f5f2d6b313829ab4ebcbd))
+
 ## [0.38.1](https://github.com/sqlstack-io/dagnet/compare/v0.38.0...v0.38.1) (2026-12-30)
 
 
