@@ -10,7 +10,7 @@
 	import type { components } from '@sqlstack/dagnet-ui/schema';
 
 	const capacity = createResource(
-		({ locationId, target }) => readAt<components['schemas']['WorkerCapacity'][]>(`/api/locations/${locationId}/targets/${encodeURIComponent(target)}/capacity`),
+		({ locationId, target }) => readAt<components['schemas']['WorkerCapacity'][]>(`/api/locations/${locationId}/targets/${encodeURIComponent(target)}/capacity?include_offline=true`),
 		[], { everyMs: 10_000, scope: () => place.can('job.run') ? place.scope : null }
 	);
 

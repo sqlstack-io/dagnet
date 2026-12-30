@@ -6,3 +6,4 @@ pub mod replace_units;
 pub mod retire_session;
 pub mod unplaceable;
 pub mod withdraw;
+pub mod worker_readings;

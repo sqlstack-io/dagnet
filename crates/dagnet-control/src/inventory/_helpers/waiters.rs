@@ -26,11 +26,14 @@ pub(crate) async fn ordered(
          JOIN {{prefix}}runs r ON r.run_id=w.run_id \
          JOIN {{prefix}}snapshot_nodes n ON n.snapshot_id=r.snapshot_id AND n.node_key=w.node_key \
          JOIN {{prefix}}node_definitions d ON d.node_hash=n.node_hash \
+         JOIN {{prefix}}runs owner ON owner.run_id=$2 \
          LEFT JOIN {{prefix}}sandbox_worker_sessions s ON s.session_id=$1 \
          WHERE r.cancel_requested_at IS NULL AND r.status IN ('launched','running') \
+         AND (r.sandbox_worker_session_id=owner.sandbox_worker_session_id OR \
+              (r.sandbox_worker_session_id IS NULL AND owner.sandbox_worker_session_id IS NULL)) \
          AND (s.location_id IS NULL OR (s.location_id=r.location_id AND s.target=r.target)) \
          ORDER BY r.priority DESC,r.queued_at,r.run_id,w.requested_at,w.node_key"),
-        vec![Parameter::Id(node.session_id)]).await?;
+        vec![Parameter::Id(node.session_id), Parameter::Id(node.run_id)]).await?;
     let rank = waiters
         .iter()
         .position(|w| w.run_id == node.run_id && w.node_key == node.node_key)

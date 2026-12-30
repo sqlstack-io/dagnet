@@ -63,10 +63,25 @@ impl std::fmt::Debug for RemoteProcess {
     }
 }
 
-/// One live resource unit visible to a person allowed to plan on this target.
+#[derive(Debug, Deserialize)]
+pub(crate) struct CapacityQuery {
+    #[serde(default)]
+    pub include_offline: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct CapacityReading {
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+    #[serde(flatten)]
+    pub reading: dagnet_control::inventory::models::Reading,
+}
+
+/// One resource unit visible to a person allowed to plan on this target.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct WorkerCapacity {
     pub host_id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offline: Option<bool>,
     pub unit_id: String,
     pub kind: String,
     pub total_capacity: f64,

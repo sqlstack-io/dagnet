@@ -72,6 +72,16 @@ fn given_a_whole_waiter_when_half_is_free_then_a_later_half_cannot_jump_the_queu
                 assert!(matches!(request("whole",claim_id).await.expect("whole"),Admission::Waiting(_)));
                 set_database_clock(start+TimeDelta::seconds(2));
                 assert!(matches!(request("later",claim_id).await.expect("later"),Admission::Waiting(_)));
+                // A waiter pinned to the first host cannot consume a second host's identically named GPU.
+                let remote = Uuid::now_v7();
+                let session = advertise(store,(remote,None),std::slice::from_ref(&unit)).await.expect("second host");
+                let independent = write(store, |mut tx| async move {
+                    let id = Uuid::now_v7();
+                    (tx,_) = query(tx,"INSERT INTO {prefix}runs(run_id,location_id,target,snapshot_id,kind,origin,root_run_id,requested_by,selection_json,request_json,write_set_digest,status,queued_at,node_counts_json,last_event_storage_id,worker_instance,sandbox_worker_session_id) SELECT $1,location_id,target,snapshot_id,kind,origin,$1,requested_by,selection_json,request_json,write_set_digest,status,queued_at,node_counts_json,0,$1,$3 FROM {prefix}runs WHERE run_id=$2",vec![Parameter::Id(id),Parameter::Id(run_id),Parameter::Id(session)]).await?;
+                    (tx,_) = query(tx,"INSERT INTO {prefix}run_nodes(run_id,node_key,status,writes) VALUES($1,'whole','pending',FALSE)",vec![Parameter::Id(id)]).await?;
+                    admit(tx,&NodeAttempt{run_id:id,claim_id:id,node_key:"whole",attempt:1,session_id:session},None).await
+                }).await.expect("other host admission");
+                assert!(matches!(independent, Admission::Granted(owner, _) if owner == remote));
                 set_database_clock(start+TimeDelta::seconds(11));
                 assert!(matches!(request("whole",claim_id).await.expect("timeout"),Admission::TimedOut));
                 assert!(matches!(request("later",claim_id).await.expect("released wait"),Admission::Granted(..)));

@@ -354,6 +354,15 @@ class BoardBinder(LeaseBinder):
             old_poll = f"{sessions}/{second['session_id']}/poll"
             post(old_poll, second["session_token"], update, 401)
             host = query("SELECT host_id FROM dgn_sandbox_worker_sessions WHERE session_id=?", second["session_id"]).fetchone()[0]
+            capacity = f"{origin}/api/locations/{location}/targets/local/capacity"
+            with urlopen(Request(capacity, headers=headers), timeout=5) as reply:
+                live = json.load(reply)
+            assert len(live) == 2 and all(row["host_id"] == registration["host_id"] and "offline" not in row for row in live), live
+            assert all(row["enforcement"] == "admission" for row in live), live
+            with urlopen(Request(capacity + "?include_offline=true", headers=headers), timeout=5) as reply:
+                units = json.load(reply)
+            assert [row["host_id"] for row in units if row.get("offline")] == [str(host)], units
+            assert [row for row in units if not row.get("offline")] == live
             replacement = post(sessions, key, {**registration, "host_id": str(host)})
             assert replacement["session_id"] != second["session_id"]
             post(old_poll, second["session_token"], update, 401)
