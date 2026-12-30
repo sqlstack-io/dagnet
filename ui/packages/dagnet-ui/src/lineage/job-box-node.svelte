@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { plural } from '@sqlstack/ui-kit/counts';
+	import { BOX_PAD } from '@sqlstack/ui-kit/graph/geometry';
 	import { Handle, Position, type NodeProps } from '@xyflow/svelte';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
@@ -19,7 +20,7 @@
 	type JobBoxData = { jobKey: string; nodeCount: number; drawnElsewhere: number; collapsed: boolean; ontoggle?: (jobKey: string) => void; lastRun?: RunRef | null; discovered?: DiscoveredBox };
 
 	// A job group's member box, or an open lineage folder, whose header closes it.
-	let { data, positionAbsoluteX, width }: NodeProps = $props();
+	let { data, parentId, positionAbsoluteX, width }: NodeProps = $props();
 	const canvas = getContext<CompactTails | undefined>(COMPACT_TAILS);
 	const hiddenWidth = $derived(Math.max(0, positionAbsoluteX + (width ?? 0) - (canvas?.right() ?? Infinity)));
 	const d = $derived(data as JobBoxData);
@@ -34,10 +35,10 @@
 <div class="box" class:collapsed={!folder && d.collapsed} class:discovered={!folder && !!d.discovered && !d.collapsed}>
 	<Handle type="target" position={Position.Left} class="box-handle" />
 	{#if folder}
-		<!-- Zoomed out, the header's target grows upward so it stays at least its height on screen. -->
+		<!-- Grow upward into the gap, never over the enclosing folder's header. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<span class="head-hit" aria-hidden="true" onpointerdown={guard.down} onclick={close}></span>
+		<span class="head-hit" style:max-height={parentId ? `${BOX_PAD}px` : undefined} aria-hidden="true" onpointerdown={guard.down} onclick={close}></span>
 		<!-- raw-button: the header of a box on the lineage canvas: dragging it moves the box, a click closes it -->
 		<!-- A box that can't close, as a loop too large for one card, has no chevron and only drags. -->
 		<button class="head folder-head" style:--hidden-width="{hiddenWidth}px" title={folder.ontoggle ? `Close ${named}; drag to move it` : `${named}; drag to move it`} aria-expanded={folder.ontoggle ? true : undefined} onpointerdown={guard.down} onclick={close}>
@@ -174,7 +175,7 @@
 	}
 	.head-hit {
 		position: absolute;
-		top: calc(30px * (1 - var(--sb-unzoom, 1)));
+		bottom: 100%;
 		right: 0;
 		left: 0;
 		height: calc(30px * (var(--sb-unzoom, 1) - 1));
