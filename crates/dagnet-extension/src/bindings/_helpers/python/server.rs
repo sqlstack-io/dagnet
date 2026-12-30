@@ -200,6 +200,16 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
             .merge(people.layer(Extension(pool_caps)))
             .layer(Extension(Some(output)))
             .layer(Extension(health.clone()))
+            .merge(
+                dagnet_server::api::main::transport::worker_routes::worker_routes(
+                    release,
+                    pyo3::Python::attach(|py| {
+                        let version = py.version_info();
+                        format!("{}.{}", version.major, version.minor)
+                    }),
+                    targets.clone(),
+                ),
+            )
             .merge(publication_routes(&store, release, targets))
             .with_state(store.clone()),
         (None, address),

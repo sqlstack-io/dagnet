@@ -6,3 +6,4 @@ pub(crate) mod release;
 pub(crate) mod trigger_reads;
 pub(crate) mod unauthorized;
 pub(crate) mod work;
+pub(crate) mod workers;

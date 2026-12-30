@@ -1,5 +1,6 @@
 """Check the installed product, outside the repository and without the fixture host."""
 
+import hashlib
 import json
 import os
 import re
@@ -302,6 +303,54 @@ class BoardBinder(LeaseBinder):
             == person
         )
         print("PASS sign-in")
+        if group_case == "remote":
+            sessions = f"{origin}/api/locations/{location}/targets/local/sandbox-workers/sessions"
+            version = distribution("dagnet").version
+            python = f"{sys.version_info.major}.{sys.version_info.minor}"
+
+            def post(url, credential, payload, expected=200, release=version):
+                request = Request(url, data=json.dumps(payload).encode(), headers={
+                    "Authorization": f"Bearer {credential}", "Content-Type": "application/json", "X-Dagnet-Version": release,
+                })
+                try:
+                    with urlopen(request, timeout=5) as reply:
+                        assert reply.status == expected and reply.headers["Cache-Control"] == "no-store"
+                        return json.load(reply)
+                except HTTPError as error:
+                    assert error.code == expected, (error.code, expected)
+                    return error.read().decode()
+
+            def account(name, role):
+                return json.loads(invoke("admin", "create-service-account", name, "--role", role, "--json"))["key"]
+
+            key = account("orders-worker", "admin")
+            device = {"kind": "gpu", "unit_id": "first", "capacity_microunits": 1000000, "memory_bytes": 8589934592,
+                      "live_free_bytes": 4294967296, "divisible": False, "attributes": {}}
+            registration = {"host_id": str(uuid4()), "slots": 2, "enforcement": "watchdog", "devices": [device], "python_version": python}
+            post(sessions, account("orders-operator", "operator"), registration, 403)
+            mismatch = post(sessions, key, registration, 409, "0.0.1")
+            assert version in mismatch and "0.0.1" in mismatch
+            mismatch = post(sessions, key, {**registration, "python_version": "3.9"}, 409)
+            assert python in mismatch and "3.9" in mismatch
+            first = post(sessions, key, registration)
+            second = post(sessions, key, {**registration, "host_id": str(uuid4())})
+            assert first["session_token"] != second["session_token"]
+            poll = f"{sessions}/{first['session_id']}/poll"
+            token = first["session_token"]
+            update = {"devices": [device, {**device, "unit_id": "second"}]}
+            post(poll, key, update, 401)
+            post(poll, second["session_token"], update, 401)
+            post(poll.replace("/local/", "/other/"), token, update, 401)
+            renewed = post(poll, token, update)
+            assert "session_token" not in renewed and renewed["session_id"] == first["session_id"]
+            assert query("SELECT COUNT(*) FROM dgn_sandbox_worker_units WHERE session_id=?", first["session_id"]).fetchone() == (2,)
+            assert query("SELECT COUNT(*) FROM dgn_sandbox_worker_units WHERE session_id=?", second["session_id"]).fetchone() == (1,)
+            assert query("SELECT slot_count,secret_hash FROM dgn_sandbox_worker_sessions WHERE session_id=?", first["session_id"]).fetchone() == (2, hashlib.sha256(token.encode()).hexdigest())
+            invoke("admin", "disable-service-account", "orders-worker", "--json")
+            post(poll, token, {"devices": []}, 401)
+            assert query("SELECT COUNT(*) FROM dgn_sandbox_worker_units WHERE session_id=?", first["session_id"]).fetchone() == (2,)
+            print("PASS plain HTTP worker sessions, release, account and device isolation")
+            return
         if group_case == "inventory":
             capacity = f"{origin}/api/locations/{location}/targets/local/capacity"
             try:
@@ -1761,6 +1810,7 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
 if __name__ == "__main__":
     main()
     main("inventory")
+    main("remote")
     main("placement")
     for case in ("cold", "warm", "asset", "intact", "between", "selection", "retry", "rebuild", "failed_rebuild", "changed_plan", "concurrent_writer", "missing_rebuild", "resources", "retry_resources"):
         main(case)

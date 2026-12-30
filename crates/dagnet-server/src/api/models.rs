@@ -9,6 +9,22 @@ use std::sync::Mutex;
 use std::time::Instant;
 use uuid::Uuid;
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct WorkerRegistration {
+    pub host_id: Uuid,
+    pub slots: std::num::NonZeroU32,
+    pub enforcement: String,
+    pub devices: Vec<dagnet_control::inventory::models::Unit>,
+    pub python_version: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct WorkerPoll {
+    pub devices: Vec<dagnet_control::inventory::models::Unit>,
+}
+
 /// One live resource unit visible to a person allowed to plan on this target.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct WorkerCapacity {

@@ -4,10 +4,11 @@ use chrono::TimeDelta;
 use uuid::Uuid;
 
 use crate::inventory::constants::SESSION_TTL;
+use crate::inventory::main::replace_units::replace_units;
 use crate::inventory::models::Unit;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::{query::query, write::write};
-use dagnet_store::store::models::{ControlStore, ControlTransaction, Parameter};
+use dagnet_store::store::models::{ControlStore, Parameter};
 
 /// Pass no session on startup, then the returned session on each heartbeat.
 pub async fn advertise(
@@ -36,7 +37,7 @@ pub async fn advertise(
             let guaranteed = if cfg!(windows) { "hard" } else { "watchdog" };
             parameters.push(Parameter::Text(guaranteed.into()));
         }
-        let (mut tx, rows) = query(tx, sql, parameters).await?;
+        let (tx, rows) = query(tx, sql, parameters).await?;
         if rows.is_empty() {
             return Err(ControlError::Invalid(if session.is_some() {
                 format!("sandbox worker session for host {host} expired or was replaced")
@@ -44,15 +45,6 @@ pub async fn advertise(
                 format!("sandbox worker host {host} already has a live session")
             }));
         }
-        if session.is_some() {
-            (tx, _) = query(tx,"DELETE FROM {prefix}sandbox_worker_units WHERE session_id=$1",vec![Parameter::Id(id)]).await?;
-        }
-        let source = tx.json_rows("$2", &[("unit_id","text"),("kind","text"),("capacity_microunits","bigint"),("divisible","boolean"),("memory_bytes","bigint"),("live_free_bytes","bigint"),("attributes","jsonb")]);
-        let sql = format!("INSERT INTO {{prefix}}sandbox_worker_units (session_id,unit_id,kind,capacity_microunits,divisible,memory_bytes,live_free_bytes,attributes) \
-            SELECT $1,unit_id,kind,capacity_microunits,divisible,memory_bytes,live_free_bytes,attributes FROM {source}");
-        for chunk in ControlTransaction::json_chunks(units.iter().map(|unit| serde_json::json!(unit)).collect()) {
-            (tx, _) = query(tx, &sql, vec![Parameter::Id(id), Parameter::Json(chunk.into())]).await?;
-        }
-        Ok((tx, id))
+        Ok((replace_units(tx, id, units).await?, id))
     }).await
 }
