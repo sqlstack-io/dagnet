@@ -3,15 +3,18 @@
 use dagnet_core::text::main::glob_match::glob_match;
 use dagnet_planner::plan::main::asset_order::asset_order as order;
 use dagnet_planner::plan::models::JobNodes;
+use dagnet_project::orchestration_files::main::resolve_retry::resolve_retry;
 use dagnet_selector_syntax::selector::constants::{JOB_GROUP_KIND, JOB_KIND, NAME_KIND};
 use dagnet_selector_syntax::selector::main::selection_tokens::selection_tokens;
 use dagnet_selector_syntax::selector::models::ParsedSelector;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::{PyResult, pyfunction};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 type Groups = HashMap<String, Vec<String>>;
 type Jobs = HashMap<String, (String, String)>;
+type Retries = BTreeMap<String, (u8, u32)>;
+type SelectionInputs = (HashSet<String>, (Jobs, Groups, Retries), HashSet<String>);
 
 /// Resolve the jobs whose settings apply before importing any project code.
 #[pyfunction]
@@ -72,10 +75,10 @@ pub(crate) fn named_jobs(
 pub(crate) fn asset_order(
     parents: Vec<(String, Vec<String>)>,
     tags: HashMap<String, Vec<String>>,
-    inputs: (HashSet<String>, Jobs, Groups),
+    inputs: SelectionInputs,
     selectors: (&str, &str, bool),
-) -> PyResult<Vec<String>> {
-    let (checks, jobs, groups) = inputs;
+) -> PyResult<(Vec<String>, Retries)> {
+    let (checks, (jobs, groups, defaults), explicit) = inputs;
     let mut nodes = JobNodes::default();
     for (name, (select, exclude)) in jobs {
         let selected = order(
@@ -96,5 +99,26 @@ pub(crate) fn asset_order(
             .collect();
         nodes.job_groups.insert(group, selected);
     }
-    order(parents, tags, (checks, &nodes), selectors).map_err(PyValueError::new_err)
+    let selected =
+        order(parents, tags, (checks, &nodes), selectors).map_err(PyValueError::new_err)?;
+    let mut retries = Retries::new();
+    for key in &selected {
+        let jobs = defaults
+            .iter()
+            .filter(|(name, _)| nodes.jobs.get(*name).is_some_and(|keys| keys.contains(key)))
+            .map(|(name, value)| (name.as_str(), Some(*value)));
+        match resolve_retry(explicit.contains(key).then_some(None), jobs, true) {
+            Ok(Some((_, Some(value)))) => {
+                retries.insert(key.clone(), value);
+            }
+            Ok(_) => {}
+            Err(conflicts) => {
+                let ((first, _), (second, _)) = conflicts[0];
+                return Err(PyValueError::new_err(format!(
+                    "{key}: jobs {first} and {second} set different retries; use --no-job-settings"
+                )));
+            }
+        }
+    }
+    Ok((selected, retries))
 }

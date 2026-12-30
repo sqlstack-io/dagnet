@@ -23,7 +23,7 @@ def discover_plan(
             node_functions(args.project.parent),
             select=" ".join(args.select if claimed is None else claimed),
             exclude="" if claimed is not None else " ".join(args.exclude),
-            job_nodes=args.job_nodes if claimed is None else None,
+            job_nodes=(*args.job_nodes, args.job_retries),
             only=None if claimed is None else {key.split(":", 1)[1] for key in claimed},
             no_audits=args.no_audits,
             target=args.target,

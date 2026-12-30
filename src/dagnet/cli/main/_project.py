@@ -20,6 +20,7 @@ def configure_project(args: SimpleNamespace) -> SimpleNamespace:
         args.exclude = []
     args.job_config = {}
     args.job_nodes = ({}, {})
+    args.job_retries = {}
     if not janitor:
         args.job = None
     elif args.job is not None:
@@ -82,6 +83,11 @@ def _select_jobs(args: SimpleNamespace) -> SimpleNamespace:
         args.job = first
     args.job_config = requested[first]
     if args.job_settings:
+        args.job_retries = {
+            name: (retry["attempts"], retry.get("delay_seconds", 0))
+            for name in selected
+            if (retry := requested[name].get("retry"))
+        }
         for name in sorted(selected - {first}):
             if requested[name].get("settings", {}) != args.job_config.get(
                 "settings", {}

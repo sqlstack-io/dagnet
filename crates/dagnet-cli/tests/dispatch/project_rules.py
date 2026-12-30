@@ -41,13 +41,13 @@ def check(program):
         (directory / f"{product}_project.toml").write_text(root)
         (directory / f"{product}_local.toml").write_text("")
         groups.write_text(group)
-        jobs.write_text(job)
+        jobs.write_text(job + "[retry]\nattempts=3\n")
         attempts = directory / "attempts"
-        node.write_text(f'''from pathlib import Path
+        source = f'''from pathlib import Path
 from {module} import asset
 from {product}.retries import RetryPolicy
 
-@asset(retry=RetryPolicy(max_attempts=2, initial_delay_seconds=0, retry_on=ValueError))
+@asset(POLICY)
 def orders(ctx):
     """Count orders after a transient failure."""
     marker = Path({str(attempts)!r})
@@ -56,12 +56,27 @@ def orders(ctx):
     if marker.read_text() == "x":
         raise ValueError("orders not ready")
     return 1
-''')
-        for flags in ([], ["--no-job-settings"]):
-            attempts.unlink(missing_ok=True)
-            result = subprocess.run([program, "build", "job:orders_job", *flags], cwd=directory,
+'''
+        for policy, enabled, disabled in (
+            ("retry=RetryPolicy(max_attempts=2, initial_delay_seconds=0, retry_on=ValueError)", "xx", "xx"),
+            ("retry=RetryPolicy(max_attempts=1)", "x", "x"),
+            ("", "xx", "x"),
+        ):
+            node.write_text(source.replace("POLICY", policy))
+            for flags, expected in (([], enabled), (["--no-job-settings"], disabled)):
+                attempts.unlink(missing_ok=True)
+                result = subprocess.run([program, "build", "job:orders_job", *flags], cwd=directory,
+                                        capture_output=True, text=True, timeout=30)
+                assert (result.returncode == 0) == (expected == "xx") and attempts.read_text() == expected, (program, policy, flags, result)
+        other = jobs.with_name("second_job.toml")
+        other.write_text(job.replace("orders_job", "second_job") + "[retry]\nattempts=2\n")
+        for policy in ("", "retry=RetryPolicy(max_attempts=1)"):
+            node.write_text(source.replace("POLICY", policy))
+            result = subprocess.run([program, "plan", "job:orders_job", "job:second_job"], cwd=directory,
                                     capture_output=True, text=True, timeout=30)
-            assert result.returncode == 0 and attempts.read_text() == "xx", (program, flags, result)
+            assert (result.returncode == 0) == bool(policy), result
+            if not policy:
+                assert all(name in result.stderr + result.stdout for name in ("orders_job", "second_job", "retr")), result
     print(f"{program}: {len(CASES)} project cases passed for plan and build", flush=True)
 
 

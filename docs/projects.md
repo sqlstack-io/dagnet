@@ -71,8 +71,13 @@ the code, not the value from your shell.
 Use `dgn plan orders_job` or `dgn plan job:orders_job` to preview the job.
 Combine selections with spaces, for example `dgn plan orders_job check:counted`.
 Each job applies its own `exclude` before the selections combine. Use
-`--exclude` to remove nodes from the combined plan. Use `--no-job-settings`
-to ignore job settings when combining jobs with different settings.
+`--exclude` to remove nodes from the combined plan.
+
+To retry a failed asset locally and on the server, add `[retry]` to the job
+file. For example, `attempts = 3` and `delay_seconds = 5` allow two more calls
+to the asset, five seconds apart. Set `@asset(retry=RetryPolicy(max_attempts=1))`
+to opt out. An asset's own policy always wins, even with `--no-job-settings`,
+which ignores job settings and job retry defaults.
 
 A selection can leave out a node's upstream assets. `dgn build check:counted`
 runs only the check, which reads the latest successful result of `orders`. If

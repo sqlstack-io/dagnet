@@ -40,8 +40,7 @@ def run_asset(
                 snapshot=snapshot,
             ),
             inputs=inputs,
-            vars=vars or {},
-            config_fingerprint=config_fingerprint,
+            config=(vars or {}, config_fingerprint),
             reuse=reuse,
         )
     )

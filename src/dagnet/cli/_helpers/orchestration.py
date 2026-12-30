@@ -25,6 +25,7 @@ def target_jobs(
         if not job.get("select"):
             raise SnapshotError(f"Missing select in {name}")
         declaration, schedule = _split_schedule(name=name, declaration=job)
+        declaration.pop("retry", None)
         kept[name] = {**declaration, "selection": select(job)}
         schedules = _with_schedule(schedules=schedules, name=name, schedule=schedule)
     return kept, schedules

@@ -36,13 +36,14 @@ def prepare_asset(
     function: Callable[..., object],
     version: ArtifactVersion,
     inputs: Mapping[str, ArtifactVersion],
-    vars: dict[str, object],
-    config_fingerprint: str,
+    config: tuple[dict[str, object], str],
     reuse: bool,
+    job_retry: tuple[int, int] | None = None,
     pinned: bool = False,
     resources: LeasedResources = LeasedResources(),
     isolated: Callable[..., ArtifactVersion | PythonNodeSkipResult] | None = None,
 ) -> ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult]:
+    vars, config_fingerprint = config
     definition: AssetDefinition | None = read_asset_definition(function)
     if definition is None:
         raise ArtifactError("Expected an @asset function")
@@ -67,12 +68,22 @@ def prepare_asset(
         return partial(
             isolated,
             store=store,
+            job_retry=job_retry,
             cache_key=key,
             version=version,
             inputs=inputs,
             pinned=pinned,
             vars=vars,
             config_fingerprint=config_fingerprint,
+        )
+    retry: RetryPolicy | None = definition.retry
+    if retry is None and job_retry is not None:
+        retry = RetryPolicy(
+            max_attempts=job_retry[0],
+            initial_delay_seconds=job_retry[1],
+            backoff_multiplier=1,
+            max_delay_seconds=None,
+            jitter=False,
         )
     return partial(
         _execute,
@@ -84,7 +95,7 @@ def prepare_asset(
         version=version,
         vars=vars,
         key=key,
-        retry=definition.retry,
+        retry=retry,
         grace=definition.cancel_grace_seconds or CANCEL_GRACE_SECONDS,
     )
 

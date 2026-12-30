@@ -92,14 +92,14 @@ def _execute_child(data: bytes) -> None:
                 ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult]
             ) = prepare_asset(
                 function=plan.functions[version.asset],
+                job_retry=request.job_retry,
                 store=store,
                 version=version,
                 inputs=request.inputs,
                 pinned=request.pinned,
-                vars=request.vars,
+                config=(request.vars, request.config_fingerprint),
                 reuse=False,
                 resources=request.resources,
-                config_fingerprint=request.config_fingerprint,
             )
             result: ArtifactVersion | PythonNodeSkipResult = (
                 task if isinstance(task, ArtifactVersion) else task()

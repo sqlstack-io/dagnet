@@ -492,6 +492,18 @@ def items(ctx):
                     assert not query("SELECT 1 FROM dgn_runs WHERE rerun_of_run_id=?", retry_id).fetchone()
                 assert marker.read_text() == "xxxx"
                 print("PASS delayed group sweep retries only unfinished work and stops at the attempt limit")
+                marker.unlink()
+                with (jobs / "items_job.toml").open("a") as job:
+                    job.write("[retry]\nattempts=2\n")
+                publish_default()
+                for expected in ("success", "failed"):
+                    run_id = str(uuid4())
+                    assert launch({**manual, "run_id": run_id, "job_key": "items_job", "exclude": []})[1]["applied"]
+                    wait_for(lambda: query("SELECT 1 FROM dgn_runs WHERE run_id=? AND status=?", run_id, expected).fetchone(), server, 90)
+                    assert query("SELECT status FROM dgn_run_nodes WHERE run_id=? AND node_key='asset:items'", run_id).fetchall() == [(expected,)]
+                    assert not query("SELECT 1 FROM dgn_runs WHERE rerun_of_run_id=?", run_id).fetchone()
+                assert marker.read_text() == "xxxx"
+                print("PASS job retries stay within one server run")
                 return
             if group_case == "pools":
                 with (project / "dagnet_project.toml").open("a") as settings:
