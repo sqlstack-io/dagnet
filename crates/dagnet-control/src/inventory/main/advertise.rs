@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::inventory::constants::SESSION_TTL;
 use crate::inventory::main::replace_units::replace_units;
+use crate::inventory::main::retire_session::retire_session;
 use crate::inventory::models::Unit;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::{query::query, write::write};
@@ -24,11 +25,7 @@ pub async fn advertise(
             "UPDATE {prefix}sandbox_worker_sessions SET last_seen_at=$3,expires_at=$4 \
              WHERE host_id=$1 AND session_id=$2 AND principal_id IS NULL AND expires_at>$3 RETURNING session_id"
         } else {
-            (tx, _) = query(tx,
-                "DELETE FROM {prefix}sandbox_worker_sessions WHERE host_id=$1 AND expires_at<=$2 \
-                 AND NOT EXISTS (SELECT 1 FROM {prefix}node_resource_leases l \
-                 WHERE l.session_id={prefix}sandbox_worker_sessions.session_id)",
-                vec![Parameter::Id(host), Parameter::Time(now)]).await?;
+            tx = retire_session(tx, host).await?;
             "INSERT INTO {prefix}sandbox_worker_sessions (host_id,session_id,last_seen_at,expires_at,enforcement) \
              VALUES ($1,$2,$3,$4,$5) ON CONFLICT (host_id) DO NOTHING RETURNING session_id"
         };

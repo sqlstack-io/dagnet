@@ -12,7 +12,7 @@ use dagnet_control::scheduler::models::SchedulerLease;
 use dagnet_store::store::{
     errors::ControlError,
     main::{begin::begin, commit::commit, query::query},
-    models::{ControlStore, Parameter, TransactionMode},
+    models::{ControlStore, ControlTransaction, Parameter, TransactionMode},
 };
 use serde_json::json;
 use uuid::Uuid;
@@ -26,6 +26,21 @@ impl AssetClaim {
         reason: &str,
         nodes: &std::collections::BTreeMap<String, RunOutcome>,
     ) -> Result<(), ControlError> {
+        let tx = begin(store, TransactionMode::Write).await?;
+        commit(
+            self.progress_in((tx, lease), outcome, reason, nodes)
+                .await?,
+        )
+        .await
+    }
+
+    pub(crate) async fn progress_in(
+        &self,
+        (tx, lease): (ControlTransaction, &SchedulerLease),
+        outcome: Option<RunOutcome>,
+        reason: &str,
+        nodes: &std::collections::BTreeMap<String, RunOutcome>,
+    ) -> Result<ControlTransaction, ControlError> {
         let run = self.request.run_id;
         let kind = if outcome.is_some() {
             "run_finished"
@@ -47,7 +62,7 @@ impl AssetClaim {
         };
         let change = json!({"run_id":run,"event_id":id,"claim_id":self.claim_id,"change":{"kind":kind,"outcome":outcome,"reason":reason}});
         let (tx, _) = apply_event(
-            begin(store, TransactionMode::Write).await?,
+            tx,
             (RunAuthority::Scheduler(lease), None),
             (&request, &change),
             (
@@ -102,7 +117,6 @@ impl AssetClaim {
             ),
         )
         .await?;
-        commit(tx).await?;
-        Ok(())
+        Ok(tx)
     }
 }

@@ -2,6 +2,11 @@
 
 use openidconnect::{EndpointMaybeSet, EndpointNotSet, EndpointSet};
 
+pub type WorkerDispatch = (
+    tokio::sync::watch::Receiver<Option<dagnet_control::scheduler::models::SchedulerLease>>,
+    crate::declarations::models::ServerPoolCaps,
+);
+
 pub type OidcClient = openidconnect::core::CoreClient<
     EndpointSet,
     EndpointNotSet,

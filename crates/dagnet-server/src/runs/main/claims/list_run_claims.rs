@@ -19,7 +19,8 @@ pub async fn list_run_claims<RunClaim: serde::de::DeserializeOwned>(
         &format!(
             "SELECT r.worker_instance AS claim_id, r.request_json AS request \
          FROM {{prefix}}runs r \
-         WHERE r.worker_instance IS NOT NULL AND r.location_id=$1 AND r.target=$2 AND ($3 IS NULL OR r.run_id>$3) \
+         WHERE r.worker_instance IS NOT NULL AND r.sandbox_worker_session_id IS NULL \
+         AND r.location_id=$1 AND r.target=$2 AND ($3 IS NULL OR r.run_id>$3) \
          ORDER BY r.run_id LIMIT {MONITOR_BATCH_SIZE}"
         ),
         vec![

@@ -9,7 +9,9 @@ use crate::api::_helpers::transport::{
 use crate::api::constants::STANDALONE_LOGIN_PAGE;
 use crate::api::main::transport::_private_cache_control::private_cache_control;
 use crate::api::models::{DefaultRole, MachineRelease, WorkerPoll, WorkerRegistration};
-use crate::api::types::PublicationTargets;
+use crate::api::types::{PublicationTargets, WorkerDispatch};
+use crate::runs::main::claims::commit_claim::commit_claim;
+use crate::scheduler::models::AssetClaim;
 use axum::{
     Extension, Json,
     extract::{Path, State},
@@ -32,6 +34,7 @@ use dagnet_auth::credentials::{
     },
     models::{AuditContext, ServiceKeyCheck},
 };
+use dagnet_control::inventory::main::retire_session::retire_session;
 use dagnet_control::inventory::{constants::SESSION_TTL, main::replace_units::replace_units};
 use dagnet_store::store::{
     errors::ControlError,
@@ -119,6 +122,7 @@ pub(crate) async fn enroll(
     if keys.is_empty() {
         return Err(unauthorized());
     }
+    let tx = retire_session(tx, worker.host_id).await?;
     let (tx, rows)=query(tx,"INSERT INTO {prefix}sandbox_worker_sessions (session_id,host_id,principal_id,location_id,target,slot_count,enforcement,last_seen_at,expires_at,secret_hash) \
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (host_id) DO NOTHING RETURNING session_id",
         vec![Parameter::Id(session),Parameter::Id(worker.host_id),Parameter::Id(identity.principal_id),Parameter::Id(location),Parameter::Text(target.clone()),Parameter::Integer(worker.slots.get().into()),Parameter::Text(worker.enforcement),Parameter::Time(now),Parameter::Time(expires),Parameter::Text(digest)]).await?;
@@ -150,9 +154,10 @@ pub(crate) async fn enroll(
 pub(crate) async fn poll(
     State(store): State<ControlStore>,
     (Path((name, target, session)), headers): (Path<(String, String, Uuid)>, HeaderMap),
-    (Extension((release, _)), Extension(targets)): (
+    (Extension((release, _)), Extension(targets), Extension((leadership, caps))): (
         Extension<(MachineRelease, String)>,
         Extension<PublicationTargets>,
+        Extension<WorkerDispatch>,
     ),
     Json(worker): Json<WorkerPoll>,
 ) -> Result<Response, ApiError> {
@@ -161,7 +166,7 @@ pub(crate) async fn poll(
     let tx = begin(&store, TransactionMode::Write).await?;
     let (tx, principal) =
         authenticate_worker_session(tx, (location, &target), (session, token)).await?;
-    let (tx, _) = authorize(
+    let (tx, context) = authorize(
         tx,
         (location, &target, principal.ok_or_else(unauthorized)?),
         (release, &headers, &targets),
@@ -174,8 +179,45 @@ pub(crate) async fn poll(
         return Err(unauthorized());
     }
     let tx = replace_units(tx, session, &worker.devices).await?;
-    commit(tx).await?;
-    let mut response = Json(json!({"session_id":session,"expires_at":expires})).into_response();
+    let mut body = json!({"session_id":session,"expires_at":expires});
+    let leader = leadership.borrow().clone();
+    if let Some(lease) = leader {
+        let (tx, free) = query(
+            tx,
+            "SELECT session_id FROM {prefix}sandbox_worker_sessions WHERE session_id=$1 \
+             AND slot_count>(SELECT COUNT(*) FROM {prefix}runs WHERE sandbox_worker_session_id=$1)",
+            vec![Parameter::Id(session)],
+        )
+        .await?;
+        let scope = (location, target.as_str());
+        let (tx, claim) = if free.is_empty() {
+            (tx, None)
+        } else {
+            AssetClaim::reserve((tx, &lease), scope, &caps.on(scope), Some(session)).await?
+        };
+        if let Some(claim) = claim {
+            let run_id = claim.request.run_id;
+            let claim_id = claim.claim_id;
+            let (tx, issued) =
+                dagnet_auth::credentials::main::tokens::issue_claim_token::issue_claim_token(
+                    tx,
+                    &context,
+                    (run_id, claim_id),
+                    expires,
+                )
+                .await?;
+            commit_claim(tx, &lease, run_id, false).await?;
+            body["run_id"] = json!(run_id);
+            body["claim_id"] = json!(claim_id);
+            body["snapshot_id"] = json!(claim.request.snapshot_id);
+            body["run_token"] = json!(issued.bearer);
+        } else {
+            commit(tx).await?;
+        }
+    } else {
+        commit(tx).await?;
+    }
+    let mut response = Json(body).into_response();
     private_cache_control(&mut response);
     Ok(response)
 }

@@ -346,11 +346,22 @@ class BoardBinder(LeaseBinder):
             assert query("SELECT COUNT(*) FROM dgn_sandbox_worker_units WHERE session_id=?", first["session_id"]).fetchone() == (2,)
             assert query("SELECT COUNT(*) FROM dgn_sandbox_worker_units WHERE session_id=?", second["session_id"]).fetchone() == (1,)
             assert query("SELECT slot_count,secret_hash FROM dgn_sandbox_worker_sessions WHERE session_id=?", first["session_id"]).fetchone() == (2, hashlib.sha256(token.encode()).hexdigest())
+            post(sessions, key, registration, 400)
+            with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
+                assert writer.execute("UPDATE dgn_sandbox_worker_sessions SET expires_at='2000-01-01T00:00:00.000000Z' WHERE session_id="
+                                      + ("%s" if postgres else "?"), (second["session_id"],)).rowcount == 1
+                writer.commit()
+            old_poll = f"{sessions}/{second['session_id']}/poll"
+            post(old_poll, second["session_token"], update, 401)
+            host = query("SELECT host_id FROM dgn_sandbox_worker_sessions WHERE session_id=?", second["session_id"]).fetchone()[0]
+            replacement = post(sessions, key, {**registration, "host_id": str(host)})
+            assert replacement["session_id"] != second["session_id"]
+            post(old_poll, second["session_token"], update, 401)
+            post(f"{sessions}/{replacement['session_id']}/poll", second["session_token"], update, 401)
             invoke("admin", "disable-service-account", "orders-worker", "--json")
             post(poll, token, {"devices": []}, 401)
             assert query("SELECT COUNT(*) FROM dgn_sandbox_worker_units WHERE session_id=?", first["session_id"]).fetchone() == (2,)
             print("PASS plain HTTP worker sessions, release, account and device isolation")
-            return
         if group_case == "inventory":
             capacity = f"{origin}/api/locations/{location}/targets/local/capacity"
             try:
@@ -431,6 +442,35 @@ class BoardBinder(LeaseBinder):
             scheduled = jobs / "orders_job.toml"
             scheduled.write_text(scheduled.read_text().split("schedule =")[0])
             nodes = project / "python/nodes"
+            if group_case == "remote":
+                publish_default()
+                key = account("orders-dispatch", "admin")
+                registration = {**registration, "host_id": str(uuid4()), "slots": 1}
+                worker = post(sessions, key, registration)
+                session = worker["session_id"]
+                poll = f"{sessions}/{session}/poll"
+                token = worker["session_token"]
+                assert launch(manual)[1]["applied"]
+                assignment = post(poll, token, update)
+                assert assignment.get("run_id") == manual["run_id"], assignment.keys()
+                assert assignment["run_token"] not in {key, token}
+                owner = query("SELECT worker_instance,sandbox_worker_session_id,snapshot_id FROM dgn_runs WHERE run_id=?", manual["run_id"]).fetchone()
+                assert tuple(map(str, owner)) == (assignment["claim_id"], session, assignment["snapshot_id"])
+                assert "run_id" not in post(poll, token, update)
+                invoke("admin", "rotate-service-account", "orders-dispatch", "--json")
+                post(poll, token, update, 401)
+                with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
+                    assert writer.execute("UPDATE dgn_sandbox_worker_sessions SET expires_at='2000-01-01T00:00:00.000000Z' WHERE session_id="
+                                          + ("%s" if postgres else "?"), (session,)).rowcount == 1
+                    writer.commit()
+                row = wait_for(lambda: query("SELECT status,worker_instance,sandbox_worker_session_id FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", manual["run_id"]).fetchone(), server, 45)
+                assert row == ("failed", None, None), row
+                assert not query("SELECT 1 FROM dgn_write_claims WHERE run_id=?", manual["run_id"]).fetchone()
+                assert not query("SELECT 1 FROM dgn_concurrency_slots WHERE run_id=?", manual["run_id"]).fetchone()
+                replacement = post(sessions, account("orders-rejoin", "admin"), registration)
+                assert "run_id" not in post(f"{sessions}/{replacement['session_id']}/poll", replacement["session_token"], update)
+                print("PASS published remote claim, revocation, expiry and rejoin without replay")
+                return
             if group_case == "browser":
                 nested = jobs / "billing/close"
                 nested.mkdir(parents=True)
