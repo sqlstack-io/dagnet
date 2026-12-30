@@ -69,7 +69,7 @@
 		expanded = toggled(expanded, jobKey);
 		folderNote = '';
 	}
-	// Keep the clicked card or box in place, except for job folders in a whole-run view.
+	// Keep the clicked card or box in place unless the group should fit as a whole.
 	const flow = new GraphFlow({ layout: () => ({ kind: 'member' }) });
 	const anchorOn = (from: string, to: string) => flow.anchorOn(from, to);
 	/** Asks for `next` open inside a member; what doesn't fit stays closed and is dropped from the asks, with a note. */
@@ -135,8 +135,9 @@
 		openMemberFolders = untrack(initialFolders);
 	});
 	function openMemberFolder(folder: string) {
-		// Expanding one job folder can push the next one above the run's canvas.
-		if (fitWhole) flow.refit();
+		// An anchored folder can push siblings off the canvas. Refit groups that open
+		// with all folders visible, but keep the clicked folder in reach in large groups.
+		if (fitWhole || shownMembers.length <= MEMBER_FOLDERS_CLOSED_ABOVE) flow.refit();
 		else anchorOn(memberFolderCardId(folder), memberFolderBoxId(folder));
 		openMemberFolders = new Set([...openMemberFolders, folder]);
 	}
