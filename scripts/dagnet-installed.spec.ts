@@ -1,0 +1,60 @@
+import { execFileSync } from 'node:child_process';
+import { expect, test } from '@playwright/test';
+
+test.use({ extraHTTPHeaders: { 'X-Dagnet-User': 'orders' }, actionTimeout: 10000 });
+
+test('the installed server remembers folders and fits the nested jobs', async ({ page }) => {
+	await page.goto('/jobs/nightly_job_group');
+	const folders = page.getByRole('button', { name: 'Folders', exact: true });
+	await folders.click();
+	await expect(folders).toHaveAttribute('aria-pressed', 'true');
+	await page.evaluate(() => localStorage.clear());
+	await page.reload();
+	await expect(folders).toHaveAttribute('aria-pressed', 'true');
+	await page.getByTitle('Close every job').click();
+	for (const name of ['billing', 'close']) {
+		const card = page.locator(`.svelte-flow__node-jobFolder[data-id$="/${name}"]`);
+		await card.click();
+		await expect(card).toHaveCount(0);
+	}
+	for (const job of ['items_job', 'payments_job', 'returns_job', 'orders_only_job']) {
+		await expect(page.locator(`.svelte-flow__node-member[data-id="member:${job}"]`)).toBeInViewport({ ratio: 0.99 });
+	}
+});
+
+test('the failed node has an expandable cause and a working log filter', async ({ page }) => {
+	await page.goto(`/runs/${process.env.FAILED_RUN}`);
+	const log = page.locator('.log');
+	const row = log.locator('tr.error').filter({ hasText: 'invoices' }).first();
+	await expect(log).toContainText('run started');
+	await expect(row).toContainText('From Output: Missing order number');
+	await row.locator('td.opens').click();
+	await expect(log.locator('tr.detail')).toContainText('Missing order number');
+	await row.getByRole('link', { name: 'invoices', exact: true }).click();
+	await expect(page.getByLabel('Filter the log')).toHaveValue(/node:invoices/);
+	await expect(log).not.toContainText('run started');
+	await expect(row).toBeVisible();
+});
+
+test('publication pages keep named and serving versions separate across a publish', async ({ page }) => {
+	await page.goto('/artifact-store');
+	const group = (name: string) => page.locator('details').filter({ has: page.getByText(name, { exact: true }) });
+	const versions = (name: string) => group(name).locator('tbody td:first-child');
+	await group('review').locator('summary').click();
+	for (const name of ['default', 'review']) {
+		const latest = name === 'default' ? /v4\s*Serving/ : /^v4$/;
+		await expect(versions(name)).toHaveText([latest, 'v3', 'v2']);
+		await group(name).getByRole('button', { name: 'Show 1 older' }).click();
+		await expect(versions(name)).toHaveText([latest, 'v3', 'v2', 'v1']);
+	}
+	const [dgn, ...args] = JSON.parse(process.env.PUBLISH!);
+	execFileSync(dgn, args, { cwd: process.env.PROJECT, env: { PATH: process.env.PATH, HOME: process.env.DGN_HOME, ORDER_COUNT: '17' }, timeout: 60000 });
+	await expect(group('review').locator('summary')).toContainText('5 versions', { timeout: 30000 });
+	await expect(versions('review')).toHaveText(['v5', 'v4', 'v3']);
+	await expect(versions('default').first()).toHaveText(/v4\s*Serving/);
+	await page.reload();
+	await group('review').locator('summary').click();
+	await group('review').getByRole('button', { name: 'Show 2 older' }).click();
+	await expect(versions('review')).toHaveText(['v5', 'v4', 'v3', 'v2', 'v1']);
+	await expect(versions('default')).toHaveText([/v4\s*Serving/, 'v3', 'v2']);
+});

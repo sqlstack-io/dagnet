@@ -370,6 +370,9 @@ pub(crate) async fn finish(
                 target.location_id,
                 target_name.clone(),
             ));
+            if !scheduled {
+                return Ok(tx);
+            }
             let snapshot = SnapshotRecord {
                 snapshot_id: id,
                 location_id: target.location_id,

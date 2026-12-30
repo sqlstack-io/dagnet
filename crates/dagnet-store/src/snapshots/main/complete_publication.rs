@@ -13,7 +13,7 @@ pub async fn complete_publication<F: Future<Output = Result<ControlTransaction, 
     store: &ControlStore,
     (target, name, id): (&Target, &str, Uuid),
     outcome: Result<&PreparedSnapshot, &str>,
-    project: impl FnOnce(ControlTransaction, i64) -> F,
+    on_success: impl FnOnce(ControlTransaction, i64) -> F,
 ) -> Result<Option<i64>, ControlError> {
     let mut args = target.key(name)?;
     args.push(Parameter::Id(id));
@@ -36,9 +36,7 @@ pub async fn complete_publication<F: Future<Output = Result<ControlTransaction, 
             let generation = result.1[0]["next_generation"]
                 .as_i64()
                 .ok_or_else(|| ControlError::Invalid("Invalid snapshot generation".into()))?;
-            if name == DEFAULT {
-                tx = project(tx, generation).await?;
-            }
+            tx = on_success(tx, generation).await?;
             (tx, _) = record_publication(tx, (target, name, id), Ok(generation)).await?;
             Some(generation)
         }
