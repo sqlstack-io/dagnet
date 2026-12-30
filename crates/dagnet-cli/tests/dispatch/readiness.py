@@ -670,16 +670,23 @@ class Binder(LeaseBinder):
                     assert [event["host_id"] for event in events if event["event_type"] == "node_resource_leased"] == [hosts[name]], events
                 assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
                 print("PASS Plan matches enqueue and split jobs run on separate hosts")
-                combined = post(sessions, account("orders-combined", "admin"), {**registration, "host_id": str(uuid4()), "devices": [device, {**device, "unit_id": "board", "kind": "fpga"}]})
-                assert launch(packed)[1]["applied"]
-                # The sole capable host disappears after enqueue but before its first poll.
-                with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
-                    writer.execute("UPDATE dgn_sandbox_worker_sessions SET expires_at='2000-01-01T00:00:00.000000Z' WHERE session_id="
-                                   + ("%s" if postgres else "?"), (combined["session_id"],))
-                    writer.commit()
-                row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", packed["run_id"]).fetchone(), server)
-                events = read(f"/runs/{packed['run_id']}/events")
-                assert row == ("failed",) and "unplaceable" in json.dumps(events), (row, events)
+                board = {**device, "unit_id": "board", "kind": "fpga"}
+
+                def lose_combined_host(key):
+                    combined = post(sessions, key, {**registration, "host_id": str(uuid4()), "devices": [device, board]})
+                    run_id = str(uuid4())
+                    assert launch({**packed, "run_id": run_id})[1]["applied"]
+                    # The sole capable host disappears after enqueue but before its first poll.
+                    with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
+                        writer.execute("UPDATE dgn_sandbox_worker_sessions SET expires_at=last_seen_at WHERE session_id="
+                                       + ("%s" if postgres else "?"), (combined["session_id"],))
+                        writer.commit()
+                    row = wait_for(lambda: query("SELECT status,claimed_at FROM dgn_runs WHERE run_id=? AND (ended_at IS NOT NULL OR claimed_at IS NOT NULL)", run_id).fetchone(), server)
+                    events = read(f"/runs/{run_id}/events")
+                    assert row == ("failed", None) and "unplaceable" in json.dumps(events), (row, events)
+                    assert not any(event["event_type"] == "run_claimed" for event in events)
+
+                lose_combined_host(account("orders-combined", "admin"))
                 print("PASS lost combined host fails without a placement timeout")
                 active = root / "board-active"
                 for stall, signal in [("probe", "probing"), ("bind", "binding")]:
@@ -703,6 +710,22 @@ class Binder(LeaseBinder):
                     assert row == ("failed",) and not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone(), row
                     switch.unlink()
                 print("PASS stalled refresh stops active work and late binding never starts work")
+                stop(workers["pictures"])
+                stop(server)
+                config.write_text(launched)
+                env["PATH"] = str(root / "pictures") + os.pathsep + os.environ["PATH"]
+                server, _ = start("server", "--config", str(config))
+                wait_for(lambda: serving(origin), server)
+                wait_for(lambda: query("SELECT 1 FROM dgn_sandbox_worker_sessions JOIN dgn_sandbox_worker_units USING(session_id) WHERE principal_id IS NULL AND kind='gpu'").fetchone(), server)
+                # Prove the new scheduler holds the lease before registering short-lived hosts.
+                gpu_run = str(uuid4())
+                assert launch({**packed, "job_key": "pictures", "run_id": gpu_run})[1]["applied"]
+                assert wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", gpu_run).fetchone(), server, 60) == ("success",)
+                key = account("orders-mixed", "admin")
+                post(sessions, key, {**registration, "host_id": str(uuid4()), "devices": [board]})
+                # Neither remote host polls. The built-in GPU worker gets the first turn.
+                lose_combined_host(key)
+                print("PASS built-in GPU worker never claims a job requiring a remote board")
                 return
             if group_case == "browser":
                 nested = jobs / "billing/close"

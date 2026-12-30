@@ -105,7 +105,7 @@ fn given_a_whole_waiter_when_half_is_free_then_a_later_half_cannot_jump_the_queu
                 }).await.expect("other GPU cannot serve pinned run");
                 assert!(matches!(third,Admission::Unplaceable));
                 pin(None).await.expect("unpin");
-                assert!(matches!(unlimited().await.expect("still capable"),Admission::Waiting(at) if at == since));
+                assert!(matches!(unlimited().await.expect("built-in cannot borrow another GPU"),Admission::Unplaceable));
                 withdraw(store,other).await.expect("last live host leaves");
                 assert!(matches!(unlimited().await.expect("no capable host"),Admission::Unplaceable));
                 let claimed = advertise(store,(Uuid::now_v7(),None),&[]).await.expect("unsized host");

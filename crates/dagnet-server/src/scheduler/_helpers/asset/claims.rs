@@ -7,7 +7,7 @@ use crate::runs::main::groups::member_not_waited_for::member_not_waited_for;
 use crate::runs::main::groups::member_on_newest::member_on_newest;
 use crate::runs::main::groups::member_ready::member_ready;
 use crate::runs::main::queue::queued_page::queued_page;
-use crate::runs::models::JobGroupContext;
+use crate::runs::models::{JobGroupContext, RunReasonCode};
 use crate::runs::types::RunProcessClaim;
 use crate::sandbox_workers::models::SandboxWorkerScope;
 use crate::scheduler::_helpers::asset::events::append;
@@ -35,35 +35,41 @@ impl RunProcessClaim for AssetClaim {
     }
 }
 
+enum Placement {
+    Here,
+    Elsewhere,
+    Impossible,
+}
+
 impl AssetClaim {
-    /// Keep a capable job available to its host. If all hosts disappeared, let admission report the loss.
+    /// A worker must fit the entire frozen selection before it takes ownership.
     async fn fits(
         &self,
         tx: ControlTransaction,
         session: Option<Uuid>,
-    ) -> Result<(ControlTransaction, bool), ControlError> {
+    ) -> Result<(ControlTransaction, Placement), ControlError> {
         let run = &self.request;
         let (tx, nodes) = asset_nodes(tx, run.snapshot_id).await?;
         let requests = selected_resources(nodes, &run.selection);
         if requests.is_empty() {
-            return Ok((tx, true));
+            return Ok((tx, Placement::Here));
         }
         let (tx, readings) = capacity(tx, (run.location_id, &run.target)).await?;
         let now = tx.now;
         let (tx, hosts) = query(tx, "SELECT host_id FROM {prefix}sandbox_worker_sessions WHERE expires_at>$1 AND (session_id=$2 OR ($2 IS NULL AND principal_id IS NULL))", vec![Parameter::Time(now), Parameter::OptionalId(session)]).await?;
-        let mut capable = false;
+        let mut placement = Placement::Impossible;
         for host in readings.chunk_by(|a, b| a.host_id == b.host_id) {
             if unplaceable(&requests, host).is_empty() {
                 if hosts
                     .iter()
                     .any(|row| row["host_id"] == serde_json::json!(host[0].host_id))
                 {
-                    return Ok((tx, true));
+                    return Ok((tx, Placement::Here));
                 }
-                capable = true;
+                placement = Placement::Elsewhere;
             }
         }
-        Ok((tx, !capable))
+        Ok((tx, placement))
     }
 
     pub async fn next(
@@ -143,6 +149,7 @@ impl AssetClaim {
                 let starting;
                 (tx, starting) = member_on_newest::<AssetRunHost>(tx, request).await?;
                 let reserved;
+                let mut placement = Placement::Elsewhere;
                 (tx, reserved) = reserve_claims(tx, &starting, caps, None).await?;
                 if reserved {
                     let run = starting.run_id;
@@ -161,7 +168,8 @@ impl AssetClaim {
                     (tx, waits) = waiting_nodes(tx, run).await?;
                     let mut ready = waits.is_empty();
                     if ready {
-                        (tx, ready) = claim.fits(tx, session).await?;
+                        (tx, placement) = claim.fits(tx, session).await?;
+                        ready = matches!(placement, Placement::Here);
                     }
                     if ready && let Some(session) = session {
                         let pinned;
@@ -182,6 +190,13 @@ impl AssetClaim {
                 }
                 (tx, _) = query(tx, "ROLLBACK TO SAVEPOINT candidate_claim", vec![]).await?;
                 (tx, _) = query(tx, "RELEASE SAVEPOINT candidate_claim", vec![]).await?;
+                if matches!(placement, Placement::Impossible) {
+                    tx = crate::runs::_helpers::lifecycle::unreadable::fail_queued::<AssetRunHost>(
+                        tx, lease, (candidate.request_json.run_id, b"unplaceable"),
+                        ("unplaceable: no single live worker can fit all selected nodes in this job".into(), RunReasonCode::LaunchRejected),
+                    ).await?;
+                    groups.clear();
+                }
                 after = Some(candidate);
             }
         }

@@ -7,7 +7,7 @@ use dagnet_store::store::models::{ControlTransaction, Parameter};
 use uuid::Uuid;
 
 use crate::inventory::_helpers::placement::place;
-use crate::inventory::_helpers::waiters::{no_capable_host, ordered, resources};
+use crate::inventory::_helpers::waiters::{fits_host, ordered, resources};
 use crate::inventory::models::{Admission, Allocation, Lease, NodeAttempt, Reading, Unit, Waiter};
 
 pub async fn admit(
@@ -54,8 +54,7 @@ pub async fn admit(
         vec![Parameter::Id(node.session_id), Parameter::Time(now)]).await?;
     let (tx, result) = reserve(tx, node, &readings, (&waiters, cutoff)).await?;
     let Some((host, leases)) = result else {
-        let (tx, missing) = no_capable_host(tx, current, &readings).await?;
-        if missing {
+        if !fits_host(current, &readings)? {
             return Ok((query(tx, clear, key).await?.0, Admission::Unplaceable));
         }
         return Ok((tx, Admission::Waiting(requested)));

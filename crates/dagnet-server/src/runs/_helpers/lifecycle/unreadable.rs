@@ -74,7 +74,7 @@ pub(crate) async fn fail_other_release<H: RunHost>(
 }
 
 /// End the queued run `run_id` failed with `reason` and `code` under the scheduler's lease; `cause` names the change, so a retried claim records it once.
-async fn fail_queued<H: RunHost>(
+pub(crate) async fn fail_queued<H: RunHost>(
     transaction: ControlTransaction,
     lease: &SchedulerLease,
     (run_id, cause): (Uuid, &[u8]),
