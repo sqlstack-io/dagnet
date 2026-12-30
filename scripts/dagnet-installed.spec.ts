@@ -37,6 +37,11 @@ test('the failed node has an expandable cause and a working log filter', async (
 });
 
 test('publication pages keep named and serving versions separate across a publish', async ({ page }) => {
+	const feed = Promise.withResolvers<void>();
+	await page.route('**/changes', async (route) => {
+		await feed.promise;
+		await route.continue();
+	});
 	await page.goto('/artifact-store');
 	const group = (name: string) => page.locator('details').filter({ has: page.getByText(name, { exact: true }) });
 	const versions = (name: string) => group(name).locator('tbody td:first-child');
@@ -47,11 +52,18 @@ test('publication pages keep named and serving versions separate across a publis
 		await group(name).getByRole('button', { name: 'Show 1 older' }).click();
 		await expect(versions(name)).toHaveText([latest, 'v3', 'v2', 'v1']);
 	}
+	const resync = page.waitForResponse((response) => response.url().endsWith('/publication-groups'));
+	feed.resolve();
+	await (await resync).finished();
+	await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+	await expect(versions('default')).toHaveCount(4);
+	await expect(versions('review').last()).toBeVisible();
+	await expect(versions('review')).toHaveCount(4);
 	const [dgn, ...args] = JSON.parse(process.env.PUBLISH!);
 	execFileSync(dgn, args, { cwd: process.env.PROJECT, env: { PATH: process.env.PATH, HOME: process.env.DGN_HOME, ORDER_COUNT: '17' }, timeout: 60000 });
 	await expect(group('review').locator('summary')).toContainText('5 versions', { timeout: 30000 });
 	await expect(versions('review')).toHaveText(['v5', 'v4', 'v3']);
-	await expect(versions('default').first()).toHaveText(/v4\s*Serving/);
+	await expect(versions('default')).toHaveText([/v4\s*Serving/, 'v3', 'v2', 'v1']);
 	await page.reload();
 	await group('review').locator('summary').click();
 	await group('review').getByRole('button', { name: 'Show 2 older' }).click();
