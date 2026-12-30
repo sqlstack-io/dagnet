@@ -73,6 +73,24 @@ fn given_a_disconnected_location_when_it_returns_after_coverage_ends_then_the_ga
                 .await
                 .expect("poll")
                 .expect("pending");
+            use dagnet_server::location_health::main::recent_health::recent_health;
+            let tx = begin(store, TransactionMode::Read)
+                .await
+                .expect("health read");
+            let (tx, standalone) = recent_health::<dagnet_server::scheduler::models::AssetReport>(
+                tx,
+                scope.0,
+                Some(scope.1),
+            )
+            .await
+            .expect("standalone check-in");
+            assert_eq!(standalone.len(), 1);
+            let (tx, host) =
+                recent_health::<crate::proxy::test_types::HostReport>(tx, scope.0, None)
+                    .await
+                    .expect("host health after renewal poll");
+            assert!(host.is_empty());
+            commit(tx).await.expect("finish health read");
             let request: CalendarRequest =
                 serde_json::from_value(work["request"].clone()).expect("request");
             assert_eq!(request.start, boundary);

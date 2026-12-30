@@ -20,6 +20,8 @@ pub trait LocationReport:
         + Sync;
     /// Report kinds that say nothing of the location's state; reads leave them out so they don't crowd out those that do.
     const UNSTATED_KINDS: &'static [&'static str];
+    /// Whether this report format accepts DagNet's calendar poll as a check-in.
+    const ACCEPTS_CALENDAR_CHECK_INS: bool = false;
     /// The target the report is about.
     fn target(&self) -> &str;
     /// The location process that sent it.
