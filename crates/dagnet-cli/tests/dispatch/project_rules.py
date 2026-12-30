@@ -32,8 +32,9 @@ def check(program):
             (directory / f"{product}_local.toml").write_text(local)
             jobs.write_text(job + extra)
             groups.write_text(group.replace('"orders_job"', '"absent"') if members == 'absent' else group + members)
+            override = ["--target", "dev"] if key == "default_target" else []
             for command in ("plan", "build"):
-                result = subprocess.run([program, command, "job:orders_job"], cwd=directory,
+                result = subprocess.run([program, command, "job:orders_job", *override], cwd=directory,
                                         env={**os.environ, "NO_COLOR": "1"}, capture_output=True, text=True, timeout=30)
                 output = result.stdout + result.stderr
                 valid = result.returncode == 0 if not code else (
@@ -139,6 +140,9 @@ def valid_orders(ctx):
 CASES = [
     ("", "", "", "", "", ""),
     ("default_target=7", "", "", "", "D001", "default_target"),
+    ('default_target=""', "", "", "", "D001", "default_target"),
+    ("", 'target=""', "", "", "D001", "target"),
+    ("", 'target="  "', "", "", "D001", "target"),
     ("", "target=false", "", "", "D001", "target"),
     ("", "target=7", "", "", "D001", "target"),
     ("targets.dev.env_file=7", "", "", "", "D001", "env_file"),
