@@ -7,7 +7,10 @@ use crate::{
 use chrono::{Duration, Utc};
 use dagnet_server::{
     calendars::{
-        main::{complete_calendar::complete_calendar, poll_calendar::poll_calendar},
+        main::{
+            complete_calendar::complete_calendar, poll_calendar::poll_calendar,
+            poll_calendar_request::poll_calendar_request,
+        },
         models::{CalendarAnswer, CalendarReply, CalendarRequest},
     },
     scheduler::models::{AssetScheduler, SchedulerState},
@@ -94,6 +97,29 @@ fn given_a_disconnected_location_when_it_returns_after_coverage_ends_then_the_ga
             let request: CalendarRequest =
                 serde_json::from_value(work["request"].clone()).expect("request");
             assert_eq!(request.start, boundary);
+            let tx = begin(store, TransactionMode::Write).await.expect("fixture");
+            let (tx, _) = query(
+                tx,
+                "ALTER TABLE {prefix}publications RENAME TO standalone_publications",
+                vec![],
+            )
+            .await
+            .expect("host owns checkout resolution");
+            commit(tx).await.expect("finish fixture");
+            let host_work = poll_calendar_request(store, scope, Uuid::now_v7())
+                .await
+                .expect("host poll without a publications table")
+                .expect("pending for host");
+            assert_eq!(json!(host_work), work["request"]);
+            let tx = begin(store, TransactionMode::Write).await.expect("fixture");
+            let (tx, _) = query(
+                tx,
+                "ALTER TABLE standalone_publications RENAME TO {prefix}publications",
+                vec![],
+            )
+            .await
+            .expect("restore standalone checkout resolution");
+            commit(tx).await.expect("finish fixture");
             let answer = CalendarAnswer::Completed {
                 times: vec![boundary, boundary],
                 evaluated_through: request.end,

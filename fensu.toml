@@ -165,6 +165,11 @@ reason = "A writer that held the control database's writer lock long has already
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
+path = "crates/dagnet-server/src/calendars/main/poll_calendar_request.rs"
+reason = "SQLBuild polls for the typed renewal request outside this workspace and resolves its own checkout."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
 path = "crates/dagnet-server/src/api/main/transport/host_publication_routes.rs"
 reason = "SQLBuild mounts the shared publisher routes with its own location completion handler outside this workspace."
 
