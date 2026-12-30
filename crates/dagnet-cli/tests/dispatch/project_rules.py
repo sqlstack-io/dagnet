@@ -23,7 +23,8 @@ def check(program):
         for path in (node, jobs, groups):
             path.parent.mkdir(parents=True)
         module = f"{product}.assets"
-        node.write_text(f'from {module} import asset\n\n@asset()\ndef orders(ctx):\n    """Return orders."""\n    return 1\n')
+        asset = f'from {module} import asset\n\n@asset()\ndef orders(ctx):\n    """Return orders."""\n    return 1\n'
+        node.write_text(asset)
         for project, local, extra, members, code, key in CASES:
             prefix, _, target = project.partition("targets.dev.")
             (directory / f"{product}_project.toml").write_text(prefix + "\n" + root + target)
@@ -43,6 +44,34 @@ def check(program):
         groups.write_text(group)
         jobs.write_text(job + "[retry]\nattempts=3\n")
         attempts = directory / "attempts"
+        def verify_attempts(enabled, disabled):
+            for flags, expected in (([], enabled), (["--no-job-settings"], disabled)):
+                attempts.unlink(missing_ok=True)
+                result = subprocess.run([program, "build", "job:orders_job", *flags], cwd=directory,
+                                        capture_output=True, text=True, timeout=30)
+                assert (result.returncode == 0) == (expected == "xx") and attempts.read_text() == expected, (program, flags, expected, result)
+
+        if not standalone:
+            model = directory / "sql/models/items.sql"
+            hook = directory / "sql/hooks/python/items_hook.py"
+            for path in (model, hook):
+                path.parent.mkdir(parents=True)
+            jobs.write_text(jobs.read_text().replace('select = "orders"', 'select = "items"'))
+            model.write_text('MODEL (description "Count items.", materialized table, pre_hooks [python("items_ready")]);\nSELECT 1 AS item_id\n')
+            hook.write_text(f'''from pathlib import Path
+from sqlbuild.hooks import hook
+
+@hook
+def items_ready():
+    """Wait for items."""
+    marker = Path({str(attempts)!r})
+    with marker.open("a") as stream:
+        stream.write("x")
+    if marker.read_text() == "x":
+        raise ValueError("items not ready")
+''')
+            verify_attempts("xx", "x")
+            jobs.write_text(job + "[retry]\nattempts=3\n")
         source = f'''from pathlib import Path
 from {module} import asset
 from {product}.retries import RetryPolicy
@@ -63,11 +92,7 @@ def orders(ctx):
             ("", "xx", "x"),
         ):
             node.write_text(source.replace("POLICY", policy))
-            for flags, expected in (([], enabled), (["--no-job-settings"], disabled)):
-                attempts.unlink(missing_ok=True)
-                result = subprocess.run([program, "build", "job:orders_job", *flags], cwd=directory,
-                                        capture_output=True, text=True, timeout=30)
-                assert (result.returncode == 0) == (expected == "xx") and attempts.read_text() == expected, (program, policy, flags, result)
+            verify_attempts(enabled, disabled)
         other = jobs.with_name("second_job.toml")
         other.write_text(job.replace("orders_job", "second_job") + "[retry]\nattempts=2\n")
         for policy in ("", "retry=RetryPolicy(max_attempts=1)"):
@@ -77,6 +102,25 @@ def orders(ctx):
             assert (result.returncode == 0) == bool(policy), result
             if not policy:
                 assert all(name in result.stderr + result.stdout for name in ("orders_job", "second_job", "retr")), result
+        other.unlink()
+        node.write_text(asset)
+        checks = node.with_name("checks.py")
+        for failure, enabled in (("raise ValueError('not ready')", "xx"), ("return ctx.fail(message='invalid orders')", "x")):
+            checks.write_text(f'''from pathlib import Path
+from python.nodes.tasks.orders.asset import orders
+from {product}.checks import check
+
+@check(depends_on=orders, severity="error")
+def valid_orders(ctx):
+    """Validate orders."""
+    marker = Path({str(attempts)!r})
+    with marker.open("a") as stream:
+        stream.write("x")
+    if marker.read_text() == "x":
+        {failure}
+    return ctx.pass_()
+''')
+            verify_attempts(enabled, "x")
     print(f"{program}: {len(CASES)} project cases passed for plan and build", flush=True)
 
 

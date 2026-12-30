@@ -77,7 +77,8 @@ To retry a failed asset locally and on the server, add `[retry]` to the job
 file. For example, `attempts = 3` and `delay_seconds = 5` allow two more calls
 to the asset, five seconds apart. Set `@asset(retry=RetryPolicy(max_attempts=1))`
 to opt out. An asset's own policy always wins, even with `--no-job-settings`,
-which ignores job settings and job retry defaults.
+which ignores job settings and job retry defaults. The job retries a check
+that raises an exception. A check that returns `ctx.fail(...)` runs once.
 
 A selection can leave out a node's upstream assets. `dgn build check:counted`
 runs only the check, which reads the latest successful result of `orders`. If

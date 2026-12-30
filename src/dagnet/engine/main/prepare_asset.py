@@ -11,7 +11,7 @@ from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion
 from dagnet.engine.classes.asset_context import AssetContext
-from dagnet.engine.constants import CANCEL_GRACE_SECONDS
+from dagnet.engine.classes.node_output import NodeOutput
 from dagnet.engine.main._invoke_asset import invoke_asset
 from dagnet.engine.main._result_key import result_key
 from dagnet.engine.main._reuse_result import reuse_result
@@ -76,15 +76,6 @@ def prepare_asset(
             vars=vars,
             config_fingerprint=config_fingerprint,
         )
-    retry: RetryPolicy | None = definition.retry
-    if retry is None and job_retry is not None:
-        retry = RetryPolicy(
-            max_attempts=job_retry[0],
-            initial_delay_seconds=job_retry[1],
-            backoff_multiplier=1,
-            max_delay_seconds=None,
-            jitter=False,
-        )
     return partial(
         _execute,
         resources=resources,
@@ -95,8 +86,8 @@ def prepare_asset(
         version=version,
         vars=vars,
         key=key,
-        retry=retry,
-        grace=definition.cancel_grace_seconds or CANCEL_GRACE_SECONDS,
+        retry=definition.retry or job_retry,
+        grace=definition.cancel_grace_seconds or NodeOutput.grace.get(),
     )
 
 
@@ -110,7 +101,7 @@ def _execute(
     version: ArtifactVersion,
     vars: dict[str, object],
     key: str | None,
-    retry: RetryPolicy | None,
+    retry: RetryPolicy | tuple[int, int] | None,
     grace: float,
 ) -> ArtifactVersion | PythonNodeSkipResult:
     with ResourceAttemptLifecycle(
@@ -139,7 +130,7 @@ def _execute(
             with running_step_scope(scope=scope):
                 try:
                     value: object = invoke_asset(
-                        function=function, new_context=new_context, retry=retry
+                        function=function, new_context=new_context, retry=retry, scope=scope
                     )
                 finally:
                     if scope.cancelled:

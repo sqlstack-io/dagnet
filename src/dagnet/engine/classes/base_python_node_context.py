@@ -35,8 +35,7 @@ class BasePythonNodeContext:
             None,
             SimpleNamespace(),
         )
-        self.logger = logging.Logger("dagnet.node", level=logging.INFO)
-        self.logger.addHandler(logging.StreamHandler())
+        self.logger = logging.getLogger("dagnet.node")
         self.log = self.logger
         session: ProviderSession | None = shared_session.get()
         self.providers = session.providers if session else None
