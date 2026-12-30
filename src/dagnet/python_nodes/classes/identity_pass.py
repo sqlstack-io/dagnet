@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import inspect
 import os
+from collections import defaultdict
 from collections.abc import Callable
 from contextvars import ContextVar
 from importlib.util import decode_source
@@ -22,6 +23,7 @@ from dagnet.python_nodes._helpers.object_source import (
     parse_source,
     source_file,
 )
+from dagnet.python_nodes.models import PythonIdentityDependency
 
 
 class IdentityPass:
@@ -39,6 +41,8 @@ class IdentityPass:
         self._hashes: dict[str, str] = {}
         self._files: dict[str, str] = {}
         self._imports: dict[str, tuple[Path, ...]] = {}
+        self.first_party_imports: dict[tuple[Path, ...], dict[Path, tuple[Path, ...]]] = defaultdict(dict)
+        self.dependencies: dict[tuple[Path, ...], dict[Path, tuple[PythonIdentityDependency, str]]] = defaultdict(dict)
 
     def source_path(self, obj: object) -> Path | None:
         """The file `inspect` reads `obj`'s source from."""

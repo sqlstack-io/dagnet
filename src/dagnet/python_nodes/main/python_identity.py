@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import asdict
 from pathlib import Path
 
 from dagnet.python_nodes._helpers.identity_closure import (
@@ -42,13 +41,12 @@ def python_identity(
             }
         )
     )
-    dependencies: tuple[PythonIdentityDependency, ...] = collect_dependencies(
+    dependencies: tuple[PythonIdentityDependency, ...]
+    dependency_json: str
+    dependencies, dependency_json = collect_dependencies(
         function=function,
         allowed_roots=roots,
         memo=memo,
-    )
-    dependency_rows: tuple[dict[str, object], ...] = tuple(
-        asdict(dependency) for dependency in dependencies
     )
     shown_path: str = display_path(source_path=source_path, roots=roots, memo=memo)
     definition_payload: dict[str, object] = {
@@ -61,15 +59,8 @@ def python_identity(
         "source_path": shown_path,
         "source_text": source,
     }
-    metadata_payload: dict[str, object] = {"dependencies": dependency_rows}
-    version_hash: str = hash_text(
-        stable_json(
-            {
-                "definition_hash": definition_hash,
-                "dependencies": dependency_rows,
-            }
-        )
-    )
+    suffix: str = '"dependencies":' + dependency_json + "}"
+    version_hash: str = hash_text('{"definition_hash":' + stable_json(definition_hash) + "," + suffix)
     return PythonNodeIdentity(
         node_type=node_type,
         node_name=node_name,
@@ -79,5 +70,5 @@ def python_identity(
         version_hash=version_hash,
         dependencies=dependencies,
         definition_json=stable_json(definition_payload),
-        metadata_json=stable_json(metadata_payload),
+        metadata_json="{" + suffix,
     )

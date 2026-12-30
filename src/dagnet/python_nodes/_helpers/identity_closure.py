@@ -6,6 +6,7 @@ import inspect
 import json
 import sys
 from collections.abc import Callable, Mapping
+from dataclasses import asdict
 from pathlib import Path
 from types import ModuleType
 from typing import Any, cast
@@ -41,18 +42,19 @@ def collect_dependencies(
     function: Callable[..., object],
     allowed_roots: tuple[Path, ...],
     memo: IdentityPass,
-) -> tuple[PythonIdentityDependency, ...]:
-    """One row per first-party module the node reaches through calls and imports, whole."""
+) -> tuple[tuple[PythonIdentityDependency, ...], str]:
+    """The reached modules and their stable JSON array, encoding shared modules once per pass."""
 
     called: set[Path] = called_files(function=function, allowed_roots=allowed_roots, memo=memo)
-    rows: list[PythonIdentityDependency] = []
+    cached: dict[Path, tuple[PythonIdentityDependency, str]] = memo.dependencies[allowed_roots]
+    rows: list[tuple[PythonIdentityDependency, str]] = []
     path: Path
     for path in sorted(imported_closure(files=called, allowed_roots=allowed_roots, memo=memo)):
-        source: str = memo.module_source(path)
-        if not source:
-            continue
-        rows.append(
-            PythonIdentityDependency(
+        if path not in cached:
+            source: str = memo.module_source(path)
+            if not source:
+                continue
+            dependency: PythonIdentityDependency = PythonIdentityDependency(
                 kind=MODULE_DEPENDENCY_KIND,
                 module="",
                 qualname=MODULE_QUALNAME,
@@ -60,8 +62,10 @@ def collect_dependencies(
                 source_hash=memo.module_hash(path),
                 source_text=source,
             )
-        )
-    return tuple(sorted(rows, key=lambda row: row.source_path))
+            cached[path] = (dependency, stable_json(asdict(dependency)))
+        rows.append(cached[path])
+    rows.sort(key=lambda row: row[0].source_path)
+    return tuple(row for row, _ in rows), "[" + ",".join(text for _, text in rows) + "]"
 
 
 def called_files(
@@ -124,14 +128,17 @@ def imported_closure(
     )
     reached: set[Path] = set(files)
     pending: list[Path] = sorted(files)
+    edges: dict[Path, tuple[Path, ...]] = memo.first_party_imports[allowed_roots]
     while pending:
         path: Path = pending.pop()
-        imported: Path
-        for imported in memo.imported_files(path=path, search_roots=search_roots):
-            resolved: Path = memo.resolved(imported)
-            if resolved not in reached and is_first_party_source(
-                source_path=resolved, allowed_roots=allowed_roots, memo=memo
-            ):
+        if path not in edges:
+            edges[path] = tuple(
+                memo.resolved(imported)
+                for imported in memo.imported_files(path=path, search_roots=search_roots)
+                if is_first_party_source(source_path=imported, allowed_roots=allowed_roots, memo=memo)
+            )
+        for resolved in edges[path]:
+            if resolved not in reached:
                 reached.add(resolved)
                 pending.append(resolved)
     return reached
