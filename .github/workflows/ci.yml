@@ -224,7 +224,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: consumer-rust
+          shared-key: consumer-rust-smoke
           workspaces: consumer-rust
           save-if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
       - uses: astral-sh/setup-uv@v6
