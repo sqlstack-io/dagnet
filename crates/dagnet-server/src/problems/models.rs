@@ -251,7 +251,7 @@ pub struct PersonLocationHealth<S, F, E, R, D> {
     /// What the host shows of the target besides.
     #[serde(flatten)]
     pub host: E,
-    /// Newest first, with this server's pool-cap warning on the current snapshot.
+    /// Newest first, with this server's job concurrency cap warning on the current snapshot.
     pub observations: Vec<Observation<R>>,
     /// Why the server refused the location since its last check-in: it runs another release; absent once it checks in again.
     pub release_refusal: Option<crate::location_health::models::ReleaseRefusal>,

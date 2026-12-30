@@ -267,17 +267,17 @@ describe('visibleRows', () => {
 		expect(queueNote({ upstream: false, notBefore: null, position: null, retry: { prior, failed: 1 }, waits: [] }, queuedRun, now)).toBe('retry · 1 failed node · queued 14:06');
 		// Nothing holds it back, so it says no more than its place: it starts as soon as it is claimed.
 		expect(queueNote({ upstream: false, notBefore: null, position: 4, retry: null, waits: [] }, queuedRun, now)).toBe('#4 · queued 14:06');
-		// A pool's slots are the reason only when the scheduler says so, with the runs holding them.
-		expect(queueNote({ upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'api', holders: [holder] }] }, queuedRun, now)).toBe('api pool full · run 7f3a12bc · #2 · queued 14:06');
-		expect(queueNote({ upstream: false, notBefore: null, position: 3, retry: null, waits: [{ kind: 'earlier_run', runId: holder, pool: 'api' }] }, queuedRun, now)).toBe('behind run 7f3a12bc · api pool · #3 · queued 14:06');
-		expect(queueNote({ upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'Supplier_API', holders: [holder] }] }, queuedRun, now)).toBe('Supplier_API pool full · run 7f3a12bc · #2 · queued 14:06');
+		// A limit's slots are the reason only when the scheduler says so, with the runs holding them.
+		expect(queueNote({ upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'job_concurrency_limit_full', jobConcurrencyLimit: 'api', holders: [holder] }] }, queuedRun, now)).toBe('api limit reached · run 7f3a12bc · #2 · queued 14:06');
+		expect(queueNote({ upstream: false, notBefore: null, position: 3, retry: null, waits: [{ kind: 'earlier_run', runId: holder, jobConcurrencyLimit: 'api' }] }, queuedRun, now)).toBe('behind run 7f3a12bc · api limit · #3 · queued 14:06');
+		expect(queueNote({ upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'job_concurrency_limit_full', jobConcurrencyLimit: 'Supplier_API', holders: [holder] }] }, queuedRun, now)).toBe('Supplier_API limit reached · run 7f3a12bc · #2 · queued 14:06');
 		expect(queueNote({ upstream: false, notBefore: null, position: 5, retry: { prior, failed: 1 }, waits: [{ kind: 'job_running', runId: holder }] }, queuedRun, now)).toBe('retry · 1 failed node · job running · run 7f3a12bc · #5 · queued 14:06');
 	});
 
 	it("links each run a ready job's wait names", () => {
 		const queuedRun = { queuedAt: new Date('2026-11-28T14:06:00').toISOString() } as Run;
 		const holder = '7f3a12bc-0000-4000-8000-000000000001';
-		const parts = queueParts({ upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'api', holders: [holder] }] }, queuedRun, Date.parse('2026-11-28T15:00:00'));
+		const parts = queueParts({ upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'job_concurrency_limit_full', jobConcurrencyLimit: 'api', holders: [holder] }] }, queuedRun, Date.parse('2026-11-28T15:00:00'));
 		expect(parts.filter((p) => p.href)).toEqual([{ text: 'run 7f3a12bc', href: `/runs/${holder}` }]);
 	});
 

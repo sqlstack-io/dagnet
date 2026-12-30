@@ -1,11 +1,14 @@
 //! Resolve each target's overrides only after validating the project policy.
-use crate::rules::constants::{MAX_POOL_LIMIT, POOLS_KEY};
+use crate::rules::constants::{JOB_CONCURRENCY_LIMITS_KEY, MAX_JOB_CONCURRENCY_LIMIT};
 use crate::rules::main::mapping::mapping;
-use crate::rules::models::{PoolLimits, Problem};
+use crate::rules::models::{JobConcurrencyLimits, Problem};
 use dagnet_discovery::models::ConfigValue;
 use std::collections::BTreeMap;
 
-fn load_pools(value: Option<&ConfigValue>, label: &str) -> Result<BTreeMap<String, u32>, Problem> {
+fn load_job_concurrency_limits(
+    value: Option<&ConfigValue>,
+    label: &str,
+) -> Result<BTreeMap<String, u32>, Problem> {
     let mut limits: BTreeMap<String, u32> = BTreeMap::new();
     for (key, value) in mapping(value, label)? {
         let ConfigValue::String(name) = key else {
@@ -23,11 +26,11 @@ fn load_pools(value: Option<&ConfigValue>, label: &str) -> Result<BTreeMap<Strin
         }
         let invalid = || {
             Problem::plain(format!(
-                "{label}.{name} must be the pool's limit, a whole number of slots from 1 to {MAX_POOL_LIMIT}, such as {name} = 1"
+                "{label}.{name} must be the job concurrency limit, a whole number of slots from 1 to {MAX_JOB_CONCURRENCY_LIMIT}, such as {name} = 1"
             )).at(format!("{label}.{name}"))
         };
         let limit = match value {
-            ConfigValue::Integer(n) if (1..=MAX_POOL_LIMIT).contains(n) => {
+            ConfigValue::Integer(n) if (1..=MAX_JOB_CONCURRENCY_LIMIT).contains(n) => {
                 u32::try_from(*n).map_err(|_| invalid())?
             }
             _ => return Err(invalid()),
@@ -37,9 +40,12 @@ fn load_pools(value: Option<&ConfigValue>, label: &str) -> Result<BTreeMap<Strin
     Ok(limits)
 }
 
-pub fn pool_limits(project: &ConfigValue) -> Result<PoolLimits, Problem> {
-    let mut limits = PoolLimits {
-        declared: load_pools(project.get(POOLS_KEY), POOLS_KEY)?,
+pub fn job_concurrency_limits(project: &ConfigValue) -> Result<JobConcurrencyLimits, Problem> {
+    let mut limits = JobConcurrencyLimits {
+        declared: load_job_concurrency_limits(
+            project.get(JOB_CONCURRENCY_LIMITS_KEY),
+            JOB_CONCURRENCY_LIMITS_KEY,
+        )?,
         targets: BTreeMap::new(),
     };
     for (key, target) in mapping(project.get("targets"), "targets")? {
@@ -48,16 +54,21 @@ pub fn pool_limits(project: &ConfigValue) -> Result<PoolLimits, Problem> {
         };
         let table = format!("targets.{name}");
         mapping(Some(target), &table)?;
-        let label = format!("{table}.{POOLS_KEY}");
-        let overrides = load_pools(target.get(POOLS_KEY), &label)?;
-        if let Some(pool) = overrides.keys().find(|k| !limits.declared.contains_key(*k)) {
+        let label = format!("{table}.{JOB_CONCURRENCY_LIMITS_KEY}");
+        let overrides =
+            load_job_concurrency_limits(target.get(JOB_CONCURRENCY_LIMITS_KEY), &label)?;
+        if let Some(job_concurrency_limit) =
+            overrides.keys().find(|k| !limits.declared.contains_key(*k))
+        {
             return Err(Problem {
-                rule: crate::rules::models::Rule::UndeclaredPool,
-                path: format!("{label}.{pool}"),
+                rule: crate::rules::models::Rule::UndeclaredJobConcurrencyLimit,
+                path: format!("{label}.{job_concurrency_limit}"),
                 allowed: limits.declared.keys().cloned().collect(),
-                message: format!("{label}.{pool} changes a pool [{POOLS_KEY}] does not declare"),
+                message: format!(
+                    "{label}.{job_concurrency_limit} changes a job concurrency limit [{JOB_CONCURRENCY_LIMITS_KEY}] does not declare"
+                ),
                 help: Some(format!(
-                    "declare it first, such as [{POOLS_KEY}] {pool} = 1"
+                    "declare it first, such as [{JOB_CONCURRENCY_LIMITS_KEY}] {job_concurrency_limit} = 1"
                 )),
             });
         }

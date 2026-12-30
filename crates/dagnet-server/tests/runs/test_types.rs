@@ -1,5 +1,5 @@
 use crate::store_test_types::Backend;
-use dagnet_server::declarations::models::PoolSlots;
+use dagnet_server::declarations::models::JobConcurrencySlots;
 use dagnet_server::groups::models::{JobGroupDefinition, RunStatus};
 use dagnet_server::lost_runs::models::ConfirmedFrom;
 use dagnet_server::run_process::models::RunProcessSignal;
@@ -48,7 +48,7 @@ pub(crate) struct FakeRequest {
     #[serde(default)]
     pub(crate) job_key: Option<String>,
     #[serde(default)]
-    pub(crate) pools: BTreeMap<String, PoolSlots>,
+    pub(crate) job_concurrency_limits: BTreeMap<String, JobConcurrencySlots>,
     #[serde(default)]
     pub(crate) retry: Option<RunRetry>,
     #[serde(default)]
@@ -659,13 +659,13 @@ pub(crate) struct ProjectLimitTestCase {
     pub(crate) expected_running_per_location: [usize; 2],
 }
 
-pub(crate) struct PoolAmountTestCase {
+pub(crate) struct JobConcurrencyLimitAmountTestCase {
     pub(crate) description: &'static str,
-    /// Each run's number, priority, and the pools it takes.
+    /// Each run's number, priority, and the job concurrency limits it takes.
     pub(crate) runs: &'static [(
         u128,
         i64,
-        &'static [crate::runs::claims_helpers::PoolTake<'static>],
+        &'static [crate::runs::claims_helpers::JobConcurrencyLimitTake<'static>],
     )],
     pub(crate) caps: &'static [(&'static str, u32)],
     pub(crate) expected_claimed: &'static [u128],

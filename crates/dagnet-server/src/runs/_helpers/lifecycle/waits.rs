@@ -11,7 +11,7 @@ use crate::runs::_helpers::groups::selection::group_child_waits;
 use crate::runs::main::queue::earlier_waiters::earlier_waiters;
 use crate::runs::main::queue::readable_rows::readable_rows;
 use crate::runs::main::queue::slot_file::slot_file;
-use crate::runs::main::queue::slot_pool::slot_pool;
+use crate::runs::main::queue::slot_job_concurrency_limit::slot_job_concurrency_limit;
 use crate::runs::models::JobGroupContext;
 use crate::runs::models::LimitWaiter;
 use crate::runs::models::NodeWait;
@@ -134,7 +134,7 @@ fn decoded<T: serde::de::DeserializeOwned>(rows: Vec<Row>) -> Result<Vec<T>, Con
     rows.into_iter().map(decode_row).collect()
 }
 
-/// Each limit this run takes whose slots running runs hold. A pool's slots belong to one location and target; a database file's to the location, whose holders in other targets are not named.
+/// Each limit this run takes whose slots running runs hold. A job concurrency limit's slots belong to one location and target; a database file's to the location, whose holders in other targets are not named.
 fn held_limits(
     slots: &[QueueHolder],
     (run_id, limits): (Uuid, &BTreeSet<String>),
@@ -160,8 +160,8 @@ fn held_limits(
                 file: file.to_owned(),
                 holders,
             },
-            None => QueueWait::PoolFull {
-                pool: slot_pool(limit).to_owned(),
+            None => QueueWait::JobConcurrencyLimitFull {
+                job_concurrency_limit: slot_job_concurrency_limit(limit).to_owned(),
                 holders,
             },
         });
@@ -187,7 +187,7 @@ fn earlier_runs<Q: RunRequestFields>(
                 },
                 None => QueueWait::EarlierRun {
                     run_id,
-                    pool: slot_pool(limit).to_owned(),
+                    job_concurrency_limit: slot_job_concurrency_limit(limit).to_owned(),
                 },
             });
         }

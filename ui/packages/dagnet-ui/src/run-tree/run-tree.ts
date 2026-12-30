@@ -524,10 +524,10 @@ export function attentionKeys(nodes: readonly RunNode[], edges: readonly RunEdge
  * queue, and since when.
  */
 export function queueParts(q: QueuedJob, run: Run, now: number): WaitPart[] {
-	// Mid-line, a wait's leading word is lower-case; a pool's name leads its wait and keeps its case.
+	// Mid-line, a wait's leading word is lower-case; a limit's name leads its wait and keeps its case.
 	const waits = [...(q.notBefore ? [q.notBefore] : []), ...q.waits].map((w) => {
 		const [first, ...rest] = describeWait(w);
-		return w.kind === 'pool_full' ? [first, ...rest] : [{ ...first, text: first.text.charAt(0).toLowerCase() + first.text.slice(1) }, ...rest];
+		return w.kind === 'job_concurrency_limit_full' ? [first, ...rest] : [{ ...first, text: first.text.charAt(0).toLowerCase() + first.text.slice(1) }, ...rest];
 	});
 	const soon = q.notBefore ? [[{ text: formatIn(q.notBefore.dueAt, now) }]] : [];
 	const facts: WaitPart[][] = [...(q.retry ? [[{ text: `retry · ${plural(q.retry.failed, 'failed node')}` }]] : []), ...waits.slice(0, q.notBefore ? 1 : 0), ...soon, ...waits.slice(q.notBefore ? 1 : 0), ...(q.position !== null ? [[{ text: `#${q.position}` }]] : []), [{ text: `queued ${formatClock(run.queuedAt, now)}` }]];

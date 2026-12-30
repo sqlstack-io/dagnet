@@ -46,7 +46,7 @@ pub(crate) fn resolve(host: LoginHost, mut args: Namespace) -> Result<Namespace,
     let prefix = host.product.to_ascii_uppercase();
     let location_command = matches!(
         text(&args, "command").as_deref(),
-        Some("location" | "publish")
+        Some("location" | "location-worker" | "publish")
     );
     let (endpoint, id) = if location_command {
         ("location_server_url", "location_id")

@@ -414,7 +414,7 @@ fn given_a_named_grant_when_publishing_then_only_the_location_can_report_compila
                 target: "dev",
                 server_url: "http://localhost",
                 slots: std::num::NonZeroUsize::MIN,
-                pool_caps: &Default::default(),
+                job_concurrency_caps: &Default::default(),
             };
             assert!(
                 AssetClaim::next(

@@ -1,4 +1,4 @@
-//! A code location sends retained compiled data over HTTP and never opens the control store.
+//! A location worker sends retained compiled data over HTTP and never opens the control store.
 
 use crate::platform::models::SnapshotRecord;
 use dagnet_api::api::models::ClientRelease;

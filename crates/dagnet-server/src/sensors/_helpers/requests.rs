@@ -59,7 +59,7 @@ pub(crate) async fn queue_sensor_run(
                         .collect(),
                     selection: job.selection,
                     settings: job.settings,
-                    pools: job.pools,
+                    job_concurrency_limits: job.job_concurrency_limits,
                     rerun_of_run_id: None,
                     chain_run_id: None,
                     kind: crate::runs::models::RunKind::Job,

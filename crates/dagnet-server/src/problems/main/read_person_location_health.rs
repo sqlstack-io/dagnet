@@ -6,10 +6,10 @@ use crate::access::main::authorize_listing::authorize_listing;
 use crate::acknowledgements::types::AcknowledgementHost;
 use crate::api::models::DefaultRole;
 use crate::declarations::main::current_jobs::current_jobs;
-use crate::declarations::models::ServerPoolCaps;
+use crate::declarations::models::ServerJobConcurrencyCaps;
 use crate::location_health::main::failed_deploy::failed_deploy;
 use crate::location_health::main::release_refusal::release_refusal;
-use crate::problems::_helpers::pool_caps::with_pool_caps;
+use crate::problems::_helpers::job_concurrency_caps::with_job_concurrency_caps;
 use crate::problems::_helpers::verdict::verdict;
 use crate::problems::main::observed::observed;
 use crate::problems::models::PersonLocationHealth;
@@ -22,12 +22,12 @@ use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, TransactionMode};
 
-/// The target's state and its newest observations for this target only, newest first, with this server's pool-cap warning on the current snapshot.
+/// The target's state and its newest observations for this target only, newest first, with this server's job concurrency cap warning on the current snapshot.
 pub async fn read_person_location_health<A: AcknowledgementHost, H: ProblemHost>(
     store: &ControlStore,
     (host, credentials): (&H, (&AuditContext, Uuid)),
     (location_id, target): (Uuid, &str),
-    (default_role, caps): (DefaultRole, &ServerPoolCaps),
+    (default_role, caps): (DefaultRole, &ServerJobConcurrencyCaps),
 ) -> Result<TargetHealth<H>, ControlError>
 where
     DefaultRole: AmbientGrant<A>,
@@ -55,7 +55,7 @@ where
     let (transaction, jobs) = current_jobs::<H>(transaction, scope, caps).await?;
     commit(transaction).await?;
     let failed_deploy = failed_deploy(&observations, published_at);
-    let observations = with_pool_caps::<H>(observations, snapshot, &jobs);
+    let observations = with_job_concurrency_caps::<H>(observations, snapshot, &jobs);
     Ok(PersonLocationHealth {
         state,
         verdict,

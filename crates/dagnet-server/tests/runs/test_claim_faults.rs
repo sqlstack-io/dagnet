@@ -1,4 +1,4 @@
-//! A claim's write claims, pool slots, log facts and run projection commit together, under the scheduler fence.
+//! A claim's write claims, job concurrency slots, log facts and run projection commit together, under the scheduler fence.
 
 use crate::fault_helpers::{install_fault, remove_fault};
 use crate::fault_types::TransactionFault;
@@ -12,7 +12,7 @@ use crate::runs::test_types::{ClaimFailureTestCase, FakeChange, FakeChangeReques
 use crate::store_helpers::{close_test_store, migrate_store, open_test_store, run};
 use crate::store_test_types::Backend;
 use dagnet_control::scheduler::main::acquire_lease::acquire_lease;
-use dagnet_server::declarations::models::PoolSlots;
+use dagnet_server::declarations::models::JobConcurrencySlots;
 use dagnet_server::lost_runs::models::StaleClaimTimeout;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::main::execution::refresh_claim::refresh_claim;
@@ -53,9 +53,9 @@ fn given_failures_during_claim_publication_when_retried_then_claims_slots_livene
             );
             let mut input = fake_request(scope, 1, 1, &["customers", "orders"]);
             let one = NonZeroU32::new(1).expect("positive");
-            input.pools.insert(
+            input.job_concurrency_limits.insert(
                 "warehouse".into(),
-                PoolSlots {
+                JobConcurrencySlots {
                     amount: one,
                     limit: NonZeroU32::new(100).expect("positive"),
                 },

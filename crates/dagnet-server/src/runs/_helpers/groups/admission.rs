@@ -4,15 +4,18 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 use std::collections::BTreeSet;
 use uuid::Uuid;
-/// The request a group is admitted with: its own and every child's pools, each at the largest amount.
+/// The request a group is admitted with: its own and every child's job concurrency limits, each at the largest amount.
 pub(crate) fn admitted<'a, R: RunRequestFields + 'a>(
     request: &R,
     children: impl IntoIterator<Item = &'a R>,
 ) -> R {
     let mut admitted = request.clone();
     for child in children {
-        for (pool, slots) in child.pools() {
-            let held = admitted.pools_mut().entry(pool.clone()).or_insert(*slots);
+        for (job_concurrency_limit, slots) in child.job_concurrency_limits() {
+            let held = admitted
+                .job_concurrency_limits_mut()
+                .entry(job_concurrency_limit.clone())
+                .or_insert(*slots);
             held.amount = held.amount.max(slots.amount);
         }
     }

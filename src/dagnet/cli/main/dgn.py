@@ -13,7 +13,7 @@ from dagnet.cli.constants import (
     DEBUG,
     INIT,
     JANITOR,
-    LOCATION,
+    LOCATION_WORKER,
     PUBLISH,
 )
 from dagnet.cli.main._build import build_assets
@@ -43,7 +43,7 @@ def dgn(*, claim: dict | None = None) -> int:
         label = args.command.title()
         if args.command == INIT:
             return _init(args)
-        if args.command in (PUBLISH, LOCATION):
+        if args.command in (PUBLISH, LOCATION_WORKER):
             return publication_command(args)
         args.report = run_process_report() if claim is not None else None
         args.upstream = upstream_verdicts(claim)

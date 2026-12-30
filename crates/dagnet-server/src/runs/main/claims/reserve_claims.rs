@@ -1,4 +1,4 @@
-use crate::declarations::models::PoolSlots;
+use crate::declarations::models::JobConcurrencySlots;
 use crate::runs::_helpers::state::slots::{file_slot_key, slot_key};
 use crate::runs::types::AdmissionRequest;
 use dagnet_store::store::errors::ControlError;
@@ -46,23 +46,22 @@ pub async fn reserve_claims<R: AdmissionRequest>(
             let sibling: R = serde_json::from_value(row["request_json"].clone())
                 .map_err(|error| ControlError::Invalid(error.to_string()))?;
             let sibling = sibling.admission();
-            siblings_hold.extend(
-                sibling
-                    .pools
-                    .keys()
-                    .map(|pool| slot_key(sibling.location_id, sibling.target, pool)),
-            );
+            siblings_hold.extend(sibling.job_concurrency_limits.keys().map(
+                |job_concurrency_limit| {
+                    slot_key(sibling.location_id, sibling.target, job_concurrency_limit)
+                },
+            ));
             siblings_hold.extend(file.map(|file| file_slot_key(sibling.location_id, file)));
         }
     }
-    let mut slots: Vec<(String, PoolSlots, Option<&NonZeroU32>)> = request
-        .pools
+    let mut slots: Vec<(String, JobConcurrencySlots, Option<&NonZeroU32>)> = request
+        .job_concurrency_limits
         .iter()
-        .map(|(pool, slots)| {
+        .map(|(job_concurrency_limit, slots)| {
             (
-                slot_key(request.location_id, request.target, pool),
+                slot_key(request.location_id, request.target, job_concurrency_limit),
                 *slots,
-                caps.get(pool),
+                caps.get(job_concurrency_limit),
             )
         })
         .collect();
@@ -70,7 +69,7 @@ pub async fn reserve_claims<R: AdmissionRequest>(
         let one = NonZeroU32::MIN;
         (
             file_slot_key(request.location_id, file),
-            PoolSlots {
+            JobConcurrencySlots {
                 amount: one,
                 limit: one,
             },
@@ -124,13 +123,13 @@ pub async fn reserve_claims<R: AdmissionRequest>(
     Ok((transaction, true))
 }
 
-/// The run's amount and the pool's limit, lowered to the server's cap; above the cap a run takes the whole pool.
-fn effective_slots(slots: PoolSlots, cap: Option<&NonZeroU32>) -> (u32, u32) {
+/// The run's amount and the job concurrency limit, lowered to the server's cap; above the cap a run takes the whole job concurrency limit.
+fn effective_slots(slots: JobConcurrencySlots, cap: Option<&NonZeroU32>) -> (u32, u32) {
     let limit = cap.map_or(slots.limit, |cap| slots.limit.min(*cap)).get();
     (slots.amount.get().min(limit), limit)
 }
 
-/// `amount` slot numbers free below `limit`, or `None` when the pool lacks room; slots above a lowered limit still count.
+/// `amount` slot numbers free below `limit`, or `None` when the job concurrency limit lacks room; slots above a lowered limit still count.
 fn free_slots(occupied: &[Row], (amount, limit): (u32, u32)) -> Option<Vec<i64>> {
     let taken: BTreeSet<i64> = occupied
         .iter()

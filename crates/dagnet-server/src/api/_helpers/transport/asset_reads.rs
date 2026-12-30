@@ -13,7 +13,8 @@ use crate::declarations::main::read_person_job::read_person_job;
 use crate::declarations::main::read_person_node_code::read_person_node_code;
 use crate::declarations::main::read_person_providers::read_person_providers;
 use crate::declarations::models::{
-    JobDetailRecord, JobRecord, NodeCode, PersonTriggerRecord, ProvidersRead, ServerPoolCaps,
+    JobDetailRecord, JobRecord, NodeCode, PersonTriggerRecord, ProvidersRead,
+    ServerJobConcurrencyCaps,
 };
 use crate::node_states::models::NodeStateCache;
 use crate::runs::models::{SelectionEvaluation, SelectionQuery};
@@ -62,7 +63,7 @@ pub(crate) async fn named_project(
     (Extension(default_role), Extension(targets), Extension(caps)): (
         Extension<DefaultRole>,
         Extension<crate::api::types::PublicationTargets>,
-        Extension<ServerPoolCaps>,
+        Extension<ServerJobConcurrencyCaps>,
     ),
     Path((location_id, target, name)): Path<(Uuid, String, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
@@ -241,7 +242,10 @@ pub(crate) async fn publication_history(
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn jobs<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): Person,
-    (Extension(default_role), Extension(caps)): (Extension<DefaultRole>, Extension<ServerPoolCaps>),
+    (Extension(default_role), Extension(caps)): (
+        Extension<DefaultRole>,
+        Extension<ServerJobConcurrencyCaps>,
+    ),
     Path((location_id, target)): Path<(Uuid, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<JobRecord<H::ShownWork>>>, ApiError>
@@ -461,7 +465,10 @@ where
     security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn job<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): Person,
-    (Extension(default_role), Extension(caps)): (Extension<DefaultRole>, Extension<ServerPoolCaps>),
+    (Extension(default_role), Extension(caps)): (
+        Extension<DefaultRole>,
+        Extension<ServerJobConcurrencyCaps>,
+    ),
     Path((location_id, target, job_key)): Path<(Uuid, String, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<JobDetailRecord<H::ShownWork, H::Variables>>, ApiError>

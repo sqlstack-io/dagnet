@@ -21,14 +21,14 @@ impl<'a> SandboxWorker<'a> {
                 target: &location.target,
                 server_url: &location.server_url,
                 slots: location.slots,
-                pool_caps: &location.pool_caps,
+                job_concurrency_caps: &location.job_concurrency_caps,
             },
             Self::Docker(location) => SandboxWorkerScope {
                 location_id: location.location_id,
                 target: &location.target,
                 server_url: &location.server_url,
                 slots: location.slots,
-                pool_caps: &location.pool_caps,
+                job_concurrency_caps: &location.job_concurrency_caps,
             },
         }
     }

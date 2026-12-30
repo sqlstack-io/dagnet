@@ -3,11 +3,12 @@
 use uuid::Uuid;
 
 use crate::declarations::_helpers::job_detail::{
-    Caps, DeclaredPools, ignores_audit_failures, pool_uses, run_concurrency,
+    Caps, DeclaredJobConcurrencyLimits, ignores_audit_failures, job_concurrency_limit_uses,
+    run_concurrency,
 };
 use crate::declarations::constants::UPCOMING_TIMES;
 use crate::declarations::models::{
-    AssetDeclarations, JobRecord, PoolUse, ProviderRecord, StoredJob,
+    AssetDeclarations, JobConcurrencyLimitUse, JobRecord, ProviderRecord, StoredJob,
 };
 use crate::declarations::types::PublishedReadHost;
 use chrono::{DateTime, Utc};
@@ -17,7 +18,7 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
-/// The target's current jobs and groups, each pool against this server's `caps`.
+/// The target's current jobs and groups, each job concurrency limit against this server's `caps`.
 pub(crate) async fn jobs_in<H: PublishedReadHost>(
     transaction: ControlTransaction,
     (location_id, target): (Uuid, &str),
@@ -30,18 +31,25 @@ pub(crate) async fn jobs_in<H: PublishedReadHost>(
         vec![Parameter::Id(location_id), Parameter::Text(target.into())],
     )
     .await?;
-    let declared: Vec<DeclaredPools<'_>> = stored
+    let declared: Vec<DeclaredJobConcurrencyLimits<'_>> = stored
         .iter()
-        .map(|job| (job.job_key.as_str(), &job.definition_json.pools))
+        .map(|job| {
+            (
+                job.job_key.as_str(),
+                &job.definition_json.job_concurrency_limits,
+            )
+        })
         .collect();
-    let pools: Vec<Vec<PoolUse>> = stored
+    let job_concurrency_limits: Vec<Vec<JobConcurrencyLimitUse>> = stored
         .iter()
-        .map(|job| pool_uses((&job.job_key, &job.definition_json), &declared, caps))
+        .map(|job| {
+            job_concurrency_limit_uses((&job.job_key, &job.definition_json), &declared, caps)
+        })
         .collect();
     let jobs: Vec<JobRecord<H::ShownWork>> = stored
         .into_iter()
-        .zip(pools)
-        .map(|(job, pools)| JobRecord {
+        .zip(job_concurrency_limits)
+        .map(|(job, job_concurrency_limits)| JobRecord {
             concurrency: run_concurrency(&job.definition_json),
             ignore_audit_failures: ignores_audit_failures(&job.definition_json),
             work: H::shown_work(&job.definition_json.work),
@@ -50,7 +58,7 @@ pub(crate) async fn jobs_in<H: PublishedReadHost>(
             kind: job.kind,
             description: job.definition_json.description,
             selection: job.definition_json.selection,
-            pools,
+            job_concurrency_limits,
             snapshot_id: job.snapshot_id,
             select: job.definition_json.select,
             declared_at: job.definition_json.declared_at,

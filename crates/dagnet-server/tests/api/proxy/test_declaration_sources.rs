@@ -10,7 +10,7 @@ use dagnet_server::access::models::Action;
 use dagnet_server::api::models::DefaultRole;
 use dagnet_server::declarations::main::list_person_triggers::list_person_triggers;
 use dagnet_server::declarations::main::read_person_job::read_person_job;
-use dagnet_server::declarations::models::ServerPoolCaps;
+use dagnet_server::declarations::models::ServerJobConcurrencyCaps;
 use dagnet_server::scheduler::models::AssetRunHost;
 use serde_json::{Value, json};
 
@@ -70,7 +70,7 @@ fn given_published_declaration_sources_when_a_person_reads_a_job_and_its_schedul
                 store,
                 reader,
                 (setup.location_id, "dev", "orders_only_job"),
-                (DefaultRole::None, &ServerPoolCaps::default()),
+                (DefaultRole::None, &ServerJobConcurrencyCaps::default()),
             )
             .await
             .expect("job read")

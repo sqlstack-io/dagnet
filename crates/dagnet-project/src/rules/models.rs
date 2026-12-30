@@ -2,12 +2,12 @@
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PoolLimits {
+pub struct JobConcurrencyLimits {
     pub declared: BTreeMap<String, u32>,
     pub targets: BTreeMap<String, BTreeMap<String, u32>>,
 }
 
-impl PoolLimits {
+impl JobConcurrencyLimits {
     #[must_use]
     pub fn on(&self, target: &str) -> &BTreeMap<String, u32> {
         self.targets.get(target).unwrap_or(&self.declared)
@@ -19,7 +19,7 @@ pub enum Rule {
     #[default]
     InvalidValue,
     UnknownKey,
-    UndeclaredPool,
+    UndeclaredJobConcurrencyLimit,
     ExcessAmount,
 }
 

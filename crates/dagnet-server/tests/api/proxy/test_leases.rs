@@ -357,7 +357,7 @@ fn given_a_lease_when_the_run_claim_changes_then_the_old_worker_cannot_read_it()
                         "run_id":run_id,"location_id":location_id,"target":"orders",
                         "snapshot_id":Uuid::now_v7(),"job_key":"orders_job",
                         "selection":["orders","products","customers","support","inventory","shipments"],
-                        "write_set":[],"settings":{},"pools":{}
+                        "write_set":[],"settings":{},"job_concurrency_limits":{}
                     })).expect("request"),
                 };
                 let mut outcomes = std::collections::BTreeMap::from([

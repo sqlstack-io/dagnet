@@ -55,8 +55,8 @@ export type RunWire = {
 
 /** Why the scheduler can't claim a queued run yet, as the server writes it. */
 export type QueueWaitWire =
-	| { kind: 'pool_full'; pool: string; holders: string[] }
-	| { kind: 'earlier_run'; run_id?: string | null; pool: string }
+	| { kind: 'job_concurrency_limit_full'; job_concurrency_limit: string; holders: string[] }
+	| { kind: 'earlier_run'; run_id?: string | null; job_concurrency_limit: string }
 	| { kind: 'database_file'; file: string; holders: string[] }
 	| { kind: 'earlier_file_run'; run_id?: string | null; file: string }
 	| { kind: 'upstream_job'; run_id: string; job_key: string; attempt?: number | null }
@@ -191,10 +191,10 @@ export function queueEntriesOf<W extends RunWire, R extends Run>(wires: W[], loc
 
 function toQueueWait(wait: QueueWaitWire): QueueWait {
 	switch (wait.kind) {
-		case 'pool_full':
-			return { kind: wait.kind, pool: wait.pool, holders: wait.holders };
+		case 'job_concurrency_limit_full':
+			return { kind: wait.kind, jobConcurrencyLimit: wait.job_concurrency_limit, holders: wait.holders };
 		case 'earlier_run':
-			return { kind: wait.kind, runId: wait.run_id ?? null, pool: wait.pool };
+			return { kind: wait.kind, runId: wait.run_id ?? null, jobConcurrencyLimit: wait.job_concurrency_limit };
 		case 'database_file':
 			return { kind: wait.kind, file: wait.file, holders: wait.holders };
 		case 'earlier_file_run':

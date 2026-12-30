@@ -1692,9 +1692,9 @@ export interface components {
         } | {
             /** Format: int64 */
             generation: number;
-            jobs: components["schemas"]["PoolCapWarning"][];
+            jobs: components["schemas"]["JobConcurrencyCapWarning"][];
             /** @enum {string} */
-            kind: "pool_capped";
+            kind: "job_concurrency_limit_capped";
         };
         /** @description A person asks `dgn server` to run a published job now; the server resolves the selectors, never the caller. */
         AssetJobRunRequest: {
@@ -1718,7 +1718,7 @@ export interface components {
             target: string;
         };
         /**
-         * @description An asset target's state: its location agent, if it ever had one, still checks in or has gone quiet.
+         * @description An asset target's state: its location worker, if it ever had one, still checks in or has gone quiet.
          * @enum {string}
          */
         AssetLocationState: "healthy" | "not_checking_in";
@@ -1768,7 +1768,7 @@ export interface components {
             /** @description `success` or `failed`. */
             status: string;
         };
-        /** @description A location agent's check-in as `dgn server` keeps it: the sensor-polling instance and its target. */
+        /** @description A location worker's check-in as `dgn server` keeps it: the sensor-polling instance and its target. */
         AssetReport: {
             /** Format: uuid */
             event_id: string;
@@ -2331,7 +2331,7 @@ export interface components {
             location_name: string;
             serving?: null | components["schemas"]["SnapshotRecord"];
             /**
-             * @description An asset target's state: its location agent, if it ever had one, still checks in or has gone quiet.
+             * @description An asset target's state: its location worker, if it ever had one, still checks in or has gone quiet.
              * @enum {string}
              */
             state: "healthy" | "not_checking_in";
@@ -2515,6 +2515,45 @@ export interface components {
             account: components["schemas"]["ServiceAccountSummary"];
             key: string;
         };
+        /** @description A job or group asking for more of a job concurrency limit than this server's cap, so it runs alone in that job concurrency limit. */
+        JobConcurrencyCapWarning: {
+            /** Format: int32 */
+            amount: number;
+            /** Format: int32 */
+            cap: number;
+            job_concurrency_limit: string;
+            job_key: string;
+            kind: components["schemas"]["RunKind"];
+            /** @description Such as "job X takes 3 of job concurrency limit warehouse_heavy; this server caps it at 1, so it runs alone in that job concurrency limit". */
+            message: string;
+        };
+        /** @description A job concurrency limit a job takes: its slots, the job concurrency limit, and the other jobs and groups taking it. */
+        JobConcurrencyLimitUse: {
+            /**
+             * Format: int32
+             * @description The slots the job asks for.
+             */
+            amount: number;
+            /**
+             * Format: int32
+             * @description This server's `job_concurrency_caps` entry for the location and target; absent when it sets none.
+             */
+            cap?: number | null;
+            /** @description The job asks for more slots than `server_limit`, so on this server it takes the whole job concurrency limit. */
+            clamped: boolean;
+            job_concurrency_limit: string;
+            /**
+             * Format: int32
+             * @description The project's limit on the target.
+             */
+            limit: number;
+            /**
+             * Format: int32
+             * @description The limit on this server: the project's limit, lowered to the cap.
+             */
+            server_limit: number;
+            shared_with: string[];
+        };
         /** @description One job or group as declared, for a person who may list the target. */
         JobDetailRecord_AssetDocument_Vec_AssetDocument: {
             /**
@@ -2530,6 +2569,8 @@ export interface components {
             exclude?: string | null;
             /** @description The job's own `ignore_audit_failures` setting; absent uses the target's, then the project's. */
             ignore_audit_failures?: boolean | null;
+            /** @description Each job concurrency limit the job takes, by job concurrency limit name. */
+            job_concurrency_limits: components["schemas"]["JobConcurrencyLimitUse"][];
             job_key: string;
             kind: components["schemas"]["RunKind"];
             /** @description The groups this job belongs to. */
@@ -2539,8 +2580,6 @@ export interface components {
             on_failure?: null | components["schemas"]["OnFailure"];
             overlap: components["schemas"]["Overlap"];
             owner?: string | null;
-            /** @description Each pool the job takes, by pool name. */
-            pools: components["schemas"]["PoolUse"][];
             resolved_concurrency?: null | components["schemas"]["ResolvedConcurrency"];
             select?: string | null;
             selection: string[];
@@ -2620,14 +2659,14 @@ export interface components {
             description: string;
             /** @description The job's own `ignore_audit_failures` setting; absent uses the target's, then the project's. */
             ignore_audit_failures?: boolean | null;
+            /** @description Each job concurrency limit the job takes, by job concurrency limit name. */
+            job_concurrency_limits: components["schemas"]["JobConcurrencyLimitUse"][];
             job_key: string;
             /** @description `job` or `job_group`; a group's selection is the union of its member jobs' selections. */
             kind: components["schemas"]["RunKind"];
             on_failure?: null | components["schemas"]["OnFailure"];
             overlap: components["schemas"]["Overlap"];
             owner?: string | null;
-            /** @description Each pool the job takes, by pool name. */
-            pools: components["schemas"]["PoolUse"][];
             resolved_concurrency?: null | components["schemas"]["ResolvedConcurrency"];
             /** @description A job's selectors as written; absent for a group and for snapshots published before they were recorded. */
             select?: string | null;
@@ -2879,7 +2918,7 @@ export interface components {
         Observation_AssetReport: {
             /** Format: date-time */
             received_at: string;
-            /** @description A location agent's check-in as `dgn server` keeps it: the sensor-polling instance and its target. */
+            /** @description A location worker's check-in as `dgn server` keeps it: the sensor-polling instance and its target. */
             report: {
                 /** Format: uuid */
                 event_id: string;
@@ -3111,11 +3150,11 @@ export interface components {
         /** @description A target's health as people read it: its state, computed only here, and the newest observations it was computed from. */
         PersonLocationHealth_AssetLocationState_ProblemFact_NoExtra_AssetReport_NoExtra: Record<string, never> & {
             failed_deploy?: null | components["schemas"]["FailedDeploy_NoExtra"];
-            /** @description Newest first, with this server's pool-cap warning on the current snapshot. */
+            /** @description Newest first, with this server's job concurrency cap warning on the current snapshot. */
             observations: components["schemas"]["Observation_AssetReport"][];
             release_refusal?: null | components["schemas"]["ReleaseRefusal"];
             /**
-             * @description An asset target's state: its location agent, if it ever had one, still checks in or has gone quiet.
+             * @description An asset target's state: its location worker, if it ever had one, still checks in or has gone quiet.
              * @enum {string}
              */
             state: "healthy" | "not_checking_in";
@@ -3496,45 +3535,6 @@ export interface components {
             /** @description Triggers skipped because their stored job or pinned snapshot can't be read, until their location publishes again. */
             skipped_triggers?: components["schemas"]["SkippedTrigger"][];
         };
-        /** @description A job or group asking for more of a pool than this server's cap, so it runs alone in that pool. */
-        PoolCapWarning: {
-            /** Format: int32 */
-            amount: number;
-            /** Format: int32 */
-            cap: number;
-            job_key: string;
-            kind: components["schemas"]["RunKind"];
-            /** @description Such as "job X takes 3 of pool warehouse_heavy; this server caps it at 1, so it runs alone in that pool". */
-            message: string;
-            pool: string;
-        };
-        /** @description A pool a job takes: its slots, the pool's limit, and the other jobs and groups taking it. */
-        PoolUse: {
-            /**
-             * Format: int32
-             * @description The slots the job asks for.
-             */
-            amount: number;
-            /**
-             * Format: int32
-             * @description This server's `pool_caps` entry for the location and target; absent when it sets none.
-             */
-            cap?: number | null;
-            /** @description The job asks for more slots than `server_limit`, so on this server it takes the whole pool. */
-            clamped: boolean;
-            /**
-             * Format: int32
-             * @description The project's limit on the target.
-             */
-            limit: number;
-            pool: string;
-            /**
-             * Format: int32
-             * @description The limit on this server: the project's limit, lowered to the cap.
-             */
-            server_limit: number;
-            shared_with: string[];
-        };
         /** @description A new value for one preference. */
         PreferenceUpdate: {
             value: boolean;
@@ -3684,13 +3684,13 @@ export interface components {
             run_id: string;
         } | {
             holders: string[];
+            job_concurrency_limit: string;
             /** @enum {string} */
-            kind: "pool_full";
-            pool: string;
+            kind: "job_concurrency_limit_full";
         } | {
+            job_concurrency_limit: string;
             /** @enum {string} */
             kind: "earlier_run";
-            pool: string;
             /** Format: uuid */
             run_id?: string | null;
         } | {
@@ -6218,7 +6218,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description This target's state and the newest check-ins of its location agent */
+            /** @description This target's state and the newest check-ins of its location worker */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -9251,7 +9251,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Worker capacity for this target, live only by default */
+            /** @description Sandbox worker capacity for this target, live only by default */
             200: {
                 headers: {
                     [name: string]: unknown;

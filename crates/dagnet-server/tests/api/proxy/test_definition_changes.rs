@@ -69,7 +69,7 @@ fn given_a_built_node_when_its_code_identity_changes_on_republish_then_only_that
                 target: "dev",
                 server_url: "http://localhost",
                 slots: std::num::NonZeroUsize::MIN,
-                pool_caps: &Default::default(),
+                job_concurrency_caps: &Default::default(),
             };
             let eligible = BTreeSet::from([(setup.location_id, "dev".to_owned())]);
             AssetRunProcess::advance(session, scope, &eligible)

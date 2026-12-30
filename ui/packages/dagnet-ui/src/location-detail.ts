@@ -18,7 +18,7 @@ export type LocationFacts = {
 	snapshot: { id: string; generation: number; gitRevision: string; gitDirty: boolean; gitAuthor: string; publishedAt: string } | null;
 	/** Null for local processes; absent when the server doesn't report it. */
 	imageId?: string | null;
-	poolCapWarnings: { jobKey: string; kind: string; pool: string; amount: number; cap: number; message: string }[];
+	jobConcurrencyCapWarnings: { jobKey: string; kind: string; jobConcurrencyLimit: string; amount: number; cap: number; message: string }[];
 	releaseRefusal?: { refusedAt: string; reason: string } | null;
 };
 
@@ -55,15 +55,15 @@ export function shortImage(imageId: string | null): string {
 /** How long after its last check-in a process still counts as running; `dgn server` calls a location quiet after the same 90 s. */
 export const LIVE_WINDOW_MS = 90_000;
 
-type PoolCapped = { kind: 'pool_capped'; jobs: { job_key: string; kind: string; pool: string; amount: number; cap: number; message: string }[] };
+type JobConcurrencyLimitCapped = { kind: 'job_concurrency_limit_capped'; jobs: { job_key: string; kind: string; job_concurrency_limit: string; amount: number; cap: number; message: string }[] };
 /** A location's check-in as the server keeps it; `health` is absent on a check-in that reports nothing more. */
-export type CheckIn = { received_at: string; report: { session_id: string; health?: { kind: string } | PoolCapped } };
+export type CheckIn = { received_at: string; report: { session_id: string; health?: { kind: string } | JobConcurrencyLimitCapped } };
 
-/** One process per reporting session, newest check-in first; the server's own pool-cap warning is no process. */
+/** One process per reporting session, newest check-in first; the server's own job concurrency cap warning is no process. */
 export function instancesOf(observations: readonly CheckIn[], now: number): LocationProcess[] {
 	const lastSeen = new Map<string, string>();
 	for (const o of observations) {
-		if (o.report.health?.kind === 'pool_capped') continue;
+		if (o.report.health?.kind === 'job_concurrency_limit_capped') continue;
 		const seen = lastSeen.get(o.report.session_id);
 		if (!seen || o.received_at > seen) lastSeen.set(o.report.session_id, o.received_at);
 	}
@@ -72,8 +72,8 @@ export function instancesOf(observations: readonly CheckIn[], now: number): Loca
 		.map(([id, lastSeenAt]) => ({ id, lastSeenAt, state: now - Date.parse(lastSeenAt) <= LIVE_WINDOW_MS ? 'live' : 'stale' }));
 }
 
-/** The server's newest pool-cap warning (observations come newest first): each job or group asking a pool for more than this server's cap. */
-export function poolCapWarningsOf(observations: readonly CheckIn[]): LocationFacts['poolCapWarnings'] {
-	const newest = observations.find((o) => o.report.health?.kind === 'pool_capped')?.report.health as PoolCapped | undefined;
-	return (newest?.jobs ?? []).map((w) => ({ jobKey: w.job_key, kind: w.kind === 'job_group' ? 'job_group' : 'job', pool: w.pool, amount: w.amount, cap: w.cap, message: w.message }));
+/** The server's newest job concurrency cap warning (observations come newest first): each job or group asking a job concurrency limit for more than this server's cap. */
+export function jobConcurrencyCapWarningsOf(observations: readonly CheckIn[]): LocationFacts['jobConcurrencyCapWarnings'] {
+	const newest = observations.find((o) => o.report.health?.kind === 'job_concurrency_limit_capped')?.report.health as JobConcurrencyLimitCapped | undefined;
+	return (newest?.jobs ?? []).map((w) => ({ jobKey: w.job_key, kind: w.kind === 'job_group' ? 'job_group' : 'job', jobConcurrencyLimit: w.job_concurrency_limit, amount: w.amount, cap: w.cap, message: w.message }));
 }

@@ -131,7 +131,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         None
     };
     let (dispatch, leadership) = watch::channel(None);
-    let pool_caps = if scheduler {
+    let job_concurrency_caps = if scheduler {
         if run_output_days == 0 {
             return Err(ControlError::Invalid(
                 "Run output retention must be at least one day".into(),
@@ -172,7 +172,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         )
         .with_unused_environment_hours(hours)
         .with_asset_host(Some(output.clone()), placement);
-        let pool_caps = run_processes.pool_caps();
+        let job_concurrency_caps = run_processes.job_concurrency_caps();
         let control = store.clone();
         let signal = stopped.clone();
         roles.spawn(async move {
@@ -184,9 +184,9 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
             (stopped.clone(), run_output_days),
         );
         maintain(&mut roles, &store, (stopped.clone(), control_retention));
-        pool_caps
+        job_concurrency_caps
     } else {
-        dagnet_server::declarations::models::ServerPoolCaps::default()
+        dagnet_server::declarations::models::ServerJobConcurrencyCaps::default()
     };
     check_in(&mut roles, (&store, &health), (stopped.clone(), scheduler));
     let Some((standby, address, targets, people)) = api else {
@@ -199,7 +199,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
     };
     let routes = application(
         health_routes()
-            .merge(people.layer(Extension(pool_caps.clone())))
+            .merge(people.layer(Extension(job_concurrency_caps.clone())))
             .layer(Extension(Some(output)))
             .layer(Extension(health.clone()))
             .merge(
@@ -213,7 +213,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
                 )
                 .layer(Extension((
                     leadership,
-                    pool_caps,
+                    job_concurrency_caps,
                     config.server.placement_timeout,
                 ))),
             )

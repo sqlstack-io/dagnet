@@ -3,7 +3,9 @@ use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use crate::acknowledgements::models::ProblemTier;
-use crate::location_health::models::{FailedDeploy, PoolCapWarning, ProblemFact, ReportPhase};
+use crate::location_health::models::{
+    FailedDeploy, JobConcurrencyCapWarning, ProblemFact, ReportPhase,
+};
 use crate::platform::models::SnapshotRecord;
 
 /// One health report a location sends, or a check-in row its instance keeps.
@@ -33,8 +35,11 @@ pub trait LocationReport:
         &self,
         attempted_at: chrono::DateTime<chrono::Utc>,
     ) -> Option<FailedDeploy<Self::DeployExtra>>;
-    /// The report of this server's pool caps clamping jobs of `snapshot`.
-    fn pool_capped(snapshot: &SnapshotRecord, warnings: Vec<PoolCapWarning>) -> Self;
+    /// The report of this server's job concurrency caps clamping jobs of `snapshot`.
+    fn job_concurrency_limit_capped(
+        snapshot: &SnapshotRecord,
+        warnings: Vec<JobConcurrencyCapWarning>,
+    ) -> Self;
 }
 
 /// A host's open facts about a target, worst first by `Ord`: every fact the server detects, and the host's own.

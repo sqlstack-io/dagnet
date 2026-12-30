@@ -3,20 +3,20 @@
 import { countStatus } from './build-status';
 import type { CatalogNode, GroupStatus } from './types';
 
-/** The union of pools taken by jobs selecting each node, not hardware assigned to it. */
-export function withJobPools<T extends { key: string }>(nodes: T[], jobs: readonly { selection: string[]; pools: { pool: string }[] }[]): (T & { jobPools?: string[] })[] {
+/** The union of job concurrency limits taken by jobs selecting each node, not hardware assigned to it. */
+export function withJobConcurrencyLimits<T extends { key: string }>(nodes: T[], jobs: readonly { selection: string[]; job_concurrency_limits: { job_concurrency_limit: string }[] }[]): (T & { jobConcurrencyLimits?: string[] })[] {
 	const byKey = new Map<string, Set<string>>();
 	for (const job of jobs) {
-		if (!job.pools?.length) continue;
+		if (!job.job_concurrency_limits?.length) continue;
 		for (const key of job.selection) {
-			const pools = byKey.get(key) ?? new Set<string>();
-			for (const { pool } of job.pools) pools.add(pool);
-			byKey.set(key, pools);
+			const jobConcurrencyLimits = byKey.get(key) ?? new Set<string>();
+			for (const { job_concurrency_limit: jobConcurrencyLimit } of job.job_concurrency_limits) jobConcurrencyLimits.add(jobConcurrencyLimit);
+			byKey.set(key, jobConcurrencyLimits);
 		}
 	}
 	return byKey.size ? nodes.map((n) => {
-		const pools = byKey.get(n.key);
-		return pools ? { ...n, jobPools: [...pools].sort() } : n;
+		const jobConcurrencyLimits = byKey.get(n.key);
+		return jobConcurrencyLimits ? { ...n, jobConcurrencyLimits: [...jobConcurrencyLimits].sort() } : n;
 	}) : nodes;
 }
 
@@ -45,10 +45,10 @@ export function buildGroups(nodes: readonly CatalogNode[]) {
 	const sub = depth ? 0 : common(python);
 	let labels: string[] = [];
 	for (const p of paths) labels.push(!depth && p[0] === 'python' && p[sub] ? `python/${p[sub]}` : p[depth] || (depth ? '.' : 'Root'));
-	let by: 'Folder' | 'Job pools' | 'Kind' = 'Folder';
+	let by: 'Folder' | 'Job concurrency limits' | 'Kind' = 'Folder';
 	if (new Set(labels).size === 1) {
-		by = 'Job pools';
-		labels = built.map((n) => n.jobPools?.join(', ') || 'No pool');
+		by = 'Job concurrency limits';
+		labels = built.map((n) => n.jobConcurrencyLimits?.join(', ') || 'No job concurrency limit');
 		if (new Set(labels).size === 1) {
 			by = 'Kind';
 			labels = built.map((n) => n.kind);

@@ -1,7 +1,7 @@
 //! `dgn server`'s problems and target health for a signed-in person.
 use crate::acknowledgements::types::AcknowledgementHost;
 use crate::api::models::DefaultRole;
-use crate::declarations::models::ServerPoolCaps;
+use crate::declarations::models::ServerJobConcurrencyCaps;
 use crate::health::main::failing_forwarding::failing_forwarding;
 use crate::health::models::ServerHealth;
 use crate::location_health::models::ProblemFact;
@@ -42,7 +42,7 @@ where
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/health", operation_id = "readPersonLocationHealth",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
-    responses((status = 200, body = PersonLocationHealth<AssetLocationState, ProblemFact, NoExtra, AssetReport, NoExtra>, description = "This target's state and the newest check-ins of its location agent"),
+    responses((status = 200, body = PersonLocationHealth<AssetLocationState, ProblemFact, NoExtra, AssetReport, NoExtra>, description = "This target's state and the newest check-ins of its location worker"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn health<A: AcknowledgementHost, H: ProblemHost>(
@@ -51,7 +51,10 @@ pub(crate) async fn health<A: AcknowledgementHost, H: ProblemHost>(
         Extension<AuditContext>,
         Extension<Arc<H>>,
     ),
-    (Extension(default_role), Extension(caps)): (Extension<DefaultRole>, Extension<ServerPoolCaps>),
+    (Extension(default_role), Extension(caps)): (
+        Extension<DefaultRole>,
+        Extension<ServerJobConcurrencyCaps>,
+    ),
     Path((location_id, target)): Path<(Uuid, String)>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<TargetHealth<H>>, ApiError>

@@ -30,13 +30,13 @@
 		<p class="reason" data-testid="status-reason">{health.unreachable.reason}</p>
 	{/if}
 	{#if report && components}
-		<p class="muted">Checked {formatStamp(report.checkedAt)} · {#if capacity}worker capacity requires permission to run jobs.{:else if faults?.size}includes signed-in calendar information.{:else}the server reports this at <code>/api/health</code>, without signing in.{/if}</p>
+		<p class="muted">Checked {formatStamp(report.checkedAt)} · {#if capacity}sandbox worker capacity requires permission to run jobs.{:else if faults?.size}includes signed-in calendar information.{:else}the server reports this at <code>/api/health</code>, without signing in.{/if}</p>
 		<HealthTable {now} report={{...report, components}} details={health.details} />
 		{#if capacity}
-			<section aria-label="Worker capacity">
-				<h2>Worker capacity</h2>
+			<section aria-label="Sandbox worker capacity">
+				<h2>Sandbox worker capacity</h2>
 				{#if capacity.error}
-					<p class="reason">Could not read worker capacity. {capacity.error}</p>
+					<p class="reason">Could not read sandbox worker capacity. {capacity.error}</p>
 				{:else if !capacity.data}
 					<Loading />
 				{:else if !hosts.size}
