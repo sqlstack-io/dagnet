@@ -114,7 +114,7 @@ def orders(ctx):
 
 def exercise(ctx, name):
     assert ctx.resources.gpu == (1 if name == "device" else 0.5)
-    assert not os.getenv("DAGNET_API_KEY") and not os.getenv("DAGNET_CONTROL_DATABASE_URL")
+    assert not {{"DAGNET_API_KEY", "DAGNET_CONTROL_DATABASE_URL"}}.intersection(os.environ)
     driver = c.CDLL("libcuda.so.1")
     def call(name, *args):
         result = getattr(driver, name)(*args)

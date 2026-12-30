@@ -20,6 +20,8 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import UUID, uuid4
 
+API_KEY_ENV = "DAGNET_API_KEY"
+
 
 def stop(process):
     if process.poll() is None:
@@ -500,7 +502,7 @@ from dagnet.assets import Resources, asset
 @asset(tags=["daily"], resources=Resources(cpu=1))
 def items(ctx):
     """Count items on the remote host."""
-    assert not os.getenv("DAGNET_API_KEY") and not os.getenv("DAGNET_CONTROL_DATABASE_URL")
+    assert not {{{API_KEY_ENV!r}, "DAGNET_CONTROL_DATABASE_URL"}}.intersection(os.environ)
     assert ctx.resources.cpu == 1 and os.getenv("OMP_NUM_THREADS") == "1"
     print("counted remote items")
     Path({str(root / "remote-result")!r}).touch()
@@ -524,11 +526,11 @@ def pending(ctx):
                 post(sessions, account("orders-capacity", "admin"), {**registration, "host_id": str(uuid4()), "devices": [{**device, "unit_id": "cpu", "kind": "cpu"}]})
                 assert launch({**manual, "run_id": run_id, "select": ["asset:items"], "exclude": []})[1]["applied"]
                 assert "run_id" not in post(f"{sessions}/{replacement['session_id']}/poll", replacement["session_token"], update)
-                env["DAGNET_API_KEY"] = account("orders-execute", "admin")
+                env[API_KEY_ENV] = account("orders-execute", "admin")
                 worker_dir = root / "worker"
                 worker_dir.mkdir()
                 supervisor, log = start("sandbox-worker", "serve", "--config", str(worker_file), cwd=worker_dir)
-                del env["DAGNET_API_KEY"]
+                del env[API_KEY_ENV]
                 wait_for(lambda: "enrolled" in log.read_text(), supervisor)
                 row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", run_id).fetchone(), supervisor, 60)
                 events = read(f"/runs/{run_id}/events")
@@ -643,11 +645,11 @@ class Binder(LeaseBinder):
                     if name == "stock":
                         config_text += f'[hardware]\npaths = [{json.dumps(str(hardware))}]\n'
                     (directory / "worker.toml").write_text(config_text)
-                    env["DAGNET_API_KEY"] = account(f"orders-{name}", "admin")
+                    env[API_KEY_ENV] = account(f"orders-{name}", "admin")
                     env["PATH"] = str(directory) + os.pathsep + os.environ["PATH"]
                     worker, log = start("sandbox-worker", "serve", "--config", "worker.toml", cwd=directory)
                     workers[name] = worker
-                    del env["DAGNET_API_KEY"]
+                    del env[API_KEY_ENV]
                     env["PATH"] = os.environ["PATH"]
                     wait_for(lambda: "enrolled" in log.read_text(), worker)
                 packed = {**manual, "run_id": str(uuid4()), "job_key": "packed", "exclude": []}
@@ -694,9 +696,9 @@ class Binder(LeaseBinder):
                     switch = root / f"stall-{stall}"
                     switch.touch()
                     if stall == "bind":
-                        env["DAGNET_API_KEY"] = account("orders-restart", "admin")
+                        env[API_KEY_ENV] = account("orders-restart", "admin")
                         workers["stock"], log = start("sandbox-worker", "serve", "--config", "worker.toml", cwd=root / "stock")
-                        del env["DAGNET_API_KEY"]
+                        del env[API_KEY_ENV]
                         wait_for(lambda: "enrolled" in log.read_text(), workers["stock"])
                     run_id = str(uuid4())
                     assert launch({**packed, "job_key": "stock", "run_id": run_id})[1]["applied"]
