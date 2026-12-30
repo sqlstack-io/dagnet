@@ -97,10 +97,14 @@ jobs:
           skip-existing: true
 
   readiness:
-    name: Verify the published install and images
+    name: Verify published ${{ matrix.suite }}
     needs: [release-tag, pypi]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [install, remote, compose]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -112,7 +116,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: false
-      - name: Install the release from PyPI and run the scheduled project
+      - name: Install the release from PyPI
         env:
           TAG: ${{ needs.release-tag.outputs.tag }}
         run: |
@@ -122,5 +126,10 @@ jobs:
             sleep 10
           done
           test "$(dgn --version)" = "dgn $DAGNET_VERSION"
-          python -I crates/dagnet-cli/tests/dispatch/readiness.py
-          bash scripts/test_compose.sh
+          echo "DAGNET_VERSION=$DAGNET_VERSION" >> "$GITHUB_ENV"
+      - name: Check the installed release
+        if: matrix.suite != 'compose'
+        run: python -I crates/dagnet-cli/tests/dispatch/readiness.py ${{ matrix.suite }}
+      - name: Run the scheduled project in the release images
+        if: matrix.suite == 'compose'
+        run: bash scripts/test_compose.sh
