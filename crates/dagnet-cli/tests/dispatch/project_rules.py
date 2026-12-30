@@ -3,8 +3,55 @@
 import os
 import subprocess
 import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Thread
+
+
+def check_control(program, product, directory, root):
+    location = "00000000-0000-4000-8000-000000000002"
+    run = "00000000-0000-4000-8000-000000000001"
+    runs = f"/api/control/locations/{location}/targets/dev/runs"
+    cases = [(["runs"], runs), (["logs", run], f"{runs}/{run}/output/lines"),
+             (["login", "--no-browser", "--target", "qa"], "/api/auth/cli/start")]
+    variable = f"{product.upper()}_CONTROL_SERVER"
+    requests = []
+
+    class Endpoint(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append((self.server.server_port, self.path.partition("?")[0]))
+            self.send_response_only(403)
+            self.end_headers()
+
+        do_POST = do_GET
+
+    def invoke(args, **env):
+        result = subprocess.run([program, *args], cwd=directory, capture_output=True, text=True,
+                                env={"HOME": str(directory), "PATH": os.environ["PATH"], **env}, timeout=10)
+        assert result.returncode != 0, result
+        return result.stdout + result.stderr
+
+    for args, _ in cases:
+        message = invoke(args)
+        assert variable in message and "--server" in message and "[control]" in message, message
+    with HTTPServer(("127.0.0.1", 0), Endpoint) as project, HTTPServer(("127.0.0.1", 0), Endpoint) as override:
+        for server in (project, override):
+            Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            (directory / f"{product}_project.toml").write_text(
+                root + '[targets.qa.control]\nallow_http_login=true\n[control]\n'
+                f'server="http://127.0.0.1:{project.server_port}"\nlocation="{location}"\n')
+            assert "allow_http_login" in invoke(["login", "--no-browser"]) and not requests
+            for server in (project, override):
+                env = {} if server is project else {variable: f"http://127.0.0.1:{server.server_port}"}
+                for args, path in cases:
+                    message = invoke(args, **env)
+                    assert requests == [(server.server_port, path)], (args, requests, message)
+                    requests.clear()
+        finally:
+            project.shutdown()
+            override.shutdown()
 
 
 def check(program):
@@ -17,6 +64,7 @@ def check(program):
     group = 'name = "orders_job_group"\ndescription = "Orders"\njobs = ["orders_job"]\ntargets = ["dev"]\n'
     with TemporaryDirectory() as tmp:
         directory = Path(tmp)
+        check_control(program, product, directory, root)
         node = directory / "python/nodes/tasks/orders/asset.py"
         jobs = directory / "orchestration/jobs/orders_job.toml"
         groups = directory / "orchestration/job_groups/orders_job_group.toml"
