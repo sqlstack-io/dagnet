@@ -306,7 +306,7 @@
 	}
 	.folders-only {
 		/* Keep the entire fitted canvas available for clicks after a folder opens. */
-		padding: 4px 8px;
+		padding: var(--space-2) var(--space-4);
 		border-bottom: 1px solid var(--border);
 		background: var(--card);
 	}
