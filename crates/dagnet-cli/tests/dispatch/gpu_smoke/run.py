@@ -13,6 +13,7 @@ import base64
 import datetime as dt
 import json
 import os
+import re
 import signal
 import subprocess
 import time
@@ -65,6 +66,23 @@ def api(path, *, method="GET", **kwargs):
         timeout=15,
         **kwargs,
     )
+    if method == "POST" and not 200 <= response.status_code < 300:
+        # Cleanup may itself fail when the provider never assigned a pod ID.
+        # A validation error can echo the signed wheel URL or the submitted env.
+        try:
+            body = response.json()
+        except ValueError:
+            body = None
+        reason = {}
+        if isinstance(body, dict):
+            credential = session.headers["Authorization"].removeprefix("Bearer ")
+            for field in ("detail", "message", "title", "error"):
+                value = body.get(field)
+                if isinstance(value, str):
+                    value = value.replace(credential, "[redacted]")
+                    value = value.replace(kwargs["json"]["env"]["PROBE"], "[redacted]")
+                    reason[field] = re.sub(r"https?://\S+", "[redacted]", value)[:512]
+        print(f"POST {path} HTTP {response.status_code}: {reason!r}", flush=True)
     response.raise_for_status()
     if response.is_redirect:
         raise ValueError("unexpected API redirect")
@@ -158,7 +176,8 @@ def main():
         for g in catalog["gpus"]
         if g["community"]
         and g["manufacturer"] == "NVIDIA"
-        and g["memory"] >= 8
+        # Two 4 GiB clients plus driver and context memory.
+        and g["memory"] > 8
         and g["availability"] in {"LOW", "MEDIUM", "HIGH"}
         and 0 < (g["price"]["community"] or 0) <= args.max_rate
     ]
