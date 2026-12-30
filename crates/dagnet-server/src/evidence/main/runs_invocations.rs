@@ -1,4 +1,4 @@
-//! Many runs' Recall invocations in one statement per chunk: each scheduler's and, once claimed, its worker's.
+//! Many runs' Recall invocations in one statement per chunk: each scheduler's and, once claimed, its run process's.
 
 use std::collections::BTreeMap;
 

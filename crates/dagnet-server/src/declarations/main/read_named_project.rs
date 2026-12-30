@@ -1,4 +1,4 @@
-//! Read the immutable definitions the named launcher uses, never the scheduled job tables.
+//! Read immutable definitions for a named snapshot run, never the scheduled job tables.
 use crate::api::models::DefaultRole;
 use crate::declarations::_helpers::job_detail::job_detail;
 use crate::declarations::_helpers::reads::{snapshot_manifest, snapshot_providers};

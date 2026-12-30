@@ -17,7 +17,7 @@ use dagnet_store::store::testing::{STATEMENTS, TRANSACTIONS};
 use std::cell::{Cell, RefCell};
 use uuid::Uuid;
 
-/// Run number `id`'s worker last reported in `seconds` ago.
+/// Run number `id`'s run process last reported in `seconds` ago.
 pub(crate) async fn age_heartbeat(store: &ControlStore, id: u128, seconds: i64) {
     let at = Utc::now() - TimeDelta::seconds(seconds);
     write(store, move |transaction| async move {
@@ -101,7 +101,7 @@ pub(crate) async fn silent_runs(
     (lease, holder)
 }
 
-/// On a fresh `backend` store, `stale` running workers fall silent and one monitor pass observes them: how many it marked, and the statements each of its writer turns issued; none when the backend isn't available.
+/// On a fresh `backend` store, `stale` running run processes fall silent and one monitor pass observes them: how many it marked, and the statements each of its writer turns issued; none when the backend isn't available.
 pub(crate) async fn monitor_turn_cost(backend: Backend, stale: usize) -> Option<(usize, usize)> {
     let fixture = open_test_store(backend).await?;
     let store = &fixture.store;

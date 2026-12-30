@@ -1,10 +1,10 @@
-//! A published job group of two jobs, and its members ended as their worker reports them.
+//! A published job group of two jobs, and its members ended as their run process reports them.
 
 use crate::proxy::test_types::Published;
 use chrono::{Duration, Utc};
 use dagnet_control::scheduler::models::SchedulerLease;
-use dagnet_server::launchers::types::SupervisedWorker;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::sandbox_workers::types::SupervisedRunProcess;
 use dagnet_server::scheduler::models::AssetClaim;
 use dagnet_store::store::models::ControlStore;
 use serde_json::{Value, json};
@@ -26,7 +26,7 @@ pub(crate) fn graph(group: &Value) -> Value {
     }})
 }
 
-/// End claimed `claim` with each of its nodes as `nodes` says, failed when one failed, as the lease holder watching its worker reports it.
+/// End claimed `claim` with each of its nodes as `nodes` says, failed when one failed, as the lease holder watching its run process reports it.
 pub(crate) async fn end(
     session: (&ControlStore, &SchedulerLease),
     claim: &AssetClaim,
@@ -220,32 +220,37 @@ pub(crate) async fn ended(
     )
 }
 
-/// Starts `claim`'s run with a worker whose report the test writes.
+/// Starts `claim`'s run with a run process whose report the test writes.
 pub(crate) async fn started(
     session: (&dagnet_store::store::models::ControlStore, &SchedulerLease),
     claim: AssetClaim,
-) -> (dagnet_server::scheduler::models::AssetWorker, std::fs::File) {
+) -> (
+    dagnet_server::scheduler::models::AssetRunProcess,
+    std::fs::File,
+) {
     claim
         .progress(session, None, "", &Default::default())
         .await
         .expect("start the run");
-    dagnet_server::scheduler::models::AssetWorker::with_report(claim).expect("report")
+    dagnet_server::scheduler::models::AssetRunProcess::with_report(claim).expect("report")
 }
 
-/// Ends the worker's run as an exit with `code`, as the server sees one.
+/// Ends the run process's run as an exit with `code`, as the server sees one.
 pub(crate) async fn ends(
     session: (&dagnet_store::store::models::ControlStore, &SchedulerLease),
-    worker: &mut dagnet_server::scheduler::models::AssetWorker,
+    run_process: &mut dagnet_server::scheduler::models::AssetRunProcess,
     code: i64,
 ) {
-    worker.record_exit(Some(dagnet_cli::workers::models::WorkerExit::Code(code)));
+    run_process.record_exit(Some(
+        dagnet_cli::run_processes::models::RunProcessExit::Code(code),
+    ));
     let state = dagnet_server::runs::main::liveness::observe_run::observe_run::<
         dagnet_server::scheduler::models::AssetChangeRequest,
-    >(session.0, worker.claim().request.run_id)
+    >(session.0, run_process.claim().request.run_id)
     .await
     .expect("observe");
-    worker
-        .report_end(session, &state, "the worker exited")
+    run_process
+        .report_end(session, &state, "the run process exited")
         .await
         .expect("end the run");
 }

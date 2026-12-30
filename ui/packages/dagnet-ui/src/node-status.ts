@@ -6,7 +6,7 @@ export type RunNodeStatus =
 	| 'failed'
 	| 'skipped'
 	| 'cancelled'
-	/** The run ended (lost worker, never started) before this node ran. */
+	/** The run ended (lost run process, never started) before this node ran. */
 	| 'not_run';
 
 export const nodeStatusTone: Record<RunNodeStatus, string> = {

@@ -1,7 +1,7 @@
-//! While a worker runs, its report says each preparation step and each node's start and finish, one JSON line each, before the final outcomes. Its contents are untrusted: a line that breaks the rules stops the reading and fails the run.
+//! While a run process runs, its report says each preparation step and each node's start and finish, one JSON line each, before the final outcomes. Its contents are untrusted: a line that breaks the rules stops the reading and fails the run.
 use crate::runs::models::RunOutcome;
 use crate::scheduler::_helpers::asset::events::append;
-use crate::scheduler::models::{AssetClaim, AssetWorker, LeaseUpdate, ToldSoFar};
+use crate::scheduler::models::{AssetClaim, AssetRunProcess, LeaseUpdate, ToldSoFar};
 use dagnet_control::inventory::models::NodeAttempt;
 use dagnet_control::scheduler::{main::check_lease::check_lease, models::SchedulerLease};
 use dagnet_store::store::{
@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 /// The most bytes one poll reads of a report.
 const READ_PER_POLL: u64 = 256 * 1024;
-/// The preparation steps a worker reports before its first node, in the order it takes them.
+/// The preparation steps a run process reports before its first node, in the order it takes them.
 pub(super) const STEPS: [&str; 3] = ["fetched", "prepared_environment", "planned"];
 /// The longest a reported step may have taken: a day.
 const LONGEST_STEP_MS: u64 = 86_400_000;
@@ -71,7 +71,7 @@ fn reported_status(status: &serde_json::Value) -> Result<RunOutcome, &'static st
             | RunOutcome::Failed
             | RunOutcome::Skipped),
         ) => Ok(status),
-        Ok(_) | Err(_) => Err("Invalid worker report status"),
+        Ok(_) | Err(_) => Err("Invalid run process report status"),
     }
 }
 
@@ -82,17 +82,17 @@ pub(super) fn told_line(
     seen: &ToldSoFar,
 ) -> Result<Told, &'static str> {
     if line.len() > longest_line(selection) {
-        return Err("Worker report line too long");
+        return Err("Run process report line too long");
     }
     let value: serde_json::Map<String, serde_json::Value> =
-        serde_json::from_slice(line).map_err(|_| "Invalid worker report line")?;
+        serde_json::from_slice(line).map_err(|_| "Invalid run process report line")?;
     let key = |field: &str| {
         value
             .get(field)
             .and_then(serde_json::Value::as_str)
             .filter(|key| selection.contains(*key))
             .map(str::to_owned)
-            .ok_or("Worker report names a node outside the selection")
+            .ok_or("Run process report names a node outside the selection")
     };
     let step = |field: &str| {
         value
@@ -100,7 +100,7 @@ pub(super) fn told_line(
             .and_then(serde_json::Value::as_str)
             .filter(|step| STEPS.contains(step))
             .map(str::to_owned)
-            .ok_or("Worker report names an unknown preparation step")
+            .ok_or("Run process report names an unknown preparation step")
     };
     let only = |fields: &[&str]| {
         value.len() == fields.len() && fields.iter().all(|field| value.contains_key(*field))
@@ -114,7 +114,7 @@ pub(super) fn told_line(
             || seen.started.contains(&key)
             || seen.finished.contains_key(&key)
         {
-            return Err("Invalid worker placement request");
+            return Err("Invalid run process placement request");
         }
         Told::Requested(key)
     } else if only(&["release"]) || only(&["release_skip"]) {
@@ -128,7 +128,7 @@ pub(super) fn told_line(
             || seen.finished.contains_key(&key)
             || seen.released.contains(&key)
         {
-            return Err("Invalid worker lease release");
+            return Err("Invalid run process lease release");
         }
         Told::Release(key, outcome)
     } else if only(&["step_started"]) {
@@ -138,7 +138,7 @@ pub(super) fn told_line(
             .get("ms")
             .and_then(serde_json::Value::as_u64)
             .filter(|ms| *ms <= LONGEST_STEP_MS)
-            .ok_or("Invalid worker report step duration")?;
+            .ok_or("Invalid run process report step duration")?;
         Told::Step(step("step")?, ms)
     } else if only(&["finished", "status"]) {
         Told::Finished(key("finished")?, reported_status(&value["status"])?, None)
@@ -153,30 +153,30 @@ pub(super) fn told_line(
             || used <= 0
             || (!cfg!(windows) && used < leased)
         {
-            return Err("Invalid worker memory report");
+            return Err("Invalid run process memory report");
         }
         Told::Finished(key, RunOutcome::Failed, Some((used, leased)))
     } else {
-        return Err("Invalid worker report line");
+        return Err("Invalid run process report line");
     };
     match &told {
         Told::Started(key) if seen.started.contains(key) || seen.finished.contains_key(key) => {
-            Err("Worker report starts a node twice")
+            Err("Run process report starts a node twice")
         }
         Told::Finished(key, _, _) if seen.finished.contains_key(key) => {
-            Err("Worker report finishes a node twice")
+            Err("Run process report finishes a node twice")
         }
         Told::StepStarted(step) if seen.steps_started.contains(step) => {
-            Err("Worker report starts a step twice")
+            Err("Run process report starts a step twice")
         }
         Told::Step(step, _) if seen.steps_done.contains(step) => {
-            Err("Worker report ends a step twice")
+            Err("Run process report ends a step twice")
         }
         _ => Ok(told),
     }
 }
 
-impl AssetWorker {
+impl AssetRunProcess {
     /// The report's whole lines past what was read, and where they end; the outcomes come last with no line end, so they are never told here, and a broken line ends the reading for good.
     fn unread(&mut self) -> (Vec<Told>, u64) {
         let (Some(report), None) = (self.report.as_mut(), self.told.broken) else {
@@ -202,7 +202,8 @@ impl AssetWorker {
                         && seen.requested.contains(key)
                         && !self.told.seen.released.contains(key)
                     {
-                        self.told.broken = Some("Worker reported success before lease release");
+                        self.told.broken =
+                            Some("Run process reported success before lease release");
                         break;
                     }
                     if let Told::Started(key) | Told::Release(key, _) | Told::Finished(key, _, _) =
@@ -212,13 +213,14 @@ impl AssetWorker {
                         && !self.told.seen.released.contains(key)
                         && !matches!(&line_told, Told::Finished(_, RunOutcome::Failed, None) if !self.waiting.contains(key) && self.told.seen.requested.contains(key))
                     {
-                        self.told.broken = Some("Worker reported a node without a lease");
+                        self.told.broken = Some("Run process reported a node without a lease");
                         break;
                     }
                     if let Told::Finished(key, _, Some((_, bytes))) = &line_told
                         && self.held.get(key).map(|lease| lease.memory_bytes) != Some(*bytes)
                     {
-                        self.told.broken = Some("Worker memory report does not match the lease");
+                        self.told.broken =
+                            Some("Run process memory report does not match the lease");
                         break;
                     }
                     seen.record(&line_told);
@@ -274,7 +276,7 @@ impl AssetWorker {
                 tx = match update.apply((tx, session.1), &node, held.lease_id).await {
                     Ok(tx) => tx,
                     Err(ControlError::Invalid(_)) => {
-                        self.told.broken = Some("Worker reported an inactive node lease");
+                        self.told.broken = Some("Run process reported an inactive node lease");
                         return Ok(());
                     }
                     Err(error) => return Err(error),
@@ -317,7 +319,7 @@ impl AssetClaim {
             begin(store, TransactionMode::Write).await?,
             lease,
             LeaseStep {
-                name: "recording a worker's node progress",
+                name: "recording a run process's node progress",
                 run_id: Some(run),
             },
         )
@@ -381,7 +383,7 @@ impl AssetClaim {
     }
 }
 
-/// A new report file for a worker's child to write and the server to read while it does; the child's writes land at the end, wherever the server's reads leave the position they share.
+/// A new report file for a run process's child to write and the server to read while it does; the child's writes land at the end, wherever the server's reads leave the position they share.
 pub(crate) fn report_file() -> std::io::Result<std::fs::File> {
     Ok(tempfile::Builder::new()
         .append(true)
@@ -390,13 +392,14 @@ pub(crate) fn report_file() -> std::io::Result<std::fs::File> {
 }
 
 #[cfg(feature = "test-support")]
-impl AssetWorker {
-    /// A worker of `claim` with a new report and no child to supervise, and the handle its child would write the report with.
+impl AssetRunProcess {
+    /// A run process of `claim` with a new report and no child to supervise, and the handle its child would write the report with.
     pub fn with_report(claim: AssetClaim) -> std::io::Result<(Self, std::fs::File)> {
         let report = report_file()?;
         let child = report.try_clone()?;
-        let mut worker = <Self as crate::launchers::types::SupervisedWorker>::pending(claim);
-        worker.report = Some(report);
-        Ok((worker, child))
+        let mut run_process =
+            <Self as crate::sandbox_workers::types::SupervisedRunProcess>::pending(claim);
+        run_process.report = Some(report);
+        Ok((run_process, child))
     }
 }

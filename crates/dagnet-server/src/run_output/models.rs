@@ -55,11 +55,11 @@ impl OutputStream {
     }
 }
 
-/// What a worker printed in one batch window, a segment per node and stream in the order printed.
+/// What a run process printed in one batch window, a segment per node and stream in the order printed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct OutputBatch {
-    /// The worker's batch number within its claim, from 0; a retried batch is stored once.
+    /// The run process's batch number within its claim, from 0; a retried batch is stored once.
     pub batch: u64,
     pub segments: Vec<OutputSegment>,
 }
@@ -72,9 +72,9 @@ pub struct OutputSegment {
     pub node_key: Option<String>,
     pub stream: OutputStream,
     pub text: String,
-    /// When the worker read these lines from the command's output, to the millisecond.
+    /// When the run process read these lines from the command's output, to the millisecond.
     pub read_at: chrono::DateTime<chrono::Utc>,
-    /// Bytes the worker dropped just before these lines because it could not send them fast enough.
+    /// Bytes the run process dropped just before these lines because it could not send them fast enough.
     #[serde(default)]
     pub dropped_bytes: u64,
 }
@@ -94,7 +94,7 @@ pub struct RunOutputIndex {
     /// Bytes and lines past `max_bytes_per_run` that were dropped between the run's first and last parts.
     pub omitted_bytes: i64,
     pub omitted_lines: i64,
-    /// Bytes the worker dropped because it could not send them fast enough.
+    /// Bytes the run process dropped because it could not send them fast enough.
     pub dropped_bytes: i64,
     /// Lines the run's nodes logged with `ctx.log`, oldest first.
     pub logs: Vec<NodeLogLine>,
@@ -425,7 +425,7 @@ pub(crate) struct SimilarRun {
     pub(crate) lines: Vec<OutputLine>,
 }
 
-/// A run's line count and what a size cap or a slow worker left out.
+/// A run's line count and what a size cap or a slow run process left out.
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 pub(crate) struct StoredOutputTotals {
     pub(crate) line_count: i64,
@@ -466,7 +466,7 @@ pub(crate) struct OutputDownload {
     pub(crate) default_role: crate::api::models::DefaultRole,
 }
 
-/// A worker's run output on its way to the server: lines assembled per node and stream, sent in batches by one thread.
+/// A run process's run output on its way to the server: lines assembled per node and stream, sent in batches by one thread.
 #[derive(Debug)]
 pub struct RunOutputUploader {
     pub(crate) shared: Arc<UploadShared>,
@@ -479,7 +479,7 @@ pub(crate) struct UploadShared {
     pub(crate) wake: std::sync::Condvar,
     /// How long the sender retries while the server is unreachable, and a printing thread waits for it.
     pub(crate) grace: std::time::Duration,
-    /// Set once the worker has given up on its server; the sender stops retrying then.
+    /// Set once the run process has given up on its server; the sender stops retrying then.
     pub(crate) lost: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -499,7 +499,7 @@ pub(crate) struct UploadState {
     pub(crate) summary: UploadSummary,
 }
 
-/// How a worker's run output went: batches stored, bytes it could not send, and why sending stopped.
+/// How a run process's run output went: batches stored, bytes it could not send, and why sending stopped.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UploadSummary {
     pub stored_batches: u64,

@@ -1,4 +1,4 @@
-use crate::launchers::models::RunResources;
+use crate::sandbox_workers::models::RunResources;
 use crate::scheduler::models::TriggerStatus;
 use chrono::{DateTime, Utc};
 use dagnet_control::scheduler::models::Schedule;
@@ -62,7 +62,7 @@ pub struct JobDefinition<W: Default + PartialEq> {
     pub overlap: Overlap,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_failure: Option<OnFailure>,
-    /// The worker container's limits for this job; the launcher's `max_memory` caps memory.
+    /// The run process container's limits for this job; the sandbox worker's `max_memory` caps memory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resources: Option<RunResources>,
     /// What a run of the job does; the default command is omitted.
@@ -160,17 +160,17 @@ pub struct PoolUse {
     pub shared_with: BTreeSet<String>,
 }
 
-/// Each launcher's `pool_caps` on this server, by location and target.
+/// Each sandbox worker's `pool_caps` on this server, by location and target.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ServerPoolCaps {
-    pub launchers: BTreeMap<(Uuid, String), BTreeMap<String, NonZeroU32>>,
+    pub sandbox_workers: BTreeMap<(Uuid, String), BTreeMap<String, NonZeroU32>>,
 }
 
 impl ServerPoolCaps {
-    /// The caps of the launcher serving `target` of `location_id`; none when no launcher here serves it.
+    /// The caps of the sandbox worker serving `target` of `location_id`; none when no sandbox worker here serves it.
     #[must_use]
     pub fn on(&self, (location_id, target): (Uuid, &str)) -> BTreeMap<String, NonZeroU32> {
-        self.launchers
+        self.sandbox_workers
             .get(&(location_id, target.to_owned()))
             .cloned()
             .unwrap_or_default()

@@ -3,7 +3,7 @@ use axum::http::{HeaderMap, StatusCode};
 use dagnet_api::api::{errors::ApiError, models::ApiErrorCode};
 use dagnet_auth::credentials::models::{CredentialScope, TokenIdentity};
 use std::borrow::Cow;
-/// Refuse a location or worker that names a different release than this server's, or none, before it can poll, claim, publish or report; old and new releases never share work. A development session's own requests carry no bearer and are not checked: its location runs the server's own executable. The request-ID layer logs each refusal.
+/// Refuse a location or run process that names a different release than this server's, or none, before it can poll, claim, publish or report; old and new releases never share work. A development session's own requests carry no bearer and are not checked: its location runs the server's own executable. The request-ID layer logs each refusal.
 pub(crate) fn same_release(
     host: MachineRelease,
     headers: &HeaderMap,
@@ -16,7 +16,7 @@ pub(crate) fn same_release(
     }
     let who: &str = match identity.scope {
         CredentialScope::Location { .. } => "location",
-        CredentialScope::Run { .. } => "worker",
+        CredentialScope::Run { .. } => "run process",
     };
     Err(release_mismatch(
         host.product,
@@ -25,7 +25,7 @@ pub(crate) fn same_release(
         server.unwrap_or("unknown"),
     ))
 }
-/// The release a location or worker named in its request, if it named one; a name that isn't UTF-8 is kept, lossily, as another release.
+/// The release a location or run process named in its request, if it named one; a name that isn't UTF-8 is kept, lossily, as another release.
 pub(crate) fn client_release(headers: &HeaderMap, host: MachineRelease) -> Option<Cow<'_, str>> {
     headers
         .get(host.header)
@@ -56,7 +56,7 @@ pub(crate) fn release_mismatch(
         "this {who} runs {client} and the server runs {product} {server}; run the same {product} version on both"
     )
 }
-/// Refuse a snapshot its location's runtime compiled with a different release than this server's; a worker could not run it.
+/// Refuse a snapshot its location's runtime compiled with a different release than this server's; a run process could not run it.
 pub(crate) fn same_snapshot_release(
     host: MachineRelease,
     compiled_by: &str,

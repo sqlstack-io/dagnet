@@ -3,23 +3,23 @@ import type { CancelProgress, RunFailure } from '../runs';
 import * as shared from './banners';
 
 type RunDetail = shared.BannerDetail;
-/** What asking a worker to stop does, in this app's words. */
+/** What asking a run process to stop does, in this app's words. */
 const ASKED = 'its running steps were told to stop';
 const bannersFor = (detail: RunDetail, now: number, cause: string | null = null) => shared.bannersFor(detail, now, cause, ASKED);
 
 const failed = (failure: RunFailure | null) =>
-	({ run: { status: 'failed', statusReason: 'worker stopped', failure, nodeCounts: { failed: failure ? 0 : 1 }, waitingFor: [] }, cancel: null, waits: [] }) as unknown as RunDetail;
+	({ run: { status: 'failed', statusReason: 'run process stopped', failure, nodeCounts: { failed: failure ? 0 : 1 }, waitingFor: [] }, cancel: null, waits: [] }) as unknown as RunDetail;
 const banner = (detail: RunDetail, cause: string | null) => bannersFor(detail, 0, cause).find((b) => b.key === 'failed');
 
 describe('the banner of a run that failed as a whole', () => {
-	const failure: RunFailure = { phase: 'worker_start', code: 'AssetDiscoveryError', message: 'worker stopped' };
+	const failure: RunFailure = { phase: 'run_process_start', code: 'AssetDiscoveryError', message: 'run process stopped' };
 
 	it('says where the run stopped and leads with the first error it printed, the server\'s account beside it', () => {
 		const b = banner(failed(failure), "error[E011]: Failed to import asset file python/assets/raw_payments.py");
 		expect([b?.title, b?.body.map((p) => p.text).join(''), b?.detail]).toEqual([
 			"The run couldn't start.",
 			'error[E011]: Failed to import asset file python/assets/raw_payments.py',
-			'AssetDiscoveryError: worker stopped'
+			'AssetDiscoveryError: run process stopped'
 		]);
 	});
 
@@ -50,7 +50,7 @@ describe('the banner of a run that failed as a whole', () => {
 	});
 });
 
-describe('the banner of a run whose worker has gone quiet', () => {
+describe('the banner of a run whose run process has gone quiet', () => {
 	const now = Date.parse('2026-11-30T18:17:35Z');
 	const run = (status: string, lastHeartbeatAt: string | null) =>
 		({ run: { status, statusReason: null, nodeCounts: { failed: 0 }, waitingFor: [], lastHeartbeatAt }, cancel: null, waits: [] }) as unknown as RunDetail;
@@ -61,7 +61,7 @@ describe('the banner of a run whose worker has gone quiet', () => {
 		expect(banner.detail).toMatch(/^Last heartbeat /);
 	});
 
-	it('shows nothing while the worker keeps reporting', () => {
+	it('shows nothing while the run process keeps reporting', () => {
 		expect(bannersFor(run('running', '2026-11-30T18:17:30Z'), now)).toEqual([]);
 	});
 });
@@ -77,22 +77,22 @@ describe('the banner of a cancelled run', () => {
 		}) as unknown as RunDetail;
 	const say = (detail: RunDetail) => bannersFor(detail, now).map((b) => [b.title, b.body.map((p) => p.text).join(''), b.detail]);
 
-	it('says the worker outstayed its grace and was killed, with the signals under it', () => {
+	it('says the run process outstayed its grace and was killed, with the signals under it', () => {
 		expect(say(cancelled({ sigtermAt: '2026-11-30T18:15:01Z', sigkillAt: '2026-11-30T18:16:01Z', exitCode: 137 }))).toEqual([
 			[
-				'The worker was force-stopped.',
+				'The run process was force-stopped.',
 				"Cancelled by Kevin. It didn't stop within 60s, so it was force-stopped.",
 				expect.stringMatching(/^cancel_requested .* by p-1\nSIGTERM .* \(grace 60s\)\nSIGKILL .*\nexit code 137$/)
 			]
 		]);
 	});
 
-	it('tells a forced cancel from a worker that outstayed its grace, and one that stopped when asked', () => {
+	it('tells a forced cancel from a run process that outstayed its grace, and one that stopped when asked', () => {
 		expect(say(cancelled({ sigtermAt: '2026-11-30T18:15:01Z', sigkillAt: '2026-11-30T18:15:02Z' }))[0][1]).toBe('Cancelled by Kevin, then force-stopped without waiting for it to stop.');
-		expect(say(cancelled({ sigtermAt: '2026-11-30T18:15:01Z' }))[0].slice(0, 2)).toEqual(['The worker stopped when asked.', 'Cancelled by Kevin 3m ago.']);
+		expect(say(cancelled({ sigtermAt: '2026-11-30T18:15:01Z' }))[0].slice(0, 2)).toEqual(['The run process stopped when asked.', 'Cancelled by Kevin 3m ago.']);
 	});
 
-	it('says nothing more for a run cancelled before its worker was signalled', () => {
+	it('says nothing more for a run cancelled before its run process was signalled', () => {
 		expect(bannersFor(cancelled({}), now)).toEqual([]);
 	});
 });
@@ -112,13 +112,13 @@ describe('the banner of a cancelled run whose Python steps are stopping', () => 
 		expect(bannersFor(cancelling('2026-12-12T10:01:30Z'), now).find((b) => b.key === 'cancel')?.detail).toMatch(/\nPython steps stopping until /);
 	});
 
-	it('says the force stop is due once the grace has passed, and waits for the worker when no step stops', () => {
+	it('says the force stop is due once the grace has passed, and waits for the run process when no step stops', () => {
 		expect(words(cancelling('2026-12-12T09:59:59Z'))).toBe("Stopping: Python steps' cancel callbacks ran out of time. Force-stopping now.");
 		expect(words(cancelling(null))).toBe('Cancel requested 1m ago. Asking the run to stop…');
 	});
 });
 
-describe('the banner of a cancel the worker is still answering', () => {
+describe('the banner of a cancel the run process is still answering', () => {
 	it("says what asking it to stop did in the app's words, and when the force stop comes", () => {
 		const now = Date.parse('2026-12-12T10:00:00Z');
 		const detail = {

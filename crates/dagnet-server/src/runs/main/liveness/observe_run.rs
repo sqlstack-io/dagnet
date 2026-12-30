@@ -2,9 +2,9 @@
 
 use uuid::Uuid;
 
+use crate::run_process::models::RunObservation;
 use crate::runs::constants::FORCE_CANCEL_REQUESTED_EVENT;
 use crate::runs::main::liveness::stopping_until::stopping_until;
-use crate::worker::models::RunObservation;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;

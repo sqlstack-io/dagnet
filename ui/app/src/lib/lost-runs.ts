@@ -1,4 +1,4 @@
-// What the Lost runs page reads and changes on `dgn server`: runs whose worker stopped answering while they held nodes.
+// What the Lost runs page reads and changes on `dgn server`: runs whose run process stopped answering while they held nodes.
 import type { components } from '@sqlstack/dagnet-ui/schema';
 import { toLostRunBlock, type LostRunBlock } from '@sqlstack/dagnet-ui/queue';
 import { post } from '$lib/run-page';

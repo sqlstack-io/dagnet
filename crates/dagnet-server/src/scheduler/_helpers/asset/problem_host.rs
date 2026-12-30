@@ -1,4 +1,4 @@
-//! A standalone server's targets are healthy unless their location agent went quiet: the server's own launchers run their jobs, so only publishing and sensors wait for the agent.
+//! A standalone server's targets are healthy unless their location agent went quiet: the server's own sandbox workers run their jobs, so only publishing and sensors wait for the agent.
 
 use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;

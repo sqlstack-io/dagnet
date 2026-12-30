@@ -1,4 +1,4 @@
-//! A worker may read only its current run's live leases.
+//! A run process may read only its current run's live leases.
 
 use axum::{
     Extension, Json,
@@ -13,7 +13,7 @@ use dagnet_store::store::{
 };
 use uuid::Uuid;
 
-use crate::api::main::machine::require_worker::require_worker;
+use crate::api::main::machine::require_run_process::require_run_process;
 
 #[utoipa::path(get, path = "/api/runs/{run_id}/leases", params(("run_id" = Uuid, Path)),
     responses((status = 200, body = [Lease]), (status = 401, description = "Invalid credential"),
@@ -23,7 +23,7 @@ pub(crate) async fn leases(
     Extension(identity): Extension<TokenIdentity>,
     Path(run_id): Path<Uuid>,
 ) -> Result<Json<Vec<Lease>>, ApiError> {
-    let claim = require_worker(&identity, run_id)?;
+    let claim = require_run_process(&identity, run_id)?;
     let tx = begin(&store, TransactionMode::Read).await?;
     let (tx, active) = query(
         tx,

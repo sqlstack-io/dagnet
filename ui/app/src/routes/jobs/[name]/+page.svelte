@@ -119,7 +119,7 @@
 		toggle: () => {},
 		narrowingTag: (narrowing, jobKey) => ({ text: 'partial', title: `Ran part of ${jobKey ?? 'the job'}: dgn build ${[...narrowing.select.map((s) => `-s ${s}`), ...narrowing.exclude.map((s) => `--exclude ${s}`)].join(' ')}` }),
 		concurrencyHelp: (kind) => (kind === 'job_group' ? 'Members without their own limit run at most this many nodes together.' : "At most this many of the job's nodes run together in one run."),
-		concurrency: { help: "How this job's runs share the location's workers with other runs." },
+		concurrency: { help: "How this job's runs share the location's run processes with other runs." },
 		exclusive: { label: 'Never alongside', value: 'A run building the same assets', help: 'A run waits while another run is building one of its assets.' },
 		withheld: 'Hidden: reading variable values needs view on the job'
 	};

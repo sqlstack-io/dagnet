@@ -35,11 +35,11 @@ use dagnet_server::{
         main::probe_control_database::probe_control_database,
         models::{Liveness, ServerHealth},
     },
-    launchers::models::{Launchers, LocalLauncher, Workers},
     process::main::application::application,
+    sandbox_workers::models::{LocalSandboxWorker, RunProcesses, SandboxWorkers},
     scheduler::{
         main::run_scheduler::run_scheduler,
-        models::{AssetScheduler, AssetWorker, SchedulerState},
+        models::{AssetRunProcess, AssetScheduler, SchedulerState},
     },
 };
 use dagnet_store::{
@@ -141,12 +141,12 @@ pub(super) async fn serve(
     tokio::select! {result=compile()=>result?,reason=switch.requested()=>return Ok(DevEnd::Stopped(reason))}
     let url = format!("http://{endpoint}");
     if schedule {
-        let launcher = LocalLauncher {
+        let sandbox_worker = LocalSandboxWorker {
             location: name.into_owned(),
             location_id,
             target,
             server_url: url.clone(),
-            max_workers: std::num::NonZeroUsize::MIN,
+            slots: std::num::NonZeroUsize::MIN,
             project_dir: root.clone(),
             executable,
             pool_caps: Default::default(),
@@ -155,24 +155,28 @@ pub(super) async fn serve(
         let mut state = SchedulerState::new(health.server_id()).with_health(health.clone());
         let (session, heartbeat) = crate::bindings::_helpers::python::inventory::register(
             (&store, &mut state),
-            (Default::default(), None, std::slice::from_ref(&launcher)),
+            (
+                Default::default(),
+                None,
+                std::slice::from_ref(&sandbox_worker),
+            ),
             signal.clone(),
         )
         .await?;
         roles.spawn(Some("worker inventory"), heartbeat);
-        let workers = Workers::<AssetWorker>::new(
-            Launchers {
-                local: vec![launcher],
+        let run_processes = RunProcesses::<AssetRunProcess>::new(
+            SandboxWorkers {
+                local: vec![sandbox_worker],
                 docker: vec![],
             },
             "DAGNET_CONTROL_DATABASE_URL".into(),
             (7, Duration::from_secs(600)),
         );
-        let workers = workers.with_asset_host(None, Some((session, state.clone())));
+        let run_processes = run_processes.with_asset_host(None, Some((session, state.clone())));
         let control = store.clone();
         let shutdown = signal.clone();
         roles.spawn(Some("scheduler"), async move {
-            run_scheduler::<AssetScheduler>(&control, state, shutdown, workers).await
+            run_scheduler::<AssetScheduler>(&control, state, shutdown, run_processes).await
         });
         finish(DevStep::Scheduler, String::new());
     }

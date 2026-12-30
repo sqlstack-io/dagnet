@@ -1,4 +1,4 @@
-//! The installation's launcher configuration names a location; the store holds its identity.
+//! The installation's sandbox worker configuration names a location; the store holds its identity.
 
 use uuid::Uuid;
 

@@ -8,10 +8,10 @@ use tokio::time::Instant;
 use crate::health::constants::WAITING_FOR_DATABASE;
 use crate::health::models::ServerHealth;
 use crate::scheduler::constants::{
-    LAUNCHER_BACKOFF_DOUBLINGS, LAUNCHER_RETRY_CEILING, REPEATED_FENCES,
+    REPEATED_FENCES, SANDBOX_WORKER_BACKOFF_DOUBLINGS, SANDBOX_WORKER_RETRY_CEILING,
 };
 use crate::scheduler::models::SchedulerRetries;
-use crate::scheduler::types::RunLauncher;
+use crate::scheduler::types::RunSandboxWorker;
 use dagnet_store::causes::main::control_cause::control_cause;
 use dagnet_store::causes::main::control_outage::control_outage;
 use dagnet_store::causes::main::log_statement_timeout::log_statement_timeout;
@@ -19,11 +19,11 @@ use dagnet_store::causes::models::ControlTarget;
 use dagnet_store::store::errors::ControlError;
 
 impl SchedulerRetries {
-    /// Record `polled`, the due time and whether this server led the cycle, in the server's health and say when the next cycle runs: when it is due, at most a second away; after a failing worker launcher, or a cycle stopped at the control database's statement limit, a wait that doubles; after the control database being unavailable otherwise, which includes a refused login, a second away; after a lost lease, a second away until the same step is fenced `REPEATED_FENCES` times in a row, then a wait that doubles while the Scheduler row fails naming the step; the cycle after a fence, which finds the lease gone and leads nothing, neither ends nor reports the run of fences. Cycles stopped at the statement limit leave health as it was until they have gone on for `failing_after`; only a cycle that completes ends that streak, and a launcher failure or lost lease within it leaves the cycle's health as it was. A timed-out cycle neither ends nor joins a run of fences, and the cycle after a fence neither ends nor joins a streak of timeouts, so alternating fences and timeouts still turn the row failing. A failure retrying can't fix ends the scheduler.
+    /// Record `polled`, the due time and whether this server led the cycle, in the server's health and say when the next cycle runs: when it is due, at most a second away; after a failing sandbox worker, or a cycle stopped at the control database's statement limit, a wait that doubles; after the control database being unavailable otherwise, which includes a refused login, a second away; after a lost lease, a second away until the same step is fenced `REPEATED_FENCES` times in a row, then a wait that doubles while the Scheduler row fails naming the step; the cycle after a fence, which finds the lease gone and leads nothing, neither ends nor reports the run of fences. Cycles stopped at the statement limit leave health as it was until they have gone on for `failing_after`; only a cycle that completes ends that streak, and a sandbox worker failure or lost lease within it leaves the cycle's health as it was. A timed-out cycle neither ends nor joins a run of fences, and the cycle after a fence neither ends nor joins a streak of timeouts, so alternating fences and timeouts still turn the row failing. A failure retrying can't fix ends the scheduler.
     pub fn next_cycle<H: SchedulerHost>(
         health: Option<&ServerHealth>,
         polled: Result<(Instant, bool), ControlError>,
-        (launcher, retries): (&mut impl RunLauncher, &mut SchedulerRetries),
+        (sandbox_worker, retries): (&mut impl RunSandboxWorker, &mut SchedulerRetries),
     ) -> Result<Instant, ControlError> {
         let retry = Instant::now() + Duration::from_secs(1);
         let timed_out: bool = polled.as_ref().is_err_and(ControlError::timed_out);
@@ -34,7 +34,7 @@ impl SchedulerRetries {
         };
         let after_fence = rejoining && matches!(polled, Ok((_, false)));
         let fenced: bool = matches!(polled, Err(ControlError::Fenced(_)));
-        let interrupted: bool = fenced || matches!(polled, Err(ControlError::Launcher(_)));
+        let interrupted: bool = fenced || matches!(polled, Err(ControlError::SandboxWorker(_)));
         retries.timeouts = retries.timeouts.saturating_add(u32::from(timed_out));
         retries.timed_out_since = retries
             .timed_out_since
@@ -55,17 +55,17 @@ impl SchedulerRetries {
         }
         match polled {
             Ok((due, _)) => {
-                retries.launcher_failures = 0;
+                retries.sandbox_worker_failures = 0;
                 if !after_fence {
                     retries.timeouts = 0;
                     retries.timed_out_since = None;
                 }
                 Ok(due.min(retry))
             }
-            Err(error @ ControlError::Launcher(_)) => {
-                retries.launcher_failures = retries.launcher_failures.saturating_add(1);
-                launcher.retrying(&error);
-                Ok(Instant::now() + retry_backoff(retries.launcher_failures))
+            Err(error @ ControlError::SandboxWorker(_)) => {
+                retries.sandbox_worker_failures = retries.sandbox_worker_failures.saturating_add(1);
+                sandbox_worker.retrying(&error);
+                Ok(Instant::now() + retry_backoff(retries.sandbox_worker_failures))
             }
             Err(error) if timed_out => {
                 let wait: Duration = retry_backoff(retries.timeouts);
@@ -79,7 +79,7 @@ impl SchedulerRetries {
                         retries.timeouts,
                     ),
                 );
-                launcher.retrying(&error);
+                sandbox_worker.retrying(&error);
                 Ok(Instant::now() + wait)
             }
             Err(error @ ControlError::Fenced(step)) => {
@@ -95,7 +95,7 @@ impl SchedulerRetries {
                 if retries.fences >= REPEATED_FENCES || retries.timed_out_since.is_none() {
                     report_fences(health, retries, wait);
                 }
-                launcher.retrying(&error);
+                sandbox_worker.retrying(&error);
                 Ok(Instant::now() + wait)
             }
             Err(error) if control_outage(&error) => {
@@ -104,7 +104,7 @@ impl SchedulerRetries {
                         "writer_budget_retry work=scheduler_cycle step=\"{step}\""
                     ));
                 }
-                launcher.retrying(&error);
+                sandbox_worker.retrying(&error);
                 Ok(retry)
             }
             Err(error) => Err(error),
@@ -134,14 +134,14 @@ fn report_fences(health: Option<&ServerHealth>, retries: &SchedulerRetries, wait
     );
 }
 
-/// A cycle's result in the server's health, other than a lost lease: a launcher request failing is no scheduler failure.
+/// A cycle's result in the server's health, other than a lost lease: a sandbox worker request failing is no scheduler failure.
 fn report_cycle(health: Option<&ServerHealth>, result: Result<(), &ControlError>) {
     let Some(health) = health else {
         return;
     };
     let now = chrono::Utc::now();
     match result {
-        Ok(()) | Err(ControlError::Launcher(_)) => {
+        Ok(()) | Err(ControlError::SandboxWorker(_)) => {
             health.scheduler_succeeded(now);
         }
         Err(error) => {
@@ -159,22 +159,26 @@ fn report_cycle(health: Option<&ServerHealth>, result: Result<(), &ControlError>
     }
 }
 
-/// A launcher poll in the server's health: degraded on a launcher failure, healthy once a poll needs no retry; other failures say nothing about the launcher.
-pub(crate) fn report_launcher(health: Option<&ServerHealth>, error: Option<&ControlError>) {
+/// A sandbox worker poll in the server's health: degraded on a sandbox worker failure, healthy once a poll needs no retry; other failures say nothing about the sandbox worker.
+pub(crate) fn report_sandbox_worker(health: Option<&ServerHealth>, error: Option<&ControlError>) {
     let Some(health) = health else {
         return;
     };
     match error {
-        None => health.launcher_succeeded(chrono::Utc::now()),
-        Some(error @ ControlError::Launcher(_)) => {
-            health.launcher_failed(&error.to_string(), chrono::Utc::now());
+        None => health.sandbox_worker_succeeded(chrono::Utc::now()),
+        Some(error @ ControlError::SandboxWorker(_)) => {
+            health.sandbox_worker_failed(&error.to_string(), chrono::Utc::now());
         }
         Some(_) => {}
     }
 }
 
-/// The wait before retrying the `failures`th failure in a row: doubling from one second, at most `LAUNCHER_RETRY_CEILING`.
+/// The wait before retrying the `failures`th failure in a row: doubling from one second, at most `SANDBOX_WORKER_RETRY_CEILING`.
 fn retry_backoff(failures: u32) -> Duration {
-    Duration::from_secs(1u64 << failures.saturating_sub(1).min(LAUNCHER_BACKOFF_DOUBLINGS))
-        .min(LAUNCHER_RETRY_CEILING)
+    Duration::from_secs(
+        1u64 << failures
+            .saturating_sub(1)
+            .min(SANDBOX_WORKER_BACKOFF_DOUBLINGS),
+    )
+    .min(SANDBOX_WORKER_RETRY_CEILING)
 }

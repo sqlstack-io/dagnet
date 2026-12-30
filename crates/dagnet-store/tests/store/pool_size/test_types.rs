@@ -5,7 +5,7 @@ use dagnet_store::store::models::ControlPool;
 #[derive(Debug)]
 pub(super) struct ControlPoolTestCase {
     pub(super) description: &'static str,
-    /// `[server] database_connections`, and the workers the launchers may run at once.
+    /// `[server] database_connections`, and the run processes the sandbox workers may run at once.
     pub(super) configured: (Option<u32>, usize),
     pub(super) expected_pool: ControlPool,
 }

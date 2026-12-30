@@ -1,4 +1,4 @@
-"""Select checkout files without following links or including worker state."""
+"""Select checkout files without following links or including run process state."""
 
 import subprocess
 import tomllib

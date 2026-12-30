@@ -22,7 +22,7 @@ fn given_environments_when_pruning_then_only_unused_unlocked_ones_go() {
             expected_kept: false,
         },
         EnvironmentTestCase {
-            description: "unused for two days while a worker prepares it",
+            description: "unused for two days while a run process prepares it",
             used_hours_ago: 48,
             locked: true,
             expected_kept: true,

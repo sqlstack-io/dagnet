@@ -16,7 +16,7 @@ use crate::runs::models::RunKind;
 /// The pools a declaration takes, keyed by name.
 pub(crate) type DeclaredPools<'a> = (&'a str, &'a BTreeMap<String, PoolSlots>);
 
-/// The caps of this server's launcher for the job's location and target, by pool.
+/// The caps of this server's sandbox worker for the job's location and target, by pool.
 pub(crate) type Caps = BTreeMap<String, NonZeroU32>;
 
 /// Each pool `job` takes, with its slots, this server's limit, and the other declarations in `all` taking it.
