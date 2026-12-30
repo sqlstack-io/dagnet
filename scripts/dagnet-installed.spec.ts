@@ -28,6 +28,8 @@ test('filtering the runs list reads one page with its counts', async ({ page }) 
 	const reads: URL[] = [];
 	page.on('request', (request) => {
 		const url = new URL(request.url());
+		// The initial live resync can still be reading the previous tab.
+		if (url.pathname.endsWith('/runs/page') && JSON.parse(url.searchParams.get('query')!).tab === 'cancelled') return;
 		if (/\/targets\/local\/runs(\/page)?$/.test(url.pathname)) reads.push(url);
 	});
 	await page.getByRole('tab', { name: 'Failed' }).click();
