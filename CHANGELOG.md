@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.1](https://github.com/sqlstack-io/dagnet/compare/v0.40.0...v0.40.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* show failed node output and refresh named publications ([#178](https://github.com/sqlstack-io/dagnet/issues/178)) ([305d139](https://github.com/sqlstack-io/dagnet/commit/305d1394c3ce2fcce3b9b1cd3372bbfd9e368666))
+
 ## [0.40.0](https://github.com/sqlstack-io/dagnet/compare/v0.39.0...v0.40.0) (2026-12-30)
 
 
