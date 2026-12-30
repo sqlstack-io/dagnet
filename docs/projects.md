@@ -137,8 +137,9 @@ fails without waiting for the limit.
 If you can run jobs on a target, open **Status** to see each worker's
 capacity, free memory and enforcement. After 30 seconds without a check-in,
 **Status** marks a remote host **Offline** and shows when it last checked in.
-The host stays listed until it reconnects with the same host ID. DagNet
-doesn't count offline hosts when placing work.
+The host stays listed for 24 hours after its last check-in unless it reconnects
+sooner. DagNet excludes offline hosts from placement. Seven days after expiry,
+DagNet removes the session if no run claim or resource lease still refers to it.
 
 Open the run log to see the node's lease. If its process tree exceeds the
 memory limit, the worker stops that tree and reports `memory_limit_exceeded`

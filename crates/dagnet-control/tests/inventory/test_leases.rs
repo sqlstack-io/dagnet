@@ -108,6 +108,14 @@ fn given_a_whole_waiter_when_half_is_free_then_a_later_half_cannot_jump_the_queu
                 assert!(matches!(unlimited().await.expect("still capable"),Admission::Waiting(at) if at == since));
                 withdraw(store,other).await.expect("last live host leaves");
                 assert!(matches!(unlimited().await.expect("no capable host"),Admission::Unplaceable));
+                let claimed = advertise(store,(Uuid::now_v7(),None),&[]).await.expect("unsized host");
+                pin(Some(claimed)).await.expect("unsized claim");
+                set_database_clock(start+TimeDelta::days(8));
+                let protected = write(store,move |tx|async move {
+                    let tx = dagnet_control::inventory::main::retire_session::retire_session(tx,None).await?;
+                    query(tx,"SELECT session_id FROM {prefix}sandbox_worker_sessions WHERE session_id IN ($1,$2)",vec![Parameter::Id(session_id),Parameter::Id(claimed)]).await
+                }).await.expect("retain lease-only and claim-only hosts");
+                assert_eq!(protected.len(),2);
                 assert!(advertise(store,(host,None),&[unit]).await.is_err());
             }).await;
             close_test_store(fixture).await;

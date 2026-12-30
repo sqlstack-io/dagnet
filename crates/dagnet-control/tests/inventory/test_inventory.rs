@@ -7,7 +7,8 @@ use crate::store_helpers::{
 use crate::store_test_types::Backend;
 use crate::test_types::{PlacementTestCase, SessionTestCase};
 use dagnet_control::inventory::main::{
-    advertise::advertise, capacity::capacity, unplaceable::unplaceable, withdraw::withdraw,
+    advertise::advertise, capacity::capacity, retire_session::retire_session,
+    unplaceable::unplaceable, withdraw::withdraw, worker_readings::worker_readings,
 };
 use dagnet_control::inventory::models::{Reading, Unit};
 use dagnet_store::store::main::write::write;
@@ -160,9 +161,25 @@ fn given_a_host_when_its_session_expires_then_only_the_replacement_can_report() 
                 assert_eq!(replacement[0].unit, unit);
                 withdraw(&other, next).await.expect("clean shutdown");
                 assert!(read().await.expect("withdrawn").is_empty());
-                advertise(store, (host, None), std::slice::from_ref(&unit))
+                let last = advertise(store, (host, None), std::slice::from_ref(&unit))
                     .await
                     .expect("immediate restart");
+                let last_poll = start + TimeDelta::seconds(40);
+                for (offset, expected) in [(-1, 1), (0, 0), (1, 0)] {
+                    set_database_clock(last_poll + TimeDelta::hours(24) + TimeDelta::seconds(offset));
+                    let visible = write(store, |tx| worker_readings::<Reading>(tx, scope, true)).await.expect("status");
+                    assert_eq!(visible.len(), expected);
+                    assert!(read().await.expect("placement").is_empty());
+                }
+                let expires = last_poll + TimeDelta::seconds(30);
+                for (offset, expected) in [(-1, 1), (0, 0), (1, 0)] {
+                    set_database_clock(expires + TimeDelta::days(7) + TimeDelta::seconds(offset));
+                    let remaining = write(store, |tx| async move {
+                        let tx = retire_session(tx, None).await?;
+                        dagnet_store::store::main::query::query(tx,"SELECT session_id FROM {prefix}sandbox_worker_sessions WHERE session_id=$1",vec![dagnet_store::store::models::Parameter::Id(last)]).await
+                    }).await.expect("retention");
+                    assert_eq!(remaining.len(), expected);
+                }
             })
             .await;
             close_store(other).await;

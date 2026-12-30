@@ -63,6 +63,7 @@ impl AssetClaim {
                 )
                 .await?;
         }
+        let tx = dagnet_control::inventory::main::retire_session::retire_session(tx, None).await?;
         commit(tx).await
     }
 }

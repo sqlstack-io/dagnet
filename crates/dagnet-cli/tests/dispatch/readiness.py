@@ -348,7 +348,7 @@ class BoardBinder(LeaseBinder):
             assert query("SELECT slot_count,secret_hash FROM dgn_sandbox_worker_sessions WHERE session_id=?", first["session_id"]).fetchone() == (2, hashlib.sha256(token.encode()).hexdigest())
             post(sessions, key, registration, 400)
             with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
-                assert writer.execute("UPDATE dgn_sandbox_worker_sessions SET expires_at='2000-01-01T00:00:00.000000Z' WHERE session_id="
+                assert writer.execute("UPDATE dgn_sandbox_worker_sessions SET expires_at=last_seen_at WHERE session_id="
                                       + ("%s" if postgres else "?"), (second["session_id"],)).rowcount == 1
                 writer.commit()
             old_poll = f"{sessions}/{second['session_id']}/poll"

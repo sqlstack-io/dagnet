@@ -124,7 +124,7 @@ pub(crate) async fn enroll(
     if keys.is_empty() {
         return Err(unauthorized());
     }
-    let tx = retire_session(tx, worker.host_id).await?;
+    let tx = retire_session(tx, Some(worker.host_id)).await?;
     let (tx, rows)=query(tx,"INSERT INTO {prefix}sandbox_worker_sessions (session_id,host_id,principal_id,location_id,target,slot_count,enforcement,last_seen_at,expires_at,secret_hash) \
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (host_id) DO NOTHING RETURNING session_id",
         vec![Parameter::Id(session),Parameter::Id(worker.host_id),Parameter::Id(identity.principal_id),Parameter::Id(location),Parameter::Text(target.clone()),Parameter::Integer(worker.slots.get().into()),Parameter::Text(worker.enforcement),Parameter::Time(now),Parameter::Time(expires),Parameter::Text(digest)]).await?;
