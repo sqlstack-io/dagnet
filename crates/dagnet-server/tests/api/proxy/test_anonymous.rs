@@ -136,6 +136,8 @@ fn given_anonymous_openings_when_callers_supply_scope_and_credentials_then_only_
                 ("GET", "republish/id", StatusCode::ACCEPTED),
                 ("GET", "discovered", StatusCode::ACCEPTED),
                 ("GET", "runs", StatusCode::OK),
+                ("GET", "runs/page", StatusCode::OK),
+                ("POST", "runs/page", StatusCode::UNAUTHORIZED),
                 ("GET", "runs/id/nodes", StatusCode::OK),
                 ("GET", "runs/id/family", StatusCode::OK),
                 ("GET", "runs/id/root-failures", StatusCode::OK),
@@ -167,7 +169,7 @@ fn given_anonymous_openings_when_callers_supply_scope_and_credentials_then_only_
                     .status(),
                 test_case.expected_default
             );
-            for (method, rest) in [("POST", "republish"), ("GET", "runs")] {
+            for (method, rest) in [("POST", "republish"), ("GET", "runs"), ("GET", "runs/page")] {
                 for extra in [
                     ("authorization", "Session invalid"),
                     ("cookie", "invalid=1"),
@@ -203,6 +205,45 @@ fn given_anonymous_openings_when_callers_supply_scope_and_credentials_then_only_
                     StatusCode::CREATED
                 );
             }
+            let (_, disabled, _) = configure::<Action, ()>(
+                (
+                    Router::new().route(path, any(|| async { StatusCode::CREATED })),
+                    (
+                        Router::new(),
+                        Router::new().route(path, any(|| async { StatusCode::OK })),
+                    ),
+                    PAGE,
+                ),
+                store,
+                (
+                    ApiAuthentication {
+                        login: proxy_login(&[PUBLIC_HOST]),
+                        ..Default::default()
+                    },
+                    Default::default(),
+                ),
+                address,
+            )
+            .await
+            .expect("configure closed");
+            let request = Request::get(format!(
+                "/api/control/locations/{open}/targets/dev/runs/page"
+            ))
+            .header("host", PUBLIC_HOST)
+            .header("origin", ORIGIN)
+            .extension(ConnectInfo(address))
+            .body(Body::empty())
+            .expect("request");
+            assert_eq!(
+                disabled
+                    .with_state(store.clone())
+                    .layer(Extension(()))
+                    .oneshot(request)
+                    .await
+                    .expect("response")
+                    .status(),
+                StatusCode::UNAUTHORIZED
+            );
             close_test_store(fixture).await;
         });
     }

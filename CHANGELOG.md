@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.2](https://github.com/sqlstack-io/dagnet/compare/v0.40.1...v0.40.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* renew calendars on hosts without uploaded checkouts ([#181](https://github.com/sqlstack-io/dagnet/issues/181)) ([dd1572b](https://github.com/sqlstack-io/dagnet/commit/dd1572bf2d6f03f5b7a8444a77b28943c71b06e4))
+
 ## [0.40.1](https://github.com/sqlstack-io/dagnet/compare/v0.40.0...v0.40.1) (2026-12-30)
 
 

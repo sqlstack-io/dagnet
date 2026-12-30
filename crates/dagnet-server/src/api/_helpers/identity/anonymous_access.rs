@@ -226,6 +226,17 @@ fn opened((republish, run_reads): &AnonymousSettings, request: &Request) -> Opti
                 "targets",
                 _,
                 "runs",
+                "page",
+            ]
+            | [
+                "",
+                "api",
+                "control",
+                "locations",
+                location,
+                "targets",
+                _,
+                "runs",
                 _,
                 "family" | "nodes" | "root-failures",
             ],

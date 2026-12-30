@@ -904,6 +904,7 @@ pub(crate) struct PublicationApproval {
 #[openapi(
     paths(
         crate::api::_helpers::transport::asset_runs::runs,
+        crate::api::_helpers::transport::run_rows::run_rows,
         crate::api::_helpers::transport::asset_runs::run_nodes,
         crate::api::_helpers::transport::asset_runs::run_node_changes,
         crate::api::_helpers::transport::asset_runs::run_family,

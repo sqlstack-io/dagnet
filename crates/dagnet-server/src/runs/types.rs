@@ -579,6 +579,11 @@ pub type RunEventPage<'a> = (i64, u32, &'a [String]);
 
 /// What a host adds to the run core's reads for a person: the runs as that person may see them, and the lineage between a run's nodes.
 pub trait RunReadHost: RunHost {
+    /// Opt in to sharing a page until a change arrives. Each reader gets a copy for `shown_runs`.
+    fn copy_run_page(_runs: &[Self::Record]) -> Option<Vec<Self::Record>> {
+        None
+    }
+
     /// `runs` as the person sees them on the target, whose current nodes are `nodes`.
     fn shown_runs(
         transaction: ControlTransaction,

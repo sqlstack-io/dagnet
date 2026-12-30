@@ -71,6 +71,26 @@ export type RunListingWire<W extends RunWire = RunWire> = { runs: W[]; unreadabl
 /** A page of the runs list. */
 export type RunRowPage<R extends Run = Run> = { rows: RunRow<R>[]; unreadable: UnreadableRun[]; nextCursor: string | null };
 
+/** The server counts children before filtering and counts active and queued runs before applying the tab. */
+export type RunPageWire<W extends RunWire = RunWire> = RunListingWire<W> & {
+	children: Record<string, number>;
+	counts: RunTabCounts;
+	next_cursor: string | null;
+};
+
+export function runPageQuery(query: RunRowQuery): URLSearchParams {
+	return new URLSearchParams({ query: JSON.stringify(query) });
+}
+
+export function toRunPage<W extends RunWire, R extends Run>(page: RunPageWire<W>, locationId: string, convert: (wire: W, locationId: string, children: number) => R): RunRowPage<R> & { counts: RunTabCounts } {
+	return {
+		rows: page.runs.map((wire) => rowOf(convert(wire, locationId, page.children[wire.run_id] ?? 0), wire)),
+		unreadable: toUnreadableRuns([page]),
+		nextCursor: page.next_cursor,
+		counts: page.counts
+	};
+}
+
 const PERSON = 'principal:';
 
 /** Who requested a run: a person by display name and principal ID, otherwise the trigger or system actor. */
