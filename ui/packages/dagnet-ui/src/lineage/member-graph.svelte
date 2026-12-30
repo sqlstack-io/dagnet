@@ -51,7 +51,7 @@
 		initialExpanded?: readonly string[];
 		/** Open on the whole graph, even when its cards turn compact (a run's graph). */
 		fitWhole?: boolean;
-		/** Folders, Expand all, Collapse all, Focus and Reset above the graph; `folders`, only Folders over the graph, as on a run's page, which resets from its tree. */
+		/** Folders, Expand all, Collapse all, Focus and Reset above the graph; `folders`, only Folders, as on a run's page, which resets from its tree. */
 		toolbar?: boolean | 'folders';
 		/** Whether job graphs draw folders, as the person last chose, and where the choice is kept. */
 		folders: { readonly on: boolean; set(on: boolean): Promise<void> | void };
@@ -69,8 +69,7 @@
 		expanded = toggled(expanded, jobKey);
 		folderNote = '';
 	}
-	// Opening or closing a member or a folder keeps the clicked card or box where it is on screen;
-	// the view fits only when the graph first shows and on the Fit button.
+	// Keep the clicked card or box in place, except for job folders in a whole-run view.
 	const flow = new GraphFlow({ layout: () => ({ kind: 'member' }) });
 	const anchorOn = (from: string, to: string) => flow.anchorOn(from, to);
 	/** Asks for `next` open inside a member; what doesn't fit stays closed and is dropped from the asks, with a note. */
@@ -136,11 +135,14 @@
 		openMemberFolders = untrack(initialFolders);
 	});
 	function openMemberFolder(folder: string) {
-		anchorOn(memberFolderCardId(folder), memberFolderBoxId(folder));
+		// Expanding one job folder can push the next one above the run's canvas.
+		if (fitWhole) flow.refit();
+		else anchorOn(memberFolderCardId(folder), memberFolderBoxId(folder));
 		openMemberFolders = new Set([...openMemberFolders, folder]);
 	}
 	function closeMemberFolder(folder: string) {
-		anchorOn(memberFolderBoxId(folder), memberFolderCardId(folder));
+		if (fitWhole) flow.refit();
+		else anchorOn(memberFolderBoxId(folder), memberFolderCardId(folder));
 		openMemberFolders = new Set([...openMemberFolders].filter((f) => f !== folder && !f.startsWith(`${folder}/`)));
 	}
 	const folderOption = $derived(foldersOn && hasFolders ? { tree, open: openMemberFolders, onclose: closeMemberFolder } : undefined);
@@ -303,11 +305,9 @@
 		background: var(--sb-inset);
 	}
 	.folders-only {
-		position: absolute;
-		z-index: 5;
-		top: 8px;
-		left: 8px;
-		border-radius: var(--radius);
+		/* Keep the entire fitted canvas available for clicks after a folder opens. */
+		padding: 4px 8px;
+		border-bottom: 1px solid var(--border);
 		background: var(--card);
 	}
 	.folders-error {

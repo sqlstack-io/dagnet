@@ -18,13 +18,13 @@ npm test
 npm run build
 
 # Exercise shared views in Chromium using the consumer's layout fixtures and preview.
-spec=$(mktemp e2e/lineage-text-XXXXXXXX.spec.ts)
-trap 'rm -f "$spec" "$status_spec" "$events_spec"' EXIT
-status_spec=$(mktemp e2e/status-XXXXXXXX.spec.ts)
-events_spec=$(mktemp e2e/run-events-XXXXXXXX.spec.ts)
-cp "$dagnet/scripts/lineage-text.spec.ts" "$spec"
-cp "$dagnet/scripts/status.spec.ts" "$status_spec"
-cp "$dagnet/scripts/run-events.spec.ts" "$events_spec"
+specs=()
+trap 'rm -f "${specs[@]}"' EXIT
+for name in lineage-text status run-events folder-click; do
+    spec=$(mktemp "e2e/$name-XXXXXXXX.spec.ts")
+    specs+=("$spec")
+    cp "$dagnet/scripts/$name.spec.ts" "$spec"
+done
 if [[ -z ${CHROME_PATH:-} ]]; then npx playwright install chromium --only-shell; fi
 # Run the consumer's mock layouts too, with its own card defaults (Kind off).
 npx playwright test --project=layout
