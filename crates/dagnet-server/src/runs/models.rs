@@ -8,6 +8,16 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
+/// One router's recent queries. A page is shared only before the host applies the reader's permissions.
+#[derive(Debug)]
+pub(crate) struct HeldRunPage<R> {
+    pub location_id: Uuid,
+    pub target: String,
+    pub query: RunRowQuery,
+    pub changes: tokio::sync::broadcast::Receiver<crate::changes::types::ChangeMessage>,
+    pub page: std::sync::Arc<tokio::sync::Mutex<Option<RunPage<R>>>>,
+}
+
 /// A run's cancel request: the stored actor, the person's display name when a person asked, and the reason given.
 #[derive(Debug)]
 pub struct Cancellation {
@@ -933,6 +943,71 @@ pub struct AppendedEvent {
     pub storage_id: Option<i64>,
     /// The store already held a different fact under the event's ID.
     pub conflicting: bool,
+}
+
+/// The list's structured search. Values within a field are alternatives, fields narrow each other.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub(crate) struct RunFilter {
+    pub kinds: Vec<String>,
+    pub origins: Vec<String>,
+    pub statuses: Vec<String>,
+    pub job_keys: Vec<String>,
+    pub snapshot_names: Vec<String>,
+    pub schedules: Vec<String>,
+    pub sensors: Vec<String>,
+    pub node_keys: Vec<String>,
+    pub ids: Vec<String>,
+    pub requested_by: Vec<String>,
+    pub text: String,
+}
+
+/// A page in the same order as the newest-first listing, including the filters used for its tab counts.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(crate) struct RunRowQuery {
+    pub tab: Option<String>,
+    #[serde(default)]
+    pub filter: RunFilter,
+    pub since: Option<DateTime<Utc>>,
+    pub until: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub include_children: bool,
+    pub parent_run_id: Option<Uuid>,
+    pub cursor: Option<String>,
+    pub limit: Option<u32>,
+}
+
+/// Only the columns needed to select a page, without any frozen requests or event history.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RunSummary {
+    pub run_id: Uuid,
+    pub parent_run_id: Option<Uuid>,
+    pub queued_at: DateTime<Utc>,
+    pub kind: String,
+    pub origin: String,
+    pub status: String,
+    pub job_key: Option<String>,
+    pub snapshot_name: Option<String>,
+    pub trigger_name: Option<String>,
+    pub requested_by: String,
+    pub requester_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub(crate) struct RunTabCounts {
+    pub active: usize,
+    pub queued: usize,
+}
+
+/// Filtered runs with counts from before the tab filter and children from before any row filter.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct RunPage<R> {
+    pub runs: Vec<R>,
+    pub unreadable: Vec<UnreadableRun>,
+    pub children: BTreeMap<Uuid, usize>,
+    pub counts: RunTabCounts,
+    pub next_cursor: Option<String>,
 }
 
 /// A listing of runs: those it read, and a marker for each row in the same window it couldn't read.

@@ -73,6 +73,10 @@ export function createRunsState(host: RunsHost) {
 			rows = mode === 'more' ? [...rows, ...result.rows] : result.rows;
 			unreadable = result.unreadable;
 			nextCursor = result.nextCursor;
+			if (result.counts) {
+				counts = result.counts;
+				countsError = false;
+			} else if (mode !== 'more') void loadCounts(id);
 			error = null;
 			updatedAt = Date.now();
 			if (mode === 'reset') remembered.set(memoryKey(scope.locationId), { rows: result.rows, nextCursor, counts });
@@ -96,16 +100,18 @@ export function createRunsState(host: RunsHost) {
 		}
 	}
 
-	async function loadCounts() {
+	async function loadCounts(id: number) {
 		const scope = host.scope;
-		if (!scope) return;
+		if (!scope || !host.client.runTabCounts) return;
 		try {
-			counts = await host.client.runTabCounts(scope, toQuery(params, Date.now(), 'all'));
+			const result = await host.client.runTabCounts(scope, toQuery(params, Date.now(), 'all'));
+			if (id !== request) return;
+			counts = result;
 			countsError = false;
 			const kept = remembered.get(memoryKey(scope.locationId));
 			if (kept) kept.counts = counts;
 		} catch {
-			countsError = true;
+			if (id === request) countsError = true;
 		}
 	}
 
@@ -122,7 +128,6 @@ export function createRunsState(host: RunsHost) {
 
 	function refresh() {
 		void loadRows('refresh');
-		void loadCounts();
 		for (const id of expanded) void loadChildren(id);
 	}
 
@@ -138,7 +143,6 @@ export function createRunsState(host: RunsHost) {
 			selected = new Set();
 			armed = null;
 			void loadRows('reset');
-			void loadCounts();
 		});
 	});
 

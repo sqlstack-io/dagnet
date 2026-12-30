@@ -57,7 +57,6 @@
 		supports: () => true,
 		client: {
 			listRunRows: (s, query) => runsClient.listRunRows({ ...s, target: scope?.target ?? '' }, query),
-			runTabCounts: (s, query) => runsClient.runTabCounts({ ...s, target: scope?.target ?? '' }, query),
 			cancelRun: (s, runId) => runsClient.cancelRun({ ...s, target: scope?.target ?? '' }, runId),
 			cancelMatchingRuns: (s, query) => runsClient.cancelMatchingRuns({ ...s, target: scope?.target ?? '' }, query)
 		},

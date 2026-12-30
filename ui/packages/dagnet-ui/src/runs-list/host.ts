@@ -30,8 +30,8 @@ export type RunsHost = {
 	/** Whether the server offers a view or an action. */
 	supports(method: 'timeline' | 'listQueue' | 'cancelMatchingRuns'): boolean;
 	client: {
-		listRunRows(scope: Scope, query?: RunRowQuery): Promise<{ rows: RunRow[]; unreadable: UnreadableRun[]; nextCursor: string | null }>;
-		runTabCounts(scope: Scope, query?: RunRowQuery): Promise<RunTabCounts>;
+		listRunRows(scope: Scope, query?: RunRowQuery): Promise<{ rows: RunRow[]; unreadable: UnreadableRun[]; nextCursor: string | null; counts?: RunTabCounts }>;
+		runTabCounts?(scope: Scope, query?: RunRowQuery): Promise<RunTabCounts>;
 		cancelRun(scope: Scope, runId: string): Promise<unknown>;
 		cancelMatchingRuns(scope: Scope, query: RunRowQuery): Promise<{ done: string[]; failed: { runId: string; error: string }[] }>;
 	};

@@ -4,17 +4,14 @@ import { ApiError, responseError } from '@sqlstack/dagnet-ui/api-errors';
 import { live } from '$lib/live.svelte';
 import { outputLive, pageQuery, SEARCH_PARTS, toNodeOutputIndex, toNodeOutputPage, type NodeOutputAt, type OutputWire as Wire } from '@sqlstack/dagnet-ui/output-wire';
 import type { NodeOutputMatches, NodeOutputSearch } from '@sqlstack/dagnet-ui/node-output';
-import { RUN_WINDOW, fullWindow, queueEntriesOf, runRowPageOver, runTabCountsOf, toRun, toRuns, toUnreadableRuns, windowEnd, type RunListingWire, type RunRowPage, type RunWire } from '@sqlstack/dagnet-ui/run-wire';
+import { RUN_WINDOW, fullWindow, queueEntriesOf, runPageQuery, runRowPageOver, toRun, toRunPage, toRuns, toUnreadableRuns, windowEnd, type RunListingWire, type RunPageWire, type RunWire } from '@sqlstack/dagnet-ui/run-wire';
 import type { Run, Timeline } from '@sqlstack/dagnet-ui/runs';
 import { timelineOf, type TimelineReads } from '@sqlstack/dagnet-ui/timeline';
 import { person } from '$lib/person.svelte';
 import { cancelRun } from '$lib/run-page';
-import type { RunNode, RunRowQuery, RunTabCounts } from '@sqlstack/dagnet-ui/runs';
+import type { RunNode, RunRowQuery } from '@sqlstack/dagnet-ui/runs';
 
 type Scope = { locationId: string; target: string };
-
-/** The windows of runs read so far for one scope and node filter, newest first. */
-const windows = new Map<string, RunListingWire[]>();
 
 export async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
 	return readAt(`/api/control${path}`, signal);
@@ -45,27 +42,10 @@ async function window(scope: Scope, node: string | null, after?: { queued_at: st
 	return read(`/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}/runs?${query}`);
 }
 
-/** The newest window, read again, then as many older ones as the cursor has loaded. */
-async function loaded(scope: Scope, query: RunRowQuery): Promise<RunListingWire[]> {
-	const node = nodeOf(query);
-	const key = `${scope.locationId}/${scope.target}/${node ?? ''}`;
-	const older = Number((query.cursor ?? '').split('+')[1]) || 0;
-	const held = [await window(scope, node), ...(windows.get(key)?.slice(1) ?? [])];
-	while (held.length <= older) {
-		const end = windowEnd(held[held.length - 1]);
-		if (!end) break;
-		held.push(await window(scope, node, end));
-	}
-	windows.set(key, held);
-	return held;
-}
-
 export const runsClient = {
-	async listRunRows(scope: Scope, query: RunRowQuery = {}): Promise<RunRowPage> {
-		return runRowPageOver<RunWire, ReturnType<typeof toRun>>(await loaded(scope, query), scope.locationId, query, toRun);
-	},
-	async runTabCounts(scope: Scope, query: RunRowQuery = {}): Promise<RunTabCounts> {
-		return runTabCountsOf((await window(scope, nodeOf(query))).runs, scope.locationId, query);
+	async listRunRows(scope: Scope, query: RunRowQuery = {}) {
+		const page = await read<RunPageWire>(`/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}/runs/page?${runPageQuery(query)}`);
+		return toRunPage(page, scope.locationId, toRun);
 	},
 	/** The queue in claim order, each run with its position and what it waits on. */
 	async listQueue(scope: Scope) {

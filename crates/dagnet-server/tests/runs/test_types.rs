@@ -174,7 +174,7 @@ pub(crate) struct FakeClaim {
 }
 
 /// A run as listings read it.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct FakeRecord {
     pub(crate) run_id: Uuid,
     pub(crate) status: RunStatus,

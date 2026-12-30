@@ -2,14 +2,130 @@
 
 use crate::runs::helpers::{TARGET, queued_run};
 use crate::runs::person_api::helpers::{masked_refusal, read};
-use crate::runs::person_api::test_types::PersonReadTestCase;
-use crate::store_helpers::{migrate_store, open_test_store, run};
+use crate::runs::person_api::test_types::{HeldPageTestCase, PersonReadTestCase};
+use crate::store_helpers::{close_test_store, migrate_store, open_test_store, run};
 use crate::store_test_types::Backend;
 use dagnet_auth::credentials::main::identities::create_principal::create_principal;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_server::api::models::DefaultRole;
 use serde_json::json;
 use uuid::Uuid;
+
+#[test]
+fn given_a_held_run_page_when_readers_change_then_each_gets_only_their_own_view() {
+    use crate::runs::test_types::FakeHost;
+    use axum::{Extension, body::Body, http::Request};
+    use dagnet_auth::credentials::models::AuthenticatedPerson;
+    use dagnet_server::access::models::Action;
+    use dagnet_server::api::main::transport::run_listing_routes::run_listing_routes;
+    use dagnet_server::api::models::{BrowserNames, ChangeFeed};
+    use dagnet_server::changes::types::ChangeMessage;
+    use dagnet_store::store::main::{query::query, write::write};
+    use dagnet_store::store::models::Parameter;
+    use tower::ServiceExt;
+
+    let test_cases = [
+        HeldPageTestCase {
+            description: "SQLite masks the held selection for a different reader",
+            backend: Backend::Sqlite,
+            expected_selection: json!([]),
+        },
+        HeldPageTestCase {
+            description: "PostgreSQL masks the held selection for a different reader",
+            backend: Backend::Postgres,
+            expected_selection: json!([]),
+        },
+    ];
+    for test_case in test_cases {
+        run(async {
+            let Some(fixture) = open_test_store(test_case.backend).await else {
+                return;
+            };
+            let store = &fixture.store;
+            migrate_store(store).await.expect("migrate");
+            let (location, run_id) = queued_run(store).await;
+            let owner = AuditContext {
+                actor: "owner".into(),
+                granting_role: "admin".into(),
+                request_id: Uuid::now_v7(),
+                ip_address: None,
+            };
+            let tester = create_principal(store, &owner, "tester")
+                .await
+                .expect("requester");
+            let reader = create_principal(store, &owner, "reader")
+                .await
+                .expect("reader");
+            let (sender, _) = tokio::sync::broadcast::channel::<ChangeMessage>(8);
+            let feed = ChangeFeed {
+                sender: sender.clone(),
+                stopped: tokio::sync::watch::channel(false).1,
+                browser: BrowserNames {
+                    session_cookie: "session",
+                    csrf_cookie: "csrf",
+                    csrf_header: "x-csrf",
+                    key_prefix: "test_",
+                },
+            };
+            let router = run_listing_routes::<Action, FakeHost>()
+                .with_state(store.clone())
+                .layer(Extension(feed))
+                .layer(Extension(owner));
+            let path = format!("/api/control/locations/{location}/targets/{TARGET}/runs/page");
+            let get = |person, role| {
+                let request = Request::get(&path)
+                    .extension(AuthenticatedPerson(person, None))
+                    .extension(role)
+                    .body(Body::empty())
+                    .expect("request");
+                let service = router.clone();
+                async move {
+                    let response = service.oneshot(request).await.expect("response");
+                    let status = response.status().as_u16();
+                    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+                        .await
+                        .expect("body");
+                    (
+                        status,
+                        serde_json::from_slice::<serde_json::Value>(&bytes).expect("json"),
+                    )
+                }
+            };
+            let (status, first) = get(tester, DefaultRole::Viewer).await;
+            assert_eq!(status, 200, "{first}");
+            assert_eq!(
+                first["runs"][0]["request_json"]["selection"],
+                json!(["orders"])
+            );
+            write(store, |transaction| async move {
+                query(
+                    transaction,
+                    "UPDATE {prefix}runs SET status='failed' WHERE run_id=$1",
+                    vec![Parameter::Id(run_id)],
+                )
+                .await
+            })
+            .await
+            .expect("change before the notification");
+            let (status, second) = get(reader, DefaultRole::Viewer).await;
+            assert_eq!(status, 200);
+            assert_eq!(second["runs"][0]["status"], "queued");
+            assert_eq!(
+                second["runs"][0]["request_json"]["selection"], test_case.expected_selection,
+                "{}",
+                test_case.description
+            );
+            assert_eq!(get(reader, DefaultRole::None).await.0, 403);
+            assert_eq!(get(tester, DefaultRole::Viewer).await.1, first);
+            sender.send(ChangeMessage::Resync).expect("subscriber");
+            let (_, fresh) = get(tester, DefaultRole::Viewer).await;
+            assert_eq!(fresh["runs"][0]["status"], "failed");
+            assert_eq!(fresh["counts"]["queued"], 0);
+            drop(router);
+            close_test_store(fixture).await;
+        });
+    }
+}
 
 #[test]
 fn given_the_person_read_routes_mounted_with_another_host_when_a_person_reads_then_the_host_answers_and_access_still_applies()
@@ -28,6 +144,20 @@ fn given_the_person_read_routes_mounted_with_another_host_when_a_person_reads_th
             path: "/runs?queued=true&node=orders",
             expected_status: 400,
             expected_body: json!({"error": "the queue is not filtered by node", "code": "invalid_request"}),
+        },
+        PersonReadTestCase {
+            description: "a failed tab has no queued rows but counts the queued run",
+            default_role: DefaultRole::Viewer,
+            path: "/runs/page?query=%7B%22tab%22%3A%22failed%22%7D",
+            expected_status: 200,
+            expected_body: json!({"runs": [], "unreadable": [], "children": {}, "counts": {"active": 1, "queued": 1}, "next_cursor": null}),
+        },
+        PersonReadTestCase {
+            description: "run pages still check target access before returning counts",
+            default_role: DefaultRole::None,
+            path: "/runs/page?query=%7B%7D",
+            expected_status: 403,
+            expected_body: json!({"error": "<refusal>", "decision_id": "<decision>"}),
         },
         PersonReadTestCase {
             description: "a run listing needs a grant even for an empty result",
