@@ -1,4 +1,4 @@
-//! Project reads behind person authentication. Supply the problem and selection hosts as Arc extensions, plus server health and pool caps.
+//! Project reads behind person authentication. Supply the problem and selection hosts as Arc extensions, plus server health and job concurrency caps.
 use crate::access::types::RoleDescriptions;
 use crate::acknowledgements::types::AcknowledgementHost;
 use crate::api::_helpers::transport::asset_health::{health, problems};

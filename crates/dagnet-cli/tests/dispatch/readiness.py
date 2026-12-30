@@ -151,6 +151,9 @@ def main(group_case=None, *, postgres=None) -> None:
                 "janitor",
             ):
                 assert command in invoke(command, "--help")
+            assert "serve" in invoke("location-worker", "--help")
+            rejected = run("location", "serve")
+            assert rejected.returncode != 0 and "republish" in rejected.stderr, rejected.stderr
             print("PASS installed commands")
 
         with socket.socket() as listener:
@@ -170,6 +173,8 @@ def main(group_case=None, *, postgres=None) -> None:
             ("[[launchers.docker]]", "unknown field `launchers`"),
             ("[[sandbox_workers.local]]\nmax_workers = 2", "unknown field `max_workers`"),
             ("[[sandbox_workers.docker]]\nmax_workers = 3", "unknown field `max_workers`"),
+            ("[[sandbox_workers.local]]\npool_caps.api = 1", "unknown field `pool_caps`"),
+            ("[[sandbox_workers.docker]]\npool_caps.api = 1", "unknown field `pool_caps`"),
             ("[server]\nmax_workers = 2", "unknown field `max_workers`"),
         ):
             config.write_text(settings)
@@ -187,7 +192,7 @@ allow_named_snapshots = true
 location = "orders"
 target = "local"
 server_url = "{origin}"
-slots = {2 if rebuild or group_case in {"placement", "pools"} else 1}
+slots = {2 if rebuild or group_case in {"placement", "job_concurrency_limits"} else 1}
 project_dir = {json.dumps(str(project))}
 executable = {json.dumps(str(executable))}
 [trusted_proxy]
@@ -197,7 +202,7 @@ trusted_peers = ["127.0.0.1"]
 [retention]
 scheduler_event_days = 30
 ''')
-        if group_case and group_case not in {"between", "retry", "inventory", "placement", "browser", "pools", "sweep"}:
+        if group_case and group_case not in {"between", "retry", "inventory", "placement", "browser", "job_concurrency_limits", "sweep"}:
             launched = config.read_text()
             config.write_text(launched.split("[[sandbox_workers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
         if group_case == "inventory":
@@ -405,7 +410,7 @@ class BoardBinder(LeaseBinder):
                 "--json",
             )
         )["bearer"]
-        location_process, _ = start("location", "serve", *scope)
+        location_process, _ = start("location-worker", "serve", *scope)
         del env[LOCATION_TOKEN_ENV]
         base = f"{origin}/api/control/locations/{location}/targets/local"
 
@@ -506,9 +511,9 @@ def items(ctx):
                 assert marker.read_text() == "xxxx"
                 print("PASS job retries stay within one server run")
                 return
-            if group_case == "pools":
+            if group_case == "job_concurrency_limits":
                 with (project / "dagnet_project.toml").open("a") as settings:
-                    settings.write("\n[pools]\napi=2\n[targets.local.pools]\napi=1\n")
+                    settings.write("\n[job_concurrency_limits]\napi=2\n[targets.local.job_concurrency_limits]\napi=1\n")
                 (nodes / "stock.py").write_text(f'''from pathlib import Path
 import time
 from dagnet.assets import asset
@@ -536,9 +541,9 @@ def products(ctx):
 ''')
                 runs = {}
                 for key in ("inventory", "shipments", "products"):
-                    pool = "" if key == "products" else "pools.api=1\n"
+                    job_concurrency_limit = "" if key == "products" else "job_concurrency_limits.api=1\n"
                     (jobs / f"{key}_job.toml").write_text(
-                        f'name="{key}_job"\ndescription="Count {key}"\nselect="{key}"\n{pool}'
+                        f'name="{key}_job"\ndescription="Count {key}"\nselect="{key}"\n{job_concurrency_limit}'
                     )
                     runs[key] = str(uuid4())
                 publish_default()
@@ -553,7 +558,7 @@ def products(ctx):
                 (root / "release").touch()
                 wait_for(lambda: query("SELECT 1 FROM dgn_runs WHERE run_id=? AND status='success'", runs["shipments"]).fetchone(), server, 60)
                 assert query("SELECT 1 FROM dgn_runs a JOIN dgn_runs b ON a.ended_at <= b.started_at WHERE a.run_id=? AND b.run_id=? AND a.status='success'", runs["inventory"], runs["shipments"]).fetchone()
-                print("PASS target pool serializes independent jobs while unrelated work proceeds")
+                print("PASS target job concurrency limit serializes independent jobs while unrelated work proceeds")
                 return
             if group_case == "remote":
                 publish_default()
@@ -1759,7 +1764,7 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
                 raise AssertionError("dgn server must refuse republishing")
         except HTTPError as error:
             assert error.code == 400
-            assert "no location agent to publish again" in error.read().decode()
+            assert "no location worker to publish again" in error.read().decode()
         for path in ("discovered", "republish", "republish/{request_id}"):
             assert "/api/control/locations/{location_id}/targets/{target}/" + path in contract["paths"]
         print("PASS published reads")
@@ -2008,7 +2013,7 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
                 "--json",
             )
         )["bearer"]
-        location_process, _ = start("location", "serve", *scope)
+        location_process, _ = start("location-worker", "serve", *scope)
         del env[LOCATION_TOKEN_ENV]
         named = {**manual, "run_id": str(uuid4()), "snapshot": "my_branch"}
         unpublished = launch(named)
@@ -2088,7 +2093,7 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
                 (datetime.now(UTC) + timedelta(hours=1)).isoformat(), "--json",
             )
         )["bearer"]
-        location_process, _ = start("location", "serve", *scope)
+        location_process, _ = start("location-worker", "serve", *scope)
         del env[LOCATION_TOKEN_ENV]
         invoke("publish", "--snapshot", "my_branch", *scope)
         stop(location_process)
@@ -2150,7 +2155,7 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
                 (datetime.now(UTC) + timedelta(hours=1)).isoformat(), "--json",
             )
         )["bearer"]
-        location_process, _ = start("location", "serve", *scope)
+        location_process, _ = start("location-worker", "serve", *scope)
         del env[LOCATION_TOKEN_ENV]
         waiting_group = {**nightly, "run_id": str(uuid4())}
         assert launch(waiting_group)[1]["applied"]
@@ -2221,7 +2226,7 @@ if __name__ == "__main__":
     if suite != "remote":
         main()
         main("sweep")
-        main("pools")
+        main("job_concurrency_limits")
         main("inventory")
     if suite != "install":
         main("remote")

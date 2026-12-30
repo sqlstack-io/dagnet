@@ -1317,10 +1317,10 @@
     }
   },
   {
-    "name": "location",
+    "name": "location-worker",
     "parser": {
-      "prog": "dgn location",
-      "description": "Serve uploaded snapshots or request a republish.",
+      "prog": "dgn location-worker",
+      "description": "Serve uploaded snapshots for a location.",
       "groups": [
         {
           "title": "positional arguments"
@@ -1339,10 +1339,70 @@
           "dest": "location_command",
           "required": true,
           "choices": [
-            "serve",
+            "serve"
+          ],
+          "help": "serve uploaded snapshots",
+          "group": 0
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--server"
+          ],
+          "dest": "location_server_url",
+          "help": "control API HTTP or HTTPS origin; machine credentials require this or DAGNET_CONTROL_SERVER",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--location-id"
+          ],
+          "dest": "location_id",
+          "help": "registered location UUID",
+          "group": 1
+        },
+        {
+          "kind": "store",
+          "options": [
+            "--target"
+          ],
+          "dest": "target",
+          "help": "configured project target to compile",
+          "group": 1
+        },
+        {
+          "shared": "allow_http_login"
+        }
+      ]
+    }
+  },
+  {
+    "name": "location",
+    "parser": {
+      "prog": "dgn location",
+      "description": "Request a republish.",
+      "groups": [
+        {
+          "title": "positional arguments"
+        },
+        {
+          "title": "options"
+        }
+      ],
+      "actions": [
+        {
+          "shared": "help"
+        },
+        {
+          "kind": "store",
+          "options": [],
+          "dest": "location_command",
+          "required": true,
+          "choices": [
             "republish"
           ],
-          "help": "serve uploaded snapshots or request a republish",
+          "help": "request a republish",
           "group": 0
         },
         {
@@ -1539,7 +1599,7 @@
     "name": "dev",
     "parser": {
       "prog": "dgn dev",
-      "description": "Run the local control API, scheduler and reloadable code location. There is no sign-in, so it listens on loopback and takes only local names unless --host or --allow-host opens it up; triggers start paused.",
+      "description": "Run the local control API, scheduler and reloadable location worker. There is no sign-in, so it listens on loopback and takes only local names unless --host or --allow-host opens it up; triggers start paused.",
       "groups": [
         {
           "title": "positional arguments"

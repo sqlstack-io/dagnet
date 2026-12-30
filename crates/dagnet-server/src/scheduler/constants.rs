@@ -42,6 +42,6 @@ pub(crate) const MANIFEST_DOCUMENT: &str = "manifest";
 /// The snapshot document holding its jobs and compiled job groups.
 pub(crate) const DEFINITIONS_DOCUMENT: &str = "definitions";
 
-/// Why `dgn server` refuses to publish a target again: no location agent claims the work.
+/// Why `dgn server` refuses to publish a target again: no location worker claims the work.
 pub(crate) const REPUBLISH_UNAVAILABLE: &str =
-    "dgn server has no location agent to publish again; publish with dgn publish";
+    "dgn server has no location worker to publish again; publish with dgn publish";

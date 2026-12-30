@@ -43,7 +43,7 @@ pub(crate) async fn publish_node_finishes<H: RunHost>(
     Ok(transaction)
 }
 
-/// A virtual parent holds pool slots but never a run process or a node write claim. Append its verdict with the node facts and keep the retry and alert in the same fenced transaction.
+/// A virtual parent holds job concurrency slots but never a run process or a node write claim. Append its verdict with the node facts and keep the retry and alert in the same fenced transaction.
 pub(crate) async fn publish_group_end<H: RunHost>(
     transaction: ControlTransaction,
     parent: &JobGroupRun<H::Request>,

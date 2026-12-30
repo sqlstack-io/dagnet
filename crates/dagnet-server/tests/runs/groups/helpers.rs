@@ -49,12 +49,15 @@ async fn queue_group_numbered(
     queue_group_with(store, scope, group, &BTreeMap::new()).await
 }
 
-/// Queue group run number `number` as `queue_group_numbered` does, each member needing `pools`.
+/// Queue group run number `number` as `queue_group_numbered` does, each member needing `job_concurrency_limits`.
 async fn queue_group_with(
     store: &ControlStore,
     scope: (Uuid, Uuid),
     (number, declaration, members): (u128, Value, &[GroupMember<'_>]),
-    pools: &BTreeMap<String, dagnet_server::declarations::models::PoolSlots>,
+    job_concurrency_limits: &BTreeMap<
+        String,
+        dagnet_server::declarations::models::JobConcurrencySlots,
+    >,
 ) -> FakeRequest {
     let declaration: JobGroupDefinition<()> =
         serde_json::from_value(declaration).expect("group declaration");
@@ -74,7 +77,7 @@ async fn queue_group_with(
             run_id: Uuid::new_v5(&group.run_id, job.as_bytes()),
             job_key: Some((*job).into()),
             parent_run_id: Some(group.run_id),
-            pools: pools.clone(),
+            job_concurrency_limits: job_concurrency_limits.clone(),
             ..fake_request(scope, 0, 0, nodes)
         })
         .collect();
@@ -1177,11 +1180,11 @@ pub(crate) async fn retry_job_runs(store: &ControlStore) -> JobRetryOutcome {
     }
 }
 
-/// A group of `load_customers` and `load_inventory`, each needing the one slot of a `warehouse` pool with a limit of one, which the group holds for them: the members claimed in three tries, the slots held by pool then, and the jobs claimed once the first succeeded.
+/// A group of `load_customers` and `load_inventory`, each needing the one slot of a `warehouse` job concurrency limit with a limit of one, which the group holds for them: the members claimed in three tries, the slots held by job concurrency limit then, and the jobs claimed once the first succeeded.
 pub(crate) async fn members_sharing_one_slot(
     store: &ControlStore,
 ) -> (usize, BTreeMap<String, i64>, Vec<String>) {
-    use dagnet_server::declarations::models::PoolSlots;
+    use dagnet_server::declarations::models::JobConcurrencySlots;
     use std::num::NonZeroU32;
 
     let (lease, (location_id, snapshot_id), _) = setup(store).await;
@@ -1191,9 +1194,9 @@ pub(crate) async fn members_sharing_one_slot(
     ];
     let declaration = json!({"jobs": {"load_customers": [], "load_inventory": []}});
     let one = NonZeroU32::MIN;
-    let pools = BTreeMap::from([(
+    let job_concurrency_limits = BTreeMap::from([(
         "warehouse".to_owned(),
-        PoolSlots {
+        JobConcurrencySlots {
             amount: one,
             limit: one,
         },
@@ -1202,7 +1205,7 @@ pub(crate) async fn members_sharing_one_slot(
         store,
         (location_id, snapshot_id),
         (1, declaration, &members),
-        &pools,
+        &job_concurrency_limits,
     )
     .await;
     let limits = BTreeMap::from([("warehouse".to_owned(), one)]);
@@ -1549,20 +1552,20 @@ pub(crate) async fn mixed_admission_order(
     store: &ControlStore,
     (physical_priority, parent_priority): (i64, i64),
 ) -> (Vec<String>, Vec<i64>, Vec<String>, i64) {
-    use dagnet_server::declarations::models::PoolSlots;
+    use dagnet_server::declarations::models::JobConcurrencySlots;
     use std::num::NonZeroU32;
 
     let (lease, (location_id, snapshot_id), _) = setup(store).await;
     let one = NonZeroU32::MIN;
-    let pools = BTreeMap::from([(
+    let job_concurrency_limits = BTreeMap::from([(
         "warehouse".to_owned(),
-        PoolSlots {
+        JobConcurrencySlots {
             amount: one,
             limit: NonZeroU32::new(100).expect("limit"),
         },
     )]);
     let physical = FakeRequest {
-        pools: pools.clone(),
+        job_concurrency_limits: job_concurrency_limits.clone(),
         ..fake_request(
             (location_id, snapshot_id),
             900,
@@ -1577,7 +1580,7 @@ pub(crate) async fn mixed_admission_order(
         job_key: Some("daily".into()),
         group: Some(declaration),
         exclusive: true,
-        pools: pools.clone(),
+        job_concurrency_limits: job_concurrency_limits.clone(),
         ..fake_request((location_id, snapshot_id), 100, parent_priority, &[])
     };
     let member = FakeRequest {
@@ -1630,13 +1633,13 @@ async fn warehouse_slots(store: &ControlStore) -> i64 {
         .unwrap_or_default()
 }
 
-/// A one-member group run queued at each of two locations, the first's member taking a pool the server sets no limit for, dispatched for the second location only: whether the claimed member is the second's, the statuses of each location's runs once the scheduler ended what it could, and the slots held then.
+/// A one-member group run queued at each of two locations, the first's member taking a job concurrency limit the server sets no limit for, dispatched for the second location only: whether the claimed member is the second's, the statuses of each location's runs once the scheduler ended what it could, and the slots held then.
 pub(crate) async fn dispatch_past_an_unserved_group(
     store: &ControlStore,
 ) -> (bool, [Vec<String>; 2], i64) {
     use crate::location_helpers::create_location;
     use crate::runs::claims_helpers::published_snapshot;
-    use dagnet_server::declarations::models::PoolSlots;
+    use dagnet_server::declarations::models::JobConcurrencySlots;
     use dagnet_server::runs::models::RunDispatch;
     use std::collections::BTreeSet;
     use std::num::NonZeroU32;
@@ -1648,9 +1651,9 @@ pub(crate) async fn dispatch_past_an_unserved_group(
     let served_snapshot = published_snapshot(store, (served, TARGET)).await;
     let members: [GroupMember<'_>; 1] = [("stage", &["orders"])];
     let declaration = json!({"jobs": {"stage": []}});
-    let pools = BTreeMap::from([(
+    let job_concurrency_limits = BTreeMap::from([(
         "inventory_limit".to_owned(),
-        PoolSlots {
+        JobConcurrencySlots {
             amount: NonZeroU32::MIN,
             limit: NonZeroU32::MIN,
         },
@@ -1659,7 +1662,7 @@ pub(crate) async fn dispatch_past_an_unserved_group(
         store,
         (unserved, unserved_snapshot),
         (1, declaration.clone(), &members),
-        &pools,
+        &job_concurrency_limits,
     )
     .await;
     queue_group_with(
@@ -1710,7 +1713,7 @@ pub(crate) async fn dispatch_past_an_unserved_group(
     (claimed_served, statuses, held)
 }
 
-/// An older group run whose one member builds `orders` and a newer one whose member builds `inventory`, each group taking its own one-slot pool and allowed to overlap, behind a higher-priority plain run holding the older group's pool: in order, the plain run claimed first, the older and newer groups' statuses after one scheduler pass, each member claimed next as its group's run number and its nodes, and every run's status and the slots held once all ended.
+/// An older group run whose one member builds `orders` and a newer one whose member builds `inventory`, each group taking its own one-slot job concurrency limit and allowed to overlap, behind a higher-priority plain run holding the older group's job concurrency limit: in order, the plain run claimed first, the older and newer groups' statuses after one scheduler pass, each member claimed next as its group's run number and its nodes, and every run's status and the slots held once all ended.
 pub(crate) async fn overlap_past_a_blocked_group(
     store: &ControlStore,
 ) -> (
@@ -1720,22 +1723,22 @@ pub(crate) async fn overlap_past_a_blocked_group(
     Vec<String>,
     i64,
 ) {
-    use dagnet_server::declarations::models::PoolSlots;
+    use dagnet_server::declarations::models::JobConcurrencySlots;
     use std::num::NonZeroU32;
 
     let (lease, scope, _) = setup(store).await;
     let one = NonZeroU32::MIN;
-    let pool = |name: &str, limit: NonZeroU32| {
-        BTreeMap::from([(name.to_owned(), PoolSlots { amount: one, limit })])
+    let job_concurrency_limit = |name: &str, limit: NonZeroU32| {
+        BTreeMap::from([(name.to_owned(), JobConcurrencySlots { amount: one, limit })])
     };
     let hundred = NonZeroU32::new(100).expect("limit");
-    let group = |number: u128, node: &'static str, pools| {
+    let group = |number: u128, node: &'static str, job_concurrency_limits| {
         let declaration: JobGroupDefinition<()> =
             serde_json::from_value(json!({"jobs": {"stage": []}})).expect("group declaration");
         let parent = FakeRequest {
             job_key: Some("daily".into()),
             group: Some(declaration),
-            pools,
+            job_concurrency_limits,
             ..fake_request(scope, number, 1, &[])
         };
         let member = FakeRequest {
@@ -1746,14 +1749,26 @@ pub(crate) async fn overlap_past_a_blocked_group(
         };
         [parent, member]
     };
-    queue_fake(store, &group(2000, "orders", pool("orders_limit", hundred))).await;
     queue_fake(
         store,
-        &group(1000, "inventory", pool("inventory_limit", one)),
+        &group(
+            2000,
+            "orders",
+            job_concurrency_limit("orders_limit", hundred),
+        ),
+    )
+    .await;
+    queue_fake(
+        store,
+        &group(
+            1000,
+            "inventory",
+            job_concurrency_limit("inventory_limit", one),
+        ),
     )
     .await;
     let physical = FakeRequest {
-        pools: pool("orders_limit", hundred),
+        job_concurrency_limits: job_concurrency_limit("orders_limit", hundred),
         ..fake_request(scope, 3000, 10, &["products"])
     };
     queue_fake(store, std::slice::from_ref(&physical)).await;

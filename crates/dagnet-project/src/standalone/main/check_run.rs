@@ -2,10 +2,11 @@
 use crate::orchestration_files::models::{FilePosition, ScheduleSource};
 use crate::rules::constants::JOB_SETTINGS_KEYS;
 use crate::rules::main::{
-    check_keys::check_keys, check_pools::check_pools, check_settings::check_settings,
-    mapping::mapping, resolve_pools::resolve_pools, undated::undated,
+    check_job_concurrency_limits::check_job_concurrency_limits, check_keys::check_keys,
+    check_settings::check_settings, mapping::mapping,
+    resolve_job_concurrency_limits::resolve_job_concurrency_limits, undated::undated,
 };
-use crate::rules::models::{PoolLimits, Problem};
+use crate::rules::models::{JobConcurrencyLimits, Problem};
 use crate::standalone::_helpers::declaration::read_declaration;
 use crate::standalone::constants::DECLARATION_CODE;
 use dagnet_discovery::models::ConfigValue;
@@ -83,7 +84,7 @@ fn read_job(text: &str) -> Result<Option<toml::Value>, Problem> {
 pub fn check_run(
     (file, text): (&str, &str),
     (group, jobs): (bool, &mut BTreeSet<String>),
-    (limits, target): (&PoolLimits, &str),
+    (limits, target): (&JobConcurrencyLimits, &str),
     validate: impl FnOnce(
         Option<(&str, &str)>,
         Option<&str>,
@@ -137,19 +138,21 @@ pub fn check_run(
         ));
     }
     let kind = if group { "job group" } else { "job" };
-    check_pools(
+    check_job_concurrency_limits(
         (kind, &run.name.value),
         &run.targets,
-        &run.pools,
+        &run.job_concurrency_limits,
         (limits, "dagnet_project.toml"),
     )
     .map_err(|e| error(run.name.position, e.message, e.help))?;
-    Ok(resolve_pools(&run.pools, limits, target)
-        .map(|(pool, amount, limit)| {
-            (
-                pool.to_owned(),
-                BTreeMap::from([("amount".to_owned(), amount), ("limit".to_owned(), limit)]),
-            )
-        })
-        .collect())
+    Ok(
+        resolve_job_concurrency_limits(&run.job_concurrency_limits, limits, target)
+            .map(|(job_concurrency_limit, amount, limit)| {
+                (
+                    job_concurrency_limit.to_owned(),
+                    BTreeMap::from([("amount".to_owned(), amount), ("limit".to_owned(), limit)]),
+                )
+            })
+            .collect(),
+    )
 }

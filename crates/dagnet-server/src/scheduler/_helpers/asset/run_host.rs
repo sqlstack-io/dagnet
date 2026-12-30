@@ -44,11 +44,15 @@ fn refused<T>() -> Result<T, ControlError> {
 }
 
 impl RunRequestFields for AssetRun {
-    fn pools(&self) -> &BTreeMap<String, crate::declarations::models::PoolSlots> {
-        &self.pools
+    fn job_concurrency_limits(
+        &self,
+    ) -> &BTreeMap<String, crate::declarations::models::JobConcurrencySlots> {
+        &self.job_concurrency_limits
     }
-    fn pools_mut(&mut self) -> &mut BTreeMap<String, crate::declarations::models::PoolSlots> {
-        &mut self.pools
+    fn job_concurrency_limits_mut(
+        &mut self,
+    ) -> &mut BTreeMap<String, crate::declarations::models::JobConcurrencySlots> {
+        &mut self.job_concurrency_limits
     }
     fn run_id(&self) -> Uuid {
         self.run_id
@@ -672,7 +676,7 @@ impl RunHost for AssetRunHost {
         let mut fitted = AssetRun {
             snapshot_id,
             settings: job.settings.clone(),
-            pools: job.pools.clone(),
+            job_concurrency_limits: job.job_concurrency_limits.clone(),
             ..member.clone()
         };
         fitted.write_set = added

@@ -80,7 +80,7 @@ impl AssetClaim {
         let (tx, claim) = Self::reserve(
             (tx, lease),
             (scope.location_id, scope.target),
-            scope.pool_caps,
+            scope.job_concurrency_caps,
             None,
         )
         .await?;

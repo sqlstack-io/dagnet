@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGroups, cappedFolders, sortFolders, withJobPools } from './folders';
+import { buildGroups, cappedFolders, sortFolders, withJobConcurrencyLimits } from './folders';
 import type { CatalogNode, GroupStatus } from './types';
 
 const folder = (group: string, total: number, failed = 0, changed = 0, behind = 0): GroupStatus => ({ group, total, current: total - failed - changed, changed, behind, failed });
@@ -19,8 +19,8 @@ describe('build status by folder', () => {
 
 	it('counts overlapping selections once per node before falling back to kind and a single summary', () => {
 		const nodes = [asset('orders'), asset('feed')];
-		const pooled = withJobPools(nodes, [{ selection: ['feed', 'orders'], pools: [{ pool: 'nightly' }] }, { selection: ['orders'], pools: [{ pool: 'bulk' }, { pool: 'nightly' }] }]);
-		expect(buildGroups(pooled)).toMatchObject({ by: 'Job pools', groups: [folder('bulk, nightly', 1), folder('nightly', 1)] });
+		const limited = withJobConcurrencyLimits(nodes, [{ selection: ['feed', 'orders'], job_concurrency_limits: [{ job_concurrency_limit: 'nightly' }] }, { selection: ['orders'], job_concurrency_limits: [{ job_concurrency_limit: 'bulk' }, { job_concurrency_limit: 'nightly' }] }]);
+		expect(buildGroups(limited)).toMatchObject({ by: 'Job concurrency limits', groups: [folder('bulk, nightly', 1), folder('nightly', 1)] });
 		expect(buildGroups([...nodes, { ...asset('valid'), kind: 'check' }])).toMatchObject({ by: 'Kind', groups: [folder('asset', 2), folder('check', 1)] });
 		expect(buildGroups(nodes).groups).toEqual([folder('asset', 2)]);
 	});

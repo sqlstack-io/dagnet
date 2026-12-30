@@ -5,7 +5,7 @@ pub(crate) fn file_slot_key(location_id: Uuid, file: &str) -> String {
     format!("{FILE_SLOT_PREFIX}{location_id}:{file}")
 }
 
-/// A pool's slots in its run's location and target: pools belong to their project.
-pub(crate) fn slot_key(location_id: Uuid, target: &str, pool: &str) -> String {
-    format!("{location_id}/{target}/{pool}")
+/// A job concurrency limit's slots in its run's location and target: job concurrency limits belong to their project.
+pub(crate) fn slot_key(location_id: Uuid, target: &str, job_concurrency_limit: &str) -> String {
+    format!("{location_id}/{target}/{job_concurrency_limit}")
 }

@@ -9,7 +9,7 @@ export type NodeFieldKey =
 	| 'description'
 	| 'tags'
 	| 'kind'
-	| 'jobPools'
+	| 'jobConcurrencyLimits'
 	| 'columns';
 
 export type NodeField = { key: NodeFieldKey; label: string };
@@ -20,7 +20,7 @@ export const NODE_FIELDS: NodeField[] = [
 	{ key: 'lastBuilt', label: 'Last built' },
 	{ key: 'description', label: 'Description' },
 	{ key: 'kind', label: 'Kind' },
-	{ key: 'jobPools', label: 'Job pools' },
+	{ key: 'jobConcurrencyLimits', label: 'Job concurrency limits' },
 	{ key: 'tags', label: 'Tags' },
 	{ key: 'columns', label: 'Column count' }
 ];
@@ -37,7 +37,7 @@ function load(): Partial<Record<NodeFieldKey, boolean>> {
 }
 
 class NodeFieldsState {
-	private defaults: readonly NodeFieldKey[] = ['status', 'checks', 'lastBuilt', 'kind', 'jobPools', 'tags'];
+	private defaults: readonly NodeFieldKey[] = ['status', 'checks', 'lastBuilt', 'kind', 'jobConcurrencyLimits', 'tags'];
 	value = $state(this.fields(load()));
 
 	/** Call once at app startup. A person's saved choices take precedence over the host's list. */

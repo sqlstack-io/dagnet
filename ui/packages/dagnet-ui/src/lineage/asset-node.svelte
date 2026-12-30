@@ -35,7 +35,7 @@
 		lastBuiltAt?: string;
 		description?: string;
 		tags?: string[];
-		jobPools?: string[];
+		jobConcurrencyLimits?: string[];
 		columnCount?: number;
 	};
 
@@ -111,7 +111,7 @@
 		!!(
 			(f.description && d.description) ||
 			(f.kind && d.kind) ||
-			(f.jobPools && d.jobPools?.length) ||
+			(f.jobConcurrencyLimits && d.jobConcurrencyLimits?.length) ||
 			(f.tags && d.tags?.length) ||
 			(f.columns && d.columnCount != null)
 		)
@@ -128,10 +128,10 @@
 
 	{#if hasDetail}
 		<div class="detail">
-			{#if (f.kind && d.kind) || (f.jobPools && d.jobPools?.length)}
+			{#if (f.kind && d.kind) || (f.jobConcurrencyLimits && d.jobConcurrencyLimits?.length)}
 				<div class="facts">
 					{#if f.kind && d.kind}<b title={d.kind}>{d.kind}</b>{/if}
-					{#if f.jobPools && d.jobPools?.length}<span title={`Job pools: ${d.jobPools.join(", ")}`}>Job pools: {d.jobPools.join(", ")}</span>{/if}
+					{#if f.jobConcurrencyLimits && d.jobConcurrencyLimits?.length}<span title={`Job concurrency limits: ${d.jobConcurrencyLimits.join(", ")}`}>Job concurrency limits: {d.jobConcurrencyLimits.join(", ")}</span>{/if}
 				</div>
 			{/if}
 			{#if f.description && d.description}<p>{d.description}</p>{/if}

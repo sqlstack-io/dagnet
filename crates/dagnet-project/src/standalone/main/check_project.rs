@@ -1,9 +1,11 @@
 //! Validate each document before the local overlay can hide an invalid setting.
-use crate::rules::constants::{LOCAL_KEYS, POOLS_KEY, PROJECT_KEYS, SETTINGS_KEYS, TARGET_KEYS};
+use crate::rules::constants::{
+    JOB_CONCURRENCY_LIMITS_KEY, LOCAL_KEYS, PROJECT_KEYS, SETTINGS_KEYS, TARGET_KEYS,
+};
 use crate::rules::main::mapping::mapping as table;
 use crate::rules::main::{check_control::check_control, check_settings::check_settings};
-use crate::rules::main::{check_keys::check_keys, pool_limits::pool_limits};
-use crate::rules::models::{PoolLimits, Problem};
+use crate::rules::main::{check_keys::check_keys, job_concurrency_limits::job_concurrency_limits};
+use crate::rules::models::{JobConcurrencyLimits, Problem};
 use crate::standalone::constants::PROJECT_CODE;
 use dagnet_discovery::models::ConfigValue;
 use dagnet_discovery::toml::main::load_toml::load_toml;
@@ -35,7 +37,7 @@ fn settings(value: &ConfigValue, label: &str) -> Result<(), Problem> {
     check_settings(value, label)
 }
 
-fn document(text: &str, local: bool) -> Result<PoolLimits, Problem> {
+fn document(text: &str, local: bool) -> Result<JobConcurrencyLimits, Problem> {
     let root = load_toml(text).map_err(|e| {
         Problem::plain(format!(
             "{}:{}: {}",
@@ -76,7 +78,7 @@ fn document(text: &str, local: bool) -> Result<PoolLimits, Problem> {
     let mut allowed = TARGET_KEYS.to_vec();
     allowed.push("artifact_store");
     if local {
-        allowed.retain(|key| !matches!(*key, POOLS_KEY | "control" | "env_file"));
+        allowed.retain(|key| !matches!(*key, JOB_CONCURRENCY_LIMITS_KEY | "control" | "env_file"));
     }
     for (key, target) in table(root.get("targets"), "targets")? {
         let ConfigValue::String(name) = key else {
@@ -98,10 +100,10 @@ fn document(text: &str, local: bool) -> Result<PoolLimits, Problem> {
             &limits,
         )?;
     }
-    pool_limits(&root)
+    job_concurrency_limits(&root)
 }
 
-pub fn check_project(project: &str, local: Option<&str>) -> Result<PoolLimits, String> {
+pub fn check_project(project: &str, local: Option<&str>) -> Result<JobConcurrencyLimits, String> {
     let read = |text: &str, file: &str, local: bool| {
         document(text, local).map_err(|e| {
             let path = e

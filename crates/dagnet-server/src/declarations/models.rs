@@ -31,7 +31,7 @@ pub struct NamedProject {
     pub sensors: BTreeMap<String, crate::sensors::models::AssetSensor>,
 }
 
-/// Selections have already been resolved by the code location against the compiled snapshot.
+/// Selections have already been resolved by the location worker against the compiled snapshot.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JobDefinition<W: Default + PartialEq> {
@@ -39,9 +39,9 @@ pub struct JobDefinition<W: Default + PartialEq> {
     pub selection: BTreeSet<String>,
     #[serde(default)]
     pub settings: BTreeMap<String, serde_json::Value>,
-    /// Each pool the job takes, with its amount and the pool's limit on the target.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub pools: BTreeMap<String, PoolSlots>,
+    /// Slots requested and available on the target for each named limit.
+    #[serde(default, alias = "pools", skip_serializing_if = "BTreeMap::is_empty")]
+    pub job_concurrency_limits: BTreeMap<String, JobConcurrencySlots>,
     /// The most of the job's nodes a run builds at once on the target; absent from older snapshots.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolved_concurrency: Option<ResolvedConcurrency>,
@@ -133,40 +133,40 @@ pub struct ResolvedConcurrency {
     pub limit: u64,
 }
 
-/// How many slots of a pool a job takes, and the pool's limit on the job's target.
+/// How many slots of a job concurrency limit a job takes, and the job concurrency limit on the job's target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
-pub struct PoolSlots {
+pub struct JobConcurrencySlots {
     #[schema(value_type = u32)]
     pub amount: NonZeroU32,
     #[schema(value_type = u32)]
     pub limit: NonZeroU32,
 }
 
-/// A pool a job takes: its slots, the pool's limit, and the other jobs and groups taking it.
+/// A job concurrency limit a job takes: its slots, the job concurrency limit, and the other jobs and groups taking it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-pub struct PoolUse {
-    pub pool: String,
+pub struct JobConcurrencyLimitUse {
+    pub job_concurrency_limit: String,
     /// The slots the job asks for.
     pub amount: u32,
     /// The project's limit on the target.
     pub limit: u32,
-    /// This server's `pool_caps` entry for the location and target; absent when it sets none.
+    /// This server's `job_concurrency_caps` entry for the location and target; absent when it sets none.
     pub cap: Option<u32>,
     /// The limit on this server: the project's limit, lowered to the cap.
     pub server_limit: u32,
-    /// The job asks for more slots than `server_limit`, so on this server it takes the whole pool.
+    /// The job asks for more slots than `server_limit`, so on this server it takes the whole job concurrency limit.
     pub clamped: bool,
     pub shared_with: BTreeSet<String>,
 }
 
-/// Each sandbox worker's `pool_caps` on this server, by location and target.
+/// Each sandbox worker's `job_concurrency_caps` on this server, by location and target.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ServerPoolCaps {
+pub struct ServerJobConcurrencyCaps {
     pub sandbox_workers: BTreeMap<(Uuid, String), BTreeMap<String, NonZeroU32>>,
 }
 
-impl ServerPoolCaps {
+impl ServerJobConcurrencyCaps {
     /// The caps of the sandbox worker serving `target` of `location_id`; none when no sandbox worker here serves it.
     #[must_use]
     pub fn on(&self, (location_id, target): (Uuid, &str)) -> BTreeMap<String, NonZeroU32> {
@@ -265,8 +265,8 @@ pub struct JobRecord<S> {
     pub kind: crate::runs::models::RunKind,
     pub description: String,
     pub selection: BTreeSet<String>,
-    /// Each pool the job takes, by pool name.
-    pub pools: Vec<PoolUse>,
+    /// Each job concurrency limit the job takes, by job concurrency limit name.
+    pub job_concurrency_limits: Vec<JobConcurrencyLimitUse>,
     /// The job's own `concurrency` setting, nodes building at once in a run; absent uses the project's.
     pub concurrency: Option<u64>,
     /// The job's own `ignore_audit_failures` setting; absent uses the target's, then the project's.
@@ -416,8 +416,8 @@ pub struct JobDetailRecord<S, V> {
     pub description: String,
     pub snapshot_id: Uuid,
     pub selection: BTreeSet<String>,
-    /// Each pool the job takes, by pool name.
-    pub pools: Vec<PoolUse>,
+    /// Each job concurrency limit the job takes, by job concurrency limit name.
+    pub job_concurrency_limits: Vec<JobConcurrencyLimitUse>,
     /// The job's own `concurrency` setting, nodes building at once in a run; absent uses the project's.
     pub concurrency: Option<u64>,
     /// The job's own `ignore_audit_failures` setting; absent uses the target's, then the project's.
@@ -467,8 +467,8 @@ pub(crate) struct AuthoredJobGroup {
     pub(crate) owner: Option<String>,
     #[serde(default)]
     pub(crate) overlap: Overlap,
-    #[serde(default)]
-    pub(crate) pools: BTreeMap<String, PoolSlots>,
+    #[serde(default, alias = "pools")]
+    pub(crate) job_concurrency_limits: BTreeMap<String, JobConcurrencySlots>,
     #[serde(default)]
     pub(crate) on_failure: Option<OnFailure>,
 }

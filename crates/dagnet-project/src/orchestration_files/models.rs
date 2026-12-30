@@ -119,8 +119,8 @@ pub struct RunFile {
     pub targets: Vec<String>,
     pub owner: Option<String>,
     pub overlap: Overlap,
-    /// Each pool the run takes, with how many of its slots.
-    pub pools: BTreeMap<String, u32>,
+    /// Each job concurrency limit the run takes, with how many of its slots.
+    pub job_concurrency_limits: BTreeMap<String, u32>,
     pub schedule: Option<ScheduleFile>,
     pub retry: Option<RetryPolicy>,
 }

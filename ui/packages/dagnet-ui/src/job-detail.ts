@@ -4,14 +4,14 @@ import type { JobKind, JobRow } from '@sqlstack/dagnet-ui/jobs';
 import type { RunRef } from '@sqlstack/dagnet-ui/run-status';
 import type { TriggerChanges } from '@sqlstack/dagnet-ui/trigger-changes.svelte';
 import type { Trigger } from '@sqlstack/dagnet-ui/triggers';
-import type { PoolUse, Run, RunVariable } from './runs';
+import type { JobConcurrencyLimitUse, Run, RunVariable } from './runs';
 
 type TimeOfDay = { time: string; timezone: string };
 
 /** What the view shows of a job or job group; a host's own job type adds to it. */
 export type JobFacts = JobRow & {
-	/** Each pool the job takes, as published. */
-	pools: PoolUse[];
+	/** Each job concurrency limit the job takes, as published. */
+	jobConcurrencyLimits: JobConcurrencyLimitUse[];
 	/** The most of the job's nodes a run builds at once; null where the server doesn't report it. */
 	resolvedConcurrency: { limit: number } | null;
 	/** Member jobs for groups, in run order; null for a job. */

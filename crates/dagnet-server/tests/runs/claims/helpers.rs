@@ -82,7 +82,7 @@ pub(crate) fn fake_request(
         requested_by: "tester".into(),
         priority,
         job_key: None,
-        pools: BTreeMap::new(),
+        job_concurrency_limits: BTreeMap::new(),
         retry: None,
         stale_reads: Vec::new(),
         group: None,
@@ -486,32 +486,32 @@ pub(crate) fn orders_wait_and_release(holder: Option<u128>) -> Vec<(String, serd
         .to_vec()
 }
 
-/// A pool a run takes: its name, the slots the run takes and the pool's limit.
-pub(crate) type PoolTake<'a> = (&'a str, u32, u32);
+/// A job concurrency limit a run takes: its name, the slots the run takes and the job concurrency limit.
+pub(crate) type JobConcurrencyLimitTake<'a> = (&'a str, u32, u32);
 
-/// A run a pool test queues: its number, its priority and the pools it takes.
-pub(crate) type PooledRun<'a> = (u128, i64, &'a [PoolTake<'a>]);
+/// A run a job concurrency limit test queues: its number, its priority and the job concurrency limits it takes.
+pub(crate) type RunWithJobConcurrencyLimits<'a> = (u128, i64, &'a [JobConcurrencyLimitTake<'a>]);
 
-/// `requests` queued at `scope`, each its number, priority and pools, building a node of its own: the runs the scheduler holding `lease` claims until none is claimable under the server's `caps`, by number in claim order, and the slots held then per pool, across locations.
-pub(crate) async fn claimed_under_pools(
+/// `requests` queued at `scope`, each its number, priority and job concurrency limits, building a node of its own: the runs the scheduler holding `lease` claims until none is claimable under the server's `caps`, by number in claim order, and the slots held then per job concurrency limit, across locations.
+pub(crate) async fn claimed_under_job_concurrency_limits(
     store: &ControlStore,
     (lease, scope): (&SchedulerLease, (Uuid, Uuid)),
-    (requests, caps): (&[PooledRun<'_>], &[(&str, u32)]),
+    (requests, caps): (&[RunWithJobConcurrencyLimits<'_>], &[(&str, u32)]),
 ) -> (Vec<u128>, Vec<(String, i64)>) {
-    use dagnet_server::declarations::models::PoolSlots;
+    use dagnet_server::declarations::models::JobConcurrencySlots;
     use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
     use std::num::NonZeroU32;
 
     let slots = |amount: u32| NonZeroU32::new(amount).expect("positive");
     let queued: Vec<FakeRequest> = requests
         .iter()
-        .map(|(id, priority, pools)| FakeRequest {
-            pools: pools
+        .map(|(id, priority, job_concurrency_limits)| FakeRequest {
+            job_concurrency_limits: job_concurrency_limits
                 .iter()
-                .map(|(pool, amount, limit)| {
+                .map(|(job_concurrency_limit, amount, limit)| {
                     (
-                        (*pool).to_owned(),
-                        PoolSlots {
+                        (*job_concurrency_limit).to_owned(),
+                        JobConcurrencySlots {
                             amount: slots(*amount),
                             limit: slots(*limit),
                         },
@@ -524,7 +524,7 @@ pub(crate) async fn claimed_under_pools(
     queue_fake(store, &queued).await;
     let caps: BTreeMap<String, NonZeroU32> = caps
         .iter()
-        .map(|(pool, cap)| ((*pool).to_owned(), slots(*cap)))
+        .map(|(job_concurrency_limit, cap)| ((*job_concurrency_limit).to_owned(), slots(*cap)))
         .collect();
     let mut claimed = Vec::new();
     for _ in 0..=requests.len() {
@@ -551,7 +551,7 @@ pub(crate) async fn claimed_under_pools(
             row["group_key"]
                 .as_str()
                 .and_then(|key| key.rsplit('/').next())
-                .expect("pool")
+                .expect("job_concurrency_limit")
                 .to_owned(),
             row["held"].as_i64().expect("count"),
         )

@@ -69,16 +69,16 @@ pub struct FailedDeploy<X> {
     pub host: X,
 }
 
-/// A job or group asking for more of a pool than this server's cap, so it runs alone in that pool.
+/// A job or group asking for more of a job concurrency limit than this server's cap, so it runs alone in that job concurrency limit.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
-pub struct PoolCapWarning {
+pub struct JobConcurrencyCapWarning {
     pub job_key: String,
     pub kind: crate::runs::models::RunKind,
-    pub pool: String,
+    pub job_concurrency_limit: String,
     pub amount: u32,
     pub cap: u32,
-    /// Such as "job X takes 3 of pool warehouse_heavy; this server caps it at 1, so it runs alone in that pool".
+    /// Such as "job X takes 3 of job concurrency limit warehouse_heavy; this server caps it at 1, so it runs alone in that job concurrency limit".
     pub message: String,
 }
 

@@ -173,7 +173,7 @@ pub(super) async fn read(probes: Py<PyAny>) -> Result<(Py<PyAny>, Vec<Unit>), Co
     tokio::task::spawn_blocking(move || {
         let data: String = Python::attach(|py| probes.bind(py).call_method0("read")?.extract())
             .map_err(|error| {
-                ControlError::Invalid(format!("Cannot read worker capacity: {error}"))
+                ControlError::Invalid(format!("Cannot read sandbox worker capacity: {error}"))
             })?;
         let units = serde_json::from_str(&data)
             .map_err(|error| ControlError::Invalid(error.to_string()))?;

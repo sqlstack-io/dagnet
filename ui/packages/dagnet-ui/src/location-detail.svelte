@@ -171,22 +171,22 @@
 				</div>
 			{/if}
 			{@render alerts?.(detail)}
-			{#snippet poolCaps()}
-				<span class="pool-caps">
-					{#each detail.poolCapWarnings as w, i (`${w.jobKey}:${w.pool}`)}
-						<span title={w.message}>{i ? ' · ' : ''}{w.kind} <a href={to(`/jobs/${w.jobKey}`)}>{w.jobKey}</a> takes {w.amount} of pool {w.pool}; capped at {w.cap}, so it runs alone in that pool</span>
+			{#snippet jobConcurrencyCaps()}
+				<span class="job-concurrency-caps">
+					{#each detail.jobConcurrencyCapWarnings as w, i (`${w.jobKey}:${w.jobConcurrencyLimit}`)}
+						<span title={w.message}>{i ? ' · ' : ''}{w.kind} <a href={to(`/jobs/${w.jobKey}`)}>{w.jobKey}</a> takes {w.amount} under job concurrency limit {w.jobConcurrencyLimit}; capped at {w.cap}, so it runs alone under that limit</span>
 					{/each}
 				</span>
 			{/snippet}
 			<details class="facts">
-				<summary>Details{@render detailsNote?.(detail)}{#if detail.poolCapWarnings.length}<span class="faint">&nbsp;·&nbsp;{plural(detail.poolCapWarnings.length, 'pool cap note')}</span>{/if}</summary>
+				<summary>Details{@render detailsNote?.(detail)}{#if detail.jobConcurrencyCapWarnings.length}<span class="faint">&nbsp;·&nbsp;{plural(detail.jobConcurrencyCapWarnings.length, 'job concurrency cap note')}</span>{/if}</summary>
 				<div class="facts-body">
 					<KeyValues
 						rows={[
 							{ label: 'Location ID', value: detail.id, mono: true },
 							{ label: 'Target', value: targetDetail(detail) },
 							...(extraFacts?.(detail) ?? []),
-							detail.poolCapWarnings.length && { label: 'Pool caps', help: 'This server’s pool_caps lower a pool’s limit below what these jobs ask for; each takes the whole pool, so it runs alone in it.', content: poolCaps }
+							detail.jobConcurrencyCapWarnings.length && { label: 'Job concurrency caps', help: 'This server’s job_concurrency_caps lower a job concurrency limit below what these jobs ask for; each takes all slots, so it runs alone in it.', content: jobConcurrencyCaps }
 						].filter((row) => !!row)}
 					/>
 				</div>

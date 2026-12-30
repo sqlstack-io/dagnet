@@ -1,4 +1,4 @@
-import type { PoolUse } from './runs';
+import type { JobConcurrencyLimitUse } from './runs';
 import type { components } from './schema';
 import type { RunRef } from './run-status';
 
@@ -138,15 +138,15 @@ export function jobFields(job: JobWire, triggers: { jobKey: string | null; id: s
 	};
 }
 
-export const jobPools = (pools: Wire['PoolUse'][]) => pools.map((p) => ({ pool: p.pool, amount: p.amount, limit: p.limit, cap: p.cap ?? null, serverLimit: p.server_limit, clamped: p.clamped, sharedWith: p.shared_with }));
+export const jobConcurrencyLimits = (jobConcurrencyLimits: Wire['JobConcurrencyLimitUse'][]) => jobConcurrencyLimits.map((p) => ({ jobConcurrencyLimit: p.job_concurrency_limit, amount: p.amount, limit: p.limit, cap: p.cap ?? null, serverLimit: p.server_limit, clamped: p.clamped, sharedWith: p.shared_with }));
 
 const SHARED_SHOWN = 3;
 
-/** A pool the job takes, in plain words, with the other jobs sharing it: the first few, then how many more. */
-export function poolText(use: PoolUse): { text: string; detail: string | null; clamped: boolean; shared: string[]; more: number } {
+/** A job concurrency limit the job takes, in plain words, with the other jobs sharing it: the first few, then how many more. */
+export function jobConcurrencyLimitText(use: JobConcurrencyLimitUse): { text: string; detail: string | null; clamped: boolean; shared: string[]; more: number } {
 	const shared = use.sharedWith.slice(0, SHARED_SHOWN);
 	const more = use.sharedWith.length - shared.length;
-	if (use.clamped) return { text: `Takes the whole ${use.pool} pool on this server`, detail: `capped at ${use.serverLimit}; the project asks for ${use.amount}`, clamped: true, shared, more };
+	if (use.clamped) return { text: `Uses all slots for ${use.jobConcurrencyLimit} on this server`, detail: `capped at ${use.serverLimit}; the project asks for ${use.amount}`, clamped: true, shared, more };
 	const capped = use.serverLimit < use.limit;
-	return { text: `${use.pool}: takes ${use.amount} of ${use.serverLimit}`, detail: capped ? `capped on this server; the project allows ${use.limit}` : null, clamped: false, shared, more };
+	return { text: `${use.jobConcurrencyLimit}: takes ${use.amount} of ${use.serverLimit}`, detail: capped ? `capped on this server; the project allows ${use.limit}` : null, clamped: false, shared, more };
 }

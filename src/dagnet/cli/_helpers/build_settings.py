@@ -82,7 +82,7 @@ def read_files(args: SimpleNamespace) -> tuple[SimpleNamespace, str | None]:
         if key in args.declarations[folder]:
             raise ArtifactError(f"Duplicate declaration: {key}")
         if pairs:
-            declaration["pools"] = pairs
+            declaration["job_concurrency_limits"] = pairs
         args.declarations[folder][key] = declaration
         args.sources[folder, key] = {"source_file": path, "line": 1, "code": text}
     return args, target

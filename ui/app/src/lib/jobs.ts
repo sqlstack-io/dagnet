@@ -1,4 +1,4 @@
-import { jobFields, jobPools, refOf, triggerRuns } from '@sqlstack/dagnet-ui/jobs';
+import { jobFields, jobConcurrencyLimits, refOf, triggerRuns } from '@sqlstack/dagnet-ui/jobs';
 // What the jobs, triggers and providers pages read of `dgn server`: its published declarations, shaped for the shared views.
 import type { components } from '@sqlstack/dagnet-ui/schema';
 import type { JobFacts } from '@sqlstack/dagnet-ui/job-detail';
@@ -139,7 +139,7 @@ export async function readJob(scope: Scope, name: string): Promise<DagJob | null
 		owner: job.owner ?? null,
 		sourceFile: job.declared_at ? `${job.declared_at.path}:${job.declared_at.line}` : job.declaration ? `${job.declaration.source_file}:${job.declaration.line}` : null,
 		lastRun: null,
-		pools: jobPools(job.pools),
+		jobConcurrencyLimits: jobConcurrencyLimits(job.job_concurrency_limits),
 		resolvedConcurrency: job.resolved_concurrency ?? null,
 		members: job.kind === 'job_group' ? job.members.map((m) => m.job_key) : null,
 		declaration: job.declaration ? { sourceFile: job.declaration.source_file, line: job.declaration.line, code: job.declaration.code } : null,

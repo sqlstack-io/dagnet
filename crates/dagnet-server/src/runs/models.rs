@@ -1,4 +1,4 @@
-use crate::declarations::models::PoolSlots;
+use crate::declarations::models::JobConcurrencySlots;
 use crate::groups::models::QueueWait;
 use crate::groups::models::RunStatus;
 use crate::runs::types::RunRequestFields as _;
@@ -95,7 +95,7 @@ pub struct Admission<'a> {
     pub parent_run_id: Option<Uuid>,
     /// Reruns are not subject to the single active job check.
     pub exclusive_job: Option<&'a str>,
-    pub pools: &'a BTreeMap<String, PoolSlots>,
+    pub job_concurrency_limits: &'a BTreeMap<String, JobConcurrencySlots>,
     pub write_set: &'a BTreeSet<String>,
 }
 

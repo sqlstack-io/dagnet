@@ -3,7 +3,7 @@ use crate::api::models::DefaultRole;
 use crate::declarations::_helpers::job_detail::job_detail;
 use crate::declarations::_helpers::reads::{snapshot_manifest, snapshot_providers};
 use crate::declarations::constants::PROVIDERS_DOCUMENT;
-use crate::declarations::models::{NamedProject, ServerPoolCaps, StoredJob};
+use crate::declarations::models::{NamedProject, ServerJobConcurrencyCaps, StoredJob};
 use crate::declarations::types::PublishedReadHost;
 use crate::runs::models::RunKind;
 use crate::runs::types::{RunHost, SelectionHost};
@@ -21,7 +21,7 @@ pub async fn read_named_project(
     store: &ControlStore,
     credentials: (&AuditContext, Uuid),
     (target, name): (&Target, &str),
-    (default_role, caps): (DefaultRole, &ServerPoolCaps),
+    (default_role, caps): (DefaultRole, &ServerJobConcurrencyCaps),
 ) -> Result<NamedProject, ControlError> {
     let (tx, snapshot_id, _) =
         authorized_named_snapshot(store, credentials, (target, name), default_role).await?;

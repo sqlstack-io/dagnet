@@ -51,7 +51,7 @@
 	targetLabel={(l: TargetHealth) => `target ${l.target}`}
 	targetDetail={(l: TargetHealth) => l.target}
 	deployedWith={(l: TargetHealth) => (l.version ? `dgn ${l.version}` : 'dgn publish')}
-	reloadHelp="The location agent's log has the error."
+	reloadHelp="The location worker's log has the error."
 	problemsHelp="What the server sees wrong now: a stopped scheduler, a location that went quiet, late schedules and triggers that need attention. Each clears once its cause does."
 >
 	{#snippet actions()}{/snippet}

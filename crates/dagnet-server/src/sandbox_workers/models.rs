@@ -103,7 +103,7 @@ pub struct SandboxWorkerScope<'a> {
     pub target: &'a str,
     pub server_url: &'a str,
     pub slots: NonZeroUsize,
-    pub pool_caps: &'a BTreeMap<String, NonZeroU32>,
+    pub job_concurrency_caps: &'a BTreeMap<String, NonZeroU32>,
 }
 
 /// No executable, project path or API address is supplied by an untrusted run request.
@@ -119,9 +119,9 @@ pub struct LocalSandboxWorker {
     pub slots: NonZeroUsize,
     pub project_dir: PathBuf,
     pub executable: PathBuf,
-    /// Lowers a project's pool limits for this location and target; never raises them.
+    /// Lowers a project's job concurrency limits for this location and target; never raises them.
     #[serde(default)]
-    pub pool_caps: BTreeMap<String, NonZeroU32>,
+    pub job_concurrency_caps: BTreeMap<String, NonZeroU32>,
     /// What the development server hands each run process about the files it writes inside the project.
     #[serde(skip)]
     pub written: Vec<(&'static str, PathBuf)>,
@@ -143,9 +143,9 @@ pub struct DockerSandboxWorker {
     pub executable: String,
     #[serde(default)]
     pub run: RunDefaults,
-    /// Lowers a project's pool limits for this location and target; never raises them.
+    /// Lowers a project's job concurrency limits for this location and target; never raises them.
     #[serde(default)]
-    pub pool_caps: BTreeMap<String, NonZeroU32>,
+    pub job_concurrency_caps: BTreeMap<String, NonZeroU32>,
     #[serde(default)]
     pub launch_retry: LaunchRetry,
 }

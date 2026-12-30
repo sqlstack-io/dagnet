@@ -13,7 +13,7 @@ Relative paths start at the project file's directory. For run processes on diffe
 
 ## Return a directory from an asset
 
-Save this example in `python/nodes/orders.py`. The `orders` asset writes to scratch space and returns the directory before the task ends. The `summary` asset reads the saved directory from `ctx.result_of(orders).payload`.
+Save this example in `python/nodes/orders.py`. The `orders` asset writes to scratch space and returns the directory before the asset finishes. The `summary` asset reads the saved directory from `ctx.result_of(orders).payload`.
 
 ```python
 from dagnet.artifacts import ArtifactDir
