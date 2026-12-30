@@ -56,6 +56,13 @@ class DiscoverDefinitionTestCase:
 
 
 @dataclass(frozen=True)
+class SharedSourceCase:
+    description: str
+    source: str
+    expected_paths: list[str]
+
+
+@dataclass(frozen=True)
 class UnreadableSourceCase:
     description: str
     name: str
