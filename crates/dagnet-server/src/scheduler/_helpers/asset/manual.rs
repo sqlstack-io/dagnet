@@ -19,6 +19,8 @@ use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
 use dagnet_auth::access::models::PermissionScope;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
+use dagnet_control::inventory::main::{capacity::capacity, unplaceable::unplaceable};
+use dagnet_control::inventory::models::Reading;
 use dagnet_planner::plan::models::JobNodes;
 use dagnet_store::snapshots::{constants::DEFAULT, models::Target};
 use dagnet_store::store::errors::ControlError;
@@ -139,19 +141,76 @@ pub(crate) async fn refuse_unknown_job<T>(
     )))
 }
 
+/// A run process stays on one host, but each member of a group has its own process.
+pub(crate) async fn job_conflicts(
+    transaction: ControlTransaction,
+    (snapshot, kind, name): (Uuid, RunKind, &str),
+    resources: &BTreeMap<String, serde_json::Value>,
+    readings: &[Reading],
+) -> Result<(ControlTransaction, BTreeMap<String, String>), ControlError> {
+    let mut conflicts: BTreeMap<String, String> = BTreeMap::new();
+    if resources.len() <= 1 {
+        return Ok((transaction, conflicts));
+    }
+    let mut check = |job: &str, requests: &BTreeMap<String, serde_json::Value>| {
+        if requests.len() <= 1
+            || readings
+                .chunk_by(|a, b| a.host_id == b.host_id)
+                .any(|host| unplaceable(requests, host).is_empty())
+            || !unplaceable(requests, readings).is_empty()
+        {
+            return;
+        }
+        let needs = requests
+            .iter()
+            .map(|(key, request)| format!("{key} needs {request}"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        conflicts.insert(format!("job:{job}"), format!("Job {job}: {needs}. No single host has these resources together. Split the nodes into member jobs of a group."));
+    };
+    if kind != RunKind::JobGroup {
+        check(name, resources);
+        return Ok((transaction, conflicts));
+    }
+    let (transaction, definitions) = AssetRunHost::definitions(transaction, snapshot).await?;
+    let group = definitions
+        .job_groups
+        .get(name)
+        .ok_or_else(|| ControlError::Invalid("Missing group definition".into()))?;
+    for member in group.jobs.keys() {
+        let job = definitions
+            .jobs
+            .get(member)
+            .ok_or_else(|| ControlError::Invalid("Missing group member".into()))?;
+        check(
+            member,
+            &resources
+                .iter()
+                .filter(|(key, _)| job.selection.contains(*key))
+                .map(|(key, request)| (key.clone(), request.clone()))
+                .collect(),
+        );
+    }
+    Ok((transaction, conflicts))
+}
+
 /// Reject impossible device requests before enqueue. Temporary contention waits at admission.
 pub(crate) async fn unsupported(
     tx: ControlTransaction,
     scope: (Uuid, &str),
+    job: (Uuid, RunKind, &str),
     mut resources: BTreeMap<String, serde_json::Value>,
 ) -> Result<(ControlTransaction, Option<String>), ControlError> {
-    use dagnet_control::inventory::main::{capacity::capacity, unplaceable::unplaceable};
-    resources.retain(|_, request| request.get("gpu").is_some() || request.get("extra").is_some());
     if resources.is_empty() {
         return Ok((tx, None));
     }
     let (tx, readings) = capacity(tx, scope).await?;
-    Ok((tx, unplaceable(&resources, &readings).into_iter().next()))
+    let (tx, conflicts) = job_conflicts(tx, job, &resources, &readings).await?;
+    if let Some(reason) = conflicts.into_values().next() {
+        return Ok((tx, Some(reason)));
+    }
+    resources.retain(|_, request| request.get("gpu").is_some() || request.get("extra").is_some());
+    Ok((tx, unplaceable(&resources, &readings).into_iter().next().map(|key| format!("{key} requests resources that no available worker can provide. Check worker capacity or exclude the node."))))
 }
 
 /// Only a selected asset can require placement or disclose its request in Plan.

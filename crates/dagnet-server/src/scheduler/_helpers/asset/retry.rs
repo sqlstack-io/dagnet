@@ -38,8 +38,13 @@ async fn required_inputs(
     }
     let resources =
         super::manual::selected_resources(nodes, &inputs.union(selected).cloned().collect());
-    let (tx, missing) =
-        super::manual::unsupported(tx, (parent.location_id, &parent.target), resources).await?;
+    let (tx, missing) = super::manual::unsupported(
+        tx,
+        (parent.location_id, &parent.target),
+        (snapshot, parent.kind, &parent.job_key),
+        resources,
+    )
+    .await?;
     Ok((tx, missing.is_none().then_some(inputs)))
 }
 

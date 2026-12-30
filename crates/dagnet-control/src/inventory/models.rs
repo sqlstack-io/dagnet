@@ -66,6 +66,7 @@ pub enum Admission {
 #[derive(Debug, Deserialize)]
 pub(crate) struct Waiter {
     pub run_id: Uuid,
+    pub sandbox_worker_session_id: Option<Uuid>,
     pub location_id: Uuid,
     pub target: String,
     pub node_key: String,

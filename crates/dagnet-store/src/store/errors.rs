@@ -31,9 +31,7 @@ pub enum ControlError {
     OutputStore(String),
     #[error("invalid control-plane data: {0}")]
     Invalid(String),
-    #[error(
-        "{0} requests resources that no available worker can provide. Check worker capacity or exclude the node."
-    )]
+    #[error("{0}")]
     ResourcesUnsupported(String),
     /// The sandbox worker's API failed or didn't answer, such as Docker or Podman restarting; the scheduler retries with back-off and reports the sandbox worker degraded.
     #[error("sandbox worker unavailable: {0}")]

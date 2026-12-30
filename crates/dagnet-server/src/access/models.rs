@@ -99,6 +99,8 @@ pub enum Action {
     LocationRepublish,
     #[serde(rename = "snapshot.publish")]
     SnapshotPublish,
+    #[serde(rename = "sandbox_worker.connect")]
+    SandboxWorkerConnect,
     #[serde(rename = "user.manage")]
     UserManage,
     #[serde(rename = "role.assign")]
@@ -124,6 +126,7 @@ impl AccessAction for Action {
             Action::RunAdhoc,
             Action::LocationRepublish,
             Action::SnapshotPublish,
+            Action::SandboxWorkerConnect,
             Action::UserManage,
             Action::RoleAssign,
             Action::AuditView,

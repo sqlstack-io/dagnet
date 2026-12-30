@@ -1,5 +1,6 @@
 """Check the installed product, outside the repository and without the fixture host."""
 
+import hashlib
 import json
 import os
 import re
@@ -106,12 +107,12 @@ def main(group_case=None, *, postgres=None) -> None:
             assert result.returncode == 0, (args, result.stderr)
             return result.stdout
 
-        def start(*args):
+        def start(*args, cwd=project):
             output = root / f"{args[0]}.log"
             with output.open("wb") as log:
                 process = subprocess.Popen(
                     [executable, *args],
-                    cwd=project,
+                    cwd=cwd,
                     env=env,
                     stdout=log,
                     stderr=subprocess.STDOUT,
@@ -302,6 +303,74 @@ class BoardBinder(LeaseBinder):
             == person
         )
         print("PASS sign-in")
+        if group_case == "remote":
+            sessions = f"{origin}/api/locations/{location}/targets/local/sandbox-workers/sessions"
+            version = distribution("dagnet").version
+            python = f"{sys.version_info.major}.{sys.version_info.minor}"
+
+            def post(url, credential, payload, expected=200, release=version):
+                request = Request(url, data=json.dumps(payload).encode(), headers={
+                    "Authorization": f"Bearer {credential}", "Content-Type": "application/json", "X-Dagnet-Version": release,
+                })
+                try:
+                    with urlopen(request, timeout=5) as reply:
+                        assert reply.status == expected and reply.headers["Cache-Control"] == "no-store"
+                        return json.load(reply)
+                except HTTPError as error:
+                    assert error.code == expected, (error.code, expected)
+                    return error.read().decode()
+
+            def account(name, role):
+                return json.loads(invoke("admin", "create-service-account", name, "--role", role, "--json"))["key"]
+
+            key = account("orders-worker", "admin")
+            device = {"kind": "gpu", "unit_id": "first", "capacity_microunits": 1000000, "memory_bytes": 8589934592,
+                      "live_free_bytes": 4294967296, "divisible": False, "attributes": {}}
+            registration = {"host_id": str(uuid4()), "slots": 2, "enforcement": "watchdog", "devices": [device], "python_version": python}
+            post(sessions, account("orders-operator", "operator"), registration, 403)
+            mismatch = post(sessions, key, registration, 409, "0.0.1")
+            assert version in mismatch and "0.0.1" in mismatch
+            mismatch = post(sessions, key, {**registration, "python_version": "3.9"}, 409)
+            assert python in mismatch and "3.9" in mismatch
+            first = post(sessions, key, registration)
+            second = post(sessions, key, {**registration, "host_id": str(uuid4())})
+            assert first["session_token"] != second["session_token"]
+            poll = f"{sessions}/{first['session_id']}/poll"
+            token = first["session_token"]
+            update = {"devices": [device, {**device, "unit_id": "second"}]}
+            post(poll, key, update, 401)
+            post(poll, second["session_token"], update, 401)
+            post(poll.replace("/local/", "/other/"), token, update, 401)
+            renewed = post(poll, token, update)
+            assert "session_token" not in renewed and renewed["session_id"] == first["session_id"]
+            assert query("SELECT COUNT(*) FROM dgn_sandbox_worker_units WHERE session_id=?", first["session_id"]).fetchone() == (2,)
+            assert query("SELECT COUNT(*) FROM dgn_sandbox_worker_units WHERE session_id=?", second["session_id"]).fetchone() == (1,)
+            assert query("SELECT slot_count,secret_hash FROM dgn_sandbox_worker_sessions WHERE session_id=?", first["session_id"]).fetchone() == (2, hashlib.sha256(token.encode()).hexdigest())
+            post(sessions, key, registration, 400)
+            with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
+                assert writer.execute("UPDATE dgn_sandbox_worker_sessions SET expires_at='2000-01-01T00:00:00.000000Z' WHERE session_id="
+                                      + ("%s" if postgres else "?"), (second["session_id"],)).rowcount == 1
+                writer.commit()
+            old_poll = f"{sessions}/{second['session_id']}/poll"
+            post(old_poll, second["session_token"], update, 401)
+            host = query("SELECT host_id FROM dgn_sandbox_worker_sessions WHERE session_id=?", second["session_id"]).fetchone()[0]
+            capacity = f"{origin}/api/locations/{location}/targets/local/capacity"
+            with urlopen(Request(capacity, headers=headers), timeout=5) as reply:
+                live = json.load(reply)
+            assert len(live) == 2 and all(row["host_id"] == registration["host_id"] and "offline" not in row for row in live), live
+            assert all(row["enforcement"] == "admission" for row in live), live
+            with urlopen(Request(capacity + "?include_offline=true", headers=headers), timeout=5) as reply:
+                units = json.load(reply)
+            assert [row["host_id"] for row in units if row.get("offline")] == [str(host)], units
+            assert [row for row in units if not row.get("offline")] == live
+            replacement = post(sessions, key, {**registration, "host_id": str(host)})
+            assert replacement["session_id"] != second["session_id"]
+            post(old_poll, second["session_token"], update, 401)
+            post(f"{sessions}/{replacement['session_id']}/poll", second["session_token"], update, 401)
+            invoke("admin", "disable-service-account", "orders-worker", "--json")
+            post(poll, token, {"devices": []}, 401)
+            assert query("SELECT COUNT(*) FROM dgn_sandbox_worker_units WHERE session_id=?", first["session_id"]).fetchone() == (2,)
+            print("PASS plain HTTP worker sessions, release, account and device isolation")
         if group_case == "inventory":
             capacity = f"{origin}/api/locations/{location}/targets/local/capacity"
             try:
@@ -382,6 +451,259 @@ class BoardBinder(LeaseBinder):
             scheduled = jobs / "orders_job.toml"
             scheduled.write_text(scheduled.read_text().split("schedule =")[0])
             nodes = project / "python/nodes"
+            if group_case == "remote":
+                publish_default()
+                key = account("orders-dispatch", "admin")
+                registration = {**registration, "host_id": str(uuid4()), "slots": 1}
+                worker = post(sessions, key, registration)
+                session = worker["session_id"]
+                poll = f"{sessions}/{session}/poll"
+                token = worker["session_token"]
+                assert launch(manual)[1]["applied"]
+                assignment = post(poll, token, update)
+                assert assignment.get("run_id") == manual["run_id"], assignment.keys()
+                assert assignment["run_token"] not in {key, token}
+                owner = query("SELECT worker_instance,sandbox_worker_session_id,snapshot_id FROM dgn_runs WHERE run_id=?", manual["run_id"]).fetchone()
+                assert tuple(map(str, owner)) == (assignment["claim_id"], session, assignment["snapshot_id"])
+                post(poll, token, update, 401)
+                report = {"claim_id": assignment["claim_id"], "run_token": token, "data": ""}
+                heartbeat = {**update, "reports": {manual["run_id"]: report}}
+                post(poll, token, heartbeat, 401)
+                report["run_token"] = assignment["run_token"]
+                assert "run_id" not in post(poll, token, heartbeat)
+                invoke("admin", "rotate-service-account", "orders-dispatch", "--json")
+                post(poll, token, heartbeat, 401)
+                with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
+                    assert writer.execute("UPDATE dgn_sandbox_worker_sessions SET expires_at='2000-01-01T00:00:00.000000Z' WHERE session_id="
+                                          + ("%s" if postgres else "?"), (session,)).rowcount == 1
+                    writer.commit()
+                row = wait_for(lambda: query("SELECT status,worker_instance,sandbox_worker_session_id FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", manual["run_id"]).fetchone(), server, 45)
+                assert row == ("failed", None, None), row
+                assert not query("SELECT 1 FROM dgn_write_claims WHERE run_id=?", manual["run_id"]).fetchone()
+                assert not query("SELECT 1 FROM dgn_concurrency_slots WHERE run_id=?", manual["run_id"]).fetchone()
+                replacement = post(sessions, account("orders-rejoin", "admin"), registration)
+                assert "run_id" not in post(f"{sessions}/{replacement['session_id']}/poll", replacement["session_token"], update)
+                post(f"{sessions}/{replacement['session_id']}/poll", replacement["session_token"], heartbeat, 401)
+                print("PASS published remote claim, revocation, expiry and rejoin without replay")
+                worker_file = root / "worker.toml"
+                worker_file.write_text(f'''[sandbox_worker]
+server = "{origin}"
+location = "orders"
+target = "local"
+slots = 1
+host_id = "{uuid4()}"
+''')
+                (nodes / "items.py").write_text(f'''import os
+from pathlib import Path
+from dagnet.assets import Resources, asset
+
+@asset(tags=["daily"], resources=Resources(cpu=1))
+def items(ctx):
+    """Count items on the remote host."""
+    assert not os.getenv("DAGNET_API_KEY") and not os.getenv("DAGNET_CONTROL_DATABASE_URL")
+    assert ctx.resources.cpu == 1 and os.getenv("OMP_NUM_THREADS") == "1"
+    print("counted remote items")
+    Path({str(root / "remote-result")!r}).touch()
+    return 17
+
+@asset(tags=["daily"], resources=Resources(cpu=1))
+def pending(ctx):
+    """Record whether a stopped supervisor leaves a child behind."""
+    import subprocess
+    import sys
+    import time
+    subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], start_new_session=sys.platform == "linux")
+    marker = Path({str(root / "working")!r})
+    for _ in range(300):
+        marker.touch()
+        time.sleep(.1)
+    return 1
+''')
+                publish_default()
+                run_id = str(uuid4())
+                post(sessions, account("orders-capacity", "admin"), {**registration, "host_id": str(uuid4()), "devices": [{**device, "unit_id": "cpu", "kind": "cpu"}]})
+                assert launch({**manual, "run_id": run_id, "select": ["asset:items"], "exclude": []})[1]["applied"]
+                assert "run_id" not in post(f"{sessions}/{replacement['session_id']}/poll", replacement["session_token"], update)
+                env["DAGNET_API_KEY"] = account("orders-execute", "admin")
+                worker_dir = root / "worker"
+                worker_dir.mkdir()
+                supervisor, log = start("sandbox-worker", "serve", "--config", str(worker_file), cwd=worker_dir)
+                del env["DAGNET_API_KEY"]
+                wait_for(lambda: "enrolled" in log.read_text(), supervisor)
+                row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", run_id).fetchone(), supervisor, 60)
+                events = read(f"/runs/{run_id}/events")
+                assert row == ("success",) and (root / "remote-result").exists(), (row, events, log.read_text())
+                assert "counted remote items" not in invoke("logs", run_id, *scope)
+                detail = invoke("runs", "show", run_id, *scope)
+                assert "Run output incomplete" in detail and "remote worker" in detail, detail
+                assert {"node_resource_leased", "node_resource_released"} <= {event["event_type"] for event in events}, events
+                assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
+                print("PASS installed sandbox worker, frozen inputs, CPU placement and release")
+                assert launch(nightly)[1]["applied"]
+                group = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", nightly["run_id"]).fetchone(), supervisor, 60)
+                assert group == ("success",), (group, log.read_text())
+                assert query("SELECT COUNT(*) FROM dgn_runs WHERE parent_run_id=? AND status='success'", nightly["run_id"]).fetchone() == (2,)
+                print("PASS remote-only group completed both members in one slot")
+                marker = root / "working"
+
+                def live_processes():
+                    rows = subprocess.check_output(["ps", "-eo", "pid=,ppid=,state="], text=True)
+                    return {int(pid): int(parent) for pid, parent, state in map(str.split, rows.splitlines()) if state != "Z"}
+
+                for cancel in (True, False):
+                    run_id = str(uuid4())
+                    marker.unlink(missing_ok=True)
+                    code, response = launch({**manual, "run_id": run_id, "select": ["asset:pending"], "exclude": []})
+                    assert code == 200 and response["applied"], response
+                    wait_for(marker.exists, supervisor)
+                    if sys.platform == "linux":
+                        live = live_processes()
+                        tree = {supervisor.pid}
+                        while children := {pid for pid, parent in live.items() if parent in tree} - tree:
+                            tree.update(children)
+                        tree.remove(supervisor.pid)
+                        assert len(tree) >= 3, tree
+                    if cancel:
+                        assert launch({"event_id": str(uuid4()), "run_id": run_id, "reason": "Stop pending job"}, "/api/control/runs/cancel")[0] == 200
+                    else:
+                        supervisor.kill()
+                        supervisor.wait(timeout=5)
+                    if sys.platform == "linux":
+                        wait_for(lambda: tree.isdisjoint(live_processes()), server, 5)
+                    else:
+                        time.sleep(2)
+                    marker.unlink(missing_ok=True)
+                    time.sleep(.5)
+                    assert not marker.exists(), ("orphaned child", cancel)
+                    row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", run_id).fetchone(), server, 50)
+                    assert row == ("cancelled" if cancel else "failed",), row
+                    assert "Run output incomplete" in invoke("runs", "show", run_id, *scope)
+                    assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
+                print("PASS cancellation and supervisor loss stop work and release capacity")
+                (nodes / "devices.py").write_text(f'''import os
+import time
+from pathlib import Path
+from dagnet.assets import Resources, asset
+
+@asset(tags=["devices"], resources=Resources(gpu=1))
+def images(ctx):
+    """Process product images."""
+    assert os.environ["CUDA_VISIBLE_DEVICES"] == "GPU-orders"
+    return 3
+
+@asset(tags=["devices"], resources=Resources(extra={{"fpga":1}}))
+def inventory(ctx):
+    """Read inventory on the board."""
+    assert os.environ["BOARD"] == "board"
+    marker = Path({str(root / "board-active")!r})
+    marker.touch()
+    if (marker.parent / "stall-probe").exists():
+        for _ in range(600):
+            marker.touch()
+            time.sleep(.1)
+    return 5
+''')
+                for name, selection in [("packed", "tag:devices"), ("pictures", "images"), ("stock", "inventory")]:
+                    (jobs / f"{name}.toml").write_text(f'name = "{name}"\ndescription = "Build {name}."\nselect = "{selection}"\n')
+                (project / "orchestration/job_groups/split.toml").write_text('name = "split"\ndescription = "Run on separate hosts."\njobs = ["pictures", "stock"]\n')
+                publish_default()
+                hardware = root / "hardware"
+                hardware.mkdir(mode=0o700)
+                (hardware / "board.py").write_text('''import time
+from pathlib import Path
+from dagnet.hardware import BoundEnvironment, LeaseBinder, ResourceProbe, ResourceUnit
+root = Path(__file__).parent.parent
+class Board(ResourceProbe):
+    kind = "fpga"
+    def probe(self):
+        if (root / "stall-probe").exists() and (root / "board-active").exists():
+            (root / "probing").touch()
+            time.sleep(33)
+        return [ResourceUnit(unit_id="board", kind=self.kind)]
+class Binder(LeaseBinder):
+    kind = "fpga"
+    def bind(self, lease):
+        if (root / "stall-bind").exists():
+            (root / "binding").touch()
+            time.sleep(33)
+        return BoundEnvironment(env={"BOARD": lease.unit_id})
+    def cleanup(self, lease):
+        pass
+''')
+                (hardware / "board.py").chmod(0o600)
+                hosts = {"stock": str(uuid4()), "pictures": str(uuid4())}
+                workers = {}
+                for name, host_id in hosts.items():
+                    directory = root / name
+                    directory.mkdir()
+                    config_text = worker_file.read_text().split("host_id =")[0] + f'host_id = "{host_id}"\n'
+                    driver = directory / "nvidia-smi"
+                    driver.write_text("#!/bin/sh\n" + ("echo '0, GPU-orders, local, 4096, 3072'\n" if name == "pictures" else "exit 0\n"))
+                    driver.chmod(0o700)
+                    if name == "stock":
+                        config_text += f'[hardware]\npaths = [{json.dumps(str(hardware))}]\n'
+                    (directory / "worker.toml").write_text(config_text)
+                    env["DAGNET_API_KEY"] = account(f"orders-{name}", "admin")
+                    env["PATH"] = str(directory) + os.pathsep + os.environ["PATH"]
+                    worker, log = start("sandbox-worker", "serve", "--config", "worker.toml", cwd=directory)
+                    workers[name] = worker
+                    del env["DAGNET_API_KEY"]
+                    env["PATH"] = os.environ["PATH"]
+                    wait_for(lambda: "enrolled" in log.read_text(), worker)
+                packed = {**manual, "run_id": str(uuid4()), "job_key": "packed", "exclude": []}
+                code, plan = launch(packed, "/api/control/runs/plan")
+                assert code == 200 and plan.get("unplaceable") == ["job:packed"], plan
+                reason = plan["unplaceable_reasons"]["job:packed"]
+                assert all(word in reason for word in ("asset:images", "gpu", "asset:inventory", "fpga", "No single host", "member jobs")), reason
+                code, refused = launch(packed)
+                assert code == 409 and refused["error"] == reason, refused
+                assert not query("SELECT 1 FROM dgn_runs WHERE run_id=?", packed["run_id"]).fetchone()
+                split = {**packed, "run_id": str(uuid4()), "job_key": "split"}
+                assert not launch(split, "/api/control/runs/plan")[1].get("unplaceable_reasons")
+                assert launch(split)[1]["applied"]
+                group = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", split["run_id"]).fetchone(), server, 60)
+                assert group == ("success",), (group, log.read_text())
+                members = query("SELECT job_key,run_id FROM dgn_runs WHERE parent_run_id=?", split["run_id"]).fetchall()
+                assert {name for name, _ in members} == hosts.keys(), members
+                for name, member in members:
+                    events = read(f"/runs/{member}/events")
+                    assert [event["host_id"] for event in events if event["event_type"] == "node_resource_leased"] == [hosts[name]], events
+                assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
+                print("PASS Plan matches enqueue and split jobs run on separate hosts")
+                combined = post(sessions, account("orders-combined", "admin"), {**registration, "host_id": str(uuid4()), "devices": [device, {**device, "unit_id": "board", "kind": "fpga"}]})
+                assert launch(packed)[1]["applied"]
+                # The sole capable host disappears after enqueue but before its first poll.
+                with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
+                    writer.execute("UPDATE dgn_sandbox_worker_sessions SET expires_at='2000-01-01T00:00:00.000000Z' WHERE session_id="
+                                   + ("%s" if postgres else "?"), (combined["session_id"],))
+                    writer.commit()
+                row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", packed["run_id"]).fetchone(), server)
+                events = read(f"/runs/{packed['run_id']}/events")
+                assert row == ("failed",) and "unplaceable" in json.dumps(events), (row, events)
+                print("PASS lost combined host fails without a placement timeout")
+                active = root / "board-active"
+                for stall, signal in [("probe", "probing"), ("bind", "binding")]:
+                    active.unlink(missing_ok=True)
+                    switch = root / f"stall-{stall}"
+                    switch.touch()
+                    if stall == "bind":
+                        env["DAGNET_API_KEY"] = account("orders-restart", "admin")
+                        workers["stock"], log = start("sandbox-worker", "serve", "--config", "worker.toml", cwd=root / "stock")
+                        del env["DAGNET_API_KEY"]
+                        wait_for(lambda: "enrolled" in log.read_text(), workers["stock"])
+                    run_id = str(uuid4())
+                    assert launch({**packed, "job_key": "stock", "run_id": run_id})[1]["applied"]
+                    wait_for((root / signal).exists, workers["stock"])
+                    assert active.exists() == (stall == "probe")
+                    time.sleep(28)
+                    active.unlink(missing_ok=True)
+                    assert workers["stock"].wait(timeout=12) != 0
+                    assert not active.exists(), ("work continued beyond heartbeat deadline", stall)
+                    row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", run_id).fetchone(), server)
+                    assert row == ("failed",) and not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone(), row
+                    switch.unlink()
+                print("PASS stalled refresh stops active work and late binding never starts work")
+                return
             if group_case == "browser":
                 nested = jobs / "billing/close"
                 nested.mkdir(parents=True)
@@ -523,7 +845,7 @@ def delayed(ctx):
                 remote = str(uuid4())
                 for site, target, host in [(location, "local", remote), (elsewhere, "local", str(uuid4())), (location, "other", str(uuid4()))]:
                     session = str(uuid4())
-                    sql = "INSERT INTO dgn_sandbox_worker_sessions SELECT ?,?,?,?,?,'admission',last_seen_at,expires_at FROM dgn_sandbox_worker_sessions WHERE location_id IS NULL"
+                    sql = "INSERT INTO dgn_sandbox_worker_sessions (session_id,principal_id,location_id,target,host_id,enforcement,last_seen_at,expires_at) SELECT ?,?,?,?,?,'admission',last_seen_at,expires_at FROM dgn_sandbox_worker_sessions WHERE location_id IS NULL"
                     writer.execute(sql.replace("?", "%s") if postgres else sql, (session, person, site, target, host))
                     for card in ("first", "second"):
                         sql = "INSERT INTO dgn_sandbox_worker_units VALUES(?,?,'gpu',1000000,FALSE,8589934592,0,?)"
@@ -1761,6 +2083,7 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
 if __name__ == "__main__":
     main()
     main("inventory")
+    main("remote")
     main("placement")
     for case in ("cold", "warm", "asset", "intact", "between", "selection", "retry", "rebuild", "failed_rebuild", "changed_plan", "concurrent_writer", "missing_rebuild", "resources", "retry_resources"):
         main(case)

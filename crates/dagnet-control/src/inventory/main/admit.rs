@@ -47,9 +47,14 @@ pub async fn admit(
     if cutoff.is_some_and(|at| requested <= at) {
         return Ok((query(tx, clear, key).await?.0, Admission::TimedOut));
     }
-    let (tx, result) = reserve(tx, node, &waiters, cutoff).await?;
+    let (tx, readings) = query_records::<Reading>(tx,
+        "SELECT s.host_id,s.last_seen_at,s.enforcement,u.unit_id,u.kind,u.divisible,u.attributes, \
+         u.capacity_microunits,u.memory_bytes,u.live_free_bytes FROM {prefix}sandbox_worker_sessions s \
+         JOIN {prefix}sandbox_worker_units u USING(session_id) WHERE s.session_id=$1 AND s.expires_at>$2 ORDER BY u.unit_id",
+        vec![Parameter::Id(node.session_id), Parameter::Time(now)]).await?;
+    let (tx, result) = reserve(tx, node, &readings, (&waiters, cutoff)).await?;
     let Some((host, leases)) = result else {
-        let (tx, missing) = no_capable_host(tx, current).await?;
+        let (tx, missing) = no_capable_host(tx, current, &readings).await?;
         if missing {
             return Ok((query(tx, clear, key).await?.0, Admission::Unplaceable));
         }
@@ -64,15 +69,9 @@ pub async fn admit(
 async fn reserve(
     tx: ControlTransaction,
     node: &NodeAttempt<'_>,
-    queue: &[Waiter],
-    cutoff: Option<chrono::DateTime<chrono::Utc>>,
+    readings: &[Reading],
+    (queue, cutoff): (&[Waiter], Option<chrono::DateTime<chrono::Utc>>),
 ) -> Result<(ControlTransaction, Option<(Uuid, Vec<Lease>)>), ControlError> {
-    let now = tx.now;
-    let (tx, readings) = query_records::<Reading>(tx,
-        "SELECT s.host_id,s.last_seen_at,s.enforcement,u.unit_id,u.kind,u.divisible,u.attributes, \
-         u.capacity_microunits,u.memory_bytes,u.live_free_bytes FROM {prefix}sandbox_worker_sessions s \
-         JOIN {prefix}sandbox_worker_units u USING(session_id) WHERE s.session_id=$1 AND s.expires_at>$2 ORDER BY u.unit_id",
-        vec![Parameter::Id(node.session_id), Parameter::Time(now)]).await?;
     let Some(first) = readings.first() else {
         return Ok((tx, None));
     };
@@ -86,7 +85,7 @@ async fn reserve(
         vec![Parameter::Id(node.session_id)],
     )
     .await?;
-    let Some(grants) = available(&readings, &held, queue, cutoff)? else {
+    let Some(grants) = available(readings, &held, queue, cutoff)? else {
         return Ok((tx, None));
     };
     let mut leases: Vec<Lease> = Vec::new();

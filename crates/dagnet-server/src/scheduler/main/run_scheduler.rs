@@ -36,6 +36,9 @@ pub async fn run_scheduler<H: SchedulerHost>(
                 {
                     Ok((next_state, cycle)) => {
                         state = next_state;
+                        if let Some(dispatch) = &state.remote_dispatch {
+                            dispatch.send_replace(state.lease.clone());
+                        }
                         poll_sandbox_worker(store, (&state, cycle), &mut sandbox_worker).await
                     }
                     Err(error) => Err(error),
@@ -53,7 +56,11 @@ pub async fn run_scheduler<H: SchedulerHost>(
             }
             Ok(())
         };
-        let stalled = match supervise::<H>(store.into(), initial, cycles).await {
+        let result = supervise::<H>(store.into(), initial, cycles).await;
+        if let Some(dispatch) = &state.remote_dispatch {
+            dispatch.send_replace(None);
+        }
+        let stalled = match result {
             Ok(Some(step)) => step,
             Ok(None) => break Ok(()),
             Err(error) => break Err(error),

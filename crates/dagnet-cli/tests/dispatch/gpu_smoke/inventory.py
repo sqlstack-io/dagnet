@@ -114,6 +114,7 @@ def orders(ctx):
 
 def exercise(ctx, name):
     assert ctx.resources.gpu == (1 if name == "device" else 0.5)
+    assert not os.getenv("DAGNET_API_KEY") and not os.getenv("DAGNET_CONTROL_DATABASE_URL")
     driver = c.CDLL("libcuda.so.1")
     def call(name, *args):
         result = getattr(driver, name)(*args)
@@ -181,28 +182,30 @@ def other(ctx):
 host="127.0.0.1"
 port={port}
 allow_http_login=true
-[hardware.nvidia]
-sharing="mps"
 [targets.local]
 artifact_store="{(root / "objects").as_uri()}"
-[[sandbox_workers.local]]
-location="orders"
-target="local"
-server_url="{origin}"
-slots=2
-project_dir="{project}"
-executable="{dgn}"
 [trusted_proxy]
 origin="{origin}"
 username_header="X-Dagnet-User"
 trusted_peers=["127.0.0.1"]
 ''')
+    host = str(uuid.uuid4())
+    worker = root / "worker.toml"
+    worker.write_text(f'''[sandbox_worker]
+server="{origin}"
+location="orders"
+target="local"
+host_id="{host}"
+slots=2
+[hardware.nvidia]
+sharing="mps"
+''')
     processes = []
 
-    def start(*args, env=None):
+    def start(*args, env=None, cwd=None):
         log = root / args[0]
         with log.open("w") as output:
-            proc = subprocess.Popen([dgn, *args], env=env, stdout=output, stderr=output)
+            proc = subprocess.Popen([dgn, *args], env=env, cwd=cwd, stdout=output, stderr=output)
         processes.append(proc)
         return proc
 
@@ -253,11 +256,26 @@ trusted_peers=["127.0.0.1"]
                 "SELECT principal_id FROM dgn_principals WHERE name='orders'"
             ).fetchone()[0]
         cli("admin", "grant-admin", person)
+        key = json.loads(cli("admin", "create-service-account", "orders-worker", "--role", "admin", "--json"))["key"]
+        environment = dict(os.environ, DAGNET_API_KEY=key)
+        del environment["DAGNET_CONTROL_DATABASE_URL"]
+        directory = root / "worker"
+        directory.mkdir()
+        supervisor = start("sandbox-worker", "serve", "--config", worker, env=environment, cwd=directory)
+        for _ in range(100):
+            assert supervisor.poll() is None
+            if "enrolled" in (root / "sandbox-worker").read_text():
+                break
+            time.sleep(0.1)
+        else:
+            raise TimeoutError("remote enrollment")
         request = u.Request(
             f"{origin}/api/locations/{loc}/targets/local/capacity", headers=headers
         )
         with u.urlopen(request, timeout=3) as r:
             capacity = json.load(r)
+        assert {unit["host_id"] for unit in capacity} == {host}
+        line("HTTP sandbox worker enrolled", host, "slots=2")
         compare(capacity)
         assert (
             next(x for x in capacity if x["kind"] == "gpu")["enforcement"]
@@ -326,6 +344,7 @@ trusted_peers=["127.0.0.1"]
         ]
         assert (
             leased["event_type"] == "node_resource_leased"
+            and leased["host_id"] == host
             and released["event_type"] == "node_resource_released"
         )
         assert (
@@ -385,6 +404,7 @@ trusted_peers=["127.0.0.1"]
             ]
             assert (
                 pair[0]["lease_id"] == pair[1]["lease_id"]
+                and pair[0]["host_id"] == host
                 and pair[1]["reason"] == "success"
             )
             assert all(

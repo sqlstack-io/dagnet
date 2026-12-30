@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::api::models::DefaultRole;
 use crate::scheduler::_helpers::asset::manual::{
-    authorize_launch, authorized_job, validate_launch,
+    authorize_launch, authorized_job, job_conflicts, validate_launch,
 };
 use crate::scheduler::_helpers::asset::named::{generation_of, waiting_twin};
 use crate::scheduler::models::{AssetJobRunRequest, JobPlanResponse};
@@ -29,13 +29,24 @@ pub async fn plan_person_job_run(
         let (transaction, (_, job)) =
             authorized_job(transaction, (&context, principal), (request, default_role)).await?;
         let (transaction, generation) = generation_of(transaction, job.snapshot_id).await?;
-        let (transaction, joins, unplaceable) = if job.resources.is_empty() {
+        let (transaction, joins, unplaceable_reasons) = if job.resources.is_empty() {
             let (transaction, joins) = waiting_twin(transaction, request).await?;
-            (transaction, joins, Vec::new())
+            (transaction, joins, Default::default())
         } else {
             let (transaction, readings) =
                 capacity(transaction, (request.location_id, &request.target)).await?;
-            (transaction, None, unplaceable(&job.resources, &readings))
+            let (transaction, mut reasons) = job_conflicts(
+                transaction,
+                (job.snapshot_id, job.kind, &request.job_key),
+                &job.resources,
+                &readings,
+            )
+            .await?;
+            for key in unplaceable(&job.resources, &readings) {
+                let explanation = reason(&job.resources[&key]);
+                reasons.insert(key, explanation.to_owned());
+            }
+            (transaction, None, reasons)
         };
         Ok((
             transaction,
@@ -43,12 +54,9 @@ pub async fn plan_person_job_run(
                 snapshot_id: job.snapshot_id,
                 generation,
                 selection: job.selection.into_iter().collect(),
-                unplaceable_reasons: unplaceable
-                    .iter()
-                    .map(|key| (key.clone(), reason(&job.resources[key]).to_owned()))
-                    .collect(),
+                unplaceable: unplaceable_reasons.keys().cloned().collect(),
+                unplaceable_reasons,
                 resources: job.resources,
-                unplaceable,
                 joins,
             },
         ))

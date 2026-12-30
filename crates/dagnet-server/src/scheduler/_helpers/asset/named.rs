@@ -202,6 +202,7 @@ async fn refit(
     let (transaction, missing) = super::manual::unsupported(
         transaction,
         (run.location_id, &run.target),
+        (publication.snapshot_id, run.kind, &run.job_key),
         selected_resources(nodes, &selection),
     )
     .await?;

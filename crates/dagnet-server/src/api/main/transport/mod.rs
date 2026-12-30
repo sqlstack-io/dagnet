@@ -40,3 +40,4 @@ pub mod standalone_read_routes;
 pub mod standalone_run_routes;
 pub mod time_request;
 pub mod work_woken;
+pub mod worker_routes;

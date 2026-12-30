@@ -10,7 +10,7 @@ use dagnet_store::migrations::testing::component_digest;
 use dagnet_store::store::main::{begin::begin, commit::commit, query::query};
 use dagnet_store::store::models::TransactionMode;
 
-const CHECKSUM: &str = "74bc97410d055b641e2ccd2e88362463fac1c399bc45bbf3520d0d3d5ead311d";
+const CHECKSUM: &str = "ff14dab4e109f795f48da7d6c53cd62caf26def9c8d066c4c647364b27b98a17";
 
 #[test]
 fn given_a_run_before_component_migrations_when_upgraded_then_its_request_survives() {
@@ -20,7 +20,7 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
             backend: Backend::Sqlite,
             catalog_query: "SELECT name FROM pragma_index_list('dgn_location_work') \
                 WHERE name='dgn_location_work_expiry' AND partial=0",
-            expected_version: 42,
+            expected_version: 43,
         },
         CoreTestCase {
             description: "PostgreSQL",
@@ -28,7 +28,7 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
             catalog_query: "SELECT indexrelid::regclass::text AS name FROM pg_index \
                 WHERE indrelid='dgn_location_work'::regclass AND indexrelid='dgn_location_work_expiry'::regclass \
                 AND indisvalid AND indpred IS NULL",
-            expected_version: 42,
+            expected_version: 43,
         },
     ];
     for test_case in test_cases {
@@ -81,7 +81,8 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
                                 "0039_location_work_expiry".into(),
                                 "0040_calendar_renewals".into(),
                                 "0041_worker_inventory".into(),
-                                "0042_node_resources".into()
+                                "0042_node_resources".into(),
+                                "0043_remote_workers".into()
                             ]
                         }
                     ),
@@ -117,7 +118,8 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
                 ["dgn_location_work_expiry"]
             );
             let tx = begin(store, TransactionMode::Read).await.expect("read");
-            let (tx, rows) = query(tx, "SELECT CAST(request_json AS TEXT) AS request FROM dgn_runs JOIN dgn_snapshots USING(snapshot_id)", vec![]).await.expect("read migrated request");
+            let (tx, rows) = query(tx, "SELECT CAST(request_json AS TEXT) AS request, sandbox_worker_session_id FROM dgn_runs JOIN dgn_snapshots USING(snapshot_id)", vec![]).await.expect("read migrated request");
+            assert!(rows[0]["sandbox_worker_session_id"].is_null());
             commit(tx).await.expect("finish");
             let request: serde_json::Value =
                 serde_json::from_str(rows[0]["request"].as_str().expect("text")).expect("request");
@@ -139,13 +141,13 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
             description: "SQLite",
             backend: Backend::Sqlite,
             catalog_query: "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
-            expected_version: 42,
+            expected_version: 43,
         },
         CoreTestCase {
             description: "PostgreSQL",
             backend: Backend::Postgres,
             catalog_query: "SELECT table_name AS name FROM information_schema.tables WHERE table_schema=current_schema() AND table_type='BASE TABLE'",
-            expected_version: 42,
+            expected_version: 43,
         },
     ];
     for test_case in test_cases {
