@@ -68,7 +68,6 @@ def main(group_case=None, *, postgres=None) -> None:
     if rebuild or retry_resources:
         group_case = "retry"
     import dagnet
-    from dagnet import _native
     from dagnet.cli.constants import LOCATION_TOKEN_ENV
 
     assert find_spec("sqlbuild") is None and find_spec("sqlbuild_cli") is None
@@ -257,16 +256,22 @@ class BoardBinder(LeaseBinder):
 
         assert db.execute("SELECT COUNT(*) FROM dgn_installation").fetchone() == (1,)
         print("PASS server")
-        try:
-            with urlopen(origin + "/", timeout=5) as page:
-                assert page.headers.get_content_type() == "text/html"
-                html = page.read().decode()
-                assert "dagnet" in html.lower() and "<script" in html
-            print("PASS UI")
-        except HTTPError as error:
-            if error.code != 404 or _native._UI_ASSET_COUNT != 0:
-                raise
-            print("XFAIL UI: no embedded app")  # Standalone UI embedding pending.
+        with urlopen(origin + "/", timeout=5) as page:
+            assert page.headers.get_content_type() == "text/html"
+            html = page.read().decode()
+            assert "dagnet" in html.lower() and "<script" in html
+        entries = re.findall(r'''import\(["'](/[^"']+\.js)["']\)''', html)
+        assert len(set(entries)) >= 2, "the installed UI must load the start and app modules"
+        linked = re.findall(r'''(?:href|src)=["'](/[^"']+\.(?:js|css))["']''', html)
+        for path in sorted(set(entries + linked)):
+            types = {"text/css"} if path.endswith(".css") else {"text/javascript", "application/javascript"}
+            with urlopen(origin + path, timeout=5) as asset:
+                assert asset.headers.get_content_type() in types, path
+                # The bundler can emit empty preloads, but the boot modules must execute.
+                body = asset.read()
+                if path in entries:
+                    assert body.strip(), path
+        print("PASS UI")
 
         headers = {
             "Origin": origin,
@@ -1528,7 +1533,14 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         assert read(f"/runs/{run_id}/events?types=run_started")[0]["event_type"] == "run_started"
         assert read(f"/runs/{run_id}/output") == {"errors": []}
         followed = read(f"/runs/{run_id}/follow?output=true")
-        assert len(followed["events"]) == len(events)
+        assert followed["events"] == events
+        cursors = [event["storage_id"] for event in events]
+        assert cursors == sorted(set(cursors))
+        first = read(f"/runs/{run_id}/follow?events_limit=2")["events"]
+        assert first == events[:2] and len(events) > 2
+        rest = read(f"/runs/{run_id}/follow?events_after={first[-1]['storage_id']}")
+        assert rest["events"] == events[2:]
+        assert read(f"/runs/{run_id}/follow?events_after={cursors[-1]}")["events"] == []
         assert followed["output"]["state"] == "read", followed["output"]
         assert "verified 17 orders" in json.dumps(followed["output"]["page"])
         # An output read that fails comes back as its own part: the events still come, and the server logs it.
@@ -1541,7 +1553,7 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         finally:
             for chunk in chunks:
                 chunk.with_suffix(".aside").rename(chunk)
-        assert len(partial["events"]) == len(events), partial
+        assert partial["events"] == events
         assert partial["output"]["state"] == "failed", partial["output"]
         assert partial["output"]["reason"], partial["output"]
         wait_for(lambda: f"Follow of run {run_id} (request " in server.log.read_text(), server)
