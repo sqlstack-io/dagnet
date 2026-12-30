@@ -8,6 +8,7 @@
 	import { nodeCounts } from '@sqlstack/dagnet-ui/run-head/node-counts';
 	import { narrowingFact, runFacts } from '@sqlstack/dagnet-ui/run-head/facts';
 	import NodeDrawer from '@sqlstack/dagnet-ui/run-drawers/node-drawer.svelte';
+	import { errorHeadline, errorTextOf } from '@sqlstack/dagnet-ui/run-drawers/node-errors';
 	import { skipCauses } from '@sqlstack/dagnet-ui/run-drawers/skips';
 	import RunView from '@sqlstack/dagnet-ui/run-page/run-view.svelte';
 	import type { RunViewHost } from '@sqlstack/dagnet-ui/run-page/run-view';
@@ -35,7 +36,7 @@
 	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
 	import { planHref } from '$lib/plan';
 	import { nodeLabel } from '@sqlstack/dagnet-ui/run-labels';
-	import { DETAILS_DRAWER, LOG_TAB, NODE_DRAWER, NODE_MENU, PREPARATION, TREE_VIEW, clock, jobDrawer, logParts, retryRefusals, type DagLine } from '$lib/run-log.svelte';
+	import { DETAILS_DRAWER, LOG_TAB, NODE_DRAWER, NODE_MENU, PREPARATION, TREE_VIEW, clock, failureOutput, jobDrawer, logParts, retryRefusals, type DagLine } from '$lib/run-log.svelte';
 
 	let { runId, served }: { runId: string; served: components['schemas']['PublicationSummary'] | null } = $props();
 
@@ -224,7 +225,18 @@
 	// The Log tab: one part per run, every node's outcome line among its events and what it printed.
 	const held = new Map<string, LogPart<DagEvent, RunNode, DagLine>>();
 	const skipCause = $derived(skipCauses(view.nodes, view.edges));
-	const parts = $derived(logParts(view.runLogs, { nodes: view.nodes, skipCause, edges: view.edges }, held));
+	const excerpts = $derived(failureOutput(view.nodes, view.runLogs));
+	// The server returns error text separately, only for failed rows the person has seen.
+	const logNodes = $derived(view.nodes.map((node) => {
+		if (node.status !== 'failed') return node;
+		const read = view.nodeError(node);
+		const failure = view.nodeErrorFailure(node);
+		if (!read && !failure) return node;
+		const line = excerpts.get(`${node.runId}/${node.nodeKey}`);
+		const text = errorTextOf(node, read) || failure || (line ? `From Output: ${line.message}` : 'No error text recorded');
+		return { ...node, errorCode: node.errorCode ?? read?.errorCode ?? null, errorMessage: errorHeadline(text), errorDetail: text };
+	}));
+	const parts = $derived(logParts(view.runLogs, { nodes: logNodes, skipCause, edges: view.edges }, held));
 	const logCount = $derived(parts.reduce((sum, p) => sum + p.length, 0));
 	let printed = $state(false);
 	const attempts = $derived(!detail ? [] : isGroup ? latestAttempts(detail.children) : [detail.run]);

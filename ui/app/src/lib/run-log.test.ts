@@ -1,10 +1,18 @@
 import { expect, it, vi } from 'vitest';
 import { preparingSpan } from '@sqlstack/dagnet-ui/run-tree/preparing';
-import { PREPARATION, retryRefusals } from './run-log.svelte';
+import { PREPARATION, failureOutput, retryRefusals } from './run-log.svelte';
 import type { DagEvent } from './run-page';
 
 vi.mock('$lib/app', () => ({ to: (path: string) => path }));
 vi.mock('$lib/place.svelte', () => ({ place: {} }));
+
+it('keeps the failure of an asset named Build separate from the command summary', () => {
+	const node = { runId: 'orders', nodeKey: 'asset:Build', status: 'failed' } as const;
+	const summary = { stream: 'stderr', text: 'Build failed: Python assets failed.' };
+	const output = [{ stream: 'stderr', text: 'Build failed: Missing order number' }, summary];
+	expect(failureOutput([node], [{ id: 'orders', output }]).get('orders/asset:Build')?.message).toBe('Missing order number');
+	expect(failureOutput([node], [{ id: 'orders', output: [summary] }]).size).toBe(0);
+});
 
 it('quotes only the current failed retry node’s complete refusal from Output', () => {
 	const attempt = { id: 'new', status: 'failed', parentRunId: 'group', rerunOfRunId: 'old' } as const;
