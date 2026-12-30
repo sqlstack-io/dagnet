@@ -172,6 +172,20 @@ export const SCHEDULER_FACTS = [
 ] as const;
 export type SchedulerFact = (typeof SCHEDULER_FACTS)[number];
 
+// The stored loss event keeps its original key so old and new runs share one filter.
+const eventByFact = new Map<string, string>(SCHEDULER_FACTS.map((fact) => [fact, fact === 'run_process_lost' ? 'run_worker_lost' : `run_${fact}`]));
+const factByEvent = new Map<string, SchedulerFact>(SCHEDULER_FACTS.map((fact) => [schedulerEventType(fact), fact]));
+
+/** Encode scheduler facts for event queries, leaving other event types unchanged. */
+export function schedulerEventType(type: string): string {
+	return eventByFact.get(type) ?? type;
+}
+
+/** Return the UI fact only for a known scheduler event. */
+export function schedulerFact(eventType: string): SchedulerFact | undefined {
+	return factByEvent.get(eventType);
+}
+
 export type RunEventLevel = 'debug' | 'info' | 'warn' | 'error';
 
 /** One finished step of a run process's command before its nodes run. */
