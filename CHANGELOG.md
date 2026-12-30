@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.41.0](https://github.com/sqlstack-io/dagnet/compare/v0.40.5...v0.41.0) (2026-12-30)
+
+
+### Features
+
+* dispatch published jobs to remote sandbox workers ([#189](https://github.com/sqlstack-io/dagnet/issues/189)) ([06642f3](https://github.com/sqlstack-io/dagnet/commit/06642f3efde5b013cf16f600dc4ca76587b2b143))
+
 ## [0.40.5](https://github.com/sqlstack-io/dagnet/compare/v0.40.4...v0.40.5) (2026-12-30)
 
 
