@@ -63,6 +63,7 @@ impl AssetRun {
         let (tx, missing) = super::manual::unsupported(
             tx,
             (self.location_id, &self.target),
+            (self.snapshot_id, self.kind, &self.job_key),
             selected_resources(nodes, &self.selection),
         )
         .await?;

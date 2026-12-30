@@ -53,6 +53,7 @@ async fn queue(
     let (transaction, missing) = unsupported(
         transaction,
         (request.location_id, &request.target),
+        (job.snapshot_id, job.kind, &request.job_key),
         job.resources.clone(),
     )
     .await?;

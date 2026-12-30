@@ -484,12 +484,6 @@ target = "local"
 slots = 1
 host_id = "{uuid4()}"
 ''')
-                env["DAGNET_API_KEY"] = account("orders-execute", "admin")
-                worker_dir = root / "worker"
-                worker_dir.mkdir()
-                supervisor, log = start("sandbox-worker", "serve", "--config", str(worker_file), cwd=worker_dir)
-                del env["DAGNET_API_KEY"]
-                wait_for(lambda: "enrolled" in log.read_text(), supervisor)
                 (nodes / "items.py").write_text(f'''import os
 from pathlib import Path
 from dagnet.assets import Resources, asset
@@ -517,13 +511,26 @@ def pending(ctx):
 ''')
                 publish_default()
                 run_id = str(uuid4())
+                post(sessions, account("orders-capacity", "admin"), {**registration, "host_id": str(uuid4()), "devices": [{**device, "unit_id": "cpu", "kind": "cpu"}]})
                 assert launch({**manual, "run_id": run_id, "select": ["asset:items"], "exclude": []})[1]["applied"]
+                assert "run_id" not in post(f"{sessions}/{replacement['session_id']}/poll", replacement["session_token"], update)
+                env["DAGNET_API_KEY"] = account("orders-execute", "admin")
+                worker_dir = root / "worker"
+                worker_dir.mkdir()
+                supervisor, log = start("sandbox-worker", "serve", "--config", str(worker_file), cwd=worker_dir)
+                del env["DAGNET_API_KEY"]
+                wait_for(lambda: "enrolled" in log.read_text(), supervisor)
                 row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", run_id).fetchone(), supervisor, 60)
                 events = read(f"/runs/{run_id}/events")
                 assert row == ("success",) and (root / "remote-result").exists(), (row, events, log.read_text())
                 assert {"node_resource_leased", "node_resource_released"} <= {event["event_type"] for event in events}, events
                 assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
                 print("PASS installed sandbox worker, frozen inputs, CPU placement and release")
+                assert launch(nightly)[1]["applied"]
+                group = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", nightly["run_id"]).fetchone(), supervisor, 60)
+                assert group == ("success",), (group, log.read_text())
+                assert query("SELECT COUNT(*) FROM dgn_runs WHERE parent_run_id=? AND status='success'", nightly["run_id"]).fetchone() == (2,)
+                print("PASS remote-only group completed both members in one slot")
                 marker = root / "working"
 
                 def live_processes():
@@ -559,6 +566,77 @@ def pending(ctx):
                     assert row == ("cancelled" if cancel else "failed",), row
                     assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
                 print("PASS cancellation and supervisor loss stop work and release capacity")
+                (nodes / "devices.py").write_text('''import os
+from dagnet.assets import Resources, asset
+
+@asset(tags=["devices"], resources=Resources(gpu=1))
+def images(ctx):
+    """Process product images."""
+    assert os.environ["CUDA_VISIBLE_DEVICES"] == "GPU-orders"
+    return 3
+
+@asset(tags=["devices"], resources=Resources(extra={"fpga":1}))
+def inventory(ctx):
+    """Read inventory on the board."""
+    assert os.environ["BOARD"] == "board"
+    return 5
+''')
+                for name, selection in [("packed", "tag:devices"), ("pictures", "images"), ("stock", "inventory")]:
+                    (jobs / f"{name}.toml").write_text(f'name = "{name}"\ndescription = "Build {name}."\nselect = "{selection}"\n')
+                (project / "orchestration/job_groups/split.toml").write_text('name = "split"\ndescription = "Run on separate hosts."\njobs = ["pictures", "stock"]\n')
+                publish_default()
+                hardware = root / "hardware"
+                hardware.mkdir(mode=0o700)
+                (hardware / "board.py").write_text('''from dagnet.hardware import BoundEnvironment, LeaseBinder, ResourceProbe, ResourceUnit
+class Board(ResourceProbe):
+    kind = "fpga"
+    def probe(self):
+        return [ResourceUnit(unit_id="board", kind=self.kind)]
+class Binder(LeaseBinder):
+    kind = "fpga"
+    def bind(self, lease):
+        return BoundEnvironment(env={"BOARD": lease.unit_id})
+    def cleanup(self, lease):
+        pass
+''')
+                (hardware / "board.py").chmod(0o600)
+                hosts = {"stock": str(uuid4()), "pictures": str(uuid4())}
+                for name, host_id in hosts.items():
+                    directory = root / name
+                    directory.mkdir()
+                    config_text = worker_file.read_text().split("host_id =")[0] + f'host_id = "{host_id}"\n'
+                    driver = directory / "nvidia-smi"
+                    driver.write_text("#!/bin/sh\n" + ("echo '0, GPU-orders, local, 4096, 3072'\n" if name == "pictures" else "exit 0\n"))
+                    driver.chmod(0o700)
+                    if name == "stock":
+                        config_text += f'[hardware]\npaths = [{json.dumps(str(hardware))}]\n'
+                    (directory / "worker.toml").write_text(config_text)
+                    env["DAGNET_API_KEY"] = account(f"orders-{name}", "admin")
+                    env["PATH"] = str(directory) + os.pathsep + os.environ["PATH"]
+                    worker, log = start("sandbox-worker", "serve", "--config", "worker.toml", cwd=directory)
+                    del env["DAGNET_API_KEY"]
+                    env["PATH"] = os.environ["PATH"]
+                    wait_for(lambda: "enrolled" in log.read_text(), worker)
+                packed = {**manual, "run_id": str(uuid4()), "job_key": "packed", "exclude": []}
+                code, plan = launch(packed, "/api/control/runs/plan")
+                assert code == 200 and plan.get("unplaceable") == ["job:packed"], plan
+                reason = plan["unplaceable_reasons"]["job:packed"]
+                assert all(word in reason for word in ("asset:images", "gpu", "asset:inventory", "fpga", "No single host", "member jobs")), reason
+                code, refused = launch(packed)
+                assert code == 409 and refused["error"] == reason, refused
+                assert not query("SELECT 1 FROM dgn_runs WHERE run_id=?", packed["run_id"]).fetchone()
+                split = {**packed, "run_id": str(uuid4()), "job_key": "split"}
+                assert not launch(split, "/api/control/runs/plan")[1].get("unplaceable_reasons")
+                assert launch(split)[1]["applied"]
+                group = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", split["run_id"]).fetchone(), server, 60)
+                assert group == ("success",), (group, log.read_text())
+                members = query("SELECT job_key,run_id FROM dgn_runs WHERE parent_run_id=?", split["run_id"]).fetchall()
+                assert {name for name, _ in members} == hosts.keys(), members
+                for name, member in members:
+                    events = read(f"/runs/{member}/events")
+                    assert [event["host_id"] for event in events if event["event_type"] == "node_resource_leased"] == [hosts[name]], events
+                assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
+                print("PASS Plan matches enqueue and split jobs run on separate hosts")
                 return
             if group_case == "browser":
                 nested = jobs / "billing/close"

@@ -61,9 +61,13 @@ is 17,179,869,184 bytes. Unrequested amounts (`cpu`, `memory`, `gpu` and
 devices are leased. The worker sets `OMP_NUM_THREADS` and `POLARS_MAX_THREADS`
 to the requested CPU count before importing the asset in its own process.
 
-On a published snapshot, Plan flags each node whose request cannot fit on
-one worker. It checks total capacity, so a busy worker still counts. Request
-`gpu=1` for an exclusive NVIDIA GPU. The worker sets `CUDA_VISIBLE_DEVICES`
+Plan checks that one host can run every selected node in a job. It checks
+total capacity, so a busy worker still counts. If one host has a GPU and
+another has a custom board, put the GPU and board nodes in separate
+[member jobs of a group](#run-jobs-in-order). Plan explains the conflict
+and Build refuses the combined job before it enters the queue.
+
+Request `gpu=1` for an exclusive NVIDIA GPU. The worker sets `CUDA_VISIBLE_DEVICES`
 to the leased UUIDs before importing the asset. The run log shows the devices
 and reserved memory. This reserves GPU memory without enforcing a hard limit.
 

@@ -684,6 +684,7 @@ impl RunHost for AssetRunHost {
         let (transaction, missing) = super::manual::unsupported(
             transaction,
             (parent.location_id, &parent.target),
+            (snapshot_id, parent.kind, &parent.job_key),
             selected_resources(nodes, &parent.selection),
         )
         .await?;

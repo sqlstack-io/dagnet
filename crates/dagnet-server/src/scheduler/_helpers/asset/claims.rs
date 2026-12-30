@@ -11,7 +11,9 @@ use crate::runs::models::JobGroupContext;
 use crate::runs::types::RunProcessClaim;
 use crate::sandbox_workers::models::SandboxWorkerScope;
 use crate::scheduler::_helpers::asset::events::append;
+use crate::scheduler::_helpers::asset::manual::{asset_nodes, selected_resources};
 use crate::scheduler::models::{AssetClaim, AssetRun, AssetRunHost};
+use dagnet_control::inventory::main::{capacity::capacity, unplaceable::unplaceable};
 use dagnet_control::scheduler::{main::check_lease::check_lease, models::SchedulerLease};
 use dagnet_store::store::{
     errors::ControlError,
@@ -34,6 +36,36 @@ impl RunProcessClaim for AssetClaim {
 }
 
 impl AssetClaim {
+    /// Keep a capable job available to its host. If all hosts disappeared, let admission report the loss.
+    async fn fits(
+        &self,
+        tx: ControlTransaction,
+        session: Option<Uuid>,
+    ) -> Result<(ControlTransaction, bool), ControlError> {
+        let run = &self.request;
+        let (tx, nodes) = asset_nodes(tx, run.snapshot_id).await?;
+        let requests = selected_resources(nodes, &run.selection);
+        if requests.is_empty() {
+            return Ok((tx, true));
+        }
+        let (tx, readings) = capacity(tx, (run.location_id, &run.target)).await?;
+        let now = tx.now;
+        let (tx, hosts) = query(tx, "SELECT host_id FROM {prefix}sandbox_worker_sessions WHERE expires_at>$1 AND (session_id=$2 OR ($2 IS NULL AND principal_id IS NULL))", vec![Parameter::Time(now), Parameter::OptionalId(session)]).await?;
+        let mut capable = false;
+        for host in readings.chunk_by(|a, b| a.host_id == b.host_id) {
+            if unplaceable(&requests, host).is_empty() {
+                if hosts
+                    .iter()
+                    .any(|row| row["host_id"] == serde_json::json!(host[0].host_id))
+                {
+                    return Ok((tx, true));
+                }
+                capable = true;
+            }
+        }
+        Ok((tx, !capable))
+    }
+
     pub async fn next(
         (store, lease): (&ControlStore, &SchedulerLease),
         scope: SandboxWorkerScope<'_>,
@@ -128,6 +160,9 @@ impl AssetClaim {
                     let waits;
                     (tx, waits) = waiting_nodes(tx, run).await?;
                     let mut ready = waits.is_empty();
+                    if ready {
+                        (tx, ready) = claim.fits(tx, session).await?;
+                    }
                     if ready && let Some(session) = session {
                         let pinned;
                         (tx, pinned) = query(tx,

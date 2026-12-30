@@ -77,7 +77,45 @@ impl<C: SupervisedRunProcess> crate::scheduler::types::RunSandboxWorker for RunP
         lease: Option<&SchedulerLease>,
     ) -> Result<(), ControlError> {
         if let Some(lease) = lease {
-            let eligible = self.configuration.dispatch_scopes();
+            let mut eligible = self.configuration.dispatch_scopes();
+            if self.output.is_some() {
+                let local = eligible.clone();
+                let tx = dagnet_store::store::main::begin::begin(
+                    store,
+                    dagnet_store::store::models::TransactionMode::Read,
+                )
+                .await?;
+                let now = tx.now;
+                let (tx, scopes) = dagnet_store::store::main::query::query(tx,
+                    "SELECT DISTINCT location_id,target FROM {prefix}sandbox_worker_sessions WHERE principal_id IS NOT NULL AND expires_at>$1 \
+                     UNION SELECT location_id,target FROM {prefix}runs WHERE kind='group' AND status='running'",
+                    vec![dagnet_store::store::models::Parameter::Time(now)]).await?;
+                dagnet_store::store::main::commit::commit(tx).await?;
+                for row in scopes {
+                    let scope = serde_json::from_value(serde_json::json!([
+                        row["location_id"],
+                        row["target"]
+                    ]))
+                    .map_err(|error| ControlError::Schema(error.to_string()))?;
+                    eligible.insert(scope);
+                }
+                for (location, target) in eligible.difference(&local) {
+                    crate::runs::main::execution::advance_groups::advance_groups::<
+                        crate::scheduler::models::AssetRunHost,
+                    >(
+                        store,
+                        lease,
+                        (
+                            &Default::default(),
+                            crate::runs::models::RunDispatch {
+                                scope: Some((*location, target)),
+                                eligible: Some(&eligible),
+                            },
+                        ),
+                    )
+                    .await?;
+                }
+            }
             for location in self.configuration.locations() {
                 self.entering("advancing job groups", Some(lease));
                 let scope = location.scope();
