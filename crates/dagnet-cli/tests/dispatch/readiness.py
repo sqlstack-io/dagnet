@@ -411,7 +411,7 @@ def invoices(ctx):
                 wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=?", manual["run_id"]).fetchone() == ("failed",), server, 90)
                 source.write_text(source.read_text() + "\n# Final revision\n")
                 subprocess.run(
-                    ["npx", "playwright", "test", "--project=real", "real/dagnet-installed.spec.ts"],
+                    ["npx", "playwright", "test", "--project=real", "--trace=retain-on-failure", "real/dagnet-installed.spec.ts"],
                     check=True,
                     env={**os.environ, "UI_URL": origin, "FAILED_RUN": manual["run_id"],
                          "PUBLISH": json.dumps([str(executable), "publish", "--snapshot", "review", *scope]),
