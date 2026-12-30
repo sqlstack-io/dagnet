@@ -1,4 +1,4 @@
-//! Resume virtual parents independently of launcher capacity or process restarts; a group whose snapshot can't be read fails on its own.
+//! Resume virtual parents independently of sandbox worker capacity or process restarts; a group whose snapshot can't be read fails on its own.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;

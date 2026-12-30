@@ -91,7 +91,7 @@ pub enum PlatformEvent<State, Failure> {
         error: Option<String>,
         serving_generation: Option<i64>,
     },
-    /// A launch attempt or its response failed; the worker may still start or finish.
+    /// A launch attempt or its response failed; the run process may still start or finish.
     LaunchFailed {
         run_id: Uuid,
         claim_id: Uuid,

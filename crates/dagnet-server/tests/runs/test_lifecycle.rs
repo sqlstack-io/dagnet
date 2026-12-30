@@ -1,4 +1,4 @@
-//! An operator's cancellation of unclaimed work is one atomic terminal fact that keeps who asked and stops the run from launching, and a worker ends a run only with the outcome its node facts give.
+//! An operator's cancellation of unclaimed work is one atomic terminal fact that keeps who asked and stops the run from launching, and a run process ends a run only with the outcome its node facts give.
 
 use crate::fault_helpers::{install_fault, remove_fault};
 use crate::fault_types::TransactionFault;
@@ -18,7 +18,7 @@ use dagnet_server::runs::main::execution::change_run_batch::change_run_batch;
 use dagnet_server::runs::main::execution::claim_next_run::claim_next_run;
 use dagnet_server::runs::main::execution::run_verdict::run_verdict;
 use dagnet_server::runs::models::{NodeOutcome, RunAuthority, RunOutcome};
-use dagnet_server::runs::types::WorkerClaim;
+use dagnet_server::runs::types::RunProcessClaim;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
@@ -194,7 +194,7 @@ fn given_unclaimed_work_when_an_operator_cancels_then_a_terminal_fact_prevents_l
 }
 
 #[test]
-fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outcome_the_worker_derives()
+fn given_node_facts_when_a_run_process_finishes_then_the_server_accepts_only_the_outcome_the_run_process_derives()
  {
     let test_cases = [
         RunVerdictTestCase {
@@ -263,7 +263,7 @@ fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outc
                 .await
                 .expect("claim")
                 .expect("available");
-            let worker = RunAuthority::Worker {
+            let run_process = RunAuthority::RunProcess {
                 run_id: claim.request.run_id,
                 claim_id: claim.claim_id(),
             };
@@ -284,7 +284,7 @@ fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outc
                     error_code: None,
                 })
             }));
-            change_run_batch::<FakeHost>(store, (worker, &reports), None)
+            change_run_batch::<FakeHost>(store, (run_process, &reports), None)
                 .await
                 .expect("node facts");
             let facts: BTreeMap<String, (NodeOutcome, Option<String>)> = test_case
@@ -312,7 +312,7 @@ fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outc
             assert!(
                 change_run_batch::<FakeHost>(
                     store,
-                    (worker, &[finished(test_case.expected_refused)]),
+                    (run_process, &[finished(test_case.expected_refused)]),
                     None
                 )
                 .await
@@ -321,7 +321,7 @@ fn given_node_facts_when_a_worker_finishes_then_the_server_accepts_only_the_outc
                 test_case.description,
                 test_case.expected_refused
             );
-            change_run_batch::<FakeHost>(store, (worker, &[finished(outcome)]), None)
+            change_run_batch::<FakeHost>(store, (run_process, &[finished(outcome)]), None)
                 .await
                 .expect("the derived outcome");
             assert_eq!(

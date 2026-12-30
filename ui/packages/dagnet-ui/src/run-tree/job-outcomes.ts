@@ -38,7 +38,7 @@ export type RootCause<R extends Run = Run> = { run: R; failedNodes: string[]; he
 
 /**
  * A group run's root causes, from the root failures the server lists, one per job: its latest attempt, its failed
- * nodes, and the other jobs it held back. Whether its run stopped short (a node it never reached, as when its worker
+ * nodes, and the other jobs it held back. Whether its run stopped short (a node it never reached, as when its run process
  * stopped mid-build) is the attempt's own nodes. Most held back first, then the earliest to end.
  */
 export function rootCauses<R extends Run>(members: readonly R[], failures: readonly GroupRootFailure[], nodes: readonly RunNode[]): RootCause<R>[] {

@@ -4,8 +4,8 @@ use crate::runs::claims_helpers::node_keys;
 use crate::runs::helpers::TARGET;
 use crate::runs::takeover_helpers::{
     abandoned_then_killed, confirmation, end, ended_at, expected, failed_for_lost_run, held,
-    killed_after_cancel, lost_while_stopping, lost_worker, orders_error_code, rebuild, setup,
-    start_run, started_orders, warehouse_deadline, worker_cancelled,
+    killed_after_cancel, lost_run_process, lost_while_stopping, orders_error_code, rebuild,
+    run_process_cancelled, setup, start_run, started_orders, warehouse_deadline,
 };
 use crate::runs::test_types::{
     ClearsAtTestCase, ConfirmStoppedTestCase, FakeHost, GrantedTakeoverTestCase,
@@ -31,15 +31,15 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
  {
     let test_cases = [
         TakeoverTestCase {
-            description: "SQLite: a lost worker's run is taken over",
+            description: "SQLite: a lost run process's run is taken over",
             backend: Backend::Sqlite,
-            ending: lost_worker,
+            ending: lost_run_process,
             rebuilt: &[],
             expected_takeover: Some(("ETL", 2)),
             expected_error_code: Some("R013"),
         },
         TakeoverTestCase {
-            description: "SQLite: a lost worker's run is taken over, its stopping Python step failed as external work",
+            description: "SQLite: a lost run process's run is taken over, its stopping Python step failed as external work",
             backend: Backend::Sqlite,
             ending: lost_while_stopping,
             rebuilt: &[],
@@ -47,7 +47,7 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             expected_error_code: Some("R016"),
         },
         TakeoverTestCase {
-            description: "SQLite: a cancelled run whose worker was killed is taken over",
+            description: "SQLite: a cancelled run whose run process was killed is taken over",
             backend: Backend::Sqlite,
             ending: killed_after_cancel,
             rebuilt: &[],
@@ -55,7 +55,7 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             expected_error_code: None,
         },
         TakeoverTestCase {
-            description: "SQLite: a run killed after its worker gave up on a running node is taken over",
+            description: "SQLite: a run killed after its run process gave up on a running node is taken over",
             backend: Backend::Sqlite,
             ending: abandoned_then_killed,
             rebuilt: &[],
@@ -63,9 +63,9 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             expected_error_code: None,
         },
         TakeoverTestCase {
-            description: "SQLite: a run whose worker reported its own cancellation is not",
+            description: "SQLite: a run whose run process reported its own cancellation is not",
             backend: Backend::Sqlite,
-            ending: worker_cancelled,
+            ending: run_process_cancelled,
             rebuilt: &[],
             expected_takeover: None,
             expected_error_code: None,
@@ -73,21 +73,21 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
         TakeoverTestCase {
             description: "SQLite: a lost run is not once another run built the node since",
             backend: Backend::Sqlite,
-            ending: lost_worker,
+            ending: lost_run_process,
             rebuilt: &["orders"],
             expected_takeover: None,
             expected_error_code: Some("R013"),
         },
         TakeoverTestCase {
-            description: "PostgreSQL: a lost worker's run is taken over",
+            description: "PostgreSQL: a lost run process's run is taken over",
             backend: Backend::Postgres,
-            ending: lost_worker,
+            ending: lost_run_process,
             rebuilt: &[],
             expected_takeover: Some(("ETL", 2)),
             expected_error_code: Some("R013"),
         },
         TakeoverTestCase {
-            description: "PostgreSQL: a lost worker's run is taken over, its stopping Python step failed as external work",
+            description: "PostgreSQL: a lost run process's run is taken over, its stopping Python step failed as external work",
             backend: Backend::Postgres,
             ending: lost_while_stopping,
             rebuilt: &[],
@@ -95,7 +95,7 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             expected_error_code: Some("R016"),
         },
         TakeoverTestCase {
-            description: "PostgreSQL: a cancelled run whose worker was killed is taken over",
+            description: "PostgreSQL: a cancelled run whose run process was killed is taken over",
             backend: Backend::Postgres,
             ending: killed_after_cancel,
             rebuilt: &[],
@@ -103,7 +103,7 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             expected_error_code: None,
         },
         TakeoverTestCase {
-            description: "PostgreSQL: a run killed after its worker gave up on a running node is taken over",
+            description: "PostgreSQL: a run killed after its run process gave up on a running node is taken over",
             backend: Backend::Postgres,
             ending: abandoned_then_killed,
             rebuilt: &[],
@@ -111,9 +111,9 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
             expected_error_code: None,
         },
         TakeoverTestCase {
-            description: "PostgreSQL: a run whose worker reported its own cancellation is not",
+            description: "PostgreSQL: a run whose run process reported its own cancellation is not",
             backend: Backend::Postgres,
-            ending: worker_cancelled,
+            ending: run_process_cancelled,
             rebuilt: &[],
             expected_takeover: None,
             expected_error_code: None,
@@ -121,7 +121,7 @@ fn given_a_run_that_started_a_node_when_a_later_run_claims_the_node_then_it_lear
         TakeoverTestCase {
             description: "PostgreSQL: a lost run is not once another run built the node since",
             backend: Backend::Postgres,
-            ending: lost_worker,
+            ending: lost_run_process,
             rebuilt: &["orders"],
             expected_takeover: None,
             expected_error_code: Some("R013"),
@@ -185,9 +185,9 @@ fn given_a_run_waiting_on_a_node_when_its_holder_is_lost_then_the_heartbeat_gran
  {
     let test_cases = [
         GrantedTakeoverTestCase {
-            description: "SQLite: a lost worker's grant names its run",
+            description: "SQLite: a lost run process's grant names its run",
             backend: Backend::Sqlite,
-            ending: lost_worker,
+            ending: lost_run_process,
             expected_while_held: &["orders"],
             expected_takeover: Some(("ETL", 2)),
         },
@@ -199,9 +199,9 @@ fn given_a_run_waiting_on_a_node_when_its_holder_is_lost_then_the_heartbeat_gran
             expected_takeover: Some(("ETL", 2)),
         },
         GrantedTakeoverTestCase {
-            description: "PostgreSQL: a lost worker's grant names its run",
+            description: "PostgreSQL: a lost run process's grant names its run",
             backend: Backend::Postgres,
-            ending: lost_worker,
+            ending: lost_run_process,
             expected_while_held: &["orders"],
             expected_takeover: Some(("ETL", 2)),
         },
@@ -340,7 +340,7 @@ fn given_a_lost_run_when_a_later_run_claims_its_node_then_the_block_clears_at_th
                 .warehouse_deadline_in
                 .map(|seconds| Utc::now() + Duration::seconds(seconds));
             warehouse_deadline(store, &lost, deadline).await;
-            end(store, (&lease, &lost), lost_worker).await;
+            end(store, (&lease, &lost), lost_run_process).await;
             let limit = StaleClaimTimeout::parse(test_case.stale_claim_timeout).expect("limit");
             let claims_tab: Vec<uuid::Uuid> =
                 read_person_target_lost_run_blocks::<Action, FakeHost>(
@@ -392,15 +392,15 @@ fn given_a_lost_run_when_a_confirmation_is_not_allowed_then_it_is_refused_with_t
         RefusedConfirmationTestCase {
             description: "SQLite: a confirmation without a reason is refused",
             backend: Backend::Sqlite,
-            ending: lost_worker,
+            ending: lost_run_process,
             rebuilt: &[],
             reason: " ",
             expected_refusal: "confirming a run's statements stopped needs a reason",
         },
         RefusedConfirmationTestCase {
-            description: "SQLite: a run whose worker reported its own end wasn't lost",
+            description: "SQLite: a run whose run process reported its own end wasn't lost",
             backend: Backend::Sqlite,
-            ending: worker_cancelled,
+            ending: run_process_cancelled,
             rebuilt: &[],
             reason: "The warehouse console shows no queries for ETL",
             expected_refusal: "wasn't lost",
@@ -408,7 +408,7 @@ fn given_a_lost_run_when_a_confirmation_is_not_allowed_then_it_is_refused_with_t
         RefusedConfirmationTestCase {
             description: "SQLite: a lost run whose node another run has rebuilt blocks nothing",
             backend: Backend::Sqlite,
-            ending: lost_worker,
+            ending: lost_run_process,
             rebuilt: &["orders"],
             reason: "The warehouse console shows no queries for ETL",
             expected_refusal: "no longer blocks any node",
@@ -416,15 +416,15 @@ fn given_a_lost_run_when_a_confirmation_is_not_allowed_then_it_is_refused_with_t
         RefusedConfirmationTestCase {
             description: "PostgreSQL: a confirmation without a reason is refused",
             backend: Backend::Postgres,
-            ending: lost_worker,
+            ending: lost_run_process,
             rebuilt: &[],
             reason: " ",
             expected_refusal: "confirming a run's statements stopped needs a reason",
         },
         RefusedConfirmationTestCase {
-            description: "PostgreSQL: a run whose worker reported its own end wasn't lost",
+            description: "PostgreSQL: a run whose run process reported its own end wasn't lost",
             backend: Backend::Postgres,
-            ending: worker_cancelled,
+            ending: run_process_cancelled,
             rebuilt: &[],
             reason: "The warehouse console shows no queries for ETL",
             expected_refusal: "wasn't lost",
@@ -432,7 +432,7 @@ fn given_a_lost_run_when_a_confirmation_is_not_allowed_then_it_is_refused_with_t
         RefusedConfirmationTestCase {
             description: "PostgreSQL: a lost run whose node another run has rebuilt blocks nothing",
             backend: Backend::Postgres,
-            ending: lost_worker,
+            ending: lost_run_process,
             rebuilt: &["orders"],
             reason: "The warehouse console shows no queries for ETL",
             expected_refusal: "no longer blocks any node",
@@ -503,7 +503,7 @@ fn given_a_lost_run_when_a_person_confirms_its_statements_stopped_then_later_run
             let (lease, scope, (context, administrator)) = setup(store).await;
             let lost = start_run(store, &lease, (scope, 1, &["orders"])).await;
             started_orders(store, &lost).await;
-            end(store, (&lease, &lost), lost_worker).await;
+            end(store, (&lease, &lost), lost_run_process).await;
             let blocked = failed_for_lost_run(store, (&lease, scope)).await;
             let blocks = |run: uuid::Uuid| {
                 read_person_lost_run_blocks::<Action, FakeHost>(

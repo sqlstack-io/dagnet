@@ -119,7 +119,7 @@ describe('runTree', () => {
 		expect([stagingRow.worst, stagingRow.end]).toEqual(['built', Date.parse(at(2))]);
 	});
 
-	it("reads a job under way as running from its worker's start, before any node of it starts", () => {
+	it("reads a job under way as running from its run process's start, before any node of it starts", () => {
 		const preparing = { ...run('prep', 'prep_job', 'running'), startedAt: at(5) } as Run;
 		const nodes = [node('prep', 'a', 'pending'), node('prep', 'b', 'skipped'), node('big', 'x', 'failed', 1, 2)];
 		const [failedJob, prepJob] = runTree([preparing, { ...run('big', 'big_job', 'running'), startedAt: at(0) } as Run], nodes, new Map()).sort((a, b) => a.label.localeCompare(b.label));
@@ -134,7 +134,7 @@ describe('runTree', () => {
 		const jobOf = (status: Run['status'], more: RunNode[] = []) => runTree([{ ...run('fin', 'fin_job', status), startedAt: at(0) } as Run], [...nodes, ...more], new Map())[0];
 		const finishing = jobOf('running');
 		expect([finishing.worst, finishing.end, finishing.finishing]).toEqual(['running', null, Date.parse(at(6))]);
-		// One node still waiting or running keeps it running, as does a worker not yet started.
+		// One node still waiting or running keeps it running, as does a run process not yet started.
 		expect(jobOf('running', [node('fin', 'd', 'pending')]).finishing).toBeUndefined();
 		expect(jobOf('running', [node('fin', 'd', 'running', 5)]).finishing).toBeUndefined();
 		expect(jobOf('launched').finishing).toBeUndefined();
@@ -143,7 +143,7 @@ describe('runTree', () => {
 		expect([ended.worst, ended.end, ended.finishing]).toEqual(['failed', Date.parse(at(6)), undefined]);
 	});
 
-	it("counts nodes its stopped worker never reached as not run, apart from skipped, and shows them before the skipped", () => {
+	it("counts nodes its stopped run process never reached as not run, apart from skipped, and shows them before the skipped", () => {
 		const nodes = [node('crash', 'built', 'success', 1, 2), node('crash', 'lost', 'not_run'), node('crash', 'cut', 'cancelled'), node('crash', 'after', 'skipped')];
 		const [crashed] = runTree([{ ...run('crash', 'crash_job', 'failed'), startedAt: at(0), endedAt: at(3) } as Run], nodes, new Map());
 		expect(crashed.counts).toMatchObject({ built: 1, not_run: 2, skipped: 1, failed: 0, total: 4 });
@@ -218,7 +218,7 @@ describe('visibleRows', () => {
 		expect([...attentionKeys(nodes, edges, true)].sort()).toEqual(['asset:b', 'asset:c']);
 	});
 
-	it('reads a job whose worker launched but has not started as running', () => {
+	it('reads a job whose run process launched but has not started as running', () => {
 		const [launched] = runTree([run('l', 'launched_job', 'launched')], [node('l', 'a', 'pending')], new Map());
 		expect([launched.worst, launched.start]).toEqual(['running', null]);
 	});
@@ -281,7 +281,7 @@ describe('visibleRows', () => {
 		expect(parts.filter((p) => p.href)).toEqual([{ text: 'run 7f3a12bc', href: `/runs/${holder}` }]);
 	});
 
-	it("opens a job of a group run on its worker's Preparing line, whose steps open apart, and leaves it out of a narrowed tree", () => {
+	it("opens a job of a group run on its run process's Preparing line, whose steps open apart, and leaves it out of a narrowed tree", () => {
 		const part = { start: 0, end: 1, name: 'fetch', done: 'fetched', label: 'Fetched project' };
 		const prepared = new Map<string, Preparation>([['big', { start: 0, firstStart: null, ended: false, last: 1, steps: ['Fetched project', 'Prepared environment'], timed: [], parts: [part, { ...part, name: 'prepare environment' }], under: null }]]);
 		const open = new Set(['j:big', 'j:small']);

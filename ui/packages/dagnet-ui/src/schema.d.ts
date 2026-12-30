@@ -1874,6 +1874,7 @@ export interface components {
             root_run_id: string;
             /** Format: uuid */
             run_id: string;
+            run_process_stop?: null | components["schemas"]["RunProcessStop"];
             /** @description The nodes the run selected when it was queued. */
             selection?: string[];
             skipped_versions?: components["schemas"]["SkippedVersion"][];
@@ -1896,7 +1897,6 @@ export interface components {
             trigger_id?: string | null;
             trigger_name?: string | null;
             waiting_for?: components["schemas"]["NodeWait"][];
-            worker_stop?: null | components["schemas"]["WorkerStop"];
         };
         /** @description A sensor: the function the location runs, and the condition that wakes it. */
         AssetSensor: {
@@ -2029,7 +2029,7 @@ export interface components {
         CancelMemberRequest: {
             /** Format: uuid */
             event_id: string;
-            /** @description Kill the member's worker now instead of waiting for it to stop; only while the member is already being cancelled. */
+            /** @description Kill the member's run process now instead of waiting for it to stop; only while the member is already being cancelled. */
             force?: boolean;
             /** Format: uuid */
             job_group_run_id: string;
@@ -2040,7 +2040,7 @@ export interface components {
         CancelRunRequest: {
             /** Format: uuid */
             event_id: string;
-            /** @description Kill the run's worker now instead of waiting for it to stop; only while the run is already being cancelled. */
+            /** @description Kill the run process now instead of waiting for it to stop; only while the run is already being cancelled. */
             force?: boolean;
             reason: string;
             /** Format: uuid */
@@ -2383,6 +2383,7 @@ export interface components {
                 root_run_id: string;
                 /** Format: uuid */
                 run_id: string;
+                run_process_stop?: null | components["schemas"]["RunProcessStop"];
                 /** @description The nodes the run selected when it was queued. */
                 selection?: string[];
                 skipped_versions?: components["schemas"]["SkippedVersion"][];
@@ -2405,7 +2406,6 @@ export interface components {
                 trigger_id?: string | null;
                 trigger_name?: string | null;
                 waiting_for?: components["schemas"]["NodeWait"][];
-                worker_stop?: null | components["schemas"]["WorkerStop"];
             }[];
             /**
              * Format: int64
@@ -2445,7 +2445,7 @@ export interface components {
          * @description A part of the server whose health is reported.
          * @enum {string}
          */
-        HealthComponent: "server" | "control_database" | "scheduler" | "location" | "event_forwarding" | "launcher";
+        HealthComponent: "server" | "control_database" | "scheduler" | "location" | "event_forwarding" | "sandbox_worker";
         /** @description `GET /api/health/details`: what administrators see beside the public report. */
         HealthDetails: {
             components: components["schemas"]["ComponentDetails"][];
@@ -2690,7 +2690,7 @@ export interface components {
             clears_at: string;
             /**
              * Format: date-time
-             * @description When the scheduler ended the run because its worker was lost.
+             * @description When the scheduler ended the run because its run process was lost.
              */
             lost_at: string;
             node_keys: string[];
@@ -2699,7 +2699,7 @@ export interface components {
              * @description The lost run.
              */
             run_id: string;
-            /** @description Who its worker wrote as, as its host reported it, such as a database user whose history shows whether its writes stopped; absent when the host reported none. */
+            /** @description Who its run process wrote as, as its host reported it, such as a database user whose history shows whether its writes stopped; absent when the host reported none. */
             writer?: string | null;
         };
         /** @description What a run's page offers to confirm stopped: the lost runs still blocking the nodes this run failed for them, and the nodes this run, if lost, still blocks. */
@@ -2876,11 +2876,11 @@ export interface components {
             /** Format: int32 */
             retry_delay_seconds: number;
         };
-        /** @description What a worker printed in one batch window, a segment per node and stream in the order printed. */
+        /** @description What a run process printed in one batch window, a segment per node and stream in the order printed. */
         OutputBatch: {
             /**
              * Format: int64
-             * @description The worker's batch number within its claim, from 0; a retried batch is stored once.
+             * @description The run process's batch number within its claim, from 0; a retried batch is stored once.
              */
             batch: number;
             segments: components["schemas"]["OutputSegment"][];
@@ -2991,14 +2991,14 @@ export interface components {
         OutputSegment: {
             /**
              * Format: int64
-             * @description Bytes the worker dropped just before these lines because it could not send them fast enough.
+             * @description Bytes the run process dropped just before these lines because it could not send them fast enough.
              */
             dropped_bytes?: number;
             /** @description The node that printed the lines, keyed `<kind>:<name>`; `None` for lines printed outside a node. */
             node_key?: string | null;
             /**
              * Format: date-time
-             * @description When the worker read these lines from the command's output, to the millisecond.
+             * @description When the run process read these lines from the command's output, to the millisecond.
              */
             read_at: string;
             stream: components["schemas"]["OutputStream"];
@@ -3906,6 +3906,7 @@ export interface components {
                 root_run_id: string;
                 /** Format: uuid */
                 run_id: string;
+                run_process_stop?: null | components["schemas"]["RunProcessStop"];
                 /** @description The nodes the run selected when it was queued. */
                 selection?: string[];
                 skipped_versions?: components["schemas"]["SkippedVersion"][];
@@ -3928,7 +3929,6 @@ export interface components {
                 trigger_id?: string | null;
                 trigger_name?: string | null;
                 waiting_for?: components["schemas"]["NodeWait"][];
-                worker_stop?: null | components["schemas"]["WorkerStop"];
             }[];
             /** @description Rows of the same window that couldn't be read, in the same order; together with `runs` they hold at most the listing's limit. */
             unreadable: components["schemas"]["UnreadableRun"][];
@@ -3980,7 +3980,7 @@ export interface components {
             error_code?: string | null;
             /** @description The node's output in the UI; null when the server has no origin. */
             logs_url?: string | null;
-            /** @description Null when the worker reported none or the run's history has been pruned. */
+            /** @description Null when the run process reported none or the run's history has been pruned. */
             message?: string | null;
             node_key: string;
             /** @description Relative to the project root, with `/` separators; null when the run's snapshot is gone. */
@@ -3998,7 +3998,7 @@ export interface components {
         RunOutputIndex: {
             /**
              * Format: int64
-             * @description Bytes the worker dropped because it could not send them fast enough.
+             * @description Bytes the run process dropped because it could not send them fast enough.
              */
             dropped_bytes: number;
             /**
@@ -4019,6 +4019,26 @@ export interface components {
             /** Format: int64 */
             omitted_lines: number;
         };
+        /** @description How the server stopped a run process: when it asked it to stop, the grace it gave, when it killed it, and the exit code it ended the run with. */
+        RunProcessStop: {
+            /**
+             * Format: int64
+             * @description The run process's exit code when the server ended the run after it exited; null when the run process reported the end itself.
+             */
+            exit_code?: number | null;
+            /**
+             * Format: int32
+             * @description How long the server waits after SIGTERM before SIGKILL, at least; a Python step stopping can extend it up to the server's `max_cancel_grace`.
+             */
+            grace_seconds: number;
+            /** Format: date-time */
+            sigkill_at?: string | null;
+            /**
+             * Format: date-time
+             * @description The newest SIGTERM; null when the server only killed the run process.
+             */
+            sigterm_at?: string | null;
+        };
         /** @description A queued run's place in claim order within its location and target, and what holds it back. */
         RunQueueState: {
             /**
@@ -4026,14 +4046,14 @@ export interface components {
              * @description 1-based, in the order the scheduler claims: priority, then queue time.
              */
             position: number;
-            /** @description Empty when nothing holds the run back and it starts on a free worker. */
+            /** @description Empty when nothing holds the run back and it starts on a free run process. */
             waits: components["schemas"]["QueueWait"][];
         };
         /**
-         * @description Why a run ended without succeeding, from a closed set; a failed run always has one, except from a worker of a release before codes.
+         * @description Why a run ended without succeeding, from a closed set; a failed run always has one, except from a run process of a release before codes.
          * @enum {string}
          */
-        RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "worker_start_failed" | "control_lost" | "reports_refused" | "worker_lost" | "supervisor_stopped" | "launch_rejected" | "launch_failed" | "launcher_unavailable" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "release_mismatch" | "other";
+        RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "run_process_start_failed" | "control_lost" | "reports_refused" | "run_process_lost" | "supervisor_stopped" | "launch_rejected" | "launch_failed" | "sandbox_worker_unavailable" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "release_mismatch" | "other";
         /** @enum {string} */
         RunStatus: "queued" | "launched" | "running" | "unresponsive" | "success" | "warn" | "failed" | "cancelled" | "skipped" | "blocked";
         Schedule: {
@@ -4639,26 +4659,6 @@ export interface components {
             /** Format: double */
             total_capacity: number;
             unit_id: string;
-        };
-        /** @description How the server stopped a run's worker: when it asked it to stop, the grace it gave, when it killed it, and the exit code it ended the run with. */
-        WorkerStop: {
-            /**
-             * Format: int64
-             * @description The worker's exit code when the server ended the run after it exited; null when the worker reported the end itself.
-             */
-            exit_code?: number | null;
-            /**
-             * Format: int32
-             * @description How long the server waits after SIGTERM before SIGKILL, at least; a Python step stopping can extend it up to the server's `max_cancel_grace`.
-             */
-            grace_seconds: number;
-            /** Format: date-time */
-            sigkill_at?: string | null;
-            /**
-             * Format: date-time
-             * @description The newest SIGTERM; null when the server only killed the worker.
-             */
-            sigterm_at?: string | null;
         };
         /** @description One operation's control database writes over the last minute. */
         WriterOperationSummary: {

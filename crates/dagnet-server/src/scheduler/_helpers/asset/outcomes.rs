@@ -1,7 +1,7 @@
 //! The child writes each node's start and finish, then the terminal statuses, to a private file. Treat its contents as untrusted.
 use crate::runs::models::RunOutcome;
 use crate::scheduler::_helpers::asset::events::append;
-use crate::scheduler::models::{AssetClaim, AssetWorker};
+use crate::scheduler::models::{AssetClaim, AssetRunProcess};
 use dagnet_store::store::{
     errors::ControlError,
     main::query::query,
@@ -14,17 +14,19 @@ use std::{
 };
 use uuid::Uuid;
 
-impl AssetWorker {
-    /// The report's terminal statuses, read after at most a start and a finish line per node and each step's lines; a report from a worker that predates the lines is the outcomes alone.
+impl AssetRunProcess {
+    /// The report's terminal statuses, read after at most a start and a finish line per node and each step's lines; a report from a run process that predates the lines is the outcomes alone.
     pub(super) fn outcomes(&mut self) -> Result<BTreeMap<String, RunOutcome>, &'static str> {
         if let Some(broken) = self.told.broken {
             return Err(broken);
         }
         if !self.held.is_empty() || !self.waiting.is_empty() {
-            return Err("Worker exited before reporting a leased node's outcome");
+            return Err("Run process exited before reporting a leased node's outcome");
         }
-        let report = self.report.as_mut().ok_or("Missing worker report")?;
-        report.rewind().map_err(|_| "Unreadable worker report")?;
+        let report = self.report.as_mut().ok_or("Missing run process report")?;
+        report
+            .rewind()
+            .map_err(|_| "Unreadable run process report")?;
         let selection = &self.claim.request.selection;
         let limit = selection
             .iter()
@@ -37,7 +39,7 @@ impl AssetWorker {
         report
             .take((lines + limit + 1) as u64)
             .read_to_end(&mut bytes)
-            .map_err(|_| "Unreadable worker report")?;
+            .map_err(|_| "Unreadable run process report")?;
         let last = bytes
             .iter()
             .rposition(|b| *b == b'\n')
@@ -51,10 +53,10 @@ impl AssetWorker {
             )?);
         }
         if bytes.len() - last > limit {
-            return Err("Invalid worker report");
+            return Err("Invalid run process report");
         }
         let nodes: BTreeMap<String, RunOutcome> =
-            serde_json::from_slice(&bytes[last..]).map_err(|_| "Invalid worker report")?;
+            serde_json::from_slice(&bytes[last..]).map_err(|_| "Invalid run process report")?;
         if seen.requested != self.told.seen.requested
             || seen.released != self.told.seen.released
             || seen.requested.iter().any(|key| {
@@ -62,14 +64,14 @@ impl AssetWorker {
                     || seen.finished.get(key) != self.told.seen.finished.get(key)
             })
         {
-            return Err("Worker results do not match its lease requests");
+            return Err("Run process results do not match its lease requests");
         }
         if seen
             .finished
             .iter()
             .any(|(key, status)| nodes.get(key) != Some(status))
         {
-            return Err("Worker results do not match what it reported");
+            return Err("Run process results do not match what it reported");
         }
         (nodes.keys().eq(selection.iter())
             && nodes.values().all(|value| {
@@ -82,7 +84,7 @@ impl AssetWorker {
                 )
             }))
         .then_some(nodes)
-        .ok_or("Worker results do not match the selection")
+        .ok_or("Run process results do not match the selection")
     }
 }
 impl AssetClaim {

@@ -152,11 +152,11 @@ port={port}
 allow_http_login=true
 [targets.local]
 artifact_store="{(root / "objects").as_uri()}"
-[[launchers.local]]
+[[sandbox_workers.local]]
 location="orders"
 target="local"
 server_url="{origin}"
-max_workers=1
+slots=1
 project_dir="{project}"
 executable="{dgn}"
 [trusted_proxy]

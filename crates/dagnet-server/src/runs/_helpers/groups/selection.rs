@@ -45,7 +45,7 @@ pub(crate) async fn child_ready<H: RunHost>(
         && group
             .children
             .iter()
-            .any(|child| child.state.worker_instance.is_some());
+            .any(|child| child.state.run_process_instance.is_some());
     Ok((transaction, (groups, waits.is_empty() && !file_busy)))
 }
 
@@ -137,7 +137,7 @@ struct Attempt {
     rerun_of_run_id: Option<Uuid>,
 }
 
-/// Read each upstream attempt's nodes once, even when several workers saw the same failure.
+/// Read each upstream attempt's nodes once, even when several run processes saw the same failure.
 pub(crate) async fn group_upstream_outcomes<H: RunHost>(
     transaction: ControlTransaction,
     group: &JobGroupContext<H>,

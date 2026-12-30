@@ -1,7 +1,7 @@
 use crate::health::models::{ServerHealth, StoredLocationReport};
 use dagnet_store::store::errors::ControlError;
 
-/// A host's worker-start transaction, bounded by the same deadline as its heartbeats.
+/// A host's run-process-start transaction, bounded by the same deadline as its heartbeats.
 pub trait RunStart {
     fn record_start(
         store: &dagnet_store::store::models::ControlStore,

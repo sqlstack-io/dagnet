@@ -5,7 +5,7 @@ import type { NodeCounts, Run, RunFailure, RunFailurePhase } from './runs';
 
 const STOPPED: Record<RunFailurePhase, string> = {
 	launch: "couldn't launch",
-	worker_start: "couldn't start",
+	run_process_start: "couldn't start",
 	load: "couldn't load the project",
 	planning: "couldn't plan",
 	build: 'stopped while building'

@@ -126,7 +126,7 @@
 		previous?: ReadonlyMap<string, R | null>;
 		/** The tree holds only the jobs a header figure picked: none of them fold away. */
 		picked?: boolean;
-		/** A single job's run: its worker's preparation before its first node, drawn as the timeline's first line. */
+		/** A single job's run: its run process's preparation before its first node, drawn as the timeline's first line. */
 		preparing?: PreparingSpan | null;
 		/** A group run's jobs' preparations, by run ID: each open job's first line is its own Preparing line. */
 		prepared?: ReadonlyMap<string, Preparation> | null;
@@ -447,7 +447,7 @@
 		const timing = r.kind === 'node' ? null : groupTiming(timesOf(r), now, [origin + ui.v0 * 1000, origin + (ui.v0 + span) * 1000], (2 / trackWidth) * span * 1000);
 		let words = r.end === null ? undefined : finishedWords.get(r);
 		if (!words) {
-			// A job still preparing has no node work yet: its time since its worker started.
+			// A job still preparing has no node work yet: its time since its run process started.
 			const length = formatSpan(Math.max(0, timing && timing.start !== null ? ((r.end === null && live ? now : timing.end!) - timing.start) / 1000 : e - s));
 			// A building node's rows so far ride on its bar, ahead of its time: where its words are cut short, as on a
 			// phone's narrow track, the count is what stays.
@@ -467,7 +467,7 @@
 		// Only a retried job's note starts with its attempt: the clock's redraw of every other row skips the call.
 		const need = ((r.kind === 'job' && r.run?.memberAttempt ? attemptWords(r.run) : '') + words.label).length * CHAR_PX;
 		const before = after < need && (ahead >= need || ahead > after);
-		// A job with no node work yet, such as one still preparing, keeps a plain bar from its worker's start.
+		// A job with no node work yet, such as one still preparing, keeps a plain bar from its run process's start.
 		let segments: [number, number][] | null = null;
 		if (timing && timing.start !== null) {
 			segments = [];
@@ -482,7 +482,7 @@
 	};
 	/** A row's mark: a finishing job's says whether a node inside it failed or didn't run, as its run will end failed. */
 	const markOf = (r: Row) => (r.finishing === undefined ? r.worst : r.counts.failed + r.counts.not_run ? 'finishing_failed' : 'finishing');
-	/** A running job none of whose nodes has started: its worker is discovering and compiling the project. */
+	/** A running job none of whose nodes has started: its run process is discovering and compiling the project. */
 	const preparing = (r: Row) => r.kind === 'job' && r.worst === 'running' && r.counts.running + r.counts.built + r.counts.failed === 0;
 	const key = (l: VisibleRow) => (l.kind === 'row' ? l.row.id : l.id);
 	/** Each fold's name and, in the timeline, why its jobs wait. */
@@ -506,14 +506,14 @@
 <svelte:window onpointermove={(e) => pointing && e.pointerType === 'mouse' && !scroller?.contains(e.target as Node) && leave()} />
 <svelte:document onpointerout={(e) => pointing && e.pointerType === 'mouse' && !e.relatedTarget && leave()} />
 
-<!-- A worker's start, compile, connection and plan before its first node runs: a single job's run's first line, and
+<!-- A run process's start, compile, connection and plan before its first node runs: a single job's run's first line, and
      the first line under each open job of a group run. Its steps are in the log too. A click anywhere on the line opens
      or closes its steps; its caret is the keyboard's way. -->
 {#snippet prepLine(p: PreparingSpan, open: boolean, toggle: () => void, depth: number, job: string | null)}
 	{@const s = sec(p.start)!}
 	{@const e = sec(p.end)!}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
-	<div class="line prep" class:opens={p.parts.length} data-testid="tree-preparing" role="treeitem" aria-selected="false" aria-level={depth + 1} aria-expanded={p.parts.length ? open : undefined} title={open ? undefined : p.steps.length ? p.steps.join('\n') : 'Starting the worker, compiling and planning'} onclick={(ev) => p.parts.length && onrow(ev, toggle)}>
+	<div class="line prep" class:opens={p.parts.length} data-testid="tree-preparing" role="treeitem" aria-selected="false" aria-level={depth + 1} aria-expanded={p.parts.length ? open : undefined} title={open ? undefined : p.steps.length ? p.steps.join('\n') : 'Starting the run process, compiling and planning'} onclick={(ev) => p.parts.length && onrow(ev, toggle)}>
 		<div class="name" style:--depth={depth}>
 			{#if p.parts.length}
 				<!-- raw-button: opens or closes the preparation's steps -->
@@ -737,8 +737,8 @@
 										{:else}
 											<span class="span" style:--s={bar.s} style:--e={bar.e}></span>
 										{/if}
-										<!-- After its last node, until its run ends: the worker finishing the run. -->
-										{#if r.finishing !== undefined}<span class="span finish-bar" style:--s={sec(r.finishing)} style:--e={nowSec} title="Every node has ended; the worker is finishing the run"></span>{/if}
+										<!-- After its last node, until its run ends: the run process finishing the run. -->
+										{#if r.finishing !== undefined}<span class="span finish-bar" style:--s={sec(r.finishing)} style:--e={nowSec} title="Every node has ended; the run process is finishing the run"></span>{/if}
 										<span class="note" class:before={bar.before} style:--s={bar.s} style:--e={bar.e} style:max-width="{bar.room}px" title={bar.title}>{@render attempt(r.kind === 'job' ? r.run : null)}{bar.label}</span>
 									{:else if r.kind === 'node' && r.worst === 'waiting' && claims.has(r.id)}
 										{@const wait = claims.get(r.id)!}
@@ -789,7 +789,7 @@
 		font-size: 11px;
 		line-height: 16px;
 	}
-	/* The retry's last attempt on its row, failed, then its wait in the queue, hatched, until a worker takes it. */
+	/* The retry's last attempt on its row, failed, then its wait in the queue, hatched, until a run process takes it. */
 	.span.attempt-failed {
 		background: var(--sb-error);
 	}

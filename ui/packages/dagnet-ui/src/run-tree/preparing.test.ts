@@ -20,7 +20,7 @@ const at = (s: number) => `2026-11-23T10:00:${String(s).padStart(2, '0')}Z`;
 describe('preparing span', () => {
 	const events = [event('launched', at(0)), event('invocation_phase', at(9), phase('fetched', 4100, 12))];
 
-	it("runs from the worker's launch to the first node's start, with its steps", () => {
+	it("runs from the run process's launch to the first node's start, with its steps", () => {
 		const now = vi.fn(() => 0);
 		expect(preparingSpan(preparation(events, 'run', [node(at(17)), node(at(20)), node(null)])!, now)).toEqual({
 			start: Date.parse(at(0)),
@@ -51,20 +51,20 @@ describe('preparing span', () => {
 		expect(planning.under).toBe('planning');
 		// A finished plan leaves nothing under way, even a step started and never finished.
 		expect(span(...fetched, event('invocation_phase_started', at(6), phase('prepared_environment')), event('invocation_phase_started', at(7), phase('planned')), event('invocation_phase', at(9), phase('planned'))).under).toBeNull();
-		// Every step started has finished, or the worker reports only finished steps: none is under way.
+		// Every step started has finished, or the run process reports only finished steps: none is under way.
 		expect([span(...fetched).under, span(event('invocation_phase', at(5), phase('fetched'))).under]).toEqual([null, null]);
 		// A run that ended while a step was open is no longer preparing.
 		expect(span(event('invocation_phase_started', at(6), phase('prepared_environment')), event('terminated', at(8))).under).toBeNull();
 	});
 
-	it("draws each timed step back from its event to its start, within the worker's launch", () => {
+	it("draws each timed step back from its event to its start, within the run process's launch", () => {
 		const steps = preparation(
 			[
 				event('launched', at(0)),
 				event('invocation_phase', at(2), phase('fetched', 3500)),
 				event('invocation_phase', at(3), phase('started_execution', null, 4)),
 				event('invocation_phase', at(8), phase('planned', 1000, 3)),
-				// Stamped by a worker clock behind the server's: it ends before the launch, so it has no span to draw.
+				// Stamped by a run process clock behind the server's: it ends before the launch, so it has no span to draw.
 				event('invocation_phase', '2026-11-23T09:59:59Z', phase('checked_cache', 500))
 			],
 			'run',
@@ -84,7 +84,7 @@ describe('preparing span', () => {
 		]);
 	});
 
-	it('runs to now while the worker still prepares, and is absent before it launches', () => {
+	it('runs to now while the run process still prepares, and is absent before it launches', () => {
 		const now = Date.parse(at(12));
 		expect(preparingSpan(preparation(events, 'run', [node(null)])!, () => now)).toMatchObject({ end: now, live: true });
 		expect(preparation([], 'run', [])).toBeNull();

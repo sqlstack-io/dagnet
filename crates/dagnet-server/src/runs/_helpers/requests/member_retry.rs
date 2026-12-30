@@ -36,7 +36,7 @@ use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlStore, TransactionMode};
 use dagnet_store::store::models::{ControlTransaction, Parameter};
 
-/// What a retry of `job` plans from in `group`: every attempt's status, worker, node set and cancel, and the event cursor, which moves with each lifecycle change and node result, of every attempt except those of other members running on a worker. The plan reads such a member's nodes only once it ends, which changes its status, so its progress reports leave the version alone and a busy group can't refuse every retry. A new attempt changes the row set. Heartbeats alone do not invalidate a plan.
+/// What a retry of `job` plans from in `group`: every attempt's status, run process, node set and cancel, and the event cursor, which moves with each lifecycle change and node result, of every attempt except those of other members running on a run process. The plan reads such a member's nodes only once it ends, which changes its status, so its progress reports leave the version alone and a busy group can't refuse every retry. A new attempt changes the row set. Heartbeats alone do not invalidate a plan.
 pub(crate) async fn group_version(
     transaction: ControlTransaction,
     (group, job): (Uuid, &str),
@@ -68,7 +68,7 @@ pub(crate) fn retry_source<'a, H: RunHost>(
         job,
         (
             member.state.cancel_requested_at.is_some(),
-            member.state.worker_instance.is_some(),
+            member.state.run_process_instance.is_some(),
         ),
         (
             member.request_json.requested_by() == RETRY_ACTOR,
@@ -112,7 +112,7 @@ async fn resumed_attempts<H: RunHost>(
         .iter()
         .filter(|member| {
             !member.state.status.is_terminal()
-                && member.state.worker_instance.is_some()
+                && member.state.run_process_instance.is_some()
                 && member.request_json.job_key() != retry.job_key()
         })
         .map(|member| &member.request_json)
@@ -176,7 +176,7 @@ async fn resumed_attempts<H: RunHost>(
                     })
                     .map(|((_, key), _)| key.clone())
                     .collect()
-            } else if member.state.worker_instance.is_some() {
+            } else if member.state.run_process_instance.is_some() {
                 let held = outcomes
                     .get(&latest.run_id())
                     .into_iter()
