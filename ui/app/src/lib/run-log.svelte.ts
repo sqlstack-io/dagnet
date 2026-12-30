@@ -16,21 +16,31 @@ import type { DagEvent } from '$lib/run-page';
 
 export type DagLine = LogLine<RunNode>;
 
-/** The worker has no refusal code. Quote only its complete line for the failed node in this attempt. */
+/** The standalone CLI prints its failure summary to Output, separate from the node status. */
+export function failureOutput(nodes: readonly Pick<RunNode, 'runId' | 'nodeKey' | 'status'>[], logs: readonly { id: string; output: readonly { text: string; stream: string }[] }[]) {
+	const excerpts = new Map<string, { nodeKey: string; prefix: string; message: string }>();
+	const failed = new Set(nodes.filter(n => n.status === 'failed').map(n => `${n.runId}/${n.nodeKey}`));
+	if (!failed.size) return excerpts;
+	for (const { id, output } of logs) {
+		for (const { text, stream } of output) {
+			const match = /^(\S+) (fail|failed:) (.+)$/.exec(text);
+			if (!match) continue;
+			const check = match[2] === 'fail';
+			const key = `${check ? 'check' : 'asset'}:${match[1]}`;
+			if (stream === (check ? 'stdout' : 'stderr') && failed.has(`${id}/${key}`)) excerpts.set(`${id}/${key}`, { nodeKey: key, prefix: `${match[1]} ${match[2]}`, message: match[3] });
+		}
+	}
+	return excerpts;
+}
+
+/** Quote only the complete refusal for the failed retry in this attempt. */
 export function retryRefusals(attempts: readonly Pick<Run, 'id' | 'status' | 'parentRunId' | 'rerunOfRunId'>[], nodes: readonly Pick<RunNode, 'runId' | 'nodeKey' | 'status'>[], logs: readonly { id: string; output: readonly { text: string; stream: string }[] }[]) {
 	const retries = new Set(attempts.filter(r => r.status === 'failed' && r.parentRunId && r.rerunOfRunId).map(r => r.id));
 	const excerpts = new Map<string, { nodeKey: string; prefix: string; message: string }>();
 	if (!retries.size) return excerpts;
-	const failed = new Set(nodes.filter(n => n.status === 'failed').map(n => `${n.runId}/${n.nodeKey}`));
-	for (const { id, output } of logs) {
-		if (!retries.has(id)) continue;
-		for (const { text, stream } of output) {
-			const match = /^(\S+) (fail|failed:) (The group retry cannot read its rebuilt result for '[^'\r\n]+'\. Start a new group run to rebuild the missing input\.)$/.exec(text);
-			if (!match) continue;
-			const check = match[2] === 'fail';
-			const key = `${check ? 'check' : 'asset'}:${match[1]}`;
-			if (stream === (check ? 'stdout' : 'stderr') && failed.has(`${id}/${key}`)) excerpts.set(id, { nodeKey: key, prefix: `${match[1]} ${match[2]}`, message: match[3] });
-		}
+	for (const [key, line] of failureOutput(nodes, logs)) {
+		const id = key.split('/')[0];
+		if (retries.has(id) && /^The group retry cannot read its rebuilt result for '[^'\r\n]+'\. Start a new group run to rebuild the missing input\.$/.test(line.message)) excerpts.set(id, line);
 	}
 	return excerpts;
 }
@@ -135,6 +145,8 @@ function nodeLine(n: RunNode, evs: readonly DagEvent[], skip: string | null, at:
 		pinned: false,
 		tag: { text: nodeStatusLabel[n.status].toLowerCase(), tone: nodeStatusTone[n.status], repeats: true },
 		node: n,
+		details: n.status === 'failed' && n.errorMessage ? [['Cause', n.errorMessage]] : undefined,
+		long: n.errorDetail && n.errorDetail !== n.errorMessage ? n.errorDetail : undefined,
 		code: n.errorCode
 	};
 }

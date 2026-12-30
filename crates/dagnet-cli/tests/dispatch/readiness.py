@@ -194,7 +194,7 @@ trusted_peers = ["127.0.0.1"]
 [retention]
 scheduler_event_days = 30
 ''')
-        if group_case and group_case not in {"between", "retry", "inventory", "placement"}:
+        if group_case and group_case not in {"between", "retry", "inventory", "placement", "browser"}:
             launched = config.read_text()
             config.write_text(launched.split("[[sandbox_workers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
         if group_case == "inventory":
@@ -382,6 +382,42 @@ class BoardBinder(LeaseBinder):
             scheduled = jobs / "orders_job.toml"
             scheduled.write_text(scheduled.read_text().split("schedule =")[0])
             nodes = project / "python/nodes"
+            if group_case == "browser":
+                nested = jobs / "billing/close"
+                nested.mkdir(parents=True)
+                source = nodes / "billing.py"
+                source.write_text('''from dagnet.assets import asset
+
+@asset(tags=["daily"])
+def invoices(ctx):
+    """Check the order number."""
+    raise ValueError("Missing order number")
+''')
+                group = project / "orchestration/job_groups/nightly_job_group.toml"
+                members = ["orders_only_job"]
+                for key, folder in [("items", nested.parent), ("payments", nested), ("returns", nested)]:
+                    with source.open("a") as module:
+                        module.write(f'\n@asset()\ndef {key}(ctx):\n    """Count {key}."""\n    return 1\n')
+                    members.append(f"{key}_job")
+                    (folder / f"{key}_job.toml").write_text(
+                        f'name = "{key}_job"\ndescription = "Count {key}."\nselect = "{key}"\n'
+                    )
+                group.write_text(group.read_text().split("jobs =")[0] + f"jobs = {json.dumps(members)}\n")
+                for i in range(4):
+                    source.write_text(source.read_text() + f"\n# Revision {i}\n")
+                    publish_default()
+                    invoke("publish", "--snapshot", "review", *scope)
+                assert launch({**manual, "select": ["asset:invoices"], "exclude": []})[1]["applied"]
+                wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=?", manual["run_id"]).fetchone() == ("failed",), server, 90)
+                source.write_text(source.read_text() + "\n# Final revision\n")
+                subprocess.run(
+                    ["npx", "playwright", "test", "--project=real", "real/dagnet-installed.spec.ts"],
+                    check=True,
+                    env={**os.environ, "UI_URL": origin, "FAILED_RUN": manual["run_id"],
+                         "PUBLISH": json.dumps([str(executable), "publish", "--snapshot", "review", *scope]),
+                         "PROJECT": str(project), "DGN_HOME": directory},
+                )
+                return
             if group_case == "placement":
                 (nodes / "items.py").write_text(f'''import os
 from pathlib import Path
