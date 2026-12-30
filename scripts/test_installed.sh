@@ -9,6 +9,7 @@ uv sync --locked --managed-python --extra postgres --no-install-package sqlbuild
 uv pip install --no-deps --reinstall "$wheels"/*.whl
 export SQB="$PWD/.venv/bin/sqb" PATH="$PWD/.venv/bin:$PATH"
 "$SQB" --version
+time python -I "$dagnet/crates/dagnet-cli/tests/dispatch/store_upgrade.py"
 time UV_NO_SYNC=1 python -m pytest -n auto --dist loadfile \
     tests/integration/src/sqlbuild/cli/commands/main/test_compile_prepared_artifacts.py \
     tests/integration/src/sqlbuild/compiler/compiled_project/publication/{test_control_outage,test_local_recovery}.py
