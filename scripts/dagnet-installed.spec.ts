@@ -22,6 +22,23 @@ test('the installed server remembers folders and fits the nested jobs', async ({
 	}
 });
 
+test('filtering the runs list reads one page with its counts', async ({ page }) => {
+	await page.goto('/runs?tab=cancelled');
+	await expect(page.getByText('No cancelled runs.')).toBeVisible();
+	const reads: URL[] = [];
+	page.on('request', (request) => {
+		const url = new URL(request.url());
+		// The initial live resync can still be reading the previous tab.
+		if (url.pathname.endsWith('/runs/page') && JSON.parse(url.searchParams.get('query')!).tab === 'cancelled') return;
+		if (/\/targets\/local\/runs(\/page)?$/.test(url.pathname)) reads.push(url);
+	});
+	await page.getByRole('tab', { name: 'Failed' }).click();
+	await expect(page.locator(`a[title="${process.env.FAILED_RUN}"]`)).toBeVisible();
+	expect(reads).toHaveLength(1);
+	expect(reads[0].pathname).toMatch(/\/runs\/page$/);
+	expect(JSON.parse(reads[0].searchParams.get('query')!)).toMatchObject({ tab: 'failed', limit: 50 });
+});
+
 test('the failed node has an expandable cause and a working log filter', async ({ page }) => {
 	await page.goto(`/runs/${process.env.FAILED_RUN}`);
 	const log = page.locator('.log');

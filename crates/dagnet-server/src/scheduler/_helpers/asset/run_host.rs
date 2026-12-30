@@ -982,6 +982,10 @@ impl RunHost for AssetRunHost {
 }
 
 impl crate::runs::types::RunReadHost for AssetRunHost {
+    fn copy_run_page(runs: &[Self::Record]) -> Option<Vec<Self::Record>> {
+        Some(runs.to_vec())
+    }
+
     type Event = AssetRunEvent;
     async fn run_events(
         transaction: ControlTransaction,

@@ -941,7 +941,11 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
 
 /// A published snapshot at a new location, and one queued plain run of it.
 pub(crate) async fn queued_run(store: &ControlStore) -> (Uuid, Uuid) {
-    let location_id = create_location(store, "orders", "tester")
+    queued_run_at(store, "orders").await
+}
+
+pub(crate) async fn queued_run_at(store: &ControlStore, name: &str) -> (Uuid, Uuid) {
+    let location_id = create_location(store, name, "tester")
         .await
         .expect("location");
     let snapshot_id = Uuid::now_v7();

@@ -23,6 +23,12 @@ pub(crate) struct FakeEventPage {
     pub(crate) types: Vec<String>,
 }
 
+pub(crate) struct HeldPageTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) expected_selection: serde_json::Value,
+}
+
 pub(crate) struct PersonReadTestCase {
     pub(crate) description: &'static str,
     pub(crate) default_role: dagnet_server::api::models::DefaultRole,

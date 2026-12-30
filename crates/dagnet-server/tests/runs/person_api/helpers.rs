@@ -29,12 +29,30 @@ use crate::runs::person_api::test_types::{FakeCheck, FakeEventPage};
 use crate::runs::test_types::FakeHost;
 
 impl RunReadHost for FakeHost {
+    fn copy_run_page(runs: &[Self::Record]) -> Option<Vec<Self::Record>> {
+        Some(runs.to_vec())
+    }
+
+    /// This host shows a selection only to the person who requested it.
     async fn shown_runs(
         transaction: ControlTransaction,
-        _: Uuid,
+        principal: Uuid,
         _: (Uuid, &str, BTreeSet<String>),
-        runs: Vec<Self::Record>,
+        mut runs: Vec<Self::Record>,
     ) -> Result<(ControlTransaction, Vec<Self::Record>), ControlError> {
+        let (transaction, rows) = dagnet_store::store::main::query::query(
+            transaction,
+            "SELECT name FROM {prefix}principals WHERE principal_id=$1",
+            vec![Parameter::Id(principal)],
+        )
+        .await?;
+        for record in &mut runs {
+            if rows.first().and_then(|row| row["name"].as_str())
+                != Some(&record.request_json.requested_by)
+            {
+                record.request_json.selection.clear();
+            }
+        }
         Ok((transaction, runs))
     }
     type Event = FakeEventPage;

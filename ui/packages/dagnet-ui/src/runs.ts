@@ -96,7 +96,7 @@ export type LostRunBlocks = { blockedBy: LostRunBlock[]; blocking: LostRunBlock 
 export type UnreadableRun = { id: string; queuedAt: Iso; error: string };
 
 /** Counts for the in-flight tabs, under the same filter as the rows. */
-export type RunTabCounts = { active: number; queued: number };
+export type RunTabCounts = { active: number; queued: number; queue?: number };
 
 /** What a retry of a group's job builds: its failed nodes and those they kept from running, or every node of the job. */
 export type MemberRetryScope = 'unfinished_nodes' | 'whole_job';

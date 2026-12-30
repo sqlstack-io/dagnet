@@ -746,6 +746,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/control/locations/{location_id}/targets/{target}/runs/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPersonRunPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/checks/{result_id}/evidence": {
         parameters: {
             query?: never;
@@ -4023,6 +4039,92 @@ export interface components {
             /** Format: int64 */
             omitted_lines: number;
         };
+        /** @description Filtered runs with counts from before the tab filter and children from before any row filter. */
+        RunPage_AssetRunRecord: {
+            children: {
+                [key: string]: number;
+            };
+            counts: components["schemas"]["RunTabCounts"];
+            next_cursor?: string | null;
+            runs: {
+                cancel_forced?: boolean;
+                cancel_reason?: string | null;
+                /** Format: date-time */
+                cancel_requested_at?: string | null;
+                cancelled_by?: string | null;
+                canceller_name?: string | null;
+                /** Format: date-time */
+                ended_at?: string | null;
+                git_branch?: string | null;
+                git_dirty?: boolean | null;
+                git_revision?: string | null;
+                job_key?: string | null;
+                kind: components["schemas"]["RunKind"];
+                /** Format: int64 */
+                last_event_storage_id: number;
+                /** Format: date-time */
+                last_heartbeat_at?: string | null;
+                /** Format: date-time */
+                launched_at?: string | null;
+                /** Format: uuid */
+                location_id: string;
+                /**
+                 * Format: int64
+                 * @description The generation of that name the run builds.
+                 */
+                name_generation?: number | null;
+                node_counts_json: {
+                    [key: string]: number;
+                };
+                not_waited_for?: components["schemas"]["NotWaitedFor"][];
+                origin: components["schemas"]["RunOrigin"];
+                /** Format: uuid */
+                parent_run_id?: string | null;
+                /** Format: int64 */
+                priority: number;
+                queue?: null | components["schemas"]["RunQueueState"];
+                /** Format: date-time */
+                queued_at: string;
+                /**
+                 * Format: int64
+                 * @description The generation of that name the run was queued on, when it started on a newer one.
+                 */
+                queued_generation?: number | null;
+                reason_code?: null | components["schemas"]["RunReasonCode"];
+                requested_by: string;
+                requester_name?: string | null;
+                /** Format: uuid */
+                rerun_of_run_id?: string | null;
+                /** Format: uuid */
+                root_run_id: string;
+                /** Format: uuid */
+                run_id: string;
+                run_process_stop?: null | components["schemas"]["RunProcessStop"];
+                /** @description The nodes the run selected when it was queued. */
+                selection?: string[];
+                skipped_versions?: components["schemas"]["SkippedVersion"][];
+                /** Format: int64 */
+                snapshot_generation?: number | null;
+                /** Format: uuid */
+                snapshot_id: string;
+                /** @description The name the run's snapshot was published under, such as `default` or a branch's name. */
+                snapshot_name?: string | null;
+                /** Format: date-time */
+                started_at?: string | null;
+                status: components["schemas"]["RunStatus"];
+                status_reason?: string | null;
+                /** Format: date-time */
+                stopping_until?: string | null;
+                target: string;
+                /** Format: uuid */
+                tick_id?: string | null;
+                /** Format: uuid */
+                trigger_id?: string | null;
+                trigger_name?: string | null;
+                waiting_for?: components["schemas"]["NodeWait"][];
+            }[];
+            unreadable: components["schemas"]["UnreadableRun"][];
+        };
         /** @description How the server stopped a run process: when it asked it to stop, the grace it gave, when it killed it, and the exit code it ended the run with. */
         RunProcessStop: {
             /**
@@ -4060,6 +4162,15 @@ export interface components {
         RunReasonCode: "node_failed" | "command_failed" | "run_refused" | "run_process_start_failed" | "control_lost" | "reports_refused" | "run_process_lost" | "supervisor_stopped" | "launch_rejected" | "launch_failed" | "sandbox_worker_unavailable" | "snapshot_unreadable" | "run_record_unreadable" | "member_failed" | "upstream_not_succeeded" | "cancelled" | "release_mismatch" | "other";
         /** @enum {string} */
         RunStatus: "queued" | "launched" | "running" | "unresponsive" | "success" | "warn" | "failed" | "cancelled" | "skipped" | "blocked";
+        RunTabCounts: {
+            active: number;
+            /**
+             * Format: int64
+             * @description The unfiltered queue view, capped at the same 1000 entries as the queue listing.
+             */
+            queue: number;
+            queued: number;
+        };
         Schedule: {
             expression: string;
             /** @enum {string} */
@@ -6730,6 +6841,54 @@ export interface operations {
                 };
             };
             /** @description Only one of the before_* pair was given, or a cursor or node with queued */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Session rejected */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    listPersonRunPage: {
+        parameters: {
+            query?: {
+                /** @description JSON object with tab, filter, since, until, includeChildren, parentRunId, cursor and limit (default 50, maximum 1000). Continue with next_cursor. */
+                query?: string;
+            };
+            header?: never;
+            path: {
+                location_id: string;
+                target: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Filtered runs newest first, with active and queued counts from the newest window before the tab filter */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunPage_AssetRunRecord"];
+                };
+            };
+            /** @description Invalid filter or cursor */
             400: {
                 headers: {
                     [name: string]: unknown;
