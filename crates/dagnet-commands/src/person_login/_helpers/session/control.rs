@@ -12,7 +12,12 @@ fn project_config(filename: &str, args: &Namespace) -> Result<Option<toml::Table
     for parent in root.ancestors() {
         let path = parent.join(filename);
         if path.try_exists()? {
-            return std::fs::read_to_string(path)?
+            let content = std::fs::read_to_string(path)?;
+            if filename == crate::person_login::constants::STANDALONE_PROJECT {
+                dagnet_project::standalone::main::check_project::check_project(&content, None)
+                    .map_err(Error::other)?;
+            }
+            return content
                 .parse::<toml::Table>()
                 .map(Some)
                 .map_err(|_| Error::other(format!("could not read {filename}")));
@@ -78,12 +83,7 @@ pub(crate) fn resolve(host: LoginHost, mut args: Namespace) -> Result<Namespace,
         .or_else(|| project.as_ref()?.get("default_target")?.as_str());
     let control =
         target.and_then(|name| project.as_ref()?.get("targets")?.get(name)?.get("control"));
-    let configured = |field: &str| {
-        control
-            .and_then(|c| c.get(field))
-            .or_else(|| project.as_ref()?.get("control")?.get(field))
-            .and_then(toml::Value::as_str)
-    };
+    let configured = |field: &str| project.as_ref()?.get("control")?.get(field)?.as_str();
     let server = explicit
         .as_deref()
         .or_else(|| configured("server"))
@@ -96,7 +96,13 @@ pub(crate) fn resolve(host: LoginHost, mut args: Namespace) -> Result<Namespace,
     args.set(endpoint, Value::Str(server.into()));
     if !login {
         let location_var = format!("{prefix}_CONTROL_LOCATION");
-        let location=setting(&location_var,text(&args,id))?.or_else(||configured("location").map(String::from)).ok_or_else(||Error::other(format!("set --location-id, {location_var}, or [targets.<name>.control] location in {filename}")))?;
+        let location = setting(&location_var, text(&args, id))?
+            .or_else(|| configured("location").map(String::from))
+            .ok_or_else(|| {
+                Error::other(format!(
+                    "set --location-id, {location_var}, or [control] location in {filename}"
+                ))
+            })?;
         args.set(id, Value::Str(location));
         args.set(
             "target",

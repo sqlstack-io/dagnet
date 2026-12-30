@@ -1,6 +1,7 @@
 //! Validate each document before the local overlay can hide an invalid setting.
 use crate::rules::constants::{LOCAL_KEYS, POOLS_KEY, PROJECT_KEYS, SETTINGS_KEYS, TARGET_KEYS};
 use crate::rules::main::mapping::mapping as table;
+use crate::rules::main::{check_control::check_control, check_settings::check_settings};
 use crate::rules::main::{check_keys::check_keys, pool_limits::pool_limits};
 use crate::rules::models::{PoolLimits, Problem};
 use crate::standalone::constants::PROJECT_CODE;
@@ -14,12 +15,7 @@ fn settings(value: &ConfigValue, label: &str) -> Result<(), Problem> {
                 .map_err(|e| e.at(format!("{label}.vars.{name}")))?;
         }
     }
-    if let Some(n) = value.get("concurrency")
-        && !matches!(n, ConfigValue::Integer(1..))
-    {
-        return Err(Problem::plain(format!("{label}.concurrency must be >= 1")));
-    }
-    Ok(())
+    check_settings(value, label)
 }
 
 fn document(text: &str, local: bool) -> Result<PoolLimits, Problem> {
@@ -42,6 +38,9 @@ fn document(text: &str, local: bool) -> Result<PoolLimits, Problem> {
         if local { "local" } else { "project" },
     )?;
     settings(&root, "project")?;
+    if let Some(control) = root.get("control") {
+        check_control(control, None)?;
+    }
     if let Some(section) = root.get("settings") {
         check_keys(table(Some(section), "settings")?, SETTINGS_KEYS, "settings")?;
         settings(section, "settings")?;
@@ -60,7 +59,7 @@ fn document(text: &str, local: bool) -> Result<PoolLimits, Problem> {
     let mut allowed = TARGET_KEYS.to_vec();
     allowed.push("artifact_store");
     if local {
-        allowed.retain(|key| *key != POOLS_KEY);
+        allowed.retain(|key| !matches!(*key, POOLS_KEY | "control" | "env_file"));
     }
     for (key, target) in table(root.get("targets"), "targets")? {
         let ConfigValue::String(name) = key else {
@@ -69,7 +68,13 @@ fn document(text: &str, local: bool) -> Result<PoolLimits, Problem> {
         let label = format!("targets.{name}");
         check_keys(table(Some(target), &label)?, &allowed, &label)?;
         settings(target, &label)?;
+        if let Some(control) = target.get("control") {
+            check_control(control, Some(name))?;
+        }
         let limits = format!("{label}.execution_limits");
+        if let Some(section) = target.get("execution_limits") {
+            check_settings(section, &limits)?;
+        }
         check_keys(
             table(target.get("execution_limits"), &limits)?,
             &["max_duration", "cancel_grace"],
@@ -82,8 +87,16 @@ fn document(text: &str, local: bool) -> Result<PoolLimits, Problem> {
 pub fn check_project(project: &str, local: Option<&str>) -> Result<PoolLimits, String> {
     let read = |text: &str, file: &str, local: bool| {
         document(text, local).map_err(|e| {
+            let path = e
+                .path
+                .strip_prefix("project.")
+                .or_else(|| e.path.strip_prefix("local."))
+                .unwrap_or(&e.path);
+            let location = crate::rules::main::source_position::source_position(text, path)
+                .map(|p| format!(":{}:{}", p.line, p.column))
+                .unwrap_or_default();
             format!(
-                "error[{PROJECT_CODE}] {file}: {} {}",
+                "error[{PROJECT_CODE}] {file}{location}: {} {}",
                 e.message,
                 e.help.unwrap_or_default()
             )

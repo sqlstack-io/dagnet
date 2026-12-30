@@ -25,7 +25,7 @@ const REMOVED_PROJECT: &str = "--project";
 pub(super) const LOGIN_HOST: LoginHost = LoginHost {
     program: "dgn",
     product: "DagNet",
-    server_key: "[targets.<name>.control] server",
+    server_key: "[control] server",
     key_env: "DAGNET_API_KEY",
     credentials: dagnet_cli::person_login::models::CredentialStore {
         service: "dagnet-cli",

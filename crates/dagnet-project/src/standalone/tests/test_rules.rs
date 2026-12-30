@@ -27,8 +27,13 @@ fn given_target_overrides_when_checking_job_then_every_declared_target_must_fit(
             "name='orders_job'\ndescription='Orders'\nselect='orders'\npools.api=2\n{}",
             test_case.targets
         );
-        let pair = check_run(("orders.toml", &job), false, &limits, "prod")
-            .map(|pairs| (pairs["api"]["amount"], pairs["api"]["limit"]));
+        let pair = check_run(
+            ("orders.toml", &job),
+            false,
+            (&limits, "prod"),
+            |_, _, _| Ok(()),
+        )
+        .map(|pairs| (pairs["api"]["amount"], pairs["api"]["limit"]));
         assert_eq!(
             pair,
             test_case.expected_pair.map_err(str::to_owned),

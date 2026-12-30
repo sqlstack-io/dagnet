@@ -19,8 +19,8 @@ def build_settings(args: SimpleNamespace) -> SimpleNamespace:
         args.fail_fast = False
         args.no_cache = True
     elif args.command != PLAN:
-        args.fail_fast = args.fail_fast or settings.get("fail_fast", False)
-        args.no_cache = args.no_cache or settings.get("no_cache", False)
+        args.fail_fast = getattr(args, "fail_fast", False) or settings.get("fail_fast", False)
+        args.no_cache = getattr(args, "no_cache", False) or settings.get("no_cache", False)
         args.concurrency = args.concurrency or settings.get(
             "concurrency",
             target.get(

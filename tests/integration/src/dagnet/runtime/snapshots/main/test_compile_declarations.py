@@ -10,7 +10,7 @@ from tests.integration.src.dagnet.runtime.snapshots.main._test_types import (
     DeclarationsCase,
 )
 
-JOB: str = 'name = "daily_job"\ndescription = "Build orders."\nselect = "orders"\nschedule = { cron = "0 6 * * *" }\n'
+JOB: str = 'name = "daily_job"\ndescription = "Build orders."\nselect = "orders"\nschedule = { cron = "0 6 * * *", timezone = "UTC" }\n'
 SENSOR: str = '@sensor(description="Look for new orders.")\ndef watch_orders(ctx):\n    return SkipReason("none")\n'
 
 

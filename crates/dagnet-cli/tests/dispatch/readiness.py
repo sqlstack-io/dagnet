@@ -158,7 +158,7 @@ def main(group_case=None, *, postgres=None) -> None:
         origin = f"http://127.0.0.1:{port}"
         with (project / "dagnet_project.toml").open("a") as settings:
             settings.write(
-                f'\n[targets.local.control]\nserver = "{origin}"\nallow_http_login = true\n'
+                f'\n[targets.local.control]\nallow_http_login = true\n[control]\nserver = "{origin}"\n'
             )
         location = json.loads(invoke("admin", "create-location", "orders", "--json"))[
             "location_id"

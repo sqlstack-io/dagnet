@@ -20,7 +20,19 @@ pub const TARGET_KEYS: &[&str] = &[
     "env_file",
     "control",
 ];
-pub const LOCAL_KEYS: &[&str] = &["target", "targets", "settings", "vars", "env_file"];
+pub const LOCAL_KEYS: &[&str] = &["target", "targets", "settings", "vars"];
+pub const CONTROL_KEYS: &[&str] = &[
+    "location",
+    "server",
+    "sync_at_least_every",
+    "sync_retry_after",
+    "plan_slots",
+];
+pub const TARGET_CONTROL_KEYS: &[&str] = &["allow_http_login"];
+pub const MAX_PLAN_SLOTS: i64 = 32;
+pub const SYNC_INTERVAL_HELP: &str =
+    "must be a duration of at least '1m' such as '30m', or '0' or 'off' to turn safety syncs off";
+pub const SYNC_RETRY_HELP: &str = "must be a duration of at least '1s' such as '30s'";
 pub const SETTINGS_KEYS: &[&str] = &["concurrency", "cancel_grace"];
 pub const JOB_SETTINGS_KEYS: &[&str] = &["vars", "concurrency", "fail_fast", "no_cache"];
 pub const JOB_KEYS: [&str; 14] = [

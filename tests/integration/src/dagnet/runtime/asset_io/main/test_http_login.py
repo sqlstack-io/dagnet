@@ -47,7 +47,7 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
         f'[targets.local]\nartifact_store = "{tmp_path.as_uri()}"\nallow_named_snapshots = true\n'
     )
     (tmp_path / "dagnet_project.toml").write_text(
-        f'default_target = "dev"\n[targets.dev.control]\nserver = "{origin}"\nallow_http_login = true\n'
+        f'default_target = "dev"\n[targets.dev.control]\nallow_http_login = true\n[control]\nserver = "{origin}"\n'
     )
     log: Path = tmp_path / "server.log"
     progress: Path = tmp_path / "login.log"
@@ -90,7 +90,7 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
             )
             with (checkout / "dagnet_project.toml").open("a") as project:
                 project.write(
-                    f'\n[targets.local.control]\nserver = "{origin}"\nallow_http_login = true\n'
+                    f'\n[targets.local.control]\nallow_http_login = true\n[control]\nserver = "{origin}"\n'
                 )
             location: str = json.loads(
                 subprocess.check_output(
@@ -135,7 +135,7 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
                 other: Path = tmp_path / "inventory"
                 other.mkdir()
                 (other / "dagnet_project.toml").write_text(
-                    'default_target = "dev"\n[targets.dev.control]\n'
+                    'default_target = "dev"\n[control]\n'
                     'server = "http://127.0.0.1:1"\nlocation = "inventory"\n'
                 )
                 named: subprocess.CompletedProcess[str] = subprocess.run(

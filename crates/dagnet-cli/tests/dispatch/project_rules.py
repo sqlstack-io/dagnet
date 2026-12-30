@@ -1,0 +1,72 @@
+"""Exercise the same declarations through the two installed hosts."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+def check(program):
+    standalone = program == "dgn"
+    product = "dagnet" if standalone else "sqlbuild"
+    root = 'name = "orders_demo"\ndefault_target = "dev"\n'
+    root += ('[targets.dev]\nartifact_store = "file://outputs"\n' if standalone else
+             'adapter = "duckdb"\n[connection]\ndatabase = "demo.duckdb"\n[targets.dev]\n')
+    job = 'name = "orders_job"\ndescription = "Orders"\nselect = "orders"\ntargets = ["dev"]\n'
+    group = 'name = "orders_job_group"\ndescription = "Orders"\njobs = ["orders_job"]\ntargets = ["dev"]\n'
+    with TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        node = directory / "python/nodes/tasks/orders/asset.py"
+        jobs = directory / "orchestration/jobs/orders_job.toml"
+        groups = directory / "orchestration/job_groups/orders_job_group.toml"
+        for path in (node, jobs, groups):
+            path.parent.mkdir(parents=True)
+        module = f"{product}.assets"
+        node.write_text(f'from {module} import asset\n\n@asset()\ndef orders(ctx):\n    """Return orders."""\n    return 1\n')
+        for project, local, extra, members, code, key in CASES:
+            prefix, _, target = project.partition("targets.dev.")
+            (directory / f"{product}_project.toml").write_text(prefix + "\n" + root + target)
+            (directory / f"{product}_local.toml").write_text(local)
+            jobs.write_text(job + extra)
+            groups.write_text(group + members)
+            for command in ("plan", "build"):
+                result = subprocess.run([program, command, "job:orders_job"], cwd=directory,
+                                        env={**os.environ, "NO_COLOR": "1"}, capture_output=True, text=True, timeout=30)
+                output = result.stdout + result.stderr
+                valid = result.returncode == 0 if not code else (
+                    result.returncode != 0 and f"[{code}]" in output and key in output
+                )
+                assert valid, (program, command, project, local, extra, members, code, key, output)
+    print(f"{program}: {len(CASES)} project cases passed for plan and build", flush=True)
+
+
+# Project prefix, local file, job suffix, group suffix, expected diagnostic and field.
+CASES = [
+    ("", "", "", "", "", ""),
+    ("nope.x=1", "", "", "", "D001", "nope"),
+    ("", "nope.x=1", "", "", "D001", "nope"),
+    ("settings.not_a_setting=1", "", "", "", "D001", "not_a_setting"),
+    ("settings.concurrency=0", "", "", "", "D001", "concurrency"),
+    ('settings.cancel_grace="bad"', "", "", "", "D001", "cancel_grace"),
+    ('pools.api="bad"', "", "", "", "D001", "api"),
+    ("pools.api=10001", "", "", "", "D001", "api"),
+    ("targets.dev.pools.zzz=5", "", "", "", "D001", "zzz"),
+    ('targets.dev.control.server="https://example.com"', "", "", "", "D001", "server"),
+    ("targets.dev.vars.day=2026-01-01", "", "", "", "D001", "day"),
+    ("", "", "bad=1", "", "D017", "bad"),
+    ("", "", "", "bad=1", "D017", "bad"),
+    ("", "", "pools.api=1", "", "D017", "api"),
+    ("", "", "", "pools.api=1", "D017", "api"),
+    ("pools.api=2\ntargets.dev.pools.api=1", "", "pools.api=2", "", "D017", "api"),
+    ("", "", "retry.attempts=1", "", "D017", "attempts"),
+    ("", "", "resources.cpus=0", "", "D017", "cpus"),
+    ("", "", 'schedule.cron="bad"', "", "D017", "timezone"),
+    ("", "", "settings.concurrency=0", "", "D017", "concurrency"),
+    ("", "", "", 'dependencies.wait_for="bad"', "D017", "wait_for"),
+    ("pools.api=1", 'target="dev"', "pools.api=1\nsettings.no_cache=true\nsettings.fail_fast=true", "pin_version=true", "", ""),
+]
+
+if __name__ == "__main__":
+    for host in sys.argv[1:] or ("dgn", "sqb"):
+        check(host)

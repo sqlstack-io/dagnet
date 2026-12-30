@@ -21,6 +21,7 @@ reqwest.workspace = true
 uuid.workspace = true
 dagnet-core.workspace = true
 dagnet-process.workspace = true
+dagnet-project.workspace = true
 dagnet-cli.workspace = true
 serde.workspace = true
 serde_json.workspace = true

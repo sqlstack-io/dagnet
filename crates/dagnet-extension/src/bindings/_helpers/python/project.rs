@@ -116,6 +116,33 @@ fn project_report(
         "providers":lines(debug_provider_lines(&providers,verbose,"dgn")),"missing_secrets":missing}).to_string()
 }
 
+fn validate_run(
+    cron: Option<(&str, &str)>,
+    starts_at: Option<&str>,
+    resources: Option<toml::Value>,
+) -> Result<(), dagnet_project::rules::models::Problem> {
+    use dagnet_project::rules::models::Problem;
+    if let Some((expr, zone)) = cron {
+        dagnet_control::scheduler::main::parse_cron::parse_cron(expr, zone)
+            .map_err(|e| Problem::plain(format!("schedule: {e}")).at("schedule.cron"))?;
+    }
+    if let Some(start) = starts_at {
+        chrono::DateTime::parse_from_rfc3339(start).map_err(|_| {
+            Problem::plain("schedule.starts_at must be an RFC 3339 timestamp")
+                .at("schedule.starts_at")
+        })?;
+    }
+    if let Some(written) = resources {
+        let limits: dagnet_server::sandbox_workers::models::RunResources = written
+            .try_into()
+            .map_err(|e| Problem::plain(format!("resources: {e}")).at("resources"))?;
+        limits
+            .validate()
+            .map_err(|e| Problem::plain(format!("resources: {e}")).at("resources"))?;
+    }
+    Ok(())
+}
+
 #[pyfunction]
 fn project_limits(
     project: &str,
@@ -127,7 +154,8 @@ fn project_limits(
     files
         .iter()
         .map(|(path, text, group)| {
-            check_run((path, text), *group, &limits, target).map_err(PyValueError::new_err)
+            check_run((path, text), *group, (&limits, target), validate_run)
+                .map_err(PyValueError::new_err)
         })
         .collect()
 }
