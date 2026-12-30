@@ -523,7 +523,7 @@ def delayed(ctx):
                 remote = str(uuid4())
                 for site, target, host in [(location, "local", remote), (elsewhere, "local", str(uuid4())), (location, "other", str(uuid4()))]:
                     session = str(uuid4())
-                    sql = "INSERT INTO dgn_sandbox_worker_sessions SELECT ?,?,?,?,?,'admission',last_seen_at,expires_at FROM dgn_sandbox_worker_sessions WHERE location_id IS NULL"
+                    sql = "INSERT INTO dgn_sandbox_worker_sessions (session_id,principal_id,location_id,target,host_id,enforcement,last_seen_at,expires_at) SELECT ?,?,?,?,?,'admission',last_seen_at,expires_at FROM dgn_sandbox_worker_sessions WHERE location_id IS NULL"
                     writer.execute(sql.replace("?", "%s") if postgres else sql, (session, person, site, target, host))
                     for card in ("first", "second"):
                         sql = "INSERT INTO dgn_sandbox_worker_units VALUES(?,?,'gpu',1000000,FALSE,8589934592,0,?)"

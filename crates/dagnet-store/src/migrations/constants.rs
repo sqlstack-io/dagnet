@@ -16,7 +16,8 @@ pub const CORE: Component<'static> = Component {
         "\n",
         include_str!("sql/0040_calendar_renewals.sqlite.sql"),
         include_str!("sql/0041_worker_inventory.sqlite.sql"),
-        include_str!("sql/0042_node_resources.sqlite.sql")
+        include_str!("sql/0042_node_resources.sqlite.sql"),
+        include_str!("sql/0043_remote_workers.sqlite.sql")
     ),
     indexes: include_str!("core_indexes.sql"),
     concurrent_indexes: include_str!("core_concurrent_indexes.sql"),
@@ -74,6 +75,13 @@ pub const CORE: Component<'static> = Component {
             name: "node_resources",
             sqlite: include_str!("sql/0042_node_resources.sqlite.sql"),
             postgres: include_str!("sql/0042_node_resources.postgres.sql"),
+            step: None,
+            rebuilds_views: false,
+        },
+        Migration {
+            name: "remote_workers",
+            sqlite: include_str!("sql/0043_remote_workers.sqlite.sql"),
+            postgres: include_str!("sql/0043_remote_workers.postgres.sql"),
             step: None,
             rebuilds_views: false,
         },
