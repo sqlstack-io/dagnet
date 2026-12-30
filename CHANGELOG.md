@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.4](https://github.com/sqlstack-io/dagnet/compare/v0.40.3...v0.40.4) (2026-12-30)
+
+
+### Bug Fixes
+
+* keep older publication rows open across unchanged refreshes ([#185](https://github.com/sqlstack-io/dagnet/issues/185)) ([0d15a42](https://github.com/sqlstack-io/dagnet/commit/0d15a424379bdf783206dfce773f86ce41f4e8fc))
+
 ## [0.40.3](https://github.com/sqlstack-io/dagnet/compare/v0.40.2...v0.40.3) (2026-12-30)
 
 
