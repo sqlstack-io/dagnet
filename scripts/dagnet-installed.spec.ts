@@ -12,6 +12,11 @@ test('the installed server remembers folders and fits the nested jobs', async ({
 	await page.reload();
 	await expect(folders).toHaveAttribute('aria-pressed', 'true');
 	await page.getByTitle('Close every job').click();
+	// Fit the collapsed graph explicitly, just as when the first fit lands after collapse.
+	// Otherwise the initial expanded layout can leave enough zoomed-out space to hide clipping.
+	await expect(page.locator('.svelte-flow__node-jobFolder[data-id$="/billing"]')).toBeInViewport();
+	await page.getByRole('button', { name: 'Fit view' }).click();
+	await expect(page.locator('.svelte-flow__viewport')).toHaveCSS('transform', /^matrix\(1, 0, 0, 1, /);
 	for (const name of ['billing', 'close']) {
 		const card = page.locator(`.svelte-flow__node-jobFolder[data-id$="/${name}"]`);
 		await card.click();

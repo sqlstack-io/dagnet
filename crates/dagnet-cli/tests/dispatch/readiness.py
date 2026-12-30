@@ -1,5 +1,6 @@
 """Check the installed product, outside the repository and without the fixture host."""
 
+import argparse
 import hashlib
 import json
 import os
@@ -2214,11 +2215,17 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
 
 
 if __name__ == "__main__":
-    main()
-    main("sweep")
-    main("pools")
-    main("inventory")
-    main("remote")
-    main("placement")
-    for case in ("cold", "warm", "asset", "intact", "between", "selection", "retry", "rebuild", "failed_rebuild", "changed_plan", "concurrent_writer", "missing_rebuild", "resources", "retry_resources"):
-        main(case)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("suite", nargs="?", choices=("install", "remote"))
+    suite = parser.parse_args().suite
+    if suite != "remote":
+        main()
+        main("sweep")
+        main("pools")
+        main("inventory")
+    if suite != "install":
+        main("remote")
+        main("placement")
+    if suite != "remote":
+        for case in ("cold", "warm", "asset", "intact", "between", "selection", "retry", "rebuild", "failed_rebuild", "changed_plan", "concurrent_writer", "missing_rebuild", "resources", "retry_resources"):
+            main(case)
