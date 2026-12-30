@@ -9,6 +9,14 @@ use dagnet_discovery::models::ConfigValue;
 use dagnet_discovery::toml::main::load_toml::load_toml;
 
 fn settings(value: &ConfigValue, label: &str) -> Result<(), Problem> {
+    for field in ["name", "target", "default_target", "env_file"] {
+        if let Some(item) = value.get(field)
+            && !matches!(item, ConfigValue::String(_))
+        {
+            return Err(Problem::plain(format!("{label}.{field} must be a string"))
+                .at(format!("{label}.{field}")));
+        }
+    }
     for (key, item) in table(value.get("vars"), &format!("{label}.vars"))? {
         if let ConfigValue::String(name) = key {
             crate::rules::main::undated::undated(name, item)

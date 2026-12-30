@@ -41,10 +41,6 @@ def target_groups(
         members: list = group.get("jobs", [])
         if name in authored:
             raise SnapshotError(f"Job group {name}: a job has the same name")
-        if not members or len(set(members)) != len(members):
-            raise SnapshotError(f"Job group {name}: list each member job once")
-        if unknown := sorted(set(members) - authored):
-            raise SnapshotError(f"Job group {name}: no job declares {unknown}")
         label: str = f"Job group {name}"
         running: list = [member for member in members if member in jobs]
         if not _declared_for(label=label, declaration=group, target=target, targets=targets) or not running:

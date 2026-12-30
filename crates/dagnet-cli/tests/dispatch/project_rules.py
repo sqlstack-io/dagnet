@@ -27,10 +27,11 @@ def check(program):
         node.write_text(asset)
         for project, local, extra, members, code, key in CASES:
             prefix, _, target = project.partition("targets.dev.")
-            (directory / f"{product}_project.toml").write_text(prefix + "\n" + root + target)
+            base = root.replace('default_target = "dev"', '') if project.startswith('default_target') else root
+            (directory / f"{product}_project.toml").write_text(prefix + "\n" + base + target)
             (directory / f"{product}_local.toml").write_text(local)
             jobs.write_text(job + extra)
-            groups.write_text(group + members)
+            groups.write_text(group.replace('"orders_job"', '"absent"') if members == 'absent' else group + members)
             for command in ("plan", "build"):
                 result = subprocess.run([program, command, "job:orders_job"], cwd=directory,
                                         env={**os.environ, "NO_COLOR": "1"}, capture_output=True, text=True, timeout=30)
@@ -38,6 +39,8 @@ def check(program):
                 valid = result.returncode == 0 if not code else (
                     result.returncode != 0 and f"[{code}]" in output and key in output
                 )
+                if members == 'absent':
+                    assert 'orders_job_group.toml:3:9:' in output, output
                 assert valid, (program, command, project, local, extra, members, code, key, output)
         (directory / f"{product}_project.toml").write_text(root)
         (directory / f"{product}_local.toml").write_text("")
@@ -121,12 +124,25 @@ def valid_orders(ctx):
     return ctx.pass_()
 ''')
             verify_attempts(enabled, "x")
+        if standalone:
+            jobs.write_text(job + 'exclude="check:valid_orders"\n')
+            for selector in ("job:orders_job", "orders_job", "orders_job_group"):
+                attempts.unlink(missing_ok=True)
+                result = subprocess.run([program, "build", selector], cwd=directory, capture_output=True, text=True, timeout=30)
+                assert result.returncode == 0 and not attempts.exists(), result
+            result = subprocess.run([program, "build", "orders_job", "check:valid_orders"], cwd=directory, capture_output=True, text=True, timeout=30)
+            assert result.returncode != 0 and attempts.read_text() == "x", result
     print(f"{program}: {len(CASES)} project cases passed for plan and build", flush=True)
 
 
 # Project prefix, local file, job suffix, group suffix, expected diagnostic and field.
 CASES = [
     ("", "", "", "", "", ""),
+    ("default_target=7", "", "", "", "D001", "default_target"),
+    ("", "target=false", "", "", "D001", "target"),
+    ("", "target=7", "", "", "D001", "target"),
+    ("targets.dev.env_file=7", "", "", "", "D001", "env_file"),
+    ("", "", "", "absent", "D017", "absent"),
     ("nope.x=1", "", "", "", "D001", "nope"),
     ("", "nope.x=1", "", "", "D001", "nope"),
     ("settings.not_a_setting=1", "", "", "", "D001", "not_a_setting"),

@@ -29,7 +29,7 @@ fn given_target_overrides_when_checking_job_then_every_declared_target_must_fit(
         );
         let pair = check_run(
             ("orders.toml", &job),
-            false,
+            (false, &mut std::collections::BTreeSet::new()),
             (&limits, "prod"),
             |_, _, _| Ok(()),
         )

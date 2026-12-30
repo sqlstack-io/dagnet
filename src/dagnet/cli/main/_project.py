@@ -71,7 +71,7 @@ def _select_jobs(args: SimpleNamespace) -> SimpleNamespace:
     }
     args.job_nodes = (
         {
-            name: (job["select"], job.get("exclude", ""))
+            name: (job["select"], job.get("exclude", ""), name in selected)
             for name, job in requested.items()
         },
         members,

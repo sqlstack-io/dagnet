@@ -1,7 +1,7 @@
 //! Resolve parsed selector parts against a discovered asset graph.
 
 use dagnet_core::text::main::glob_match::glob_match;
-use dagnet_planner::plan::main::asset_order::asset_order as order;
+use dagnet_planner::plan::main::asset_selection::asset_selection;
 use dagnet_planner::plan::models::JobNodes;
 use dagnet_project::orchestration_files::main::resolve_retry::resolve_retry;
 use dagnet_selector_syntax::selector::constants::{JOB_GROUP_KIND, JOB_KIND, NAME_KIND};
@@ -12,7 +12,7 @@ use pyo3::prelude::{PyResult, pyfunction};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 type Groups = HashMap<String, Vec<String>>;
-type Jobs = HashMap<String, (String, String)>;
+type Jobs = HashMap<String, (String, String, bool)>;
 type Retries = BTreeMap<String, (u8, u32)>;
 type SelectionInputs = (HashSet<String>, (Jobs, Groups, Retries), HashSet<String>);
 
@@ -80,14 +80,18 @@ pub(crate) fn asset_order(
 ) -> PyResult<(Vec<String>, Retries)> {
     let (checks, (jobs, groups, defaults), explicit) = inputs;
     let mut nodes = JobNodes::default();
-    for (name, (select, exclude)) in jobs {
-        let selected = order(
+    let mut suppressed: HashSet<String> = HashSet::new();
+    for (name, (select, exclude, included)) in jobs {
+        let (selected, excluded) = asset_selection(
             parents.clone(),
             tags.clone(),
-            (checks.clone(), &JobNodes::default()),
+            (checks.clone(), &JobNodes::default(), &HashSet::new()),
             (&select, &exclude, false),
         )
         .map_err(PyValueError::new_err)?;
+        if included {
+            suppressed.extend(excluded);
+        }
         nodes.jobs.insert(name, selected.into_iter().collect());
     }
     for (group, members) in groups {
@@ -99,8 +103,8 @@ pub(crate) fn asset_order(
             .collect();
         nodes.job_groups.insert(group, selected);
     }
-    let selected =
-        order(parents, tags, (checks, &nodes), selectors).map_err(PyValueError::new_err)?;
+    let (selected, _) = asset_selection(parents, tags, (checks, &nodes, &suppressed), selectors)
+        .map_err(PyValueError::new_err)?;
     let mut retries = Retries::new();
     for key in &selected {
         let jobs = defaults

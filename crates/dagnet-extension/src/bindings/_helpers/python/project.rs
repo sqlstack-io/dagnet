@@ -148,14 +148,22 @@ fn project_limits(
     project: &str,
     local: Option<&str>,
     files: Vec<(String, String, bool)>,
-    target: &str,
+    target: &Bound<'_, pyo3::PyAny>,
 ) -> PyResult<Vec<std::collections::BTreeMap<String, std::collections::BTreeMap<String, u32>>>> {
+    use pyo3::prelude::PyAnyMethods;
     let limits = check_project(project, local).map_err(PyValueError::new_err)?;
+    let target = target.extract::<String>()?;
+    let mut jobs: std::collections::BTreeSet<String> = Default::default();
     files
         .iter()
         .map(|(path, text, group)| {
-            check_run((path, text), *group, (&limits, target), validate_run)
-                .map_err(PyValueError::new_err)
+            check_run(
+                (path, text),
+                (*group, &mut jobs),
+                (&limits, &target),
+                validate_run,
+            )
+            .map_err(PyValueError::new_err)
         })
         .collect()
 }

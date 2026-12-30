@@ -1,7 +1,4 @@
 //! Check all declarations, including those not selected for this invocation.
-use crate::orchestration_files::main::{
-    read_group_file::read_group_file, read_run_file::read_run_file,
-};
 use crate::orchestration_files::models::{FilePosition, ScheduleSource};
 use crate::rules::constants::JOB_SETTINGS_KEYS;
 use crate::rules::main::{
@@ -9,10 +6,11 @@ use crate::rules::main::{
     mapping::mapping, resolve_pools::resolve_pools, undated::undated,
 };
 use crate::rules::models::{PoolLimits, Problem};
+use crate::standalone::_helpers::declaration::read_declaration;
 use crate::standalone::constants::DECLARATION_CODE;
 use dagnet_discovery::models::ConfigValue;
 use dagnet_discovery::toml::main::load_toml::load_toml;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn job(value: &ConfigValue) -> Result<(), Problem> {
     if let Some(cleanup) = value.get("janitor") {
@@ -84,7 +82,7 @@ fn read_job(text: &str) -> Result<Option<toml::Value>, Problem> {
 
 pub fn check_run(
     (file, text): (&str, &str),
-    group: bool,
+    (group, jobs): (bool, &mut BTreeSet<String>),
     (limits, target): (&PoolLimits, &str),
     validate: impl FnOnce(
         Option<(&str, &str)>,
@@ -100,12 +98,8 @@ pub fn check_run(
             help.unwrap_or_default()
         )
     };
-    let run = if group {
-        read_group_file(text).map(|g| g.run)
-    } else {
-        read_run_file(text)
-    }
-    .map_err(|e| error(e.position, e.message, e.help))?;
+    let run =
+        read_declaration(text, group, jobs).map_err(|e| error(e.position, e.message, e.help))?;
     let invalid = |e: Problem| {
         error(
             crate::rules::main::source_position::source_position(text, &e.path)
@@ -117,6 +111,7 @@ pub fn check_run(
     let resources = if group {
         None
     } else {
+        jobs.insert(run.name.value.clone());
         read_job(text).map_err(invalid)?
     };
     let mut cron = None;
