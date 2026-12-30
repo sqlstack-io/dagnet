@@ -11,6 +11,11 @@
 
 	const scope = $derived({ locationId: location.location_id, target: location.target });
 	const history = createResource(publicationGroups, ['snapshot'], { scope: () => scope });
+
+	// Set the initial disclosure once. Live refreshes must leave the user's choice alone.
+	function openDefault(element: HTMLDetailsElement, name: string) {
+		element.open = name === 'default';
+	}
 </script>
 
 <section>
@@ -24,7 +29,7 @@
 	{:else}
 		{#each history.data as group (group.name)}
 			{@const newest = group.recent[0]}
-			<details open={group.name === 'default'}>
+			<details use:openDefault={group.name}>
 				<summary>
 					<div>
 						<strong>{group.name}</strong>
@@ -35,7 +40,7 @@
 						<span>Last published <time datetime={newest.published_at}>{formatStamp(newest.published_at)}</time></span>
 					</div>
 				</summary>
-				{#key group}<Versions {group} {scope} />{/key}
+				{#key JSON.stringify(group)}<Versions {group} {scope} />{/key}
 			</details>
 		{/each}
 	{/if}
