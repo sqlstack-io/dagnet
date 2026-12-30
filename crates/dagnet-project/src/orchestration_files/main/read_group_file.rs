@@ -4,10 +4,11 @@ use std::collections::BTreeSet;
 
 use crate::orchestration_files::_helpers::dependencies::group_dependencies;
 use crate::orchestration_files::_helpers::raw::{RawJobGroup, RawRun};
-use crate::orchestration_files::_helpers::reading::{
-    check_keys, error_at, nonblank, run_file, toml_error,
-};
+use crate::orchestration_files::_helpers::reading::{check_keys, run_file};
 use crate::orchestration_files::errors::FileError;
+use crate::orchestration_files::main::error_at::error_at;
+use crate::orchestration_files::main::nonblank::nonblank;
+use crate::orchestration_files::main::toml_error::toml_error;
 use crate::orchestration_files::models::{JobGroupFile, Positioned};
 use crate::rules::constants::GROUP_KEYS;
 

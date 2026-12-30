@@ -5,7 +5,9 @@ use std::collections::BTreeSet;
 use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
-use crate::orchestration_files::_helpers::reading::{error_at, position, toml_error};
+use crate::orchestration_files::main::error_at::error_at;
+use crate::orchestration_files::main::position::position;
+use crate::orchestration_files::main::toml_error::toml_error;
 
 use crate::orchestration_files::constants::{
     DEPENDENCIES_KEY, DEPENDENCY_FAILURE_KEY, DEPENDENCY_FAILURE_VALUES, EXCLUDE_KEY,

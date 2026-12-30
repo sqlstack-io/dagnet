@@ -1,5 +1,10 @@
 //! Positions, unknown keys and value checks shared by job and group files.
 
+use crate::orchestration_files::main::error_at::error_at;
+use crate::orchestration_files::main::nonblank::nonblank;
+use crate::orchestration_files::main::position::position;
+use crate::orchestration_files::main::positioned::positioned;
+use crate::orchestration_files::main::toml_error::toml_error;
 use std::collections::BTreeMap;
 use std::ops::Range;
 
@@ -12,35 +17,8 @@ use crate::orchestration_files::constants::{
 };
 use crate::orchestration_files::errors::FileError;
 use crate::orchestration_files::models::{
-    FilePosition, Positioned, RetryPolicy, RunFile, ScheduleFile, ScheduleSource,
+    Positioned, RetryPolicy, RunFile, ScheduleFile, ScheduleSource,
 };
-
-/// An error at byte `offset`.
-pub(crate) fn error_at(text: &str, offset: usize, message: String) -> FileError {
-    FileError {
-        message,
-        position: position(text, offset),
-        help: None,
-    }
-}
-
-/// A TOML syntax or type error, at the span the parser reports.
-pub(crate) fn toml_error(text: &str, error: &toml::de::Error) -> FileError {
-    error_at(
-        text,
-        error.span().map_or(0, |span| span.start),
-        error.message().trim_end().to_owned(),
-    )
-}
-
-/// The value with the position its span starts at.
-pub(crate) fn positioned<T>(text: &str, spanned: Spanned<T>) -> Positioned<T> {
-    let start: usize = spanned.span().start;
-    Positioned {
-        value: spanned.into_inner(),
-        position: position(text, start),
-    }
-}
 
 /// Refuse a top-level key outside `allowed`, at the key, with the nearest known key as help.
 pub(crate) fn check_keys(text: &str, allowed: &[&str], kind: &str) -> Result<(), FileError> {
@@ -54,22 +32,6 @@ pub(crate) fn check_keys(text: &str, allowed: &[&str], kind: &str) -> Result<(),
         )?;
     }
     Ok(())
-}
-
-/// A string that must hold more than whitespace.
-pub(crate) fn nonblank(
-    text: &str,
-    value: Spanned<String>,
-    what: &str,
-) -> Result<Positioned<String>, FileError> {
-    if value.get_ref().trim().is_empty() {
-        return Err(error_at(
-            text,
-            value.span().start,
-            format!("{what} must not be blank"),
-        ));
-    }
-    Ok(positioned(text, value))
 }
 
 /// A schedule's lines: its inline table's entry, or its `[schedule]` header (its whole span) through its last line before the next table.
@@ -204,13 +166,4 @@ pub(crate) fn run_file(text: &str, raw: RawRun) -> Result<RunFile, FileError> {
         schedule: scheduled,
         retry,
     })
-}
-/// The 1-based line and character column of byte `offset` in `text`.
-pub(crate) fn position(text: &str, offset: usize) -> FilePosition {
-    let before: &str = &text[..offset.min(text.len())];
-    let line_start: usize = before.rfind('\n').map_or(0, |index| index + 1);
-    FilePosition {
-        line: before.matches('\n').count() + 1,
-        column: before[line_start..].chars().count() + 1,
-    }
 }

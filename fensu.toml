@@ -1022,6 +1022,17 @@ paths = [
     "crates/dagnet-server/src/snapshots/main/current_snapshot_record.rs",
 ]
 
+[[targets.rust.rule_ignores]]
+rules = ["FPRSL105"]
+reason = "SQLBuild imports these diagnostics for host-specific project keys and job fields outside this workspace."
+paths = [
+    "crates/dagnet-project/src/orchestration_files/main/error_at.rs",
+    "crates/dagnet-project/src/orchestration_files/main/nonblank.rs",
+    "crates/dagnet-project/src/orchestration_files/main/positioned.rs",
+    "crates/dagnet-project/src/orchestration_files/main/toml_error.rs",
+    "crates/dagnet-project/src/rules/main/unsupported_keys_help.rs",
+]
+
 # The generic run core's entry points; SQLBuild's run host calls them, outside this workspace.
 [[targets.rust.rule_ignores]]
 rules = ["FPRSL105"]
