@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.41.1](https://github.com/sqlstack-io/dagnet/compare/v0.41.0...v0.41.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* keep nested folders clear of parent headers and check installed hosts ([#191](https://github.com/sqlstack-io/dagnet/issues/191)) ([62d0ec6](https://github.com/sqlstack-io/dagnet/commit/62d0ec633b8184c2574b9f1ff0abb00666733d0b))
+
 ## [0.41.0](https://github.com/sqlstack-io/dagnet/compare/v0.40.5...v0.41.0) (2026-12-30)
 
 
