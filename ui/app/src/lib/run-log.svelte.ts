@@ -23,6 +23,8 @@ export function failureOutput(nodes: readonly Pick<RunNode, 'runId' | 'nodeKey' 
 	if (!failed.size) return excerpts;
 	for (const { id, output } of logs) {
 		for (const { text, stream } of output) {
+			// The CLI ends its report with a command summary, even for an asset named Build.
+			if (text === 'Build failed: Python assets failed.' || text === 'Build failed: Python checks failed.') continue;
 			const match = /^(\S+) (fail|failed:) (.+)$/.exec(text);
 			if (!match) continue;
 			const check = match[2] === 'fail';
