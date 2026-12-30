@@ -1,6 +1,5 @@
 //! A person, or the control-store owner, confirms a lost run's warehouse statements stopped, which clears every node it still blocks, recorded on the run and in the audit log.
 
-use crate::launchers::constants::UNREPORTED_END_KEYS;
 use crate::lost_runs::models::{ConfirmStoppedRequest, ConfirmedStopped};
 use crate::runs::_helpers::lifecycle::events::append_run_event;
 use crate::runs::_helpers::lifecycle::takeovers::{blocked_nodes, recorded};
@@ -9,6 +8,7 @@ use crate::runs::main::claims::claim_id::claim_id;
 use crate::runs::models::ChangeView;
 use crate::runs::types::RunChangeKind;
 use crate::runs::types::{ChangeRequestFields, RunHost};
+use crate::sandbox_workers::constants::UNREPORTED_END_KEYS;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
@@ -73,7 +73,7 @@ pub(crate) async fn confirm_stopped<H: RunHost>(
         recorded(transaction, std::iter::once(run_id), &UNREPORTED_END_KEYS).await?;
     if ended.is_empty() {
         return Err(ControlError::Invalid(format!(
-            "run {run_id} wasn't lost: only a run the server ended after losing its worker blocks nodes"
+            "run {run_id} wasn't lost: only a run the server ended after losing its run process blocks nodes"
         )));
     }
     let (transaction, node_keys) = blocked_nodes(transaction, (run_id, &target)).await?;

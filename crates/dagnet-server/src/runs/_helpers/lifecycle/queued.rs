@@ -43,7 +43,7 @@ pub(crate) async fn reproject_queued_run<H: RunHost>(
     ))
 }
 
-/// A queued run no worker has claimed no longer selects `removed`: its row takes the new request and their pending nodes go. Whether it was still unclaimed.
+/// A queued run no run process has claimed no longer selects `removed`: its row takes the new request and their pending nodes go. Whether it was still unclaimed.
 pub(crate) async fn narrow_queued_run<H: RunHost>(
     transaction: ControlTransaction,
     request: &H::Request,

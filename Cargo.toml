@@ -69,7 +69,7 @@ dagnet-store = { path = "crates/dagnet-store" }
 dagnet-auth = { path = "crates/dagnet-auth" }
 dagnet-control = { path = "crates/dagnet-control" }
 dagnet-api = { path = "crates/dagnet-api" }
-dagnet-worker = { path = "crates/dagnet-worker" }
+dagnet-run-process = { path = "crates/dagnet-run-process" }
 dagnet-server = { path = "crates/dagnet-server" }
 dagnet-selector-syntax = { path = "crates/dagnet-selector-syntax" }
 dagnet-cursor = { path = "crates/dagnet-cursor" }

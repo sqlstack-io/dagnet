@@ -20,7 +20,7 @@ export type NodeMenuHost<R extends Run = Run> = {
 		restart?: string;
 		/** What a cancel does to a job, as a sentence. */
 		cancels: string;
-		/** What a forced cancel doesn't wait for, ending "Stops its worker now, …". */
+		/** What a forced cancel doesn't wait for, ending "Stops its run process now, …". */
 		unwaited: string;
 	};
 };

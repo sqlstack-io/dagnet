@@ -22,7 +22,7 @@ from dagnet.cli._helpers.run_outcomes import (
     reported_plan,
 )
 from dagnet.cli.classes.node_reporter import NodeReporter
-from dagnet.cli.classes.worker_output import WorkerOutput
+from dagnet.cli.classes.run_process_output import RunProcessOutput
 from dagnet.cli.constants import CHECK, DAG, PLACEMENT, PLAN
 from dagnet.cli.main._dag import render_dag
 from dagnet.engine.classes.asset_build import AssetBuild
@@ -72,7 +72,7 @@ def build_assets(args: SimpleNamespace) -> int:
                 or args.target != claim["target"]
                 or args.job != claim["job_key"]
             ):
-                raise SnapshotError("Worker selection does not match the pinned run")
+                raise SnapshotError("Run process selection does not match the pinned run")
         args.artifact_run_id = uuid7()
         args.artifact_snapshot = (
             DEFAULT_SNAPSHOT
@@ -83,7 +83,7 @@ def build_assets(args: SimpleNamespace) -> int:
             str(args.artifact_run_id) if claim is None else claim["run_id"]
         )
         with (
-            WorkerOutput.scope(claim is not None),
+            RunProcessOutput.scope(claim is not None),
             invocation_scope(),
             run_scope(identity_id) as identity,
             dispatcher_scope(current_event_dispatcher() or EventDispatcher()),

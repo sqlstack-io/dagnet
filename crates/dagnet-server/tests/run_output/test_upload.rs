@@ -1,4 +1,4 @@
-//! A worker's output fits the server's batches, long lines are cut between characters, and a refusal never stops later output.
+//! A run process's output fits the server's batches, long lines are cut between characters, and a refusal never stops later output.
 
 use crate::run_output::constants::{MAX_BATCH_SEGMENTS, MAX_BATCH_TEXT_BYTES};
 use crate::run_output::models::OutputStream;

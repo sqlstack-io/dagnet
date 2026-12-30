@@ -60,6 +60,8 @@ mod test_retries;
 mod test_run_core;
 #[path = "test_run_family.rs"]
 mod test_run_family;
+#[path = "test_run_process_stops.rs"]
+mod test_run_process_stops;
 #[path = "test_shown_generations.rs"]
 mod test_shown_generations;
 #[path = "test_takeovers.rs"]
@@ -68,5 +70,3 @@ mod test_takeovers;
 pub(crate) mod test_types;
 #[path = "test_unreadable_runs.rs"]
 mod test_unreadable_runs;
-#[path = "test_worker_stops.rs"]
-mod test_worker_stops;

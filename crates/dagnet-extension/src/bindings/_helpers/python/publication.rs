@@ -1,4 +1,4 @@
-//! The CLI and location use the same authenticated origin and refusal handling as a worker.
+//! The CLI and location use the same authenticated origin and refusal handling as a run process.
 
 use crate::bindings::_helpers::python::commands::LOGIN_HOST;
 use dagnet_api::api::main::{client_response::client_response, connect_client::connect_client};

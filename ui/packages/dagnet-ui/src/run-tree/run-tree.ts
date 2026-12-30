@@ -87,7 +87,7 @@ export type TreeRow<R extends Run = Run, N extends RunNode = RunNode> = {
 	/** The last finish inside; null while a node inside runs or waits. */
 	end: number | null;
 	worst: RowState;
-	/** A job whose nodes have all ended while its run goes on, its worker finishing the run: when the last one did. */
+	/** A job whose nodes have all ended while its run goes on, its run process finishing the run: when the last one did. */
 	finishing?: number;
 };
 
@@ -354,16 +354,16 @@ function rowsOfRoot<C extends CatalogFile>(runId: string, root: Folder, catalog:
  * A job's row. Its folders and node rows are built when first read, by `rowsOf`: a group run opens with every job
  * closed, and a closed job draws none of them.
  *
- * A job still under way is running from its worker's start, though no node of it runs yet while the worker
+ * A job still under way is running from its run process's start, though no node of it runs yet while the run process
  * prepares, so it reads as running, not as its waiting nodes or a failure it goes on past. Once its nodes have all
- * ended it is finishing: its worker writes the run's history and output before the run ends.
+ * ended it is finishing: its run process writes the run's history and output before the run ends.
  */
 function jobRow(run: Run, roll: Rollup, rowsOf: () => TreeRow[]): TreeRow {
 	let { start, end, worst } = roll;
 	// A rolled-up end means nothing inside runs or waits any more.
 	const finishing = run.status === 'running' && end !== null ? end : undefined;
 	if (runRank(run.status) === 0) {
-		// A worker launched but not yet started has no start: its row reads as running, with no bar yet.
+		// A run process launched but not yet started has no start: its row reads as running, with no bar yet.
 		const started = run.startedAt ? Date.parse(run.startedAt) : null;
 		start = started === null ? start : start === null ? started : Math.min(start, started);
 		end = null;
@@ -544,7 +544,7 @@ export function queueNote(q: QueuedJob, run: Run, now: number): string {
 /** One drawn line of the tree: a row at its depth, and whether it is open. */
 /**
  * A line to draw: a row; a line queued jobs fold into, opened or closed like a job's; or in a group run, a job's
- * Preparing line, first under the job and opening to a line per step its worker reported.
+ * Preparing line, first under the job and opening to a line per step its run process reported.
  */
 export type VisibleRow<R extends Run = Run, N extends RunNode = RunNode> =
 	| { kind: 'row'; row: TreeRow<R, N>; depth: number; open: boolean }

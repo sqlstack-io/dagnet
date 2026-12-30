@@ -10,7 +10,7 @@ use crate::lost_runs::main::block_clears_at::block_clears_at;
 use crate::lost_runs::models::{LostRunBlock, StaleClaimTimeout};
 use crate::runs::constants::NODE_WAITS_EVENT;
 use crate::runs::constants::NODES_PER_STATEMENT;
-use crate::runs::constants::{EXTERNAL_WORK_ERROR_CODE, WORKER_LOST_ERROR_CODE};
+use crate::runs::constants::{EXTERNAL_WORK_ERROR_CODE, RUN_PROCESS_LOST_ERROR_CODE};
 use crate::runs::constants::{
     STATEMENTS_CONFIRMED_STOPPED_KEY, UNTAGGED_STATEMENTS_EVENT, WAREHOUSE_DEADLINE_KEY,
     WAREHOUSE_USER_KEY,
@@ -54,7 +54,7 @@ pub(crate) async fn granted_takeovers<C: RunChangeKind>(
     takeovers::<C>(transaction, (run_id, &target, limit), &granted).await
 }
 
-/// The ended runs whose statements may still write those of `nodes` the run holds but hasn't started: for each node, the latest other run on `target` to start it, when the scheduler ended that run rather than its worker and the worker never finished the node, or only reported it cancelled, as it does for a node it gave up waiting on; never one a person confirmed stopped.
+/// The ended runs whose statements may still write those of `nodes` the run holds but hasn't started: for each node, the latest other run on `target` to start it, when the scheduler ended that run rather than its run process and the run process never finished the node, or only reported it cancelled, as it does for a node it gave up waiting on; never one a person confirmed stopped.
 pub(crate) async fn takeovers<C: RunChangeKind>(
     transaction: ControlTransaction,
     (run_id, target, limit): (Uuid, &str, StaleClaimTimeout),
@@ -69,7 +69,7 @@ pub(crate) async fn takeovers<C: RunChangeKind>(
     ))
 }
 
-/// The ended runs whose statements may still write `nodes`: for each node, the latest run on `target` other than `run_id` to start it, when the scheduler ended that run rather than its worker and the worker never finished the node; never one a person confirmed stopped.
+/// The ended runs whose statements may still write `nodes`: for each node, the latest run on `target` other than `run_id` to start it, when the scheduler ended that run rather than its run process and the run process never finished the node; never one a person confirmed stopped.
 pub(crate) async fn lost_writers<C: RunChangeKind>(
     transaction: ControlTransaction,
     (run_id, target, limit): (Uuid, &str, StaleClaimTimeout),
@@ -183,7 +183,7 @@ async fn left_running(
         let mut parameters = vec![
             Parameter::Text(target.to_owned()),
             Parameter::Id(run_id),
-            Parameter::Text(WORKER_LOST_ERROR_CODE.into()),
+            Parameter::Text(RUN_PROCESS_LOST_ERROR_CODE.into()),
             Parameter::Text(EXTERNAL_WORK_ERROR_CODE.into()),
         ];
         parameters.extend(chunk.iter().map(|node| Parameter::Text((*node).clone())));
@@ -233,7 +233,7 @@ pub(crate) async fn blocked_nodes(
         vec![
             Parameter::Id(run),
             Parameter::Text(target.to_owned()),
-            Parameter::Text(WORKER_LOST_ERROR_CODE.into()),
+            Parameter::Text(RUN_PROCESS_LOST_ERROR_CODE.into()),
             Parameter::Text(EXTERNAL_WORK_ERROR_CODE.into()),
         ],
     )
@@ -285,7 +285,7 @@ pub(crate) async fn recorded(
     Ok((transaction, found))
 }
 
-/// What a lost run's worker reported about its statements, and when the scheduler ended it.
+/// What a lost run process reported about its statements, and when the scheduler ended it.
 #[derive(Default)]
 struct StatementOwner {
     user: Option<String>,
@@ -310,7 +310,7 @@ impl StatementOwner {
     }
 }
 
-/// The warehouse user and deadline `run`'s worker reported, the most statements it reported sending without its tag, and when it ended.
+/// The warehouse user and deadline `run`'s run process reported, the most statements it reported sending without its tag, and when it ended.
 async fn statement_owner<C: RunChangeKind>(
     transaction: ControlTransaction,
     run: Uuid,
@@ -359,4 +359,4 @@ async fn statement_owner<C: RunChangeKind>(
     Ok((transaction, owner))
 }
 
-use crate::launchers::constants::UNREPORTED_END_KEYS;
+use crate::sandbox_workers::constants::UNREPORTED_END_KEYS;

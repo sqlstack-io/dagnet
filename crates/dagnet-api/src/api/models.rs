@@ -88,7 +88,7 @@ pub enum ApiErrorCode {
     /// A pinned snapshot the request reads no longer decodes.
     UnreadableSnapshot,
     RateLimited,
-    /// The location or worker runs a different release than the server.
+    /// The location or run process runs a different release than the server.
     ReleaseMismatch,
     /// A code from a newer server than this client.
     #[serde(other)]

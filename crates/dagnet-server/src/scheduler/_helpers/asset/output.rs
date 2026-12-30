@@ -106,7 +106,7 @@ pub(super) async fn capture(
         if end {
             let total = state.summary.dropped_bytes;
             return if read_failed {
-                Some("Run output incomplete: worker pipe read failed".into())
+                Some("Run output incomplete: run process pipe read failed".into())
             } else if total > 0 {
                 Some(format!(
                     "Run output incomplete: {total} bytes could not be stored"

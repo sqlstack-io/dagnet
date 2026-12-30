@@ -1,6 +1,6 @@
 //! Control-store limits and schema.
 
-/// The PostgreSQL pool's connection limit outside a server, and a server's before it adds its workers'.
+/// The PostgreSQL pool's connection limit outside a server, and a server's before it adds its run processes'.
 pub const POOL_CONNECTIONS: u32 = 10;
 /// The database's `max_connections`, and how many it leaves to clients that aren't superusers.
 pub const AVAILABLE_CONNECTIONS_SQL: &str = "SELECT current_setting('max_connections')::int, \
@@ -57,8 +57,8 @@ pub const WRITER_HOLD_BUDGET: std::time::Duration = std::time::Duration::from_se
 pub const WRITER_STATEMENT_BUDGET: u64 = 50;
 /// The longest the change relay waits before listening again after its session failed.
 pub const CHANGE_RELISTEN_LONGEST: std::time::Duration = std::time::Duration::from_secs(30);
-/// The connections a server's default pool adds for each worker its launchers may run at once.
-pub(crate) const POOL_CONNECTIONS_PER_WORKER: u32 = 2;
+/// The connections a server's default pool adds for each run process its sandbox workers may run at once.
+pub(crate) const POOL_CONNECTIONS_PER_RUN_PROCESS: u32 = 2;
 
 /// What a concurrent index failure log line names when the builds failed before any one index was tried.
 pub const EVERY_INDEX: &str = "all";

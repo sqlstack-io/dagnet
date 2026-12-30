@@ -6,13 +6,13 @@ use crate::{
     store_test_types::Backend,
 };
 use dagnet_auth::credentials::constants::ANONYMOUS_PRINCIPAL;
-use dagnet_server::launchers::models::LauncherScope;
-use dagnet_server::launchers::types::SupervisedWorker;
 use dagnet_server::runs::main::requests::member_retry_in::member_retry_in;
 use dagnet_server::runs::models::{RerunRequest, RetryMemberRequest, RetryMemberScope, RunOutcome};
+use dagnet_server::sandbox_workers::models::SandboxWorkerScope;
+use dagnet_server::sandbox_workers::types::SupervisedRunProcess;
 use dagnet_server::scheduler::main::rerun_person_run::rerun_person_run;
 use dagnet_server::scheduler::models::{
-    AssetClaim, AssetRunHost, AssetScheduler, AssetWorker, SchedulerState,
+    AssetClaim, AssetRunHost, AssetRunProcess, AssetScheduler, SchedulerState,
 };
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::commit::commit;
@@ -100,16 +100,16 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
             let group_run: Uuid =
                 serde_json::from_value(queued[0]["run_id"].clone()).expect("group run");
             let session = (store, state.lease().expect("leader"));
-            let scope = LauncherScope {
+            let scope = SandboxWorkerScope {
                 location_id,
                 target: "dev",
                 server_url: "http://localhost",
-                max_workers: std::num::NonZeroUsize::MIN,
+                slots: std::num::NonZeroUsize::MIN,
                 pool_caps: &Default::default(),
             };
             let eligible = BTreeSet::from([(location_id, "dev".to_owned())]);
             let advance = async || {
-                AssetWorker::advance(session, scope, &eligible)
+                AssetRunProcess::advance(session, scope, &eligible)
                     .await
                     .expect("advance groups");
             };

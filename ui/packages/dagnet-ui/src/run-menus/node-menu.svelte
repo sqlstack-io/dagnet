@@ -177,7 +177,7 @@
 		ask = {
 			title: `${force ? 'Force cancel' : 'Cancel'} ${names(jobs)}?`,
 			body: force
-				? `Stops ${jobs.length === 1 ? 'its worker' : 'their workers'} now, ${host.words.unwaited}.`
+				? `Stops ${jobs.length === 1 ? 'its run process' : 'their run processes'} now, ${host.words.unwaited}.`
 				: group
 					? `${host.words.cancels} The jobs after ${jobs.length === 1 ? 'it' : 'them'} wait until ${jobs.length === 1 ? 'it is' : 'they are'} retried.`
 					: host.words.cancels,

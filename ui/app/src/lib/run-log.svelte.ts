@@ -47,7 +47,7 @@ const toneOf: Record<RunEventLevel, string> = {
 	error: 'var(--sb-error)'
 };
 
-/** The worker's preparation steps before its first node: each one's short name, past tense and name while under way. */
+/** The run process's preparation steps before its first node: each one's short name, past tense and name while under way. */
 const STEP_NAMES: Record<string, StepNames> = {
 	fetched: ['fetch snapshot', 'fetched snapshot', 'fetching snapshot'],
 	prepared_environment: ['prepare environment', 'prepared environment', 'preparing environment'],
@@ -61,17 +61,17 @@ function stepSummary(p: RunEventPhase): string {
 }
 
 const prepared = preparing({ stepNames: STEP_NAMES, phaseSummary: stepSummary });
-/** A worker can finish before any node starts, for example when its input is missing. */
-const workerEvents = (events: readonly DagEvent[]) => events.map((e) => {
+/** A run process can finish before any node starts, for example when its input is missing. */
+const processEvents = (events: readonly DagEvent[]) => events.map((e) => {
 	if (e.type === 'run_started') return { ...e, type: 'launched' };
 	if (e.type === 'run_finished') return { ...e, type: 'terminated' };
 	return e;
 });
 
-/** The run page's Preparing line, from the steps the worker reported. */
+/** The run page's Preparing line, from the steps the run process reported. */
 export const PREPARATION = {
-	preparation: (events: readonly DagEvent[], runId: string, nodes: readonly RunNode[]) => prepared.preparation(workerEvents(events), runId, nodes),
-	preparations: (events: readonly DagEvent[], nodes: readonly RunNode[], runs: ReadonlySet<string>) => prepared.preparations(workerEvents(events), nodes, runs)
+	preparation: (events: readonly DagEvent[], runId: string, nodes: readonly RunNode[]) => prepared.preparation(processEvents(events), runId, nodes),
+	preparations: (events: readonly DagEvent[], nodes: readonly RunNode[], runs: ReadonlySet<string>) => prepared.preparations(processEvents(events), nodes, runs)
 };
 
 /** One of the run's events as a log line: its type in words, then its message. */
@@ -199,7 +199,7 @@ export const NODE_MENU: NodeMenuHost<Run> = {
 	words: {
 		restart: 'Unfinished nodes will rerun. DagNet will ask before rebuilding inputs on a newer version.',
 		cancels: 'Cancels the job.',
-		unwaited: 'Stops its worker now, without waiting for its steps to stop.'
+		unwaited: 'Stops its run process now, without waiting for its steps to stop.'
 	}
 };
 

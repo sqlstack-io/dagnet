@@ -1,1 +1,1 @@
-"""Publish and resolve worker outputs."""
+"""Publish and resolve run process outputs."""

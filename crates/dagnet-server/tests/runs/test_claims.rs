@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
 #[test]
-fn given_higher_priority_work_for_other_scopes_when_a_local_launcher_claims_then_only_its_location_and_target_are_reserved()
+fn given_higher_priority_work_for_other_scopes_when_a_local_sandbox_worker_claims_then_only_its_location_and_target_are_reserved()
  {
     let test_cases = [
         ScopedClaimTestCase {
@@ -141,7 +141,7 @@ fn given_higher_priority_work_for_other_scopes_when_a_local_launcher_claims_then
 }
 
 #[test]
-fn given_overlapping_priority_queues_when_two_launchers_claim_then_free_nodes_are_taken_and_released_nodes_pass_in_claim_order()
+fn given_overlapping_priority_queues_when_two_sandbox_workers_claim_then_free_nodes_are_taken_and_released_nodes_pass_in_claim_order()
  {
     let test_cases = [
         PriorityClaimsTestCase {

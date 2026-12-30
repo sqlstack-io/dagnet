@@ -111,7 +111,7 @@
 			workOf: () => 'build',
 			errorMessage: (error) => (error instanceof Error ? error.message : String(error)),
 			noErrorText: 'you may not view node error text here',
-			asked: 'its worker was told to stop'
+			asked: 'its run process was told to stop'
 		},
 		runId,
 		(id, ended) => follow(place.scope!, id, ended)
@@ -249,7 +249,7 @@
 			{clock}
 			{to}
 			cancel={{
-				title: cancelRequested ? 'Cancel already requested; the worker stops the run' : 'Stops the run: its worker stops after the node it is building',
+				title: cancelRequested ? 'Cancel already requested; the run process stops the run' : 'Stops the run: its run process stops after the node it is building',
 				disabled: cancelRequested || view.busy !== null,
 				requested: cancelRequested,
 				armed: view.cancelArmed,

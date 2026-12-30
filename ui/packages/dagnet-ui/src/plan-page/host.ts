@@ -21,11 +21,11 @@ export type PlanRequest = { command: string[]; priority: number };
 /** The server's dry run: what launching would run and whether this person may launch it. */
 export type PlanCheck<V extends string, C extends string> = {
 	verb: V | null;
-	/** The exact nodes the worker would run. */
+	/** The exact nodes the run process would run. */
 	selection: string[];
 	/** Nodes the run would write and reserve; empty for a verb that only reads. */
 	writeSet: string[];
-	/** Accepted flags as the worker receives them, by setting name, without the variables. */
+	/** Accepted flags as the run process receives them, by setting name, without the variables. */
 	settings: Record<string, unknown>;
 	/** The variables the command sets, by name. */
 	variables: RunVariable[];

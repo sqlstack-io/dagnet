@@ -51,14 +51,14 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
     };
     let scheduler = standalone
         || !flag(args, "control_no_scheduler") && config.server.scheduler.unwrap_or(true);
-    config.launchers.validate_configuration(scheduler)?;
-    if !config.launchers.docker.is_empty() {
+    config.sandbox_workers.validate_configuration(scheduler)?;
+    if !config.sandbox_workers.docker.is_empty() {
         return Err(ControlError::Invalid(
-            "Asset runs require a local launcher".into(),
+            "Asset runs require a local sandbox worker".into(),
         ));
     }
-    dagnet_server::launchers::main::check_executable_releases::check_executable_releases(
-        &config.launchers,
+    dagnet_server::sandbox_workers::main::check_executable_releases::check_executable_releases(
+        &config.sandbox_workers,
         ("DagNet", "dgn ", env!("CARGO_PKG_VERSION")),
     )
     .await?;
@@ -76,7 +76,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
     };
     let pool = ControlPool::for_server(
         config.server.database_connections,
-        config.launchers.max_workers(),
+        config.sandbox_workers.slots(),
     );
     let target = url(args, &config)?;
     let shutdown = shutdown_signal();
@@ -137,37 +137,44 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
             ));
         }
         log("Starting scheduler...");
-        config.launchers.resolve_locations(&store, "dgn").await?;
+        config
+            .sandbox_workers
+            .resolve_locations(&store, "dgn")
+            .await?;
         let hours = environment_hours(&config.retention)?;
         let grace = config.server.max_cancel_grace.as_deref().map_or(
             Ok(std::time::Duration::from_secs(600)),
-            dagnet_server::worker::main::parse_max_cancel_grace::parse_max_cancel_grace,
+            dagnet_server::run_process::main::parse_max_cancel_grace::parse_max_cancel_grace,
         )?;
         let mut state = SchedulerState::new(health.server_id())
             .with_health(health.clone())
             .with_placement_timeout(config.server.placement_timeout.as_deref())?;
         let placement = super::inventory::start_local(
             (&store, &mut state),
-            (config.hardware, config.host_id, &config.launchers.local),
+            (
+                config.hardware,
+                config.host_id,
+                &config.sandbox_workers.local,
+            ),
             (&mut roles, stopped.clone()),
         )
         .await?
         .map(|session| (session, state.clone()));
         let variable = dagnet_commands::server_config::main::control_database_variable::control_database_variable(args, &config.server, "DAGNET_CONTROL_DATABASE_URL");
-        let workers = dagnet_server::launchers::models::Workers::<
-            dagnet_server::scheduler::models::AssetWorker,
+        let run_processes = dagnet_server::sandbox_workers::models::RunProcesses::<
+            dagnet_server::scheduler::models::AssetRunProcess,
         >::new(
-            config.launchers,
+            config.sandbox_workers,
             variable,
             (config.retention.snapshot_files_days.unwrap_or(7), grace),
         )
         .with_unused_environment_hours(hours)
         .with_asset_host(Some(output.clone()), placement);
-        let pool_caps = workers.pool_caps();
+        let pool_caps = run_processes.pool_caps();
         let control = store.clone();
         let signal = stopped.clone();
         roles.spawn(async move {
-            run_scheduler::<AssetScheduler>(&control, state, signal, workers).await
+            run_scheduler::<AssetScheduler>(&control, state, signal, run_processes).await
         });
         prune_output_hourly(
             &mut roles,
@@ -307,10 +314,9 @@ fn environment_hours(
         Some(0) => Err(ControlError::Invalid(
             "[retention] unused_environment_hours must be at least one hour".into(),
         )),
-        hours => {
-            Ok(hours
-                .unwrap_or(dagnet_server::launchers::constants::DEFAULT_UNUSED_ENVIRONMENT_HOURS))
-        }
+        hours => Ok(hours.unwrap_or(
+            dagnet_server::sandbox_workers::constants::DEFAULT_UNUSED_ENVIRONMENT_HOURS,
+        )),
     }
 }
 

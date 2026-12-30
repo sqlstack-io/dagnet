@@ -1,4 +1,4 @@
-"""Return the original artifact version to downstream workers on a hit."""
+"""Return the original artifact version to downstream run processes on a hit."""
 
 import json
 import os

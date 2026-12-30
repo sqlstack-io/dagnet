@@ -5,12 +5,12 @@ use crate::{
     store_helpers::{close_test_store, migrate_store, open_test_store, run},
     store_test_types::Backend,
 };
-use dagnet_server::launchers::models::LauncherScope;
-use dagnet_server::launchers::types::SupervisedWorker;
 use dagnet_server::node_states::types::NodeStateHost;
 use dagnet_server::runs::models::RunOutcome;
+use dagnet_server::sandbox_workers::models::SandboxWorkerScope;
+use dagnet_server::sandbox_workers::types::SupervisedRunProcess;
 use dagnet_server::scheduler::models::{
-    AssetClaim, AssetRunHost, AssetScheduler, AssetWorker, SchedulerState,
+    AssetClaim, AssetRunHost, AssetRunProcess, AssetScheduler, SchedulerState,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -64,15 +64,15 @@ fn given_a_built_node_when_its_code_identity_changes_on_republish_then_only_that
                 .await
                 .expect("schedule");
             let session = (store, state.lease().expect("leader"));
-            let scope = LauncherScope {
+            let scope = SandboxWorkerScope {
                 location_id: setup.location_id,
                 target: "dev",
                 server_url: "http://localhost",
-                max_workers: std::num::NonZeroUsize::MIN,
+                slots: std::num::NonZeroUsize::MIN,
                 pool_caps: &Default::default(),
             };
             let eligible = BTreeSet::from([(setup.location_id, "dev".to_owned())]);
-            AssetWorker::advance(session, scope, &eligible)
+            AssetRunProcess::advance(session, scope, &eligible)
                 .await
                 .expect("advance");
             let claim = AssetClaim::next(session, scope)

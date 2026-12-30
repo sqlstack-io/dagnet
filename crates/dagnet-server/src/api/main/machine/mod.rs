@@ -9,7 +9,7 @@ pub mod require_instance;
 pub mod require_location;
 pub mod require_reports;
 pub mod require_resource;
-pub mod require_worker;
+pub mod require_run_process;
 pub mod work_complete;
 pub mod work_poll;
 pub mod work_result;
