@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.3](https://github.com/sqlstack-io/dagnet/compare/v0.40.2...v0.40.3) (2026-12-30)
+
+
+### Performance Improvements
+
+* load only the requested run page with its tab counts ([#183](https://github.com/sqlstack-io/dagnet/issues/183)) ([0c34a17](https://github.com/sqlstack-io/dagnet/commit/0c34a17a7b4ce057cde0f45a0610b157cf4a8a43))
+
 ## [0.40.2](https://github.com/sqlstack-io/dagnet/compare/v0.40.1...v0.40.2) (2026-12-30)
 
 
