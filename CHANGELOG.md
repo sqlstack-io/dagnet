@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.41.2](https://github.com/sqlstack-io/dagnet/compare/v0.41.1...v0.41.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* keep sibling jobs visible when opening nested folders ([#194](https://github.com/sqlstack-io/dagnet/issues/194)) ([7ae186c](https://github.com/sqlstack-io/dagnet/commit/7ae186c8474c609d1a995a0d725f74a43791c3a1))
+
 ## [0.41.1](https://github.com/sqlstack-io/dagnet/compare/v0.41.0...v0.41.1) (2026-12-30)
 
 
