@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.38.0](https://github.com/sqlstack-io/dagnet/compare/v0.37.0...v0.38.0) (2026-12-29)
+
+
+### Features
+
+* bind exclusive GPUs and custom devices before asset imports ([#169](https://github.com/sqlstack-io/dagnet/issues/169)) ([58f7853](https://github.com/sqlstack-io/dagnet/commit/58f7853aa6fa83a9b58aed0d3cd944f741691eb7))
+
+
+### Bug Fixes
+
+* stack event text below timestamps and links in narrow run logs ([#170](https://github.com/sqlstack-io/dagnet/issues/170)) ([3530528](https://github.com/sqlstack-io/dagnet/commit/353052875edcd5adf783b1efb72e7f433e445f9a))
+
 ## [0.37.0](https://github.com/sqlstack-io/dagnet/compare/v0.36.0...v0.37.0) (2026-12-29)
 
 
