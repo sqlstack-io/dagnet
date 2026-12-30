@@ -63,6 +63,7 @@ impl AssetRun {
         let (tx, missing) = super::manual::unsupported(
             tx,
             (self.location_id, &self.target),
+            (self.snapshot_id, self.kind, &self.job_key),
             selected_resources(nodes, &self.selection),
         )
         .await?;
@@ -196,6 +197,7 @@ impl SchedulerHost for AssetScheduler {
         Change::Trigger(id).into()
     }
     async fn monitor(store: &ControlStore, lease: &SchedulerLease) -> Result<usize, ControlError> {
+        crate::scheduler::models::AssetClaim::expire_remote(store, lease).await?;
         monitor_runs(store, lease, unresponsive).await
     }
     fn decode(row: Row) -> Result<PublishedSchedule<Self>, ControlError> {

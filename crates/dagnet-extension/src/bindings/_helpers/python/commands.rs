@@ -196,6 +196,17 @@ pub(crate) fn dispatch_cli_arguments<'py>(
             }
         };
     }
+    if command.as_deref() == Some("sandbox-worker") {
+        let executable =
+            std::path::absolute(sys.getattr("argv")?.get_item(0)?.extract::<String>()?)?;
+        let result = py.detach(|| super::remote::run(&args, executable));
+        if let Err(error) = result {
+            sys.getattr("stderr")?
+                .call_method1("write", (format!("dgn: {error}\n"),))?;
+            return Ok((None, Some(1)));
+        }
+        return Ok((None, Some(0)));
+    }
     if matches!(command.as_deref(), Some("dev" | "sensor")) {
         let interpreter = std::path::PathBuf::from(sys.getattr("executable")?.extract::<String>()?);
         if command.as_deref() == Some("sensor") {

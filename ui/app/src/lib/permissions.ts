@@ -21,6 +21,7 @@ export const PERMISSIONS: Record<Action, Permission> = {
 	'run.adhoc': { label: 'Ad-hoc runs', description: 'Build a selection outside any job.', risky: true },
 	'location.republish': { label: 'Republish', description: 'Ask a location to publish its project again.', risky: true },
 	'snapshot.publish': { label: 'Publish snapshots', description: 'Publish a project to a location.', risky: true },
+	'sandbox_worker.connect': { label: 'Connect sandbox workers', description: 'Receive and execute runs for a location and target.', risky: true },
 	'user.manage': { label: 'Manage people', description: 'Add, disable and enable people and service accounts.', risky: true },
 	'role.assign': { label: 'Assign roles', description: 'Give and take away roles.', risky: true },
 	'audit.view': { label: 'View the audit log', description: 'Read who did what, and every refusal.', risky: false }

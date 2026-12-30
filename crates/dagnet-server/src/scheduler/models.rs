@@ -213,6 +213,7 @@ pub struct SchedulerState {
     pub binder: Option<std::sync::Arc<dyn super::types::DeviceBinder>>,
     pub(crate) holder: Uuid,
     pub(crate) lease: Option<SchedulerLease>,
+    pub(crate) remote_dispatch: Option<tokio::sync::watch::Sender<Option<SchedulerLease>>>,
     pub(crate) placement_timeout: Option<chrono::TimeDelta>,
     pub(crate) pruned_at: Option<std::time::Instant>,
     /// The address people reach the UI at, which sensor events link runs under.
@@ -233,11 +234,21 @@ impl SchedulerState {
             binder: None,
             holder,
             lease: None,
+            remote_dispatch: None,
             placement_timeout: None,
             pruned_at: None,
             origin: None,
             health: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_remote_dispatch(
+        mut self,
+        dispatch: tokio::sync::watch::Sender<Option<SchedulerLease>>,
+    ) -> Self {
+        self.remote_dispatch = Some(dispatch);
+        self
     }
 
     /// The state whose cycles report to the server's `health`.
@@ -389,6 +400,7 @@ pub struct AssetScheduler;
 #[derive(Debug)]
 pub struct AssetRunProcess {
     pub(crate) claim: AssetClaim,
+    pub(crate) remote: bool,
     pub(crate) ownership: Option<dagnet_process::ownership::models::RecoveredOwnership>,
     pub(crate) placement: Option<(Uuid, SchedulerState)>,
     pub(crate) replies: Option<tokio::sync::mpsc::UnboundedSender<Vec<u8>>>,

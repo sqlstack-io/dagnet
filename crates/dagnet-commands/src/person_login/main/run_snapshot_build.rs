@@ -143,6 +143,15 @@ fn planned(
             ));
         }
     }
+    if let Some(reasons) = answer["unplaceable_reasons"].as_object() {
+        for (key, reason) in reasons {
+            if key.starts_with("job:")
+                && let Some(message) = reason.as_str()
+            {
+                lines.push((Stream::Stderr, format!("{message}\n")));
+            }
+        }
+    }
     if let Some(joins) = answer["joins"].as_str() {
         lines.push((
             Stream::Stderr,

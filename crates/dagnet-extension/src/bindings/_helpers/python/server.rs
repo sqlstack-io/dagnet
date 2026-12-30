@@ -130,6 +130,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
     } else {
         None
     };
+    let (dispatch, leadership) = watch::channel(None);
     let pool_caps = if scheduler {
         if run_output_days == 0 {
             return Err(ControlError::Invalid(
@@ -148,6 +149,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         )?;
         let mut state = SchedulerState::new(health.server_id())
             .with_health(health.clone())
+            .with_remote_dispatch(dispatch)
             .with_placement_timeout(config.server.placement_timeout.as_deref())?;
         let placement = super::inventory::start_local(
             (&store, &mut state),
@@ -197,9 +199,24 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
     };
     let routes = application(
         health_routes()
-            .merge(people.layer(Extension(pool_caps)))
+            .merge(people.layer(Extension(pool_caps.clone())))
             .layer(Extension(Some(output)))
             .layer(Extension(health.clone()))
+            .merge(
+                dagnet_server::api::main::transport::worker_routes::worker_routes(
+                    release,
+                    pyo3::Python::attach(|py| {
+                        let version = py.version_info();
+                        format!("{}.{}", version.major, version.minor)
+                    }),
+                    targets.clone(),
+                )
+                .layer(Extension((
+                    leadership,
+                    pool_caps,
+                    config.server.placement_timeout,
+                ))),
+            )
             .merge(publication_routes(&store, release, targets))
             .with_state(store.clone()),
         (None, address),

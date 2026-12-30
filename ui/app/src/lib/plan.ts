@@ -180,7 +180,8 @@ export function planClient(jobs: () => PlanJob[] | null): PlanPageClient<Verb, A
 					return [key, label];
 				}));
 				const unsupported = Object.entries(answer.resources ?? {}).some(([key, request]) => unplaceable.has(key) && (Object.hasOwn(request as object, 'gpu') || Object.hasOwn(request as object, 'extra')));
-				const blockedReason = unsupported ? 'No worker can meet the device request. Check worker capacity or exclude the affected steps.' : undefined;
+				const conflict = Object.entries(answer.unplaceable_reasons ?? {}).find(([key]) => key.startsWith('job:'));
+				const blockedReason = conflict?.[1] ?? (unsupported ? 'No worker can meet the device request. Check worker capacity or exclude the affected steps.' : undefined);
 				return { plan: { job: run.job, selection: answer.selection, snapshotId: answer.snapshot_id, generation: answer.generation ?? null, joins: answer.joins ?? null, resources, blockedReason }, error: null };
 			} catch (error) {
 				return { plan: null, error: errorText(error) };

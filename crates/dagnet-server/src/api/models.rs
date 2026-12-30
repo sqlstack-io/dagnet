@@ -9,10 +9,79 @@ use std::sync::Mutex;
 use std::time::Instant;
 use uuid::Uuid;
 
-/// One live resource unit visible to a person allowed to plan on this target.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct WorkerRegistration {
+    pub host_id: Uuid,
+    pub slots: std::num::NonZeroU32,
+    pub enforcement: String,
+    pub devices: Vec<dagnet_control::inventory::models::Unit>,
+    pub python_version: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct WorkerPoll {
+    pub devices: Vec<dagnet_control::inventory::models::Unit>,
+    #[serde(default)]
+    pub reports: BTreeMap<Uuid, WorkerReport>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct WorkerReport {
+    pub claim_id: Uuid,
+    pub run_token: String,
+    pub data: String,
+    pub exit: Option<i64>,
+    #[serde(default)]
+    pub cleanup_failed: BTreeSet<String>,
+    #[serde(default)]
+    pub binding_failed: BTreeSet<String>,
+}
+
+pub(crate) struct RemoteProcess {
+    pub process: crate::scheduler::models::AssetRunProcess,
+    pub replies: tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>,
+    pub renewed: Instant,
+    pub started: bool,
+}
+
+impl std::fmt::Debug for WorkerReport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WorkerReport")
+            .field("claim_id", &self.claim_id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for RemoteProcess {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RemoteProcess")
+            .field("started", &self.started)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct CapacityQuery {
+    #[serde(default)]
+    pub include_offline: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct CapacityReading {
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+    #[serde(flatten)]
+    pub reading: dagnet_control::inventory::models::Reading,
+}
+
+/// One resource unit visible to a person allowed to plan on this target.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct WorkerCapacity {
     pub host_id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offline: Option<bool>,
     pub unit_id: String,
     pub kind: String,
     pub total_capacity: f64,

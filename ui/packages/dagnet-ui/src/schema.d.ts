@@ -1619,7 +1619,7 @@ export interface components {
          * @description Closed permission vocabulary; unknown actions fail deserialization.
          * @enum {string}
          */
-        Action: "view" | "view.evidence" | "job.run" | "run.cancel" | "run.rerun" | "run.rewrite_history" | "run.prioritise" | "run.vars" | "run.janitor" | "trigger.toggle" | "sensor.reset_cursor" | "run.adhoc" | "location.republish" | "snapshot.publish" | "user.manage" | "role.assign" | "audit.view";
+        Action: "view" | "view.evidence" | "job.run" | "run.cancel" | "run.rerun" | "run.rewrite_history" | "run.prioritise" | "run.vars" | "run.janitor" | "trigger.toggle" | "sensor.reset_cursor" | "run.adhoc" | "location.republish" | "snapshot.publish" | "sandbox_worker.connect" | "user.manage" | "role.assign" | "audit.view";
         /**
          * @description Administrator membership and person eligibility share the final-admin invariant.
          * @enum {string}
@@ -3845,7 +3845,7 @@ export interface components {
                     [key: string]: string[];
                 };
                 nodes: string[];
-                permissions: ("view" | "view.evidence" | "job.run" | "run.cancel" | "run.rerun" | "run.rewrite_history" | "run.prioritise" | "run.vars" | "run.janitor" | "trigger.toggle" | "sensor.reset_cursor" | "run.adhoc" | "location.republish" | "snapshot.publish" | "user.manage" | "role.assign" | "audit.view")[];
+                permissions: ("view" | "view.evidence" | "job.run" | "run.cancel" | "run.rerun" | "run.rewrite_history" | "run.prioritise" | "run.vars" | "run.janitor" | "trigger.toggle" | "sensor.reset_cursor" | "run.adhoc" | "location.republish" | "snapshot.publish" | "sandbox_worker.connect" | "user.manage" | "role.assign" | "audit.view")[];
             }[];
             /**
              * Format: int64
@@ -4755,7 +4755,7 @@ export interface components {
             elapsed_seconds: number;
             step?: string | null;
         };
-        /** @description One live resource unit visible to a person allowed to plan on this target. */
+        /** @description One resource unit visible to a person allowed to plan on this target. */
         WorkerCapacity: {
             attributes: {
                 [key: string]: string;
@@ -4771,6 +4771,7 @@ export interface components {
             live_free_bytes?: number | null;
             /** Format: int64 */
             memory_bytes: number;
+            offline?: boolean | null;
             /** Format: double */
             total_capacity: number;
             unit_id: string;
@@ -9238,7 +9239,9 @@ export interface operations {
     };
     workerCapacity: {
         parameters: {
-            query?: never;
+            query?: {
+                include_offline?: boolean;
+            };
             header?: never;
             path: {
                 location_id: string;
@@ -9248,7 +9251,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Live worker capacity for this target */
+            /** @description Worker capacity for this target, live only by default */
             200: {
                 headers: {
                     [name: string]: unknown;

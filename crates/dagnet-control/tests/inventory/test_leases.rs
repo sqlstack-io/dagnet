@@ -72,6 +72,16 @@ fn given_a_whole_waiter_when_half_is_free_then_a_later_half_cannot_jump_the_queu
                 assert!(matches!(request("whole",claim_id).await.expect("whole"),Admission::Waiting(_)));
                 set_database_clock(start+TimeDelta::seconds(2));
                 assert!(matches!(request("later",claim_id).await.expect("later"),Admission::Waiting(_)));
+                // A waiter pinned to the first host cannot consume a second host's identically named GPU.
+                let remote = Uuid::now_v7();
+                let session = advertise(store,(remote,None),std::slice::from_ref(&unit)).await.expect("second host");
+                let independent = write(store, |mut tx| async move {
+                    let id = Uuid::now_v7();
+                    (tx,_) = query(tx,"INSERT INTO {prefix}runs(run_id,location_id,target,snapshot_id,kind,origin,root_run_id,requested_by,selection_json,request_json,write_set_digest,status,queued_at,node_counts_json,last_event_storage_id,worker_instance,sandbox_worker_session_id) SELECT $1,location_id,target,snapshot_id,kind,origin,$1,requested_by,selection_json,request_json,write_set_digest,status,queued_at,node_counts_json,0,$1,$3 FROM {prefix}runs WHERE run_id=$2",vec![Parameter::Id(id),Parameter::Id(run_id),Parameter::Id(session)]).await?;
+                    (tx,_) = query(tx,"INSERT INTO {prefix}run_nodes(run_id,node_key,status,writes) VALUES($1,'whole','pending',FALSE)",vec![Parameter::Id(id)]).await?;
+                    admit(tx,&NodeAttempt{run_id:id,claim_id:id,node_key:"whole",attempt:1,session_id:session},None).await
+                }).await.expect("other host admission");
+                assert!(matches!(independent, Admission::Granted(owner, _) if owner == remote));
                 set_database_clock(start+TimeDelta::seconds(11));
                 assert!(matches!(request("whole",claim_id).await.expect("timeout"),Admission::TimedOut));
                 assert!(matches!(request("later",claim_id).await.expect("released wait"),Admission::Granted(..)));
@@ -81,12 +91,31 @@ fn given_a_whole_waiter_when_half_is_free_then_a_later_half_cannot_jump_the_queu
                     admit(tx,&NodeAttempt{run_id,claim_id,node_key:"whole",attempt:2,session_id},None).await
                 });
                 let Admission::Waiting(since) = unlimited().await.expect("busy") else { panic!("must wait") };
+                let pin = |session| write(store,move |tx|async move {
+                    let (tx,_) = query(tx,"UPDATE {prefix}runs SET sandbox_worker_session_id=$1 WHERE run_id=$2",vec![Parameter::OptionalId(session),Parameter::Id(run_id)]).await?;
+                    Ok((tx,()))
+                });
+                pin(Some(session_id)).await.expect("pin");
+                assert!(matches!(unlimited().await.expect("busy pinned GPU"),Admission::Waiting(at) if at == since));
                 withdraw(store,session_id).await.expect("withdraw");
                 set_database_clock(start+TimeDelta::hours(7));
                 let other = advertise(store,(Uuid::now_v7(),None),std::slice::from_ref(&unit)).await.expect("another capable host");
-                assert!(matches!(unlimited().await.expect("still capable"),Admission::Waiting(at) if at == since));
+                let third = write(store,move |tx|async move {
+                    admit(tx,&NodeAttempt{run_id,claim_id,node_key:"third",attempt:1,session_id},None).await
+                }).await.expect("other GPU cannot serve pinned run");
+                assert!(matches!(third,Admission::Unplaceable));
+                pin(None).await.expect("unpin");
+                assert!(matches!(unlimited().await.expect("built-in cannot borrow another GPU"),Admission::Unplaceable));
                 withdraw(store,other).await.expect("last live host leaves");
                 assert!(matches!(unlimited().await.expect("no capable host"),Admission::Unplaceable));
+                let claimed = advertise(store,(Uuid::now_v7(),None),&[]).await.expect("unsized host");
+                pin(Some(claimed)).await.expect("unsized claim");
+                set_database_clock(start+TimeDelta::days(8));
+                let protected = write(store,move |tx|async move {
+                    let tx = dagnet_control::inventory::main::retire_session::retire_session(tx,None).await?;
+                    query(tx,"SELECT session_id FROM {prefix}sandbox_worker_sessions WHERE session_id IN ($1,$2)",vec![Parameter::Id(session_id),Parameter::Id(claimed)]).await
+                }).await.expect("retain lease-only and claim-only hosts");
+                assert_eq!(protected.len(),2);
                 assert!(advertise(store,(host,None),&[unit]).await.is_err());
             }).await;
             close_test_store(fixture).await;

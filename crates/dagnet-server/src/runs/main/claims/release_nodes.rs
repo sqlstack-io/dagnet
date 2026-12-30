@@ -61,7 +61,7 @@ pub async fn release_nodes(
             "DELETE FROM {prefix}node_resource_waits WHERE run_id=$1",
             "DELETE FROM {prefix}concurrency_slots WHERE run_id=$1",
             "UPDATE {prefix}runs SET worker_instance=NULL, container_id=NULL, claimed_at=NULL, \
-             last_heartbeat_at=NULL WHERE run_id=$1",
+             sandbox_worker_session_id=NULL, last_heartbeat_at=NULL WHERE run_id=$1",
         ] {
             (transaction, _) = query(transaction, statement, vec![Parameter::Id(run_id)]).await?;
         }

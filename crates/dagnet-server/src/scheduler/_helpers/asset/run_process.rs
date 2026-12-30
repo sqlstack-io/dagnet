@@ -25,6 +25,121 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
+impl AssetClaim {
+    pub(crate) async fn launch_inputs(
+        &self,
+        session: (&ControlStore, &SchedulerLease),
+        scope: (Uuid, &str),
+        placement: bool,
+    ) -> Result<Option<Value>, ControlError> {
+        let run = &self.request;
+        let rows:Vec<Value>=read_records(session.0,"SELECT p.source FROM {prefix}publications p JOIN {prefix}snapshots s ON s.snapshot_id=p.snapshot_id WHERE p.snapshot_id=$1 AND p.location_id=$2 AND p.target=$3 AND s.{prefix}version=$4",vec![Parameter::Id(run.snapshot_id),Parameter::Id(scope.0),Parameter::Text(scope.1.to_owned()),Parameter::Text(env!("CARGO_PKG_VERSION").into())]).await?;
+        let Some(source) = rows.first() else {
+            self.progress(
+                session,
+                Some(RunOutcome::Failed),
+                "No compatible published snapshot",
+                &Default::default(),
+            )
+            .await?;
+            return Ok(None);
+        };
+        let read = begin(session.0, TransactionMode::Read).await?;
+        let upstream = match upstream_outcomes::<AssetRunHost>(read, run).await {
+            Ok((transaction, upstream)) => {
+                commit(transaction).await?;
+                upstream
+            }
+            Err(error) => {
+                self.progress(
+                    session,
+                    Some(RunOutcome::Failed),
+                    &error.to_string(),
+                    &Default::default(),
+                )
+                .await?;
+                return Ok(None);
+            }
+        };
+        let rebuild = if let Some(parent) = run.parent_run_id {
+            !read_records::<Value>(session.0,
+                "SELECT 1 AS moved FROM {prefix}runs r JOIN {prefix}runs prior ON prior.run_id=r.rerun_of_run_id \
+                 WHERE r.parent_run_id=$1 AND prior.parent_run_id=$1 AND r.snapshot_id=$2 AND prior.snapshot_id<>$2 LIMIT 1",
+                vec![Parameter::Id(parent), Parameter::Id(run.snapshot_id)]).await?.is_empty()
+        } else {
+            false
+        };
+        let mut request = json!(run);
+        if placement {
+            request["placement"] = json!(true);
+        }
+        if let Some(parent) = run.parent_run_id.filter(|_| rebuild) {
+            let mut claims = read_records::<crate::scheduler::models::RetryArtifactClaim>(session.0,
+                "SELECT r.request_json, e.event_id, e.occurred_at FROM {prefix}runs r JOIN {events} e \
+                 ON e.invocation_id='scheduler/' || CAST(r.run_id AS TEXT) AND e.event_type=$3 \
+                 WHERE r.parent_run_id=$1 AND r.snapshot_id=$2",
+                vec![Parameter::Id(parent), Parameter::Id(run.snapshot_id),
+                     Parameter::Text(crate::runs::constants::RUN_CLAIMED_EVENT.into())]).await?;
+            claims.sort_by_key(|claim| claim.request_json.member_attempt.unwrap_or(1));
+            let mut inputs: std::collections::BTreeMap<String, Uuid> = Default::default();
+            for claim in claims {
+                let mut entropy = [0; 10];
+                entropy[..6].copy_from_slice(&claim.event_id.as_bytes()[..6]);
+                entropy[6..].copy_from_slice(&claim.event_id.as_bytes()[12..]);
+                let version = uuid::Builder::from_unix_timestamp_millis(
+                    claim.occurred_at.timestamp_millis() as u64,
+                    &entropy,
+                )
+                .into_uuid();
+                if claim.request_json.run_id == run.run_id {
+                    request["artifact_run_id"] = json!(version);
+                } else {
+                    for key in claim.request_json.write_set {
+                        inputs.insert(key, version);
+                    }
+                }
+            }
+            request["pinned_inputs"] = json!(inputs);
+        }
+        Ok(Some(
+            json!({"run":request,"source":source["source"],"upstream":upstream}),
+        ))
+    }
+
+    pub fn build_command(
+        (executable, directory): (&std::path::Path, &std::path::Path),
+        (target, job): (&str, &str),
+        payload: &Value,
+    ) -> std::process::Command {
+        let mut command = std::process::Command::new(executable);
+        command
+            .current_dir(directory)
+            .args([
+                "build",
+                "--target",
+                target,
+                "--select",
+                &format!("job:{}", job),
+            ])
+            .args(
+                payload["run"]["pinned_inputs"]
+                    .is_object()
+                    .then_some("--no-cache"),
+            )
+            .env("DAGNET_RUN_PROCESS_REQUEST", payload.to_string());
+        for name in [
+            "DAGNET_CONTROL_DATABASE_URL",
+            "DAGNET_API_KEY",
+            "DAGNET_LOCATION_TOKEN",
+            "PYTHONPATH",
+            "PYTHONHOME",
+        ] {
+            command.env_remove(name).env_remove(format!("{name}_FILE"));
+        }
+        command
+    }
+}
+
 impl SupervisedRunProcess for AssetRunProcess {
     /// These ownership identifiers stay stable so a restarted server can stop an existing process.
     const RUN_PROCESS_NAMES: RunProcessNames = RunProcessNames {
@@ -70,6 +185,7 @@ impl SupervisedRunProcess for AssetRunProcess {
     fn recovered(claim: AssetClaim, child: Option<RunProcessChild>) -> Self {
         Self {
             claim,
+            remote: false,
             ownership: None,
             placement: None,
             replies: None,
@@ -117,102 +233,25 @@ impl SupervisedRunProcess for AssetRunProcess {
             ));
         };
         let run = &self.claim.request;
-        let rows:Vec<Value>=read_records(session.0,"SELECT p.source FROM {prefix}publications p JOIN {prefix}snapshots s ON s.snapshot_id=p.snapshot_id WHERE p.snapshot_id=$1 AND p.location_id=$2 AND p.target=$3 AND s.{prefix}version=$4",vec![Parameter::Id(run.snapshot_id),Parameter::Id(local.location_id),Parameter::Text(local.target.clone()),Parameter::Text(env!("CARGO_PKG_VERSION").into())]).await?;
-        let Some(source) = rows.first() else {
-            self.claim
-                .progress(
-                    session,
-                    Some(RunOutcome::Failed),
-                    "No compatible published snapshot",
-                    &Default::default(),
-                )
-                .await?;
+        let Some(payload) = self
+            .claim
+            .launch_inputs(
+                session,
+                (local.location_id, &local.target),
+                self.placement.is_some(),
+            )
+            .await?
+        else {
             return Ok(LaunchResult::Rejected);
         };
-        let read = begin(session.0, TransactionMode::Read).await?;
-        let upstream = match upstream_outcomes::<AssetRunHost>(read, run).await {
-            Ok((transaction, upstream)) => {
-                commit(transaction).await?;
-                upstream
-            }
-            Err(error) => {
-                self.claim
-                    .progress(
-                        session,
-                        Some(RunOutcome::Failed),
-                        &error.to_string(),
-                        &Default::default(),
-                    )
-                    .await?;
-                return Ok(LaunchResult::Rejected);
-            }
-        };
-        let mut command = std::process::Command::new(&local.executable);
-        let rebuild = if let Some(parent) = run.parent_run_id {
-            !read_records::<Value>(session.0,
-                "SELECT 1 AS moved FROM {prefix}runs r JOIN {prefix}runs prior ON prior.run_id=r.rerun_of_run_id \
-                 WHERE r.parent_run_id=$1 AND prior.parent_run_id=$1 AND r.snapshot_id=$2 AND prior.snapshot_id<>$2 LIMIT 1",
-                vec![Parameter::Id(parent), Parameter::Id(run.snapshot_id)]).await?.is_empty()
-        } else {
-            false
-        };
-        let mut request = json!(run);
-        if self.placement.is_some() {
-            request["placement"] = json!(true);
-        }
-        if let Some(parent) = run.parent_run_id.filter(|_| rebuild) {
-            let mut claims = read_records::<crate::scheduler::models::RetryArtifactClaim>(session.0,
-                "SELECT r.request_json, e.event_id, e.occurred_at FROM {prefix}runs r JOIN {events} e \
-                 ON e.invocation_id='scheduler/' || CAST(r.run_id AS TEXT) AND e.event_type=$3 \
-                 WHERE r.parent_run_id=$1 AND r.snapshot_id=$2",
-                vec![Parameter::Id(parent), Parameter::Id(run.snapshot_id),
-                     Parameter::Text(crate::runs::constants::RUN_CLAIMED_EVENT.into())]).await?;
-            claims.sort_by_key(|claim| claim.request_json.member_attempt.unwrap_or(1));
-            let mut inputs: std::collections::BTreeMap<String, Uuid> = Default::default();
-            for claim in claims {
-                let mut entropy = [0; 10];
-                entropy[..6].copy_from_slice(&claim.event_id.as_bytes()[..6]);
-                entropy[6..].copy_from_slice(&claim.event_id.as_bytes()[12..]);
-                let version = uuid::Builder::from_unix_timestamp_millis(
-                    claim.occurred_at.timestamp_millis() as u64,
-                    &entropy,
-                )
-                .into_uuid();
-                if claim.request_json.run_id == run.run_id {
-                    request["artifact_run_id"] = json!(version);
-                } else {
-                    for key in claim.request_json.write_set {
-                        inputs.insert(key, version);
-                    }
-                }
-            }
-            request["pinned_inputs"] = json!(inputs);
-        }
+        let mut command = AssetClaim::build_command(
+            (&local.executable, &local.project_dir),
+            (&local.target, &run.job_key),
+            &payload,
+        );
         command
-            .current_dir(&local.project_dir)
-            .args([
-                "build",
-                "--target",
-                &local.target,
-                "--select",
-                &format!("job:{}", run.job_key),
-            ])
-            .args(rebuild.then_some("--no-cache"))
             .env_remove(control)
-            .env_remove(format!("{control}_FILE"))
-            .env(
-                "DAGNET_RUN_PROCESS_REQUEST",
-                json!({"run":request,"source":source["source"],"upstream":upstream}).to_string(),
-            );
-        for name in [
-            "DAGNET_CONTROL_DATABASE_URL",
-            "DAGNET_API_KEY",
-            "DAGNET_LOCATION_TOKEN",
-            "PYTHONPATH",
-            "PYTHONHOME",
-        ] {
-            command.env_remove(name).env_remove(format!("{name}_FILE"));
-        }
+            .env_remove(format!("{control}_FILE"));
         let report = super::live_report::report_file()?;
         let child = LocalSpawn::prepare(
             command,

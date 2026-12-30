@@ -309,7 +309,7 @@
 			{:else if core.refusalShown}
 				<!-- The refusal's code, for looking it up, is on hover; the line says only what is wrong. -->
 				<span class="run-why" role="alert" data-testid="adhoc-error" title={core.refusalShown.code ?? undefined}><TriangleAlertIcon size={12} /><span><Said text={core.refusalShown.text} /></span></span>
-			{:else if !core.canLaunch && core.blockedReason && core.blockedReason !== core.problem}<span class="faint">{core.shownError(core.blockedReason)}</span>{/if}
+			{:else if !core.canLaunch && core.blockedReason && core.blockedReason !== core.problem}<span>{core.shownError(core.blockedReason)}</span>{/if}
 		</div>
 		{#if core.blockedNodes.length && !sinkBlocks(core.cantRun)}
 			<Button variant="outline" size="sm" data-testid="plan-without-blocked" onclick={() => (core.cmd = host.withoutNodes(core.cmd, core.blockedNodes))}>Plan without {core.blockedNodes.length === 1 ? 'this node' : `these ${core.blockedNodes.length} nodes`}</Button>

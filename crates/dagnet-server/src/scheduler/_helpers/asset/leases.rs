@@ -73,7 +73,7 @@ impl SchedulerState {
                 failed(
                     tx,
                     node,
-                    "unplaceable: no live worker for this target can fit the request",
+                    "unplaceable: no live worker eligible for this run can fit the request",
                 )
                 .await?
             }
