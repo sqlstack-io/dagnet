@@ -261,11 +261,16 @@ class BoardBinder(LeaseBinder):
             html = page.read().decode()
             assert "dagnet" in html.lower() and "<script" in html
         entries = re.findall(r'''import\(["'](/[^"']+\.js)["']\)''', html)
-        assert entries, "the installed UI must load its JavaScript"
-        for entry in entries:
-            with urlopen(origin + entry, timeout=5) as script:
-                assert script.headers.get_content_type() in {"text/javascript", "application/javascript"}, entry
-                assert script.read().strip(), entry
+        assert len(set(entries)) >= 2, "the installed UI must load the start and app modules"
+        linked = re.findall(r'''(?:href|src)=["'](/[^"']+\.(?:js|css))["']''', html)
+        for path in sorted(set(entries + linked)):
+            types = {"text/css"} if path.endswith(".css") else {"text/javascript", "application/javascript"}
+            with urlopen(origin + path, timeout=5) as asset:
+                assert asset.headers.get_content_type() in types, path
+                # The bundler can emit empty preloads, but the boot modules must execute.
+                body = asset.read()
+                if path in entries:
+                    assert body.strip(), path
         print("PASS UI")
 
         headers = {
