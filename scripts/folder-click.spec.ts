@@ -104,7 +104,7 @@ test('a phone can pan to the far end of a job group at the readable fit floor', 
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/jobs/warehouse_nightly?mock');
 	const graph = page.locator('.graph-canvas:not(.unfitted)');
-	await expect(graph).toBeVisible();
+	await graph.locator('.svelte-flow__node-member').first().waitFor({ timeout: 20_000 });
 	await expect.poll(() => scaleOf(page)).toBeCloseTo(0.35);
 	const id = await graph.locator('.svelte-flow__node-member').evaluateAll(nodes =>
 		nodes.sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right)[0].getAttribute('data-id'));
