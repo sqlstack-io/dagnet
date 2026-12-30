@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.1](https://github.com/sqlstack-io/dagnet/compare/v0.38.0...v0.38.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* keep job folders clear of the run graph toolbar ([#173](https://github.com/sqlstack-io/dagnet/issues/173)) ([1083a22](https://github.com/sqlstack-io/dagnet/commit/1083a226dc4f826236f5aeb85258474e9c1cb138))
+
 ## [0.38.0](https://github.com/sqlstack-io/dagnet/compare/v0.37.0...v0.38.0) (2026-12-29)
 
 
