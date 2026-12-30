@@ -5,6 +5,48 @@ use dagnet_auth::access::{
     types::{AccessAction, AmbientGrant},
 };
 use dagnet_server::api::models::DefaultRole;
+
+/// A host with its own check-in format requires an explicit health payload.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub(crate) struct HostReport {
+    health: dagnet_server::scheduler::models::AssetHealth,
+    target: String,
+    session_id: uuid::Uuid,
+}
+
+impl dagnet_server::location_health::types::LocationReport for HostReport {
+    type DeployExtra = ();
+    const UNSTATED_KINDS: &'static [&'static str] = &[];
+    fn target(&self) -> &str {
+        &self.target
+    }
+    fn session_id(&self) -> uuid::Uuid {
+        self.session_id
+    }
+    fn phase(&self) -> dagnet_server::location_health::models::ReportPhase {
+        dagnet_server::location_health::models::ReportPhase::CheckIn
+    }
+    fn failed_deploy(
+        &self,
+        _: chrono::DateTime<chrono::Utc>,
+    ) -> Option<dagnet_server::location_health::models::FailedDeploy<()>> {
+        None
+    }
+    fn pool_capped(
+        snapshot: &dagnet_server::platform::models::SnapshotRecord,
+        jobs: Vec<dagnet_server::location_health::models::PoolCapWarning>,
+    ) -> Self {
+        Self {
+            target: snapshot.target.clone(),
+            session_id: uuid::Uuid::nil(),
+            health: dagnet_server::scheduler::models::AssetHealth::PoolCapped {
+                generation: snapshot.generation,
+                jobs,
+            },
+        }
+    }
+}
+
 pub(crate) struct LeaseReadTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: Backend,

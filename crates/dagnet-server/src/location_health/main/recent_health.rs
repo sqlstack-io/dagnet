@@ -67,11 +67,16 @@ pub async fn recent_health<R: LocationReport>(
             decode_row(row)
         })
         .collect::<Result<_, _>>()?;
+    let check_ins = if R::ACCEPTS_CALENDAR_CHECK_INS {
+        ""
+    } else {
+        " AND COALESCE(CAST(health_json->>'calendar_renewal' AS TEXT),'') NOT IN ('1','true')"
+    };
     let (transaction, instances) = query(
         transaction,
         &format!(
             "SELECT last_seen_at AS received_at, health_json AS report FROM {{prefix}}location_instances \
-         WHERE location_id=$1{instance_target} ORDER BY last_seen_at DESC LIMIT 100"
+         WHERE location_id=$1{instance_target}{check_ins} ORDER BY last_seen_at DESC LIMIT 100"
         ),
         std::iter::once(Parameter::Id(location_id))
             .chain(target_parameter)

@@ -18,6 +18,7 @@ use dagnet_store::store::models::ControlTransaction;
 impl LocationReport for AssetReport {
     type DeployExtra = NoExtra;
     const UNSTATED_KINDS: &'static [&'static str] = &[];
+    const ACCEPTS_CALENDAR_CHECK_INS: bool = true;
     fn target(&self) -> &str {
         &self.target
     }
