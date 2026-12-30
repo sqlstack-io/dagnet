@@ -144,7 +144,7 @@ node: the watchdog cannot guarantee cleanup of detached processes it never
 observes. Admission checks alone reserve
 capacity without enforcing a limit on the process.
 
-Local workers detect CPUs, memory and NVIDIA GPUs automatically. To add a
+Workers detect CPUs, memory and NVIDIA GPUs automatically. To add a
 device, put a Python file in a folder outside the project. Only the worker
 operator should be able to write there. Use a real directory and regular
 files, without symbolic links. On Unix, use files and folders owned by the
@@ -170,7 +170,8 @@ class FpgaBinder(LeaseBinder):
         pass  # This board needs no reset.
 ```
 
-Configure the worker in `server.toml`, never in `dagnet_project.toml`:
+Put `[hardware]` in `server.toml` for a built-in worker or in the remote
+worker's own configuration file. Keep it out of `dagnet_project.toml`.
 
 ```toml
 [hardware]
@@ -192,10 +193,39 @@ fails without publishing its output and the worker still returns capacity.
 Keep the host UUID in `$XDG_STATE_HOME/dagnet/host_id` (by default
 `~/.local/state/dagnet/host_id`) on durable storage shared by the workers on
 that host. Never copy it into an image. On ephemeral storage, set a stable
-`host_id` UUID at the top of `server.toml`, before the first section.
+`host_id` UUID at the top of `server.toml` for a built-in worker or under
+`[sandbox_worker]` for a remote worker.
 A second worker cannot register the same host while its session is live.
-Shutdown releases it. If the worker disconnects, its session expires 30
-seconds after the last successful heartbeat. Workers check in every 10 seconds.
+If a worker disconnects, its session expires 30 seconds after its last check-in.
+
+## Run published jobs on another host
+
+Install the same DagNet release and Python major and minor version as the
+server. Give the host access to the target's artifact store and a writable
+working directory. The worker fetches published code and prepares its locked
+Python environment. You don't need a project checkout or database credentials.
+
+Save `worker.toml` on the host. Set `slots` to the number of runs the host
+can execute at once. Use HTTPS unless the network protects plain HTTP traffic.
+
+```toml
+[sandbox_worker]
+server = "https://dagnet.example.com"
+location = "orders"
+target = "local"
+slots = 2
+```
+
+Set `DAGNET_API_KEY` in the worker's environment to a service account key with
+`sandbox_worker.connect` for this location and target. Keep it out of the file.
+
+```bash
+dgn sandbox-worker serve --config worker.toml
+```
+
+If you rotate the key, restart the worker with the new key after the previous
+session expires. Runs still assigned to an expired session fail. Check their
+outputs before requesting a rerun. A replacement worker won't replay them.
 
 ## Run jobs in order
 

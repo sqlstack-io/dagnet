@@ -1304,6 +1304,19 @@
     }
   },
   {
+    "name": "sandbox-worker",
+    "parser": {
+      "prog": "dgn sandbox-worker",
+      "description": "Run published jobs on this host.",
+      "groups": [{"title": "positional arguments"}, {"title": "options"}],
+      "actions": [
+        {"shared": "help"},
+        {"kind": "store", "options": [], "dest": "worker_command", "required": true, "choices": ["serve"], "group": 0, "help": "serve a location and target"},
+        {"kind": "store", "options": ["--config"], "dest": "worker_config", "required": true, "group": 1, "help": "path to the worker TOML file"}
+      ]
+    }
+  },
+  {
     "name": "location",
     "parser": {
       "prog": "dgn location",

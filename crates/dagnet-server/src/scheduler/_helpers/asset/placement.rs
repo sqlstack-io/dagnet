@@ -56,7 +56,7 @@ impl AssetRunProcess {
             session_id: *session_id,
         };
         let renew = end.is_none()
-            && (!self.held.is_empty() || !self.waiting.is_empty())
+            && (self.remote || !self.held.is_empty() || !self.waiting.is_empty())
             && self.renewed.elapsed() >= dagnet_control::inventory::constants::SESSION_TTL / 3;
         if renew {
             crate::runs::main::execution::refresh_claim::refresh_claim::<AssetRunHost>(
@@ -169,22 +169,26 @@ impl AssetRunProcess {
                                 reply["extra"][kind] = value;
                             }
                         }
-                        let binder = scheduler.binder.clone();
-                        let binding = tokio::task::spawn_blocking(move || {
-                            binder
-                                .ok_or_else(|| "Device binding unavailable".to_owned())?
-                                .bind(devices)
-                        })
-                        .await?;
-                        let env = binding.and_then(|binding| {
-                            self.cleanup.insert(key.clone(), binding.cleanup);
-                            binding.env
-                        });
-                        if let Ok(env) = env {
-                            reply["env"] = json!(env);
+                        if self.remote {
+                            reply["devices"] = json!(devices);
                         } else {
-                            self.binding_failed.insert(key.clone());
-                            reply = json!({"node_key":key,"reason":"Device binding failed"});
+                            let binder = scheduler.binder.clone();
+                            let binding = tokio::task::spawn_blocking(move || {
+                                binder
+                                    .ok_or_else(|| "Device binding unavailable".to_owned())?
+                                    .bind(devices)
+                            })
+                            .await?;
+                            let env = binding.and_then(|binding| {
+                                self.cleanup.insert(key.clone(), binding.cleanup);
+                                binding.env
+                            });
+                            if let Ok(env) = env {
+                                reply["env"] = json!(env);
+                            } else {
+                                self.binding_failed.insert(key.clone());
+                                reply = json!({"node_key":key,"reason":"Device binding failed"});
+                            }
                         }
                     }
                     reply

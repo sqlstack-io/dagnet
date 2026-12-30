@@ -400,6 +400,7 @@ pub struct AssetScheduler;
 #[derive(Debug)]
 pub struct AssetRunProcess {
     pub(crate) claim: AssetClaim,
+    pub(crate) remote: bool,
     pub(crate) ownership: Option<dagnet_process::ownership::models::RecoveredOwnership>,
     pub(crate) placement: Option<(Uuid, SchedulerState)>,
     pub(crate) replies: Option<tokio::sync::mpsc::UnboundedSender<Vec<u8>>>,

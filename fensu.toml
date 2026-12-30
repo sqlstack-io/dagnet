@@ -374,6 +374,16 @@ reason = "The glibc mallopt call requires a SAFETY comment under the platform cr
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH013"
+path = "crates/dagnet-process/src/ownership/main/stop_with_parent.rs"
+reason = "Linux parent-death signalling requires a pre-exec hook in the platform crate, with an item-level allow and a SAFETY comment."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH002"
+path = "crates/dagnet-process/src/ownership/main/stop_with_parent.rs"
+reason = "The platform crate requires a SAFETY comment on the pre-exec hook."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSH013"
 path = "crates/dagnet-process/src/terminal/_helpers/session.rs"
 reason = "The workspace allows unsafe code only in dagnet-process; giving a prompting child its controlling terminal needs a pre-exec hook, with an item-level allow and a SAFETY comment."
 
@@ -1060,6 +1070,18 @@ rule = "FPRSS201"
 path = "crates/dagnet-server/src/api/models.rs"
 symbols = ["ExternalIdentityResponse", "PasswordLoginRequest", "PasswordChangeRequest", "PasswordPersonRequest", "PasswordSessionResponse", "CliLoginApprovalRequest", "CliLoginClaimRequest", "CliLoginSessionResponse"]
 reason = "Sign-in models redact passwords, approval codes, exchange secrets and session bearers in their Debug implementations."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS201"
+path = "crates/dagnet-server/src/api/models.rs"
+symbols = ["WorkerReport", "RemoteProcess"]
+reason = "Manual Debug omits run tokens, process output and private launch inputs."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSS201"
+path = "crates/dagnet-extension/src/bindings/models.rs"
+symbols = ["WorkerSession"]
+reason = "Manual Debug omits the worker session bearer."
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSH011"

@@ -107,12 +107,12 @@ def main(group_case=None, *, postgres=None) -> None:
             assert result.returncode == 0, (args, result.stderr)
             return result.stdout
 
-        def start(*args):
+        def start(*args, cwd=project):
             output = root / f"{args[0]}.log"
             with output.open("wb") as log:
                 process = subprocess.Popen(
                     [executable, *args],
-                    cwd=project,
+                    cwd=cwd,
                     env=env,
                     stdout=log,
                     stderr=subprocess.STDOUT,
@@ -456,9 +456,14 @@ class BoardBinder(LeaseBinder):
                 assert assignment["run_token"] not in {key, token}
                 owner = query("SELECT worker_instance,sandbox_worker_session_id,snapshot_id FROM dgn_runs WHERE run_id=?", manual["run_id"]).fetchone()
                 assert tuple(map(str, owner)) == (assignment["claim_id"], session, assignment["snapshot_id"])
-                assert "run_id" not in post(poll, token, update)
-                invoke("admin", "rotate-service-account", "orders-dispatch", "--json")
                 post(poll, token, update, 401)
+                report = {"claim_id": assignment["claim_id"], "run_token": token, "data": ""}
+                heartbeat = {**update, "reports": {manual["run_id"]: report}}
+                post(poll, token, heartbeat, 401)
+                report["run_token"] = assignment["run_token"]
+                assert "run_id" not in post(poll, token, heartbeat)
+                invoke("admin", "rotate-service-account", "orders-dispatch", "--json")
+                post(poll, token, heartbeat, 401)
                 with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
                     assert writer.execute("UPDATE dgn_sandbox_worker_sessions SET expires_at='2000-01-01T00:00:00.000000Z' WHERE session_id="
                                           + ("%s" if postgres else "?"), (session,)).rowcount == 1
@@ -469,7 +474,91 @@ class BoardBinder(LeaseBinder):
                 assert not query("SELECT 1 FROM dgn_concurrency_slots WHERE run_id=?", manual["run_id"]).fetchone()
                 replacement = post(sessions, account("orders-rejoin", "admin"), registration)
                 assert "run_id" not in post(f"{sessions}/{replacement['session_id']}/poll", replacement["session_token"], update)
+                post(f"{sessions}/{replacement['session_id']}/poll", replacement["session_token"], heartbeat, 401)
                 print("PASS published remote claim, revocation, expiry and rejoin without replay")
+                worker_file = root / "worker.toml"
+                worker_file.write_text(f'''[sandbox_worker]
+server = "{origin}"
+location = "orders"
+target = "local"
+slots = 1
+host_id = "{uuid4()}"
+''')
+                env["DAGNET_API_KEY"] = account("orders-execute", "admin")
+                worker_dir = root / "worker"
+                worker_dir.mkdir()
+                supervisor, log = start("sandbox-worker", "serve", "--config", str(worker_file), cwd=worker_dir)
+                del env["DAGNET_API_KEY"]
+                wait_for(lambda: "enrolled" in log.read_text(), supervisor)
+                (nodes / "items.py").write_text(f'''import os
+from pathlib import Path
+from dagnet.assets import Resources, asset
+
+@asset(tags=["daily"], resources=Resources(cpu=1))
+def items(ctx):
+    """Count items on the remote host."""
+    assert not os.getenv("DAGNET_API_KEY") and not os.getenv("DAGNET_CONTROL_DATABASE_URL")
+    assert ctx.resources.cpu == 1 and os.getenv("OMP_NUM_THREADS") == "1"
+    Path({str(root / "remote-result")!r}).touch()
+    return 17
+
+@asset(tags=["daily"], resources=Resources(cpu=1))
+def pending(ctx):
+    """Record whether a stopped supervisor leaves a child behind."""
+    import subprocess
+    import sys
+    import time
+    subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], start_new_session=sys.platform == "linux")
+    marker = Path({str(root / "working")!r})
+    for _ in range(300):
+        marker.touch()
+        time.sleep(.1)
+    return 1
+''')
+                publish_default()
+                run_id = str(uuid4())
+                assert launch({**manual, "run_id": run_id, "select": ["asset:items"], "exclude": []})[1]["applied"]
+                row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", run_id).fetchone(), supervisor, 60)
+                events = read(f"/runs/{run_id}/events")
+                assert row == ("success",) and (root / "remote-result").exists(), (row, events, log.read_text())
+                assert {"node_resource_leased", "node_resource_released"} <= {event["event_type"] for event in events}, events
+                assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
+                print("PASS installed sandbox worker, frozen inputs, CPU placement and release")
+                marker = root / "working"
+
+                def live_processes():
+                    rows = subprocess.check_output(["ps", "-eo", "pid=,ppid=,state="], text=True)
+                    return {int(pid): int(parent) for pid, parent, state in map(str.split, rows.splitlines()) if state != "Z"}
+
+                for cancel in (True, False):
+                    run_id = str(uuid4())
+                    marker.unlink(missing_ok=True)
+                    code, response = launch({**manual, "run_id": run_id, "select": ["asset:pending"], "exclude": []})
+                    assert code == 200 and response["applied"], response
+                    wait_for(marker.exists, supervisor)
+                    if sys.platform == "linux":
+                        live = live_processes()
+                        tree = {supervisor.pid}
+                        while children := {pid for pid, parent in live.items() if parent in tree} - tree:
+                            tree.update(children)
+                        tree.remove(supervisor.pid)
+                        assert len(tree) >= 3, tree
+                    if cancel:
+                        assert launch({"event_id": str(uuid4()), "run_id": run_id, "reason": "Stop pending job"}, "/api/control/runs/cancel")[0] == 200
+                    else:
+                        supervisor.kill()
+                        supervisor.wait(timeout=5)
+                    if sys.platform == "linux":
+                        wait_for(lambda: tree.isdisjoint(live_processes()), server, 5)
+                    else:
+                        time.sleep(2)
+                    marker.unlink(missing_ok=True)
+                    time.sleep(.5)
+                    assert not marker.exists(), ("orphaned child", cancel)
+                    row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", run_id).fetchone(), server, 50)
+                    assert row == ("cancelled" if cancel else "failed",), row
+                    assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
+                print("PASS cancellation and supervisor loss stop work and release capacity")
                 return
             if group_case == "browser":
                 nested = jobs / "billing/close"

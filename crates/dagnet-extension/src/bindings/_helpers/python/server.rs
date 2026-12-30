@@ -211,7 +211,11 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
                     }),
                     targets.clone(),
                 )
-                .layer(Extension((leadership, pool_caps))),
+                .layer(Extension((
+                    leadership,
+                    pool_caps,
+                    config.server.placement_timeout,
+                ))),
             )
             .merge(publication_routes(&store, release, targets))
             .with_state(store.clone()),

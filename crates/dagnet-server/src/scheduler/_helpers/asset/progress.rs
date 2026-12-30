@@ -18,6 +18,23 @@ use serde_json::json;
 use uuid::Uuid;
 
 impl AssetClaim {
+    /// A poll can lose ownership between authentication and projection.
+    pub(super) async fn live_claim(
+        &self,
+        tx: ControlTransaction,
+    ) -> Result<ControlTransaction, ControlError> {
+        let now = tx.now;
+        let (tx, rows) = query(tx,
+            "SELECT run_id FROM {prefix}runs r WHERE run_id=$1 AND worker_instance=$2 \
+             AND (sandbox_worker_session_id IS NULL OR EXISTS (SELECT 1 FROM {prefix}sandbox_worker_sessions s \
+             WHERE s.session_id=r.sandbox_worker_session_id AND s.expires_at>$3))",
+            vec![Parameter::Id(self.request.run_id),Parameter::Id(self.claim_id),Parameter::Time(now)]).await?;
+        if rows.is_empty() {
+            return Err(ControlError::Invalid("Run process lost its claim".into()));
+        }
+        Ok(tx)
+    }
+
     /// Record this claimed run starting (`outcome` `None`) or ending with `outcome`, each node in `nodes` ending as reported, as the lease holder that watches its run process does; a check the run process started and never finished ends with the run.
     pub async fn progress(
         &self,
@@ -27,6 +44,7 @@ impl AssetClaim {
         nodes: &std::collections::BTreeMap<String, RunOutcome>,
     ) -> Result<(), ControlError> {
         let tx = begin(store, TransactionMode::Write).await?;
+        let tx = self.live_claim(tx).await?;
         commit(
             self.progress_in((tx, lease), outcome, reason, nodes)
                 .await?,

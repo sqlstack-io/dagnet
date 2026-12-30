@@ -6,6 +6,8 @@ pub(crate) mod inventory;
 pub(crate) mod node_job;
 pub(crate) mod project;
 pub(crate) mod publication;
+pub(crate) mod remote;
+pub(crate) mod remote_process;
 pub(crate) mod runs;
 pub(crate) mod selection;
 pub(crate) mod sensor;

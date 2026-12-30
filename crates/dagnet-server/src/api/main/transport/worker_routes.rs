@@ -19,6 +19,7 @@ pub fn worker_routes(
                 .route("/sessions/{session_id}/poll", post(workers::poll)),
         )
         .layer(Extension((release, python_version)))
+        .layer(Extension(crate::api::types::RemoteProcesses::default()))
         .layer(Extension(targets))
         .layer(DefaultBodyLimit::max(
             dagnet_api::api::constants::BODY_BYTES,

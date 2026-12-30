@@ -17,8 +17,7 @@ use tokio::sync::watch;
 use tokio::time::{Duration, Instant, MissedTickBehavior};
 use uuid::Uuid;
 
-#[derive(Debug)]
-struct LocalDevices(Py<PyAny>);
+use crate::bindings::models::LocalDevices;
 
 #[derive(Debug)]
 struct BoundDevices(Py<PyAny>);
@@ -101,30 +100,7 @@ pub(crate) async fn register(
             }
         }
     }
-    let (host, probes) = tokio::task::spawn_blocking(move || {
-        Python::attach(|py| -> PyResult<_> {
-            let class = py
-                .import("dagnet.resources.classes.host_inventory")?
-                .getattr("HostInventory")?;
-            let kwargs = PyDict::new(py);
-            kwargs.set_item("paths", settings.paths)?;
-            kwargs.set_item("labels", settings.labels)?;
-            if let Some(mode) = settings.nvidia.sharing {
-                kwargs.set_item("sharing", mode)?;
-            }
-            if let Some(limit) = settings.nvidia.max_shares_per_gpu {
-                kwargs.set_item("max_shares_per_gpu", limit.get())?;
-            }
-            let host = match id {
-                Some(id) => id.to_string(),
-                None => class.call_method0("host_id")?.extract()?,
-            };
-            Ok((host, class.call((), Some(&kwargs))?.unbind()))
-        })
-    })
-    .await?
-    .map_err(|error| ControlError::Invalid(format!("Cannot load hardware probes: {error}")))?;
-    let host = Uuid::parse_str(&host).map_err(|error| ControlError::Invalid(error.to_string()))?;
+    let (host, probes) = load(settings, id).await?;
     let (mut probes, units) = read(probes).await?;
     state.binder = Some(std::sync::Arc::new(LocalDevices(Python::attach(|py| {
         probes.clone_ref(py)
@@ -162,7 +138,38 @@ pub(crate) async fn register(
     }))
 }
 
-async fn read(probes: Py<PyAny>) -> Result<(Py<PyAny>, Vec<Unit>), ControlError> {
+pub(super) async fn load(
+    settings: Hardware,
+    id: Option<Uuid>,
+) -> Result<(Uuid, Py<PyAny>), ControlError> {
+    let (host, probes) = tokio::task::spawn_blocking(move || {
+        Python::attach(|py| -> PyResult<_> {
+            let class = py
+                .import("dagnet.resources.classes.host_inventory")?
+                .getattr("HostInventory")?;
+            let kwargs = PyDict::new(py);
+            kwargs.set_item("paths", settings.paths)?;
+            kwargs.set_item("labels", settings.labels)?;
+            if let Some(mode) = settings.nvidia.sharing {
+                kwargs.set_item("sharing", mode)?;
+            }
+            if let Some(limit) = settings.nvidia.max_shares_per_gpu {
+                kwargs.set_item("max_shares_per_gpu", limit.get())?;
+            }
+            let host = match id {
+                Some(id) => id.to_string(),
+                None => class.call_method0("host_id")?.extract()?,
+            };
+            Ok((host, class.call((), Some(&kwargs))?.unbind()))
+        })
+    })
+    .await?
+    .map_err(|error| ControlError::Invalid(format!("Cannot load hardware probes: {error}")))?;
+    let host = Uuid::parse_str(&host).map_err(|error| ControlError::Invalid(error.to_string()))?;
+    Ok((host, probes))
+}
+
+pub(super) async fn read(probes: Py<PyAny>) -> Result<(Py<PyAny>, Vec<Unit>), ControlError> {
     tokio::task::spawn_blocking(move || {
         let data: String = Python::attach(|py| probes.bind(py).call_method0("read")?.extract())
             .map_err(|error| {

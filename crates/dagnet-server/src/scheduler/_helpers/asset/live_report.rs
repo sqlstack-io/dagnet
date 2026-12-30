@@ -315,7 +315,7 @@ impl AssetClaim {
         told: &[Told],
     ) -> Result<ControlTransaction, ControlError> {
         let run = self.request.run_id;
-        let mut tx = check_lease(
+        let tx = check_lease(
             begin(store, TransactionMode::Write).await?,
             lease,
             LeaseStep {
@@ -324,6 +324,7 @@ impl AssetClaim {
             },
         )
         .await?;
+        let mut tx = self.live_claim(tx).await?;
         for line in told {
             match line {
                 Told::Requested(_) | Told::Release(_, _) => continue,
@@ -391,7 +392,6 @@ pub(crate) fn report_file() -> std::io::Result<std::fs::File> {
         .into_file())
 }
 
-#[cfg(feature = "test-support")]
 impl AssetRunProcess {
     /// A run process of `claim` with a new report and no child to supervise, and the handle its child would write the report with.
     pub fn with_report(claim: AssetClaim) -> std::io::Result<(Self, std::fs::File)> {

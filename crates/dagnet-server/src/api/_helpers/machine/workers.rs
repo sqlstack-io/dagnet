@@ -8,8 +8,10 @@ use crate::api::_helpers::transport::{
 };
 use crate::api::constants::STANDALONE_LOGIN_PAGE;
 use crate::api::main::transport::_private_cache_control::private_cache_control;
-use crate::api::models::{DefaultRole, MachineRelease, WorkerPoll, WorkerRegistration};
-use crate::api::types::{PublicationTargets, WorkerDispatch};
+use crate::api::models::{
+    DefaultRole, MachineRelease, RemoteProcess, WorkerPoll, WorkerRegistration,
+};
+use crate::api::types::{PublicationTargets, RemoteProcesses, WorkerDispatch};
 use crate::runs::main::claims::commit_claim::commit_claim;
 use crate::scheduler::models::AssetClaim;
 use axum::{
@@ -153,8 +155,12 @@ pub(crate) async fn enroll(
 
 pub(crate) async fn poll(
     State(store): State<ControlStore>,
-    (Path((name, target, session)), headers): (Path<(String, String, Uuid)>, HeaderMap),
-    (Extension((release, _)), Extension(targets), Extension((leadership, caps))): (
+    (Path((name, target, session)), headers, Extension(processes)): (
+        Path<(String, String, Uuid)>,
+        HeaderMap,
+        Extension<RemoteProcesses>,
+    ),
+    (Extension((release, _)), Extension(targets), Extension((leadership, caps, timeout))): (
         Extension<(MachineRelease, String)>,
         Extension<PublicationTargets>,
         Extension<WorkerDispatch>,
@@ -182,6 +188,8 @@ pub(crate) async fn poll(
     let mut body = json!({"session_id":session,"expires_at":expires});
     let leader = leadership.borrow().clone();
     if let Some(lease) = leader {
+        let (tx, mut active) =
+            RemoteProcess::take_reports(tx, session, &processes, &worker.reports).await?;
         let (tx, free) = query(
             tx,
             "SELECT session_id FROM {prefix}sandbox_worker_sessions WHERE session_id=$1 \
@@ -207,14 +215,34 @@ pub(crate) async fn poll(
                 )
                 .await?;
             commit_claim(tx, &lease, run_id, false).await?;
-            body["run_id"] = json!(run_id);
-            body["claim_id"] = json!(claim_id);
-            body["snapshot_id"] = json!(claim.request.snapshot_id);
-            body["run_token"] = json!(issued.bearer);
+            if let Some(payload) = claim.launch_inputs((&store, &lease), scope, true).await? {
+                let scheduler = crate::scheduler::models::SchedulerState::new(lease.holder)
+                    .with_placement_timeout(timeout.as_deref())?;
+                body["run_id"] = json!(run_id);
+                body["claim_id"] = json!(claim_id);
+                body["snapshot_id"] = json!(claim.request.snapshot_id);
+                body["run_token"] = json!(issued.bearer);
+                body["payload"] = payload;
+                RemoteProcess::register(&processes, session, claim, scheduler)?;
+            }
         } else {
             commit(tx).await?;
         }
+        for (run, report) in worker.reports {
+            let mut process = active.remove(&run).ok_or_else(unauthorized)?;
+            let answer = process.update((&store, &lease), report).await?;
+            if process.process.exit.is_none() {
+                processes
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(run, process);
+            }
+            body["runs"][run.to_string()] = answer;
+        }
     } else {
+        if !worker.reports.is_empty() {
+            return Err(unauthorized());
+        }
         commit(tx).await?;
     }
     let mut response = Json(body).into_response();

@@ -38,12 +38,7 @@ impl LocalSandboxWorker {
 }
 
 impl LocalSpawn {
-    pub(crate) fn with_output(
-        mut self,
-        output: std::fs::File,
-        capture: bool,
-        placement: bool,
-    ) -> Self {
+    pub fn with_output(mut self, output: std::fs::File, capture: bool, placement: bool) -> Self {
         self.command.stdout(output);
         if placement {
             self.command.stdin(Stdio::piped());
@@ -52,6 +47,25 @@ impl LocalSpawn {
             self.command.stderr(Stdio::piped());
         }
         self
+    }
+
+    /// Keep the only job handle in the remote supervisor, never in the child.
+    #[cfg(windows)]
+    pub fn spawn_supervised(
+        mut self,
+    ) -> Result<
+        (
+            tokio::process::Child,
+            dagnet_process::ownership::models::NodeJob,
+        ),
+        ControlError,
+    > {
+        let child = self.command.spawn()?;
+        let pid = child
+            .id()
+            .ok_or_else(|| std::io::Error::other("run process exited before it was owned"))?;
+        let job = dagnet_process::ownership::models::NodeJob::start(pid, 0, 0)?;
+        Ok((child, job))
     }
 
     /// A child whose ownership could not be completed is killed before the error is returned.
