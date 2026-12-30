@@ -5,6 +5,7 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 from threading import Condition, Lock
+from types import SimpleNamespace
 from typing import TextIO
 
 from dagnet.artifacts.classes.blob_store import BlobStore
@@ -13,6 +14,7 @@ from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion, Manifest
 from dagnet.cli.main._sized_asset import sized_asset
 from dagnet.cli.models import NodeRequest
+from dagnet.engine.classes.node_output import NodeOutput
 from dagnet.engine.models import PythonNodeSkipResult
 from dagnet.resources.classes.node_process import NodeProcess
 from dagnet.resources.exceptions import MemoryLimitExceeded
@@ -84,9 +86,13 @@ class NodeReporter:
         lease: dict = self._exchange(key=key, action="requested")
         if reason := lease.get("reason"):
             raise ArtifactError(reason)
+        run: tuple[str, str, SimpleNamespace] | None = NodeOutput.run.get()
+        if run is None:
+            raise ArtifactError("Missing run identity for sized asset")
         request: NodeRequest = NodeRequest(
             project=self.project,
             target=self.target,
+            run_id=run[0],
             version=version,
             inputs=dict(inputs),
             pinned=pinned,

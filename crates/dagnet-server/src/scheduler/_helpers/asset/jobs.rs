@@ -32,8 +32,8 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 impl AdmissionRequest for AssetRun {
-    fn ready_at(&self, _: chrono::DateTime<chrono::Utc>) -> bool {
-        true
+    fn ready_at(&self, now: chrono::DateTime<chrono::Utc>) -> bool {
+        self.retry.is_none_or(|retry| retry.not_before <= now)
     }
     fn admission(&self) -> Admission<'_> {
         Admission {
@@ -147,6 +147,7 @@ impl AssetRun {
                 kind: RunKind::Job,
                 parent_run_id: Some(self.run_id),
                 member_attempt: None,
+                retry: None,
                 write_set: selection
                     .iter()
                     .filter(|key| key.starts_with("asset:"))
@@ -272,6 +273,7 @@ impl SchedulerHost for AssetScheduler {
             },
             parent_run_id: None,
             member_attempt: None,
+            retry: None,
         };
         request.enqueue(tx).await
     }

@@ -19,8 +19,12 @@ def build_settings(args: SimpleNamespace) -> SimpleNamespace:
         args.fail_fast = False
         args.no_cache = True
     elif args.command != PLAN:
-        args.fail_fast = getattr(args, "fail_fast", False) or settings.get("fail_fast", False)
-        args.no_cache = getattr(args, "no_cache", False) or settings.get("no_cache", False)
+        args.fail_fast = getattr(args, "fail_fast", False) or settings.get(
+            "fail_fast", False
+        )
+        args.no_cache = getattr(args, "no_cache", False) or settings.get(
+            "no_cache", False
+        )
         args.concurrency = args.concurrency or settings.get(
             "concurrency",
             target.get(
@@ -29,10 +33,6 @@ def build_settings(args: SimpleNamespace) -> SimpleNamespace:
         )
         if type(args.concurrency) is not int or args.concurrency < 1:
             raise ArtifactError("settings.concurrency must be >= 1")
-    if job:
-        args.select = [job["select"]]
-        if job.get("exclude"):
-            args.exclude.append(job["exclude"])
     args.vars = effective_config_vars(
         [
             args.config.get("vars", {}),
@@ -51,8 +51,12 @@ def read_files(args: SimpleNamespace) -> tuple[SimpleNamespace, str | None]:
     project: str = args.project.read_text(encoding="utf-8")
     local: Path = root / "dagnet_local.toml"
     overlay: str | None = local.read_text(encoding="utf-8") if local.is_file() else None
-    overrides: dict = tomllib.loads(overlay or "")
-    args.config = _overlay(config=tomllib.loads(project), local=overrides)
+    try:
+        overrides: dict = tomllib.loads(overlay or "")
+        args.config = _overlay(config=tomllib.loads(project), local=overrides)
+    except tomllib.TOMLDecodeError:
+        project_limits(project, overlay, [], "")
+        raise
     target: str | None = (
         getattr(args, "target", None)
         or overrides.get("target")

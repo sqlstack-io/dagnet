@@ -153,10 +153,14 @@ jobs:
           psql "$PGURL/postgres" -c 'CREATE DATABASE retry_inputs'
           psql "$PGURL/postgres" -c 'CREATE DATABASE inventory'
           psql "$PGURL/postgres" -c 'CREATE DATABASE placement'
+          psql "$PGURL/postgres" -c 'CREATE DATABASE pools'
+          psql "$PGURL/postgres" -c 'CREATE DATABASE sweep'
           psql "$PGURL/postgres" -c 'CREATE DATABASE remote_workers'
           uv run --isolated --no-project --python 3.12 --with dist/test/dagnet-*.whl --with 'psycopg[binary]' python -I -c '
           import os, runpy
           main = runpy.run_path("crates/dagnet-cli/tests/dispatch/readiness.py")["main"]
+          main("pools", postgres=os.environ["PGURL"] + "/pools")
+          main("sweep", postgres=os.environ["PGURL"] + "/sweep")
           main("concurrent_writer", postgres=os.environ["PGURL"] + "/retry_inputs")
           main("inventory", postgres=os.environ["PGURL"] + "/inventory")
           main("remote", postgres=os.environ["PGURL"] + "/remote_workers")

@@ -83,10 +83,14 @@ fn command_table() -> Result<ParserSpec, serde_json::Error> {
                 "positional_select",
                 "job_settings",
                 "vars",
-                "concurrency",
-                "fail_fast",
             ] {
                 actions.push(json!({"shared":name}));
+            }
+            if command == BUILD {
+                actions.extend([
+                    json!({"shared":"concurrency"}),
+                    json!({"shared":"fail_fast"}),
+                ]);
             }
         }
         if matches!(command, BUILD | "plan") {
@@ -294,7 +298,10 @@ pub(crate) fn effective_config_vars<'py>(
     }
     let merged = PyDict::new(py);
     for (key, value) in effective_vars(&rows.iter().map(Vec::as_slice).collect::<Vec<_>>()) {
-        merged.set_item(key, value)?;
+        merged.set_item(
+            &key,
+            super::environment::expand(&format!("vars.{key}"), value)?,
+        )?;
     }
     Ok(merged)
 }

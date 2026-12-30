@@ -38,6 +38,30 @@ def check(program):
                     result.returncode != 0 and f"[{code}]" in output and key in output
                 )
                 assert valid, (program, command, project, local, extra, members, code, key, output)
+        (directory / f"{product}_project.toml").write_text(root)
+        (directory / f"{product}_local.toml").write_text("")
+        groups.write_text(group)
+        jobs.write_text(job)
+        attempts = directory / "attempts"
+        node.write_text(f'''from pathlib import Path
+from {module} import asset
+from {product}.retries import RetryPolicy
+
+@asset(retry=RetryPolicy(max_attempts=2, initial_delay_seconds=0, retry_on=ValueError))
+def orders(ctx):
+    """Count orders after a transient failure."""
+    marker = Path({str(attempts)!r})
+    with marker.open("a") as stream:
+        stream.write("x")
+    if marker.read_text() == "x":
+        raise ValueError("orders not ready")
+    return 1
+''')
+        for flags in ([], ["--no-job-settings"]):
+            attempts.unlink(missing_ok=True)
+            result = subprocess.run([program, "build", "job:orders_job", *flags], cwd=directory,
+                                    capture_output=True, text=True, timeout=30)
+            assert result.returncode == 0 and attempts.read_text() == "xx", (program, flags, result)
     print(f"{program}: {len(CASES)} project cases passed for plan and build", flush=True)
 
 
@@ -60,6 +84,8 @@ CASES = [
     ("", "", "", "pools.api=1", "D017", "api"),
     ("pools.api=2\ntargets.dev.pools.api=1", "", "pools.api=2", "", "D017", "api"),
     ("", "", "retry.attempts=1", "", "D017", "attempts"),
+    ("", "", "", "retry.attempts=2", "", ""),
+    ("", "", "", "retry.attempts=1", "D017", "attempts"),
     ("", "", "resources.cpus=0", "", "D017", "cpus"),
     ("", "", 'schedule.cron="bad"', "", "D017", "timezone"),
     ("", "", "settings.concurrency=0", "", "D017", "concurrency"),

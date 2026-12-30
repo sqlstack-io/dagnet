@@ -65,6 +65,7 @@ pub(crate) async fn queue_sensor_run(
                     kind: crate::runs::models::RunKind::Job,
                     parent_run_id: None,
                     member_attempt: None,
+                    retry: None,
                 };
                 request.enqueue(transaction).await
             },

@@ -2,8 +2,11 @@
 
 from types import SimpleNamespace
 
+from dagnet._native import named_jobs
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.cli._helpers.build_settings import build_settings, read_files
+from dagnet.cli._helpers.load_environment import load_environment
+from dagnet.cli._helpers.orchestration import target_groups
 from dagnet.cli.constants import CHECK, CLONE, DAG, DEBUG, JANITOR
 
 
@@ -15,38 +18,83 @@ def configure_project(args: SimpleNamespace) -> SimpleNamespace:
         args.target = getattr(args, "target", None)
         args.select = []
         args.exclude = []
-    if args.command in (DEBUG, DAG, CHECK):
+    args.job_config = {}
+    args.job_nodes = ({}, {})
+    if not janitor:
         args.job = None
-    elif not janitor:
-        names: list[str] = [s[4:] for s in args.select if s.startswith("job:")]
-        if names and len(args.select) != 1:
-            raise ArtifactError("Expected one job selector")
-        args.job = names[0] if names else None
-    job: dict = (
-        {}
-        if args.job is None
-        else _read_job(jobs=args.declarations["jobs"], name=args.job, janitor=janitor)
-    )
-    args.job_config = job
-    targets: list[str] = job.get("targets", [])
-    if targets and target not in targets:
-        if janitor and args.target is None and len(targets) == 1:
-            target = targets[0]
-        else:
-            raise ArtifactError(f"Job {args.job} does not list target {target}")
+    elif args.job is not None:
+        args.job_config = _read_job(
+            jobs=args.declarations["jobs"], name=args.job, janitor=True
+        )
+        targets: list[str] = args.job_config.get("targets", [])
+        if targets and target not in targets:
+            if args.target is None and len(targets) == 1:
+                target = targets[0]
+            else:
+                raise ArtifactError(f"Job {args.job} does not list target {target}")
     if not target:
         raise ArtifactError("Set default_target or pass --target")
     if target not in args.config.get("targets", {}):
-        raise ArtifactError(f"Unknown target: {target}")
+        raise ArtifactError(f"error[E001] Unknown target: {target}")
     args.target = target
+    if args.command not in (DEBUG, DAG, CHECK, JANITOR):
+        args = _select_jobs(args)
+    args.env_names = load_environment(args=args, target=args.config["targets"][target])
     if janitor or args.command == DEBUG:
         return args
     return build_settings(args)
 
 
+def _select_jobs(args: SimpleNamespace) -> SimpleNamespace:
+    jobs: dict = args.declarations["jobs"]
+    active: dict = {
+        name: job
+        for name, job in jobs.items()
+        if not job.get("targets") or args.target in job["targets"]
+    }
+    groups, _ = target_groups(
+        groups=args.declarations["job_groups"],
+        jobs=active,
+        authored=set(jobs),
+        target=args.target,
+        targets=set(args.config["targets"]),
+    )
+    members: dict = {name: group["jobs"] for name, group in groups.items()}
+    select, selected = named_jobs(" ".join(args.select), set(active), members)
+    exclude, excluded = named_jobs(" ".join(args.exclude), set(active), members)
+    args.select = [select]
+    args.exclude = [exclude]
+    requested: dict = {
+        name: _read_job(jobs=active, name=name, janitor=False)
+        for name in sorted(selected | excluded)
+    }
+    args.job_nodes = (
+        {
+            name: (job["select"], job.get("exclude", ""))
+            for name, job in requested.items()
+        },
+        members,
+    )
+    if not selected:
+        return args
+    first: str = min(selected)
+    if len(selected) == 1:
+        args.job = first
+    args.job_config = requested[first]
+    if args.job_settings:
+        for name in sorted(selected - {first}):
+            if requested[name].get("settings", {}) != args.job_config.get(
+                "settings", {}
+            ):
+                raise ArtifactError(
+                    f"Jobs {first} and {name} set different build settings; use --no-job-settings"
+                )
+    return args
+
+
 def _read_job(*, jobs: dict, name: str, janitor: bool) -> dict:
     if name not in jobs:
-        raise ArtifactError(f"Unknown job: {name}")
+        raise ArtifactError(f"error[S007] Unknown job: {name}")
     job: dict = jobs[name]
     if CLONE in job or janitor != (JANITOR in job):
         raise ArtifactError(f"Wrong job type for {name}")

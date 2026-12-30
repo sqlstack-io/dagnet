@@ -5,6 +5,7 @@ import json
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
+from types import SimpleNamespace
 
 from dagnet.engine.classes.node_output import NodeOutput
 
@@ -12,7 +13,22 @@ from dagnet.engine.classes.node_output import NodeOutput
 class RunProcessOutput(io.RawIOBase):
     @staticmethod
     @contextmanager
-    def scope(supervised: bool) -> Iterator[None]:
+    def scope(
+        *, args: SimpleNamespace, run_id: str, supervised: bool
+    ) -> Iterator[None]:
+        with (
+            NodeOutput.run_scope(
+                run_id=run_id,
+                target=args.target,
+                config=args.config["targets"][args.target],
+            ) as args.target_config,
+            RunProcessOutput._streams(supervised),
+        ):
+            yield
+
+    @staticmethod
+    @contextmanager
+    def _streams(supervised: bool) -> Iterator[None]:
         if not supervised:
             yield
             return

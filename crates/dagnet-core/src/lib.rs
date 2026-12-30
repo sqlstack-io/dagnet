@@ -11,4 +11,5 @@ pub mod lifecycle_events;
 pub mod posix_path;
 pub mod redaction;
 pub mod snapshot;
+pub mod templates;
 pub mod text;

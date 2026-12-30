@@ -14,6 +14,7 @@ class NodeRequest(BaseModel, extra="forbid"):
     owner: UUID = Field(default_factory=uuid4)
     project: Path
     target: str
+    run_id: str
     version: ArtifactVersion
     inputs: dict[str, ArtifactVersion]
     pinned: bool

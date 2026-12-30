@@ -114,11 +114,6 @@ pub fn check_run(
             e.help,
         )
     };
-    if group && run.retry.is_some() {
-        return Err(invalid(
-            Problem::plain("a job group cannot set retry").at("retry"),
-        ));
-    }
     let resources = if group {
         None
     } else {

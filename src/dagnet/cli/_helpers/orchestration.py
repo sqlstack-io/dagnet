@@ -49,6 +49,11 @@ def target_groups(
         if not _declared_for(label=label, declaration=group, target=target, targets=targets) or not running:
             continue
         declaration, schedule = _split_schedule(name=name, declaration=group)
+        if retry := declaration.pop("retry", None):
+            declaration["on_failure"] = {
+                "retries": retry["attempts"] - 1,
+                "retry_delay_seconds": retry.get("delay_seconds", 0),
+            }
         kept[name] = {**declaration, "jobs": running}
         schedules = _with_schedule(schedules=schedules, name=name, schedule=schedule)
     return kept, schedules

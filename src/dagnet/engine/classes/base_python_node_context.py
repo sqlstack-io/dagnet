@@ -3,12 +3,14 @@
 import logging
 from collections.abc import Callable, Mapping
 from contextlib import ExitStack
+from types import SimpleNamespace
 
 from dagnet.artifacts.classes.artifact_dir import ArtifactDir
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion, Manifest
+from dagnet.engine.classes.node_output import NodeOutput
 from dagnet.engine.main._result_history import result_history
 from dagnet.engine.models import NodeResultEnvelope
 from dagnet.provider.classes.session import ProviderSession, shared_session
@@ -28,7 +30,14 @@ class BasePythonNodeContext:
         pinned: bool = False,
     ) -> None:
         self.vars = vars
-        self.log = logging.getLogger("dagnet.node")
+        self.run_id, self.target, self.target_config = NodeOutput.run.get() or (
+            None,
+            None,
+            SimpleNamespace(),
+        )
+        self.logger = logging.Logger("dagnet.node", level=logging.INFO)
+        self.logger.addHandler(logging.StreamHandler())
+        self.log = self.logger
         session: ProviderSession | None = shared_session.get()
         self.providers = session.providers if session else None
         self._store = store

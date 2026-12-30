@@ -25,6 +25,7 @@ class AssetPlan:
         checks_only: bool = False,
         only: set[str] | None = None,
         resource_profiles: object = None,
+        job_nodes: tuple[dict, dict] | None = None,
     ) -> None:
         profiles: dict[str, Resources] = read_resource_profiles(resource_profiles)
         self.resources: dict[str, dict[str, object]] = {}
@@ -80,7 +81,7 @@ class AssetPlan:
             asset_order(
                 list(self.parents.items()),
                 tags,
-                set(self.checks),
+                (set(self.checks), *(job_nodes or ({}, {}))),
                 (select, exclude, checks_only),
             )
             if self.functions or select

@@ -414,6 +414,7 @@ pub(crate) async fn queue_own(
         kind,
         parent_run_id: None,
         member_attempt: None,
+        retry: None,
     };
     let transaction = run.enqueue_checked(transaction).await?;
     let transaction = record_authored(transaction, context, (request.run_id, authored)).await?;

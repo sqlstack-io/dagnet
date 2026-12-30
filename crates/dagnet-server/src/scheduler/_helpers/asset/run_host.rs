@@ -78,9 +78,11 @@ impl RunRequestFields for AssetRun {
         self.member_attempt
     }
     fn retry(&self) -> Option<RunRetry> {
-        None
+        self.retry
     }
-    fn set_retry(&mut self, _: Option<RunRetry>) {}
+    fn set_retry(&mut self, retry: Option<RunRetry>) {
+        self.retry = retry;
+    }
     fn set_snapshot_id(&mut self, snapshot_id: Uuid) {
         self.snapshot_id = snapshot_id;
     }
@@ -752,11 +754,19 @@ impl RunHost for AssetRunHost {
     }
     async fn failure_policy(
         transaction: ControlTransaction,
-        _: Uuid,
-        _: &str,
-        _: bool,
+        snapshot_id: Uuid,
+        job_key: &str,
+        groups: bool,
     ) -> Result<(ControlTransaction, FailurePolicy), ControlError> {
-        Ok((transaction, Ok(None)))
+        if !groups {
+            return Ok((transaction, Ok(None)));
+        }
+        let (transaction, definitions) = Self::definitions(transaction, snapshot_id).await?;
+        let policy = definitions
+            .job_groups
+            .get(job_key)
+            .and_then(|group| group.job.on_failure);
+        Ok((transaction, Ok(policy)))
     }
     async fn rerun_scope(
         transaction: ControlTransaction,

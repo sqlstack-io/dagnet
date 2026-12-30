@@ -639,6 +639,9 @@ pub struct AssetRun {
     /// Which attempt of its job a member is, from 2 once retried.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub member_attempt: Option<u8>,
+    /// Automatic group sweep and the earliest time it may start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry: Option<crate::runs::models::RunRetry>,
 }
 
 /// A member's durable claim, including the time cleared from the live run on exit.
