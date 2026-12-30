@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.0](https://github.com/sqlstack-io/dagnet/compare/v0.39.0...v0.40.0) (2026-12-30)
+
+
+### Features
+
+* name sandbox workers, slots and per-run processes consistently ([#176](https://github.com/sqlstack-io/dagnet/issues/176)) ([8051931](https://github.com/sqlstack-io/dagnet/commit/8051931a485455e4a963ba18b5f1fdc8482fa93c))
+
 ## [0.39.0](https://github.com/sqlstack-io/dagnet/compare/v0.38.1...v0.39.0) (2026-12-30)
 
 
