@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "dagnet-selector-syntax"
-version = "0.42.2"
+version = "0.43.0"
 
 [[package]]
 name = "dagnet-selector-wasm"
