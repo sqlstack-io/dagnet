@@ -4,6 +4,7 @@
 	import Status from '@sqlstack/dagnet-ui/status.svelte';
 	import { health } from '$lib/app';
 	import { getCalendars } from '$lib/health';
+	import { useNow } from '$lib/now.svelte';
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
 	import { readAt } from '$lib/runs';
@@ -33,11 +34,8 @@
 	});
 
 	/** Wall clock, ticking every second, for ages and elapsed times. */
-	let now = $state(Date.now());
-	$effect(() => {
-		const tick = setInterval(() => (now = Date.now()), 1000);
-		return () => clearInterval(tick);
-	});
+	const clock = useNow();
+	const now = $derived(clock.value);
 </script>
 
 <Topbar title="Status" />

@@ -3,6 +3,35 @@ import { expect, test } from '@playwright/test';
 
 test.use({ extraHTTPHeaders: { 'X-Dagnet-User': 'orders' }, actionTimeout: 10000 });
 
+test('a hidden Runs page pauses polling and catches up once when its stream reopens', async ({ page }) => {
+	await page.clock.install();
+	const reads: string[] = [];
+	page.on('request', (request) => {
+		const path = new URL(request.url()).pathname;
+		if (path.startsWith('/api/')) reads.push(path);
+	});
+	const pages = () => reads.filter((path) => path.endsWith('/runs/page'));
+	await page.goto('/runs?tab=cancelled');
+	await expect(page.getByText('No cancelled runs.')).toBeVisible();
+	// First load and the server's initial `all`. Playwright forces focus on every page.
+	await expect.poll(() => pages().length).toBeGreaterThanOrEqual(2);
+	const visibility = (hidden: boolean) => page.evaluate((hidden) => {
+		Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+		document.dispatchEvent(new Event('visibilitychange'));
+	}, hidden);
+	await visibility(true);
+	reads.length = 0;
+	await page.clock.runFor(65_000);
+	expect(reads).toEqual([]);
+	await visibility(false);
+	await expect.poll(() => pages().length).toBe(1);
+	await page.clock.runFor(1500);
+	expect(pages()).toHaveLength(1);
+	expect(reads.filter((path) => path.endsWith('/changes'))).toHaveLength(1);
+	expect(reads.filter((path) => path.endsWith('/snapshot-names'))).toHaveLength(1);
+	await expect(page.getByText('No cancelled runs.')).toBeVisible();
+});
+
 test('the installed server remembers folders and fits the nested jobs', async ({ page }) => {
 	await page.goto('/jobs/nightly_job_group');
 	const folders = page.getByRole('button', { name: 'Folders', exact: true });

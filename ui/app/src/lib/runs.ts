@@ -1,6 +1,7 @@
 // What the runs list reads of `dgn server`: its asset runs, a window at a time, and the change signals that say
 // when to read again.
 import { ApiError, responseError } from '@sqlstack/dagnet-ui/api-errors';
+import { visibleStream } from '@sqlstack/dagnet-ui/document-activity';
 import { live } from '$lib/live.svelte';
 import { outputLive, pageQuery, SEARCH_PARTS, toNodeOutputIndex, toNodeOutputPage, type NodeOutputAt, type OutputWire as Wire } from '@sqlstack/dagnet-ui/output-wire';
 import type { NodeOutputMatches, NodeOutputSearch } from '@sqlstack/dagnet-ui/node-output';
@@ -91,23 +92,36 @@ export const runsClient = {
 };
 
 /** Each scope's one change feed and who listens to it: a browser opens six connections to a server at most, so reads share it. */
-const feeds = new Map<string, { feed: EventSource; handlers: Set<(channel: string) => void> }>();
+const feeds = new Map<string, { stop: () => void; handlers: Set<(channel: string) => void> }>();
 
 /** Calls `handler` with each change channel the server reports for the scope; returns how to stop. */
 export function watchChanges(scope: Scope, handler: (channel: string) => void): () => void {
 	const key = `${scope.locationId}/${scope.target}`;
 	let held = feeds.get(key);
 	if (!held) {
-		const feed = new EventSource(`/api/control/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}/changes`, { withCredentials: true });
 		const handlers = new Set<(channel: string) => void>();
-		feed.addEventListener('changed', (event) => {
-			const topic = (JSON.parse((event as MessageEvent<string>).data) as { topic?: string }).topic;
-			if (topic) for (const h of [...handlers]) h(topic);
+		const stop = visibleStream(() => {
+			const feed = new EventSource(`/api/control/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}/changes`, { withCredentials: true });
+			let waiting = true;
+			feed.addEventListener('changed', (event) => {
+				const topic = (JSON.parse((event as MessageEvent<string>).data) as { topic?: string }).topic;
+				if (topic === 'all') waiting = false;
+				if (topic) for (const h of [...handlers]) h(topic);
+			});
+			feed.onopen = () => live.set(key, 'live');
+			feed.onerror = () => {
+				live.set(key, feed.readyState === EventSource.CLOSED ? 'offline' : 'reconnecting');
+				// The connection can open and fail before the initial `all` arrives.
+				if (!waiting) return;
+				waiting = false;
+				for (const h of [...handlers]) h('all');
+			};
+			return () => {
+				feed.close();
+				live.set(key, 'connecting');
+			};
 		});
-		// The feed retries by itself while it can; closed, it gives up until the page loads again.
-		feed.onopen = () => live.set(key, 'live');
-		feed.onerror = () => live.set(key, feed.readyState === EventSource.CLOSED ? 'offline' : 'reconnecting');
-		held = { feed, handlers };
+		held = { stop, handlers };
 		feeds.set(key, held);
 	}
 	const own = held;
@@ -117,7 +131,7 @@ export function watchChanges(scope: Scope, handler: (channel: string) => void): 
 	return () => {
 		own.handlers.delete(entry);
 		if (!own.handlers.size && feeds.get(key) === own) {
-			own.feed.close();
+			own.stop();
 			feeds.delete(key);
 		}
 	};
