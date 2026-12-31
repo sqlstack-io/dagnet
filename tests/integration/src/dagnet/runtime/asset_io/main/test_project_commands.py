@@ -28,6 +28,27 @@ def test_given_the_installed_command_tree_when_loading_help_then_shared_actions_
 
 
 @pytest.mark.parametrize(
+    "test_case", [PayloadCase("python", 1), PayloadCase("python/nodes", 1)], ids=lambda case: case.description
+)
+def test_given_a_linked_node_directory_when_initializing_then_no_files_escape(
+    tmp_path: Path, test_case: PayloadCase
+) -> None:
+    root: Path = tmp_path / "project"
+    outside: Path = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "note.txt").touch()
+    link: Path = root / test_case.description
+    link.parent.mkdir(parents=True)
+    link.symlink_to(outside, target_is_directory=True)
+    result: subprocess.CompletedProcess[bytes] = subprocess.run(
+        [Path(sys.executable).with_name("dgn"), "init"], cwd=root, capture_output=True
+    )
+    assert result.returncode == test_case.expected_size and b"directory link" in result.stderr
+    assert list(outside.iterdir()) == [outside / "note.txt"]
+    assert not (root / "dagnet_project.toml").exists()
+
+
+@pytest.mark.parametrize(
     "test_case", [PayloadCase("Orders-Catalog", 1)], ids=lambda case: case.description
 )
 def test_given_a_new_project_when_diagnosing_then_only_setting_names_are_visible(

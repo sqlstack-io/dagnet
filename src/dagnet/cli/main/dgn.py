@@ -95,6 +95,10 @@ def dgn(*, claim: dict | None = None) -> int:
 def _init(args: SimpleNamespace) -> int:
     root: Path = Path(getattr(args, "project_dir", ".")).resolve()
     print(f"Creating project in {root}...", file=sys.stderr)
+    nodes: Path = root / "python/nodes"
+    for directory in (nodes.parent, nodes):
+        if directory.is_symlink() or directory.is_junction():
+            raise ArtifactError(f"Cannot create a project through a directory link: {directory}")
     name: str = init_project(root)
     project: Path = root / "pyproject.toml"
     if not project.exists():
@@ -104,7 +108,6 @@ def _init(args: SimpleNamespace) -> int:
                 'requires-python = ">=3.12"\n'
                 f'dependencies = ["dagnet=={version("dagnet")}"]\n'
             )
-    nodes: Path = root / "python/nodes"
     if not any(nodes.rglob("*.py")):
         with (nodes / "orders.py").open("x", encoding="utf-8") as stream:
             stream.write(
