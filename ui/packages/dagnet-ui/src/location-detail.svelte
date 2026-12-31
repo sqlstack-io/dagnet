@@ -361,7 +361,7 @@
 	}
 	.job-concurrency-caps {
 		display: grid;
-		gap: 4px;
+		gap: var(--space-2);
 		white-space: normal;
 		overflow-wrap: anywhere;
 	}
