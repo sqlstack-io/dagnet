@@ -1,7 +1,13 @@
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
 test.use({ extraHTTPHeaders: { 'X-Dagnet-User': 'orders' }, actionTimeout: 10000 });
+
+const visibility = (page: import('@playwright/test').Page, hidden: boolean) => page.evaluate((hidden) => {
+	Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+	document.dispatchEvent(new Event('visibilitychange'));
+}, hidden);
 
 test('a hidden Runs page pauses polling and catches up once when its stream reopens', async ({ page }) => {
 	await page.clock.install();
@@ -15,15 +21,11 @@ test('a hidden Runs page pauses polling and catches up once when its stream reop
 	await expect(page.getByText('No cancelled runs.')).toBeVisible();
 	// First load and the server's initial `all`. Playwright forces focus on every page.
 	await expect.poll(() => pages().length).toBeGreaterThanOrEqual(2);
-	const visibility = (hidden: boolean) => page.evaluate((hidden) => {
-		Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
-		document.dispatchEvent(new Event('visibilitychange'));
-	}, hidden);
-	await visibility(true);
+	await visibility(page, true);
 	reads.length = 0;
 	await page.clock.runFor(65_000);
 	expect(reads).toEqual([]);
-	await visibility(false);
+	await visibility(page, false);
 	await expect.poll(() => pages().length).toBe(1);
 	await page.clock.runFor(1500);
 	expect(pages()).toHaveLength(1);
@@ -120,4 +122,57 @@ test('publication pages keep named and serving versions separate across a publis
 	await group('review').getByRole('button', { name: 'Show 2 older' }).click();
 	await expect(versions('review')).toHaveText(['v5', 'v4', 'v3', 'v2', 'v1']);
 	await expect(versions('default')).toHaveText([/v4\s*Serving/, 'v3', 'v2']);
+});
+
+test('the Checks list follows real results and recovers a lost or late update', async ({ page }) => {
+	test.setTimeout(100_000);
+	await page.clock.install();
+	await page.addInitScript(() => {
+		const listen = EventSource.prototype.addEventListener;
+		EventSource.prototype.addEventListener = function (type: string, handler: EventListener, options?: AddEventListenerOptions) {
+			let late: Event | undefined;
+			listen.call(this, type, (event: Event) => {
+				const mode = document.documentElement.dataset.fault;
+				if (mode && type === 'changed' && JSON.parse((event as MessageEvent).data).states?.['check:counted']) {
+					delete document.documentElement.dataset.fault;
+					if (mode === 'late') late = event;
+					return;
+				}
+				handler.call(this, event);
+				if (late) handler.call(this, late);
+				late = undefined;
+			}, options);
+		};
+	});
+	const reads: string[] = [];
+	page.on('request', request => { if (request.url().endsWith('/checks') && request.resourceType() === 'fetch') reads.push(request.url()); });
+	await page.goto('/checks');
+	await expect(page.getByTitle('counted', { exact: true })).toBeVisible();
+	await expect.poll(() => reads.length).toBeGreaterThanOrEqual(2);
+	const url = new URL(reads[0]);
+	const location_id = url.pathname.split('/locations/')[1].split('/')[0];
+	for (const fault of ['', 'drop', 'late', 'disconnect']) {
+		reads.length = 0;
+		if (fault === 'disconnect') {
+			await visibility(page, true);
+			await page.clock.runFor(65_000);
+		} else await page.evaluate(value => { document.documentElement.dataset.fault = value; }, fault);
+		const run_id = randomUUID();
+		const response = await page.request.post(`${url.origin}/api/control/runs`, {
+			headers: { Origin: url.origin },
+			data: { run_id, location_id, target: 'local', job_key: 'orders_job', select: ['asset:orders', 'check:counted'], exclude: [], reason: 'Check orders', priority: 0 }
+		});
+		expect(await response.json()).toMatchObject({ applied: true });
+		const latest = async () => (await (await page.request.get(url.href)).json()).find((row: { node_key: string }) => row.node_key === 'check:counted');
+		await expect.poll(async () => (await latest())?.run_id, { timeout: 20_000 }).toBe(run_id);
+		const result = await latest();
+		expect(result.status).toBe('success');
+		if (fault === 'disconnect') {
+			const reopened = page.waitForRequest('**/changes');
+			await visibility(page, false);
+			await reopened;
+		}
+		await expect(page.locator('tr').filter({ hasText: 'counted' }).locator('.mini-strip i')).toHaveCount(result.recent_outcomes.length, { timeout: 20_000 });
+		expect(reads).toHaveLength(fault ? 1 : 0);
+	}
 });
