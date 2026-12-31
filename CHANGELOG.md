@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.1](https://github.com/sqlstack-io/dagnet/compare/v0.45.0...v0.45.1) (2026-12-31)
+
+
+### Performance Improvements
+
+* **ui:** pause background reads in hidden tabs ([#211](https://github.com/sqlstack-io/dagnet/issues/211)) ([08844a1](https://github.com/sqlstack-io/dagnet/commit/08844a12dc2496571ea5496668812614cbd00792))
+
 ## [0.45.0](https://github.com/sqlstack-io/dagnet/compare/v0.44.0...v0.45.0) (2026-12-31)
 
 
