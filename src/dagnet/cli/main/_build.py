@@ -10,7 +10,6 @@ from uuid6 import uuid7
 
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.constants import DEFAULT_SNAPSHOT
-from dagnet.artifacts.main.config_fingerprint import config_fingerprint
 from dagnet.artifacts.main.open_artifact_store import open_artifact_store
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.cli._helpers.capture import capture_command
@@ -126,9 +125,7 @@ def _execute(
         pinned_inputs=pinned,
         on_node=reporter.report_node,
         isolated=reporter.execute,
-        config_fingerprint=config_fingerprint(
-            config=args.config, target=args.target, root=args.project.parent
-        ),
+        config_fingerprint=args.config_fingerprint,
     )
     session: ProviderSession = build_provider_session(
         discovered_providers=providers,

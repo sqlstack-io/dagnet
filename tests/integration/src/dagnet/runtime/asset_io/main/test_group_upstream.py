@@ -49,6 +49,7 @@ def test_given_a_group_member_when_an_upstream_member_failed_then_only_its_downs
     nodes.mkdir(parents=True)
     jobs: Path = tmp_path / "orchestration/jobs"
     jobs.mkdir(parents=True)
+    (tmp_path / "uv.lock").write_text("version = 1\n")
     (tmp_path / "dagnet_project.toml").write_text(
         'default_target = "dev"\n[targets.dev]\nartifact_store = "file://outputs"\n'
     )

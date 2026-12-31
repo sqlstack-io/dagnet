@@ -47,7 +47,7 @@ dgn build --no-cache --json
 
 The third build changes `quantity` in `ctx.vars`, so `orders` writes a new directory. The fourth bypasses reuse for the whole run. DagNet skips archived, missing and expired results.
 
-Use `cache=True` only when the same inputs give the same output and skipping the work has no side effects. DagNet compares input content, variables, project configuration, Python implementation and version, DagNet version and the project's `uv.lock` if present. Keep installed packages in sync with the lockfile. Without it, changing an installed package alone can leave an old result in use.
+Use `cache=True` only when the same inputs give the same output and skipping the work has no side effects. DagNet compares input content, variables, project configuration, Python implementation and version, DagNet version and the contents of `uv.lock`. Keep installed packages in sync with the lockfile. Even `--no-cache` requires a [locked project](projects.md#choose-a-target-and-supply-values).
 
 DagNet checks the asset and its project imports, including the code and resolved settings of providers injected by parameter name. Comments, docstrings and formatting don't count. If DagNet can't compare a provider setting, it runs the asset.
 

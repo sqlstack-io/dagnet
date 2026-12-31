@@ -15,6 +15,10 @@ the build again to see the check fail. Restore `17` before running the job again
 
 ## Choose a target and supply values
 
+`dgn plan` and `dgn build` require `uv.lock` beside `dagnet_project.toml`.
+If your project has no `pyproject.toml`, run `uv init --bare` first.
+Declare your Python dependencies, run `uv lock` and commit both files.
+
 Use `dgn plan --target local` to check a target before building. Without
 `--target`, DagNet reads `target` in `dagnet_local.toml`, then `default_target`
 in `dagnet_project.toml`. Keep the local file out of version control.

@@ -65,6 +65,8 @@ def check(program):
     with TemporaryDirectory() as tmp:
         directory = Path(tmp)
         check_control(program, product, directory, root)
+        if standalone:
+            (directory / "uv.lock").write_text("version = 1\n")
         node = directory / "python/nodes/tasks/orders/asset.py"
         jobs = directory / "orchestration/jobs/orders_job.toml"
         groups = directory / "orchestration/job_groups/orders_job_group.toml"
