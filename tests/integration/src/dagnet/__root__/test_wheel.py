@@ -34,6 +34,14 @@ for path in sorted(files):
     assert Path(import_module(name).__file__).resolve() == installed / path
 print(f"Imported {len(files)} installed sources")
 
+expected, written = _native.asset_version_hashes(
+    [("orders", [], "la"), ("summary", ["orders"], "lb")],
+    ["summary"],
+    {"orders": "base_a"},
+)
+assert expected["summary"] == "b1d269f24b600f5b30f9b68dc34f0305ebf3c23b3657ebb147b6cae7ffaf8282"
+assert written["summary"] == "1780fb66cc0e91d38e4be3c63ffa49e52abaa5365a68aad535ff04218f58ecc9"
+
 from dagnet.diagnostics.classes.diagnostic_record_redactor import (
     DiagnosticRecordRedactor,
 )

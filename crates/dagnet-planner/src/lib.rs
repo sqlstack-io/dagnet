@@ -3,3 +3,4 @@
 #![forbid(unsafe_code)]
 
 pub mod plan;
+pub mod planner_identity;
