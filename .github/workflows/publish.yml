@@ -123,6 +123,7 @@ jobs:
         run: |
           set -o pipefail
           version="${TAG#v}"
+          echo "PYPI_RETRY_UNTIL=$((EPOCHSECONDS + 180))" >> "$GITHUB_ENV"
           # Check the index pip uses. The release can appear before its Linux wheel.
           for attempt in {1..12}; do
             if curl -fsS --max-time 5 -H 'Accept: application/vnd.pypi.simple.v1+json' https://pypi.org/simple/dagnet/ |

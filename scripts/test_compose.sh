@@ -3,8 +3,20 @@
 set -euo pipefail
 project=$(python -c 'import uuid; print(uuid.uuid4().hex)')
 export COMPOSE_PROJECT_NAME="dagnet-test-$project"
-trap 'docker compose down --volumes' EXIT
-docker compose build
+build_log=$(mktemp)
+trap 'rm -f "$build_log"; docker compose down --volumes' EXIT
+# Docker can see an older PyPI index than the host. Never repeat runtime checks.
+for attempt in {1..4}; do
+    if docker compose build 2>&1 | tee "$build_log"; then break; fi
+    if [[ ${DAGNET_SOURCE:-release} != release || -z ${DAGNET_VERSION:-} || ! ${PYPI_RETRY_UNTIL:-} =~ ^[0-9]+$ ]] ||
+        (( attempt == 4 || EPOCHSECONDS + 10 >= PYPI_RETRY_UNTIL )); then
+        exit 1
+    fi
+    awk -F 'ERROR: No matching distribution found for ' -v spec="dagnet==$DAGNET_VERSION" \
+        'NF == 2 && $2 == spec { found = 1 } END { exit !found }' "$build_log" || exit 1
+    echo "Waiting for Docker to see dagnet $DAGNET_VERSION on PyPI ($attempt/4)"
+    sleep 10
+done
 location=$(docker compose run --rm -T --no-deps server admin create-location orders --json | jq -er .location_id)
 export DAGNET_LOCATION_ID="$location"
 docker compose up --no-build -d --wait server
