@@ -195,6 +195,11 @@ reason = "The web UI's WebAssembly build of the selector parser (ui/wasm/selecto
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
+path = "crates/dagnet-selector-syntax/src/selector/main/selection_tokens_with_kinds.rs"
+reason = "SQLTide reads its own selections with its own selector kinds, such as pipeline and model, outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
 path = "crates/dagnet-python/src/bindings/main/invocation_context.rs"
 reason = "Host extensions such as SQLBuild read the invocation context natively for their own run history and command payloads; those hosts live outside this workspace."
 

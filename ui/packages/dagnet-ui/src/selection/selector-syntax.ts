@@ -8,7 +8,7 @@ type Exports = {
 	memory: WebAssembly.Memory;
 	alloc(length: number): number;
 	free(pointer: number, length: number): void;
-	selection(pointer: number, length: number): bigint;
+	selection(pointer: number, length: number, kindsPointer: number, kindsLength: number): bigint;
 	kinds(): bigint;
 };
 
@@ -37,15 +37,33 @@ function json(packed: bigint): unknown {
 	return JSON.parse(text);
 }
 
-/** `text`'s tokens and their parts, as `sqb build -s` reads them. */
-export function readSelection(text: string): ParsedToken[] {
+/** Copies `text` into the parser's memory as UTF-8: its pointer and length, which the caller gives back to `free`. */
+function written(text: string): [number, number] {
 	const bytes = new TextEncoder().encode(text);
 	const pointer = exports.alloc(bytes.length);
 	new Uint8Array(exports.memory.buffer, pointer, bytes.length).set(bytes);
-	const tokens = json(exports.selection(pointer, bytes.length)) as ParsedToken[];
-	exports.free(pointer, bytes.length);
-	return tokens;
+	return [pointer, bytes.length];
 }
 
-/** Every kind a selector may name before `:`. */
+/** Every kind a selector may name before `:` in SQLBuild and Dagnet. */
 export const SELECTOR_KINDS = json(exports.kinds()) as readonly string[];
+
+let kinds: readonly string[] = SELECTOR_KINDS;
+
+/** Reads selections with a product's own kinds, such as SQLTide's `pipeline` and `model`, in place of `SELECTOR_KINDS`; call it once, before the app reads any selection. */
+export function setSelectorKinds(own: readonly string[]): void {
+	kinds = own;
+}
+
+/** The kinds a selector may name before `:` in this app. */
+export const selectorKinds = (): readonly string[] => kinds;
+
+/** `text`'s tokens and their parts, as `sqb build -s` reads them, or the product's CLI with its own kinds. */
+export function readSelection(text: string): ParsedToken[] {
+	const [pointer, length] = written(text);
+	const [kindsPointer, kindsLength] = written(kinds.join('\n'));
+	const tokens = json(exports.selection(pointer, length, kindsPointer, kindsLength)) as ParsedToken[];
+	exports.free(pointer, length);
+	exports.free(kindsPointer, kindsLength);
+	return tokens;
+}

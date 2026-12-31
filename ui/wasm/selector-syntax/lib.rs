@@ -16,12 +16,22 @@ pub unsafe extern "C" fn free(pointer: *mut u8, length: usize) {
     drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(pointer, length)) });
 }
 
+/// The selection text's tokens, parsed with the product's kinds, given one per line, as the kinds before `:`.
+///
 /// # Safety
-/// `pointer` and `length` hold UTF-8 text written into memory from `alloc`.
+/// Each pointer and length hold UTF-8 text written into memory from `alloc`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn selection(pointer: *const u8, length: usize) -> u64 {
-    let bytes: &[u8] = unsafe { std::slice::from_raw_parts(pointer, length) };
-    returned(selection_json(&String::from_utf8_lossy(bytes)))
+pub unsafe extern "C" fn selection(
+    pointer: *const u8,
+    length: usize,
+    kinds_pointer: *const u8,
+    kinds_length: usize,
+) -> u64 {
+    let text = String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(pointer, length) });
+    let kinds =
+        String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(kinds_pointer, kinds_length) });
+    let kinds: Vec<&str> = kinds.lines().collect();
+    returned(selection_json(&text, &kinds))
 }
 
 #[unsafe(no_mangle)]
