@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.41.3](https://github.com/sqlstack-io/dagnet/compare/v0.41.2...v0.41.3) (2026-12-31)
+
+
+### Performance Improvements
+
+* compare module path components without walking parents ([#197](https://github.com/sqlstack-io/dagnet/issues/197)) ([70d29e9](https://github.com/sqlstack-io/dagnet/commit/70d29e9f79c9a572377997c7a4e57e49db9d5160))
+
 ## [0.41.2](https://github.com/sqlstack-io/dagnet/compare/v0.41.1...v0.41.2) (2026-12-30)
 
 
