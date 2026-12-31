@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.0](https://github.com/sqlstack-io/dagnet/compare/v0.44.0...v0.45.0) (2026-12-31)
+
+
+### Features
+
+* **planner:** share expected and written graph fingerprints ([#209](https://github.com/sqlstack-io/dagnet/issues/209)) ([cf47d8d](https://github.com/sqlstack-io/dagnet/commit/cf47d8da66f7e8b1519dde502fe0b848ec1d4d2d))
+
 ## [0.44.0](https://github.com/sqlstack-io/dagnet/compare/v0.43.0...v0.44.0) (2026-12-31)
 
 
