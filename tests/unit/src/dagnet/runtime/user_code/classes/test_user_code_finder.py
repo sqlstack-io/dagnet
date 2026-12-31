@@ -31,9 +31,9 @@ from tests.unit.src.dagnet.runtime.user_code.classes._test_types import (
             expected_source_only=False,
         ),
         FinderSpecTestCase(
-            description="a project module shadowed by an earlier path entry is left alone",
+            description="a sibling sharing the project name prefix shadows the project module",
             module_name="order_rules",
-            earlier_entries=("shadow",),
+            earlier_entries=("project_copy",),
             expected_source_only=False,
         ),
     ],
@@ -45,7 +45,7 @@ def test_given_module_name_when_finding_spec_then_only_project_modules_load_from
     project: Path = tmp_path / "project"
     project.mkdir()
     _ = (project / "order_rules.py").write_text("LIMIT: int = 1\n", encoding="utf-8")
-    shadow: Path = tmp_path / "shadow"
+    shadow: Path = tmp_path / "project_copy"
     shadow.mkdir()
     _ = (shadow / "order_rules.py").write_text("LIMIT: int = 2\n", encoding="utf-8")
     earlier: list[str] = [str(tmp_path / name) for name in test_case.earlier_entries]

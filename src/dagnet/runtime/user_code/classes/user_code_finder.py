@@ -5,7 +5,7 @@ import sys
 import sysconfig
 from collections.abc import Sequence
 from importlib.machinery import ModuleSpec, PathFinder, SourceFileLoader
-from pathlib import Path
+from pathlib import Path, WindowsPath
 from types import ModuleType
 
 from dagnet.runtime.user_code.classes.source_only_loader import SourceOnlyLoader
@@ -46,14 +46,21 @@ class UserCodeFinder:
         if spec is None or spec.origin is None or not isinstance(spec.loader, SourceFileLoader):
             return None
         origin: Path = Path(spec.origin)
-        if not any(origin.is_relative_to(root) for root in tuple(self.roots)):
+        if not any(self._under(path=origin, root=root) for root in tuple(self.roots)):
             return None
         if _INSTALLED_PACKAGE_DIRECTORIES.intersection(origin.parts) or any(
-            origin.is_relative_to(location) for location in self.installed
+            self._under(path=origin, root=location) for location in self.installed
         ):
             return None
         spec.loader = SourceOnlyLoader(fullname, spec.origin)
         return spec
+
+    @staticmethod
+    def _under(*, path: Path, root: Path) -> bool:
+        """Compare whole components without building every parent on Python 3.12."""
+        if isinstance(path, WindowsPath) or not root.parts:
+            return path.is_relative_to(root)
+        return path.parts[: len(root.parts)] == root.parts
 
     def _is_project_entry(self, entry: str) -> bool:
         roots: frozenset[Path] = frozenset(self.roots)
@@ -72,7 +79,8 @@ class UserCodeFinder:
         except OSError:
             resolved = Path(entry)
         under_root: bool = any(
-            resolved.is_relative_to(root) or root.is_relative_to(resolved) for root in roots
+            self._under(path=resolved, root=root) or self._under(path=root, root=resolved)
+            for root in roots
         )
         self._project_entries[(entry, directory)] = under_root
         return under_root
