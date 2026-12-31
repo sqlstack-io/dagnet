@@ -3,6 +3,7 @@ import { isActiveRun } from '@sqlstack/dagnet-ui/run-status';
 import { plural } from '@sqlstack/ui-kit/counts';
 import { untrack } from 'svelte';
 import { channelMatches } from '../change-channels';
+import { hidden, onVisibilityChange } from '../document-activity';
 import { withinRun, type RunRow, type RunTabCounts, type UnreadableRun } from '../runs';
 import type { RunsCapability, RunsHost } from './host';
 import { eligibleIds, readParams, toQuery, writeParams } from './index';
@@ -46,6 +47,7 @@ export function createRunsState(host: RunsHost) {
 	let request = 0;
 	let countsRequest = 0;
 	let pagesShown = 1;
+	let missed = false;
 
 	const memoryKey = (locationId: string) => `${host.userName ?? ''}|${locationId}|${key}`;
 
@@ -56,6 +58,10 @@ export function createRunsState(host: RunsHost) {
 	async function loadRows(mode: 'reset' | 'refresh' | 'more') {
 		const scope = host.scope;
 		if (!scope) return;
+		if (hidden()) {
+			missed = true;
+			return;
+		}
 		const query = toQuery(params, Date.now());
 		if (mode === 'more') {
 			if (!nextCursor || loadingMore) return;
@@ -78,6 +84,10 @@ export function createRunsState(host: RunsHost) {
 			// follow more cursors on a refresh than the reader already loaded.
 			let pages = 1;
 			while (mode === 'refresh' && result.counts && result.nextCursor && result.rows.length < wanted && pages < pagesShown) {
+				if (hidden()) {
+					missed = true;
+					return;
+				}
 				const next = await host.client.listRunRows(scope, { ...query, cursor: result.nextCursor, limit: wanted - result.rows.length });
 				if (id !== request) return;
 				result.rows = [...result.rows, ...next.rows];
@@ -120,6 +130,10 @@ export function createRunsState(host: RunsHost) {
 	async function loadCounts(id: number) {
 		const scope = host.scope;
 		if (!scope || !host.client.runTabCounts) return;
+		if (hidden()) {
+			missed = true;
+			return;
+		}
 		try {
 			const result = await host.client.runTabCounts(scope, toQuery(params, Date.now(), 'all'));
 			if (id !== countsRequest) return;
@@ -144,6 +158,11 @@ export function createRunsState(host: RunsHost) {
 	}
 
 	function refresh() {
+		if (hidden()) {
+			missed = true;
+			return;
+		}
+		missed = false;
 		void loadRows('refresh');
 		for (const id of expanded) void loadChildren(id);
 	}
@@ -168,7 +187,6 @@ export function createRunsState(host: RunsHost) {
 	$effect(() => {
 		let last = 0;
 		let trailing: { timer: ReturnType<typeof setTimeout>; due: number } | null = null;
-		let missed = false;
 		const fire = () => {
 			if (trailing) clearTimeout(trailing.timer);
 			trailing = null;
@@ -176,7 +194,7 @@ export function createRunsState(host: RunsHost) {
 			refresh();
 		};
 		const onSignal = (gap: number) => {
-			if (document.hidden) {
+			if (hidden()) {
 				missed = true;
 				return;
 			}
@@ -193,17 +211,14 @@ export function createRunsState(host: RunsHost) {
 			if (channelMatches(channel, ['runs'])) onSignal(SIGNAL_GAP_MS);
 			else if (channel.startsWith('run:') && shownActive(channel.slice(4))) onSignal(PROGRESS_GAP_MS);
 		});
-		const onVisible = () => {
-			if (!document.hidden && missed) {
-				missed = false;
-				fire();
-			}
-		};
-		document.addEventListener('visibilitychange', onVisible);
-		const safety = setInterval(() => !document.hidden && fire(), SAFETY_MS);
+		const stop = onVisibilityChange((paused) => {
+			// A reopened feed sends `all` once it is listening, covering the hidden interval.
+			if (!paused && missed && host.connection !== 'connecting') fire();
+		});
+		const safety = setInterval(fire, SAFETY_MS);
 		return () => {
 			off();
-			document.removeEventListener('visibilitychange', onVisible);
+			stop();
 			clearInterval(safety);
 			if (trailing) clearTimeout(trailing.timer);
 		};

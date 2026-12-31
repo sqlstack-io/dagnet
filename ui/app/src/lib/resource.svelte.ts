@@ -1,5 +1,7 @@
 import { channelMatches } from '@sqlstack/dagnet-ui/change-channels';
+import { hidden, onVisibilityChange } from '@sqlstack/dagnet-ui/document-activity';
 import type { Resource } from '@sqlstack/ui-kit/list/resource';
+import { live } from '$lib/live.svelte';
 import { place } from '$lib/place.svelte';
 import { watchChanges } from '$lib/runs';
 
@@ -26,9 +28,16 @@ export function createResource<T>(
 	let loading = $state(false);
 	let asked = 0;
 	let current: Scope | null = null;
+	let missed = false;
+	let resumed = $state(0);
 	const refresh = () => {
 		const scope = current ?? (serverWide ? NO_SCOPE : null);
 		if (!scope) return;
+		if (hidden()) {
+			missed = true;
+			return;
+		}
+		missed = false;
 		const ask = ++asked;
 		loading = true;
 		load(scope).then(
@@ -37,6 +46,8 @@ export function createResource<T>(
 		).finally(() => ask === asked && (loading = false));
 	};
 	$effect(() => {
+		// Re-enter the effect so a load deferred at mount still tracks its route and filters.
+		void resumed;
 		const before = current;
 		current = scopeOf();
 		if (before?.locationId !== current?.locationId || before?.target !== current?.target) {
@@ -47,13 +58,24 @@ export function createResource<T>(
 		}
 		refresh();
 		const scope = current;
-		return scope ? watchChanges(scope, (channel) => channelMatches(channel, typeof topics === 'function' ? topics() : topics) && refresh()) : undefined;
+		return scope ? watchChanges(scope, (channel) => {
+			if (!channelMatches(channel, typeof topics === 'function' ? topics() : topics)) return;
+			if (missed && !hidden()) resumed++;
+			else refresh();
+		}) : undefined;
 	});
-	if (everyMs)
-		$effect(() => {
-			const timer = setInterval(refresh, everyMs);
-			return () => clearInterval(timer);
+	$effect(() => {
+		const stop = onVisibilityChange((paused) => {
+			if (paused || !missed) return;
+			// Wait for the reopened stream's initial `all` rather than reading twice.
+			if (!current || live.of(`${current.locationId}/${current.target}`) !== 'connecting') resumed++;
 		});
+		const timer = everyMs ? setInterval(refresh, everyMs) : undefined;
+		return () => {
+			stop();
+			clearInterval(timer);
+		};
+	});
 	return {
 		get data() {
 			return data;

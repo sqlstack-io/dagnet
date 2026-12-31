@@ -11,6 +11,8 @@
 	import RunsToolbar from '@sqlstack/dagnet-ui/runs-list/runs-toolbar.svelte';
 	import { createRunsState } from '@sqlstack/dagnet-ui/runs-list/state.svelte';
 	import { PRODUCT, to } from '$lib/app';
+	import { live } from '$lib/live.svelte';
+	import { useNow } from '$lib/now.svelte';
 	import { person } from '$lib/person.svelte';
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
@@ -21,11 +23,8 @@
 	/** Controls inside a row that act on their own rather than open the run. */
 	const ROW_CONTROL = 'a, button, input, label, [data-control]';
 
-	let now = $state(Date.now());
-	$effect(() => {
-		const tick = setInterval(() => (now = Date.now()), 1000);
-		return () => clearInterval(tick);
-	});
+	const clock = useNow();
+	const now = $derived(clock.value);
 
 	const scope = $derived(place.scope);
 
@@ -48,7 +47,9 @@
 		get now() {
 			return now;
 		},
-		connection: 'live',
+		get connection() {
+			return scope ? live.of(`${scope.locationId}/${scope.target}`) : 'offline';
+		},
 		get userName() {
 			return person.bootstrap?.access.name ?? null;
 		},
