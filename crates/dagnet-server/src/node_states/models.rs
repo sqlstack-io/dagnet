@@ -58,6 +58,15 @@ pub(crate) struct TargetCache<H: NodeStateHost> {
     pub(crate) watchers: AtomicUsize,
     /// The serialized check list, dropped by every signal that names the target.
     pub(crate) checks: Mutex<HeldChecks>,
+    pub(crate) runs: Mutex<std::collections::VecDeque<HeldRunDelta>>,
+}
+
+/// Shared only within one target. Subscribe before reading to catch concurrent writes.
+#[derive(Debug)]
+pub(crate) struct HeldRunDelta {
+    pub(crate) id: Uuid,
+    pub(crate) changes: tokio::sync::broadcast::Receiver<crate::changes::types::ChangeMessage>,
+    pub(crate) value: Arc<tokio::sync::OnceCell<serde_json::Value>>,
 }
 
 impl<H: NodeStateHost> TargetCache<H> {
@@ -71,6 +80,7 @@ impl<H: NodeStateHost> TargetCache<H> {
             announce: AtomicBool::default(),
             watchers: AtomicUsize::default(),
             checks: Mutex::default(),
+            runs: Mutex::default(),
         }
     }
 }

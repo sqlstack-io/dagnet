@@ -388,6 +388,8 @@ export type Run = RunRef & {
 /** A run's row in the runs list. */
 export type RunRow<R extends Run = Run> = {
 	run: R;
+	/** Last stored event for this run, comparable across a page read and a feed update. */
+	eventId?: number;
 	/** Nodes finished (any outcome) out of the run's planned nodes, across children for groups. */
 	progress: { done: number; total: number };
 	/** Why a queued run waits, as on the Queue view. */

@@ -1,8 +1,97 @@
 import { flushSync } from 'svelte';
 import { expect, it, vi } from 'vitest';
-import type { RunTabCounts } from '../runs';
+import type { RunRow, RunTabCounts } from '../runs';
 import type { RunsHost } from './host';
 import { createRunsState } from './state.svelte';
+
+it('preserves the loaded window after a refresh returns two pages at once', async () => {
+	vi.stubGlobal('document', new EventTarget());
+	let signal!: Parameters<RunsHost['onChange']>[0];
+	const all = Array.from({ length: 100 }, (_, id) => ({ run: { id: String(id) } } as RunRow));
+	const read = vi.fn(async (_scope: unknown, query: { cursor: string | null; limit: number }) => ({
+		rows: query.cursor ? all.slice(50) : all.slice(0, query.limit), unreadable: [], nextCursor: query.limit === 50 && !query.cursor ? 'second' : 'third', counts: { active: 0, queued: 0 }
+	}));
+	let list!: ReturnType<typeof createRunsState>;
+	const teardown = $effect.root(() => {
+		list = createRunsState({ url: new URL('https://example.com/runs'), scope: { locationId: 'orders' },
+			onChange: (handler: typeof signal) => { signal = handler; return () => {}; }, client: { listRunRows: read } } as unknown as RunsHost);
+	});
+	try {
+		flushSync();
+		await vi.waitFor(() => expect(list.rows).toHaveLength(50));
+		await list.loadMore();
+		for (let i = 0; i < 2; i++) {
+			signal('run:0', { order: all.slice(0, 50).map(row => row.run.id), rows: [all[0]], counts: { active: 0, queued: 0 }, nextCursor: 'second', unreadable: [] });
+			await vi.waitFor(() => expect(list.loading).toBe(false));
+			expect(list.rows).toHaveLength(100);
+		}
+	} finally {
+		teardown();
+		vi.unstubAllGlobals();
+	}
+});
+
+it.each([false, true])('keeps the newer result across a gap read (mixed updates: %s)', async (mixed) => {
+	vi.stubGlobal('document', new EventTarget());
+	let signal!: Parameters<RunsHost['onChange']>[0];
+	let reads = 0;
+	const read = async () => {
+		const recovered = ++reads > 2;
+		const rows = [{ run: { id: 'a', status: mixed ? 'running' : 'success' }, eventId: 12 }];
+		if (mixed) rows.push({ run: { id: 'b', status: recovered ? 'success' : 'running' }, eventId: recovered ? 13 : 10 });
+		return { rows, unreadable: [], nextCursor: null, counts: { active: rows.filter(r => r.run.status === 'running').length, queued: 0 } };
+	};
+	let list!: ReturnType<typeof createRunsState>;
+	const teardown = $effect.root(() => {
+		list = createRunsState({ url: new URL('https://example.com/runs'), scope: { locationId: 'orders' },
+			onChange: (handler: typeof signal) => { signal = handler; return () => {}; }, client: { listRunRows: read } } as unknown as RunsHost);
+	});
+	try {
+		flushSync();
+		signal('all');
+		const order = mixed ? ['a', 'b'] : ['a'];
+		signal('run:a', { order, rows: [{ run: { id: 'a', status: 'running' }, eventId: 11 } as RunRow], counts: { active: order.length, queued: 0 }, nextCursor: null, unreadable: [] });
+		if (mixed) signal('run:b', { order, rows: [{ run: { id: 'b', status: 'success' }, eventId: 13 } as RunRow], counts: { active: 1, queued: 0 }, nextCursor: null, unreadable: [] });
+		await vi.waitFor(() => expect(list.loading).toBe(false));
+		expect(list.rows.map(row => row.eventId)).toEqual(mixed ? [12, 13] : [12]);
+		expect(list.rows.at(-1)?.run.status).toBe('success');
+		expect(list.counts?.active).toBe(mixed ? 1 : 0);
+	} finally {
+		teardown();
+		vi.unstubAllGlobals();
+	}
+});
+
+it('keeps changes received during a gap read without issuing a second read', async () => {
+	vi.stubGlobal('document', new EventTarget());
+	let signal!: Parameters<RunsHost['onChange']>[0];
+	let finish!: () => void;
+	const pending = new Promise<void>((resolve) => (finish = resolve));
+	const read = vi.fn(async () => {
+		await pending;
+		return { rows: [], unreadable: [], nextCursor: null, counts: { active: 0, queued: 0 } };
+	});
+	let list!: ReturnType<typeof createRunsState>;
+	const teardown = $effect.root(() => {
+		list = createRunsState({ url: new URL('https://example.com/runs'), scope: { locationId: 'orders' },
+			onChange: (handler: typeof signal) => { signal = handler; return () => {}; }, client: { listRunRows: read } } as unknown as RunsHost);
+	});
+	try {
+		flushSync();
+		signal('all');
+		for (const id of ['a', 'b']) {
+			const order = id === 'a' ? ['a'] : ['b', 'a'];
+			signal(`run:${id}`, { order, rows: [{ run: { id } } as import('../runs').RunRow], unreadable: [], nextCursor: null, counts: { active: order.length, queued: 0 } });
+		}
+		finish();
+		await vi.waitFor(() => expect(list.rows.map(row => row.run.id)).toEqual(['b', 'a']));
+		expect(list.counts?.active).toBe(2);
+		expect(read).toHaveBeenCalledTimes(2);
+	} finally {
+		teardown();
+		vi.unstubAllGlobals();
+	}
+});
 
 it('discards an outstanding page when a filter changes while hidden', async () => {
 	const page = Object.assign(new EventTarget(), { hidden: false });

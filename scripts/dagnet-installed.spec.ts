@@ -1,7 +1,15 @@
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
+// These tests publish and launch jobs on the same live target. Each needs its own change stream interval.
+test.describe.configure({ mode: 'default' });
 test.use({ extraHTTPHeaders: { 'X-Dagnet-User': 'orders' }, actionTimeout: 10000 });
+
+const visibility = (page: import('@playwright/test').Page, hidden: boolean) => page.evaluate((hidden) => {
+	Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+	document.dispatchEvent(new Event('visibilitychange'));
+}, hidden);
 
 test('a hidden Runs page pauses polling and catches up once when its stream reopens', async ({ page }) => {
 	await page.clock.install();
@@ -15,15 +23,11 @@ test('a hidden Runs page pauses polling and catches up once when its stream reop
 	await expect(page.getByText('No cancelled runs.')).toBeVisible();
 	// First load and the server's initial `all`. Playwright forces focus on every page.
 	await expect.poll(() => pages().length).toBeGreaterThanOrEqual(2);
-	const visibility = (hidden: boolean) => page.evaluate((hidden) => {
-		Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
-		document.dispatchEvent(new Event('visibilitychange'));
-	}, hidden);
-	await visibility(true);
+	await visibility(page, true);
 	reads.length = 0;
 	await page.clock.runFor(65_000);
 	expect(reads).toEqual([]);
-	await visibility(false);
+	await visibility(page, false);
 	await expect.poll(() => pages().length).toBe(1);
 	await page.clock.runFor(1500);
 	expect(pages()).toHaveLength(1);
@@ -120,4 +124,136 @@ test('publication pages keep named and serving versions separate across a publis
 	await group('review').getByRole('button', { name: 'Show 2 older' }).click();
 	await expect(versions('review')).toHaveText(['v5', 'v4', 'v3', 'v2', 'v1']);
 	await expect(versions('default')).toHaveText([/v4\s*Serving/, 'v3', 'v2']);
+});
+
+async function injectFaults(page: import('@playwright/test').Page, list: 'runs' | 'checks') {
+	await page.clock.install();
+	await page.addInitScript((list) => {
+		const listen = EventSource.prototype.addEventListener;
+		EventSource.prototype.addEventListener = function (type: string, handler: EventListener, options?: AddEventListenerOptions) {
+			let late: Event | undefined;
+			let running: string | undefined;
+			listen.call(this, type, (event: Event) => {
+				const mode = document.documentElement.dataset.fault;
+				const data = mode && type === 'changed' && JSON.parse((event as MessageEvent).data);
+				if (mode === 'overlap' && data?.delta) {
+					const status = data.delta.runs[0]?.status;
+					if (status === 'running') running = (event as MessageEvent).data;
+					if (status === 'success' && running) {
+						// Trigger a fresh read at completion and deliver a real earlier row before it resolves.
+						const lastEventId = (event as MessageEvent).lastEventId;
+						this.close();
+						handler.call(this, new MessageEvent('changed', { lastEventId, data: '{"topic":"all"}' }));
+						handler.call(this, new MessageEvent('changed', { lastEventId: `1:${Number(lastEventId.split(':')[1]) + 1}`, data: running }));
+						document.documentElement.dataset.fault = 'replayed';
+						return;
+					}
+					handler.call(this, event);
+					return;
+				}
+				if (list === 'runs' ? data?.delta : data?.states?.['check:counted']) {
+					delete document.documentElement.dataset.fault;
+					if (mode === 'late') late = event;
+					return;
+				}
+				handler.call(this, event);
+				if (late) handler.call(this, late);
+				late = undefined;
+			}, options);
+		};
+	}, list);
+}
+
+test('the Runs list matches the server after changes and missing or late rows', async ({ page }) => {
+	test.setTimeout(100_000);
+	await injectFaults(page, 'runs');
+	const reads: string[] = [];
+	page.on('request', request => { if (new URL(request.url()).pathname.endsWith('/runs/page')) reads.push(request.url()); });
+	await page.goto('/runs');
+	await expect.poll(() => reads.length).toBeGreaterThanOrEqual(2);
+	const url = new URL(reads[0]);
+	const location_id = url.pathname.split('/locations/')[1].split('/')[0];
+	for (const fault of ['', 'drop', 'late', 'disconnect', 'overlap']) {
+		reads.length = 0;
+		if (fault === 'disconnect') {
+			await visibility(page, true);
+			await page.clock.runFor(65_000);
+		} else await page.evaluate(value => { document.documentElement.dataset.fault = value; }, fault);
+		const run_id = randomUUID();
+		const response = await page.request.post(`${url.origin}/api/control/runs`, {
+			headers: { Origin: url.origin },
+			data: { run_id, location_id, target: 'local', job_key: 'orders_job', select: ['asset:orders', 'check:counted'], exclude: [], reason: 'Build orders', priority: 0 }
+		});
+		expect(await response.json()).toMatchObject({ applied: true });
+		const latest = async () => (await (await page.request.get(url.href)).json()).runs as { run_id: string; status: string }[];
+		await expect.poll(async () => (await latest()).find(row => row.run_id === run_id)?.status, { timeout: 20_000 }).toBe('success');
+		if (fault === 'disconnect') await visibility(page, false);
+		if (fault === 'overlap') await expect(page.locator('html')).toHaveAttribute('data-fault', 'replayed');
+		await expect(page.locator('tr').filter({ has: page.getByTitle(run_id, { exact: true }) }).getByTestId('run-status')).toHaveText('Succeeded', { timeout: 20_000 });
+		const ids = await page.locator('.run-id a').evaluateAll(links => links.map(link => link.getAttribute('title')));
+		expect(ids).toEqual((await latest()).slice(0, ids.length).map(row => row.run_id));
+		expect(reads).toHaveLength(fault ? 1 : 0);
+	}
+});
+
+test('a refreshed second page stays loaded through later run changes', async ({ page }) => {
+	const initial = page.waitForResponse(response => response.url().includes('/runs/page?'));
+	await page.goto('/runs');
+	const url = new URL((await initial).url());
+	const location_id = url.pathname.split('/locations/')[1].split('/')[0];
+	await expect(page.locator('.run-id a').first()).toBeVisible();
+	const viewport = page.locator('.sb-table-scroll:has(table.runs)');
+	const height = () => viewport.evaluate(el => el.scrollHeight);
+	const firstHeight = await height();
+	expect(firstHeight).toBeGreaterThan(0);
+	const second = page.waitForResponse(response => response.url().includes('/runs/page?') && !!JSON.parse(new URL(response.url()).searchParams.get('query')!).cursor);
+	await viewport.evaluate(el => { el.scrollTop = el.scrollHeight; });
+	expect((await (await second).json()).runs).toHaveLength(50);
+	await expect.poll(height).toBeGreaterThan(firstHeight * 1.8);
+	await viewport.evaluate(el => { el.scrollTop = 0; });
+	const loadedHeight = await height();
+	const run_id = randomUUID();
+	const response = await page.request.post(`${url.origin}/api/control/runs`, {
+		headers: { Origin: url.origin },
+		data: { run_id, location_id, target: 'local', job_key: 'orders_job', select: ['asset:orders'], exclude: ['check:counted'], reason: 'Build orders', priority: 0 }
+	});
+	expect(await response.json()).toMatchObject({ applied: true });
+	await expect(page.locator('tr').filter({ has: page.getByTitle(run_id, { exact: true }) }).getByTestId('run-status')).toHaveText('Succeeded', { timeout: 20_000 });
+	expect(await height()).toBe(loadedHeight);
+});
+
+test('the Checks list follows real results and recovers a lost or late update', async ({ page }) => {
+	test.setTimeout(100_000);
+	await injectFaults(page, 'checks');
+	const reads: string[] = [];
+	page.on('request', request => { if (request.url().endsWith('/checks') && request.resourceType() === 'fetch') reads.push(request.url()); });
+	await page.goto('/checks');
+	await expect(page.getByTitle('counted', { exact: true })).toBeVisible();
+	await expect.poll(() => reads.length).toBeGreaterThanOrEqual(2);
+	const url = new URL(reads[0]);
+	const location_id = url.pathname.split('/locations/')[1].split('/')[0];
+	for (const fault of ['', 'drop', 'late', 'disconnect']) {
+		reads.length = 0;
+		if (fault === 'disconnect') {
+			await visibility(page, true);
+			await page.clock.runFor(65_000);
+		} else await page.evaluate(value => { document.documentElement.dataset.fault = value; }, fault);
+		const run_id = randomUUID();
+		const response = await page.request.post(`${url.origin}/api/control/runs`, {
+			headers: { Origin: url.origin },
+			data: { run_id, location_id, target: 'local', job_key: 'orders_job', select: ['asset:orders', 'check:counted'], exclude: [], reason: 'Check orders', priority: 0 }
+		});
+		expect(await response.json()).toMatchObject({ applied: true });
+		const latest = async () => (await (await page.request.get(url.href)).json()).find((row: { node_key: string }) => row.node_key === 'check:counted');
+		await expect.poll(async () => (await latest())?.run_id, { timeout: 20_000 }).toBe(run_id);
+		const result = await latest();
+		expect(result.status).toBe('success');
+		if (fault === 'disconnect') {
+			const reopened = page.waitForRequest('**/changes');
+			await visibility(page, false);
+			await reopened;
+		}
+		await expect(page.locator('tr').filter({ hasText: 'counted' }).locator('.mini-strip i')).toHaveCount(result.recent_outcomes.length, { timeout: 20_000 });
+		expect(reads).toHaveLength(fault ? 1 : 0);
+	}
 });
