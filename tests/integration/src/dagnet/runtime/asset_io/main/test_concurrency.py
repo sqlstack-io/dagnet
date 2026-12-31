@@ -20,6 +20,7 @@ def test_given_a_running_asset_when_terminated_then_it_stops_before_publishing(
 ) -> None:
     nodes: Path = tmp_path / "python/nodes"
     nodes.mkdir(parents=True)
+    (tmp_path / "pyproject.toml").touch()
     (tmp_path / "uv.lock").write_text("version = 1\n")
     (tmp_path / "dagnet_project.toml").write_text(
         'default_target="dev"\n[targets.dev]\nartifact_store="file://outputs"\n'
@@ -60,6 +61,7 @@ def test_given_a_parallel_build_when_the_target_deadline_expires_then_both_callb
 ) -> None:
     nodes: Path = tmp_path / "python/nodes"
     nodes.mkdir(parents=True)
+    (tmp_path / "pyproject.toml").touch()
     (tmp_path / "uv.lock").write_text("version = 1\n")
     project: Path = tmp_path / "dagnet_project.toml"
     project.write_text("""

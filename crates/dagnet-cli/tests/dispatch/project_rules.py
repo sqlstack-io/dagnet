@@ -66,6 +66,7 @@ def check(program):
         directory = Path(tmp)
         check_control(program, product, directory, root)
         if standalone:
+            (directory / "pyproject.toml").touch()
             (directory / "uv.lock").write_text("version = 1\n")
         node = directory / "python/nodes/tasks/orders/asset.py"
         jobs = directory / "orchestration/jobs/orders_job.toml"

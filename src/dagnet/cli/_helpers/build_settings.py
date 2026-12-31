@@ -10,6 +10,13 @@ from dagnet.artifacts.main.config_fingerprint import config_fingerprint
 from dagnet.cli.constants import CHECK, DAG, PLAN
 
 
+def require_dependencies(root: Path) -> None:
+    if not (root / "pyproject.toml").is_file():
+        raise ArtifactError("Missing pyproject.toml. Run `uv init --bare`, then `uv lock`.")
+    if not (root / "uv.lock").is_file():
+        raise ArtifactError("Missing uv.lock. Run `uv lock` in the project directory.")
+
+
 def build_settings(args: SimpleNamespace) -> SimpleNamespace:
     job: dict = args.job_config
     settings: dict = job.get("settings", {}) if job and args.job_settings else {}
@@ -21,6 +28,7 @@ def build_settings(args: SimpleNamespace) -> SimpleNamespace:
         args.fail_fast = False
         args.no_cache = True
     else:
+        require_dependencies(args.project.parent)
         args.config_fingerprint = config_fingerprint(
             config=args.config, target=args.target, root=args.project.parent
         )

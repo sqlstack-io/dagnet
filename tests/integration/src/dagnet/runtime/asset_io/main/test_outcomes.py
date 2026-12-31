@@ -18,6 +18,7 @@ def test_given_a_skipped_branch_when_joining_then_only_soft_skips_allow_a_succes
 ) -> None:
     nodes: Path = tmp_path / "python/nodes"
     nodes.mkdir(parents=True)
+    (tmp_path / "pyproject.toml").touch()
     (tmp_path / "uv.lock").write_text("version = 1\n")
     (tmp_path / "dagnet_project.toml").write_text("""
 default_target = "dev"

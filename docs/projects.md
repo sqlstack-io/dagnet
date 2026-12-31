@@ -1,10 +1,23 @@
 # Build and publish a Python project
 
-Run the [orders example](../crates/dagnet-cli/tests/dispatch/orders) locally before
-publishing it. From the root of a release checkout, use Python 3.12 and uv:
+In an empty directory, create a project and build its sample `orders` asset:
 
 ```bash
 uv tool install dagnet --python 3.12
+dgn init
+uv lock
+dgn plan
+dgn build
+dgn dev
+```
+
+Open the URL printed by `dgn dev`. Press Ctrl+C to stop it. Replace the sample
+in `python/nodes/orders.py` with your own asset.
+
+To try the [orders example](../crates/dagnet-cli/tests/dispatch/orders) with a
+check and a scheduled job, start at the root of a release checkout:
+
+```bash
 cd crates/dagnet-cli/tests/dispatch/orders
 export ORDER_COUNT=17
 dgn build --json
@@ -15,9 +28,11 @@ the build again to see the check fail. Restore `17` before running the job again
 
 ## Choose a target and supply values
 
-`dgn plan` and `dgn build` require `uv.lock` beside `dagnet_project.toml`.
-If your project has no `pyproject.toml`, run `uv init --bare` first.
-Declare your Python dependencies, run `uv lock` and commit both files.
+`dgn dev`, `dgn plan` and `dgn build` require `pyproject.toml` and `uv.lock`
+beside `dagnet_project.toml`. `dgn init` creates `pyproject.toml` with the
+installed DagNet version if the file is missing. In an existing project without
+that file, run `uv init --bare` and declare your dependencies. Run `uv lock`
+and commit both files.
 
 Use `dgn plan --target local` to check a target before building. Without
 `--target`, DagNet reads `target` in `dagnet_local.toml`, then `default_target`

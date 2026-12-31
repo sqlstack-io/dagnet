@@ -49,6 +49,7 @@ from tests.integration.src.dagnet.runtime.asset_io.main._test_types import Inval
 def test_given_an_invalid_declaration_when_building_then_no_asset_runs(
     tmp_path: Path, test_case: InvalidCase
 ) -> None:
+    (tmp_path / "pyproject.toml").touch()
     (tmp_path / "uv.lock").write_text("version = 1\n")
     (tmp_path / "dagnet_project.toml").write_text(
         '[targets.dev]\nartifact_store = "file://outputs"\n'

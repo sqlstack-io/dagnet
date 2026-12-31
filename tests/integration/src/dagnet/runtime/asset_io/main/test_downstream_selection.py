@@ -29,6 +29,7 @@ def test_given_an_asset_selected_without_its_upstream_when_building_then_it_read
 ) -> None:
     nodes: Path = tmp_path / "python/nodes"
     nodes.mkdir(parents=True)
+    (tmp_path / "pyproject.toml").touch()
     (tmp_path / "uv.lock").write_text("version = 1\n")
     (tmp_path / "dagnet_project.toml").write_text(
         'default_target = "dev"\n[targets.dev]\nartifact_store = "file://outputs"\n'

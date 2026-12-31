@@ -3,6 +3,7 @@
 import signal
 import sys
 from collections.abc import Callable
+from importlib.metadata import version
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -94,7 +95,24 @@ def dgn(*, claim: dict | None = None) -> int:
 def _init(args: SimpleNamespace) -> int:
     root: Path = Path(getattr(args, "project_dir", ".")).resolve()
     print(f"Creating project in {root}...", file=sys.stderr)
-    print(f"Created project {init_project(root)} in {root}.")
+    name: str = init_project(root)
+    project: Path = root / "pyproject.toml"
+    if not project.exists():
+        with project.open("x", encoding="utf-8") as stream:
+            stream.write(
+                '[project]\nname = "dagnet-project"\nversion = "0.1.0"\n'
+                'requires-python = ">=3.12"\n'
+                f'dependencies = ["dagnet=={version("dagnet")}"]\n'
+            )
+    nodes: Path = root / "python/nodes"
+    if not any(nodes.rglob("*.py")):
+        with (nodes / "orders.py").open("x", encoding="utf-8") as stream:
+            stream.write(
+                "from dagnet.assets import asset\n\n\n@asset()\ndef orders(ctx):\n"
+                '    """Return a sample order."""\n    return {"order_id": 1}\n'
+            )
+    print(f"Created project {name} in {root}.")
+    print("Run `uv lock` in the project directory, then `dgn dev`.")
     return 0
 
 

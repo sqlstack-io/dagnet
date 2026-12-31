@@ -33,6 +33,7 @@ from tests.integration.src.dagnet.runtime.asset_io.main._test_types import (
 def test_given_a_cached_parent_when_building_then_readers_receive_the_original_output(
     tmp_path: Path, test_case: PayloadCase
 ) -> None:
+    (tmp_path / "pyproject.toml").touch()
     (tmp_path / "uv.lock").write_text("version = 1\n")
     project: Path = tmp_path / "dagnet_project.toml"
     project.write_text('[targets.dev]\nartifact_store = "file://outputs"\n')
@@ -332,6 +333,7 @@ def test_given_a_named_snapshot_when_building_then_it_writes_apart_and_default_n
 def test_given_a_cached_asset_when_a_module_it_reaches_changes_then_it_runs_again(
     tmp_path: Path, test_case: ReachedEditCase
 ) -> None:
+    (tmp_path / "pyproject.toml").touch()
     (tmp_path / "uv.lock").write_text("version = 1\n")
     (tmp_path / "dagnet_project.toml").write_text('[targets.dev]\nartifact_store = "file://outputs"\nenv_file = "catalog.env"\n')
     files: dict[str, str] = {

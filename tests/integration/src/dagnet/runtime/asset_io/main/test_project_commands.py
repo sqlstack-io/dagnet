@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import tomllib
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
@@ -38,18 +39,31 @@ def test_given_a_new_project_when_diagnosing_then_only_setting_names_are_visible
         "--project-dir",
         str(root),
     ]
-    subprocess.run([*command, "init"], check=True)
+    assert b"uv lock" in subprocess.check_output([*command, "init"])
     config: Path = root / "dagnet_project.toml"
     assert tomllib.loads(config.read_text())["name"] == "orders_catalog"
     assert ".env" in (root / ".gitignore").read_text().splitlines()
-    for verb in ("plan", "build"):
-        missing: subprocess.CompletedProcess[str] = subprocess.run(
-            [*command, verb, "--json"], capture_output=True, text=True
-        )
-        assert missing.returncode == 1 and not missing.stdout
-        assert "uv.lock" in missing.stderr and "uv lock" in missing.stderr
-    assert not (root / ".dagnet/control.db").exists()
-    (root / "uv.lock").write_text("version = 1\n")
+    project: Path = root / "pyproject.toml"
+    assert f"dagnet=={version('dagnet')}" in tomllib.loads(project.read_text())["project"]["dependencies"]
+    lock: Path = root / "uv.lock"
+    assert not lock.exists()
+    lock.write_text("version = 1\n")
+    for file, remedy in ((lock, "uv lock"), (project, "uv init --bare")):
+        saved: Path = file.rename(root / "saved.toml")
+        for flags in (["plan", "--json"], ["build", "--json"], ["dev", "--port", "0"]):
+            missing: subprocess.CompletedProcess[str] = subprocess.run(
+                [command[0], *flags], cwd=root, capture_output=True, text=True, timeout=20
+            )
+            output: str = missing.stdout + missing.stderr
+            assert missing.returncode != 0 and "Traceback" not in output, output
+            assert file.name in output and remedy in " ".join(output.split()), output
+            assert flags[0] == "dev" or not missing.stdout
+        saved.rename(file)
+    (root / "python/nodes/orders.py").unlink()
+    empty_dev: subprocess.CompletedProcess[str] = subprocess.run(
+        [command[0], "dev", "--port", "0"], cwd=root, capture_output=True, text=True, timeout=20
+    )
+    assert empty_dev.returncode != 0 and "@asset" in empty_dev.stderr + empty_dev.stdout
     for verb, empty in (("plan", []), ("build", {})):
         empty_run: subprocess.CompletedProcess[str] = subprocess.run(
             [*command, verb, "--json"], capture_output=True, text=True, check=True
