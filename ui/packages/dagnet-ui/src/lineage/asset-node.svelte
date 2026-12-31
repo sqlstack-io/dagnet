@@ -131,7 +131,7 @@
 			{#if (f.kind && d.kind) || (f.jobConcurrencyLimits && d.jobConcurrencyLimits?.length)}
 				<div class="facts">
 					{#if f.kind && d.kind}<b title={d.kind}>{d.kind}</b>{/if}
-					{#if f.jobConcurrencyLimits && d.jobConcurrencyLimits?.length}<span title={`Job concurrency limits: ${d.jobConcurrencyLimits.join(", ")}`}>Job concurrency limits: {d.jobConcurrencyLimits.join(", ")}</span>{/if}
+					{#if f.jobConcurrencyLimits && d.jobConcurrencyLimits?.length}<span title={`Job concurrency limits: ${d.jobConcurrencyLimits.join(", ")}`}>Limits: {d.jobConcurrencyLimits.join(", ")}</span>{/if}
 				</div>
 			{/if}
 			{#if f.description && d.description}<p>{d.description}</p>{/if}
