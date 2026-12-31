@@ -74,6 +74,11 @@
           "type": "toml",
           "path": "Cargo.lock",
           "jsonpath": "$.package[?(!@.source)].version"
+        },
+        {
+          "type": "toml",
+          "path": "ui/wasm/selector-syntax/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value == 'dagnet-selector-syntax')].version"
         }
       ]
     }
