@@ -44,6 +44,18 @@ pub(crate) const DECIDED_NODES: &str = "SELECT n.node_key, n.status, n.run_id, n
     AND COALESCE(p.name,'default')=$4 \
     AND n.status IN ('success', 'failed') ORDER BY n.finished_storage_id";
 
+/// Apply each outcome in storage order, including intermediate results within one refresh.
+fn record_check(mut state: AssetNodeState, previous: Option<AssetNodeState>) -> AssetNodeState {
+    if let Some(previous) = previous {
+        state.recent_outcomes = previous.recent_outcomes;
+    }
+    state.recent_outcomes.push(state.status.clone());
+    if state.recent_outcomes.len() > RECENT_CHECK_OUTCOMES {
+        state.recent_outcomes.remove(0);
+    }
+    state
+}
+
 impl NodeStateHost for AssetRunHost {
     type Record = AssetNode;
     type State = AssetNodeState;
@@ -94,14 +106,17 @@ impl NodeStateHost for AssetRunHost {
                 (),
             )),
         };
-        let listed: std::collections::HashSet<&str> = catalog
+        let listed: std::collections::HashMap<&str, bool> = catalog
             .records
             .iter()
-            .map(|node| node.key.as_str())
+            .map(|node| (node.key.as_str(), node.check))
             .collect();
         for row in rows {
-            let decided: DecidedNode = decode_row(row)?;
-            if listed.contains(decided.node_key.as_str()) {
+            let mut decided: DecidedNode = decode_row(row)?;
+            if let Some(&check) = listed.get(decided.node_key.as_str()) {
+                if check {
+                    decided.state = record_check(decided.state, states.remove(&decided.node_key));
+                }
                 states.insert(decided.node_key, decided.state);
             }
         }
@@ -130,13 +145,8 @@ impl CheckHost for AssetRunHost {
         let mut latest: BTreeMap<String, DecidedNode> = BTreeMap::new();
         for row in rows {
             let mut decided: DecidedNode = decode_row(row)?;
-            if let Some(previous) = latest.remove(&decided.node_key) {
-                decided.recent_outcomes = previous.recent_outcomes;
-            }
-            decided.recent_outcomes.push(decided.state.status.clone());
-            if decided.recent_outcomes.len() > RECENT_CHECK_OUTCOMES {
-                decided.recent_outcomes.remove(0);
-            }
+            let previous = latest.remove(&decided.node_key).map(|node| node.state);
+            decided.state = record_check(decided.state, previous);
             latest.insert(decided.node_key.clone(), decided);
         }
         Ok((transaction, latest.into_values().collect()))

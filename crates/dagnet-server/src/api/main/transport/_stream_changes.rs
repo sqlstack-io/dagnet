@@ -36,6 +36,7 @@ pub(in crate::api) fn stream_changes<W: ChangeWatch>(
         stopped,
         keepalive: tokio::time::interval(Duration::from_secs(15)),
         initial: true,
+        sequence: 0,
     };
     let headers = [
         (header::CACHE_CONTROL, STREAM_CACHE_CONTROL),
@@ -87,10 +88,19 @@ async fn still_authorized<W: ChangeWatch>(state: &ChangeStream<W>) -> Result<boo
     }
 }
 
-/// Revalidate every emission, keeping unexpected storage failures as stream errors.
+/// Revalidate every emission and number each person's events for gap detection within this connection.
 async fn next_event<W: ChangeWatch>(
     mut state: ChangeStream<W>,
 ) -> Result<Option<(Event, ChangeStream<W>)>, ControlError> {
+    let emit = |mut state: ChangeStream<W>, event: Event| {
+        let event = if matches!(state.subscriber, ChangeSubscriber::Person { .. }) {
+            state.sequence += 1;
+            event.id(format!("1:{}", state.sequence))
+        } else {
+            event
+        };
+        Ok(Some((event, state)))
+    };
     loop {
         if *state.stopped.borrow() {
             return Ok(None);
@@ -112,7 +122,7 @@ async fn next_event<W: ChangeWatch>(
                             return Ok(None);
                         }
                         let event = Event::default().event("changed").data(&*update.data);
-                        return Ok(Some((event, state)));
+                        return emit(state, event);
                     }
                     Ok(_) => continue,
                     Err(broadcast::error::RecvError::Lagged(_)) => Some(ChangeMessage::Resync),
@@ -147,13 +157,11 @@ async fn next_event<W: ChangeWatch>(
                 .event("changed")
                 .json_data(serde_json::json!({"topic": topic}))
                 .map_err(|error| ControlError::Invalid(error.to_string()))?;
-            return Ok(Some((event, state)));
+            return emit(state, event);
         }
         if keepalive {
-            return Ok(Some((
-                Event::default().event("keepalive").data("{}"),
-                state,
-            )));
+            let event = Event::default().event("keepalive").data("{}");
+            return emit(state, event);
         }
     }
 }

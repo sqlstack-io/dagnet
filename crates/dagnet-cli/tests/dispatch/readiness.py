@@ -1496,8 +1496,8 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
             timeout=5,
         )
         with closing(feed):
-            lines = [feed.readline().decode().strip() for _ in range(2)]
-        assert lines == ["event: changed", 'data: {"topic":"all"}'], lines
+            lines = [feed.readline().decode().strip() for _ in range(3)]
+        assert lines == ["event: changed", 'data: {"topic":"all"}', "id: 1:1"], lines
         with urlopen(origin + "/api/openapi.json", timeout=5) as response:
             contract = json.load(response)
         assert "/api/control/bootstrap" in contract["paths"]
