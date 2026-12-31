@@ -149,13 +149,33 @@ async fn next_event<W: ChangeWatch>(
             Some(ChangeMessage::Resync) => Some("all".into()),
             Some(ChangeMessage::CredentialsChanged) | None => None,
         };
+        let mut notice = serde_json::json!({"topic": topic});
+        if let ChangeSubscriber::Person {
+            principal_id,
+            default_role,
+            ..
+        } = &state.subscriber
+            && let Some(id) = topic.as_deref().and_then(|name| name.strip_prefix("run:"))
+            && let Ok(id) = Uuid::parse_str(id)
+            && let Some(delta) = state
+                ._watch
+                .run_delta(
+                    &state.store,
+                    (*principal_id, *default_role),
+                    (state.location_id, &state.target),
+                    (id, &state.receiver),
+                )
+                .await?
+        {
+            notice["delta"] = delta;
+        }
         if !still_authorized(&state).await? {
             return Ok(None);
         }
-        if let Some(topic) = topic {
+        if topic.is_some() {
             let event = Event::default()
                 .event("changed")
-                .json_data(serde_json::json!({"topic": topic}))
+                .json_data(notice)
                 .map_err(|error| ControlError::Invalid(error.to_string()))?;
             return emit(state, event);
         }

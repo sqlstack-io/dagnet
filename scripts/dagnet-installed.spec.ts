@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
+// These tests publish and launch jobs on the same live target. Each needs its own change stream interval.
+test.describe.configure({ mode: 'default' });
 test.use({ extraHTTPHeaders: { 'X-Dagnet-User': 'orders' }, actionTimeout: 10000 });
 
 const visibility = (page: import('@playwright/test').Page, hidden: boolean) => page.evaluate((hidden) => {
@@ -124,16 +126,16 @@ test('publication pages keep named and serving versions separate across a publis
 	await expect(versions('default')).toHaveText([/v4\s*Serving/, 'v3', 'v2']);
 });
 
-test('the Checks list follows real results and recovers a lost or late update', async ({ page }) => {
-	test.setTimeout(100_000);
+async function injectFaults(page: import('@playwright/test').Page, list: 'runs' | 'checks') {
 	await page.clock.install();
-	await page.addInitScript(() => {
+	await page.addInitScript((list) => {
 		const listen = EventSource.prototype.addEventListener;
 		EventSource.prototype.addEventListener = function (type: string, handler: EventListener, options?: AddEventListenerOptions) {
 			let late: Event | undefined;
 			listen.call(this, type, (event: Event) => {
 				const mode = document.documentElement.dataset.fault;
-				if (mode && type === 'changed' && JSON.parse((event as MessageEvent).data).states?.['check:counted']) {
+				const data = mode && type === 'changed' && JSON.parse((event as MessageEvent).data);
+				if (list === 'runs' ? data?.delta : data?.states?.['check:counted']) {
 					delete document.documentElement.dataset.fault;
 					if (mode === 'late') late = event;
 					return;
@@ -143,7 +145,43 @@ test('the Checks list follows real results and recovers a lost or late update', 
 				late = undefined;
 			}, options);
 		};
-	});
+	}, list);
+}
+
+test('the Runs list matches the server after changes and missing or late rows', async ({ page }) => {
+	test.setTimeout(100_000);
+	await injectFaults(page, 'runs');
+	const reads: string[] = [];
+	page.on('request', request => { if (new URL(request.url()).pathname.endsWith('/runs/page')) reads.push(request.url()); });
+	await page.goto('/runs');
+	await expect.poll(() => reads.length).toBeGreaterThanOrEqual(2);
+	const url = new URL(reads[0]);
+	const location_id = url.pathname.split('/locations/')[1].split('/')[0];
+	for (const fault of ['', 'drop', 'late', 'disconnect']) {
+		reads.length = 0;
+		if (fault === 'disconnect') {
+			await visibility(page, true);
+			await page.clock.runFor(65_000);
+		} else await page.evaluate(value => { document.documentElement.dataset.fault = value; }, fault);
+		const run_id = randomUUID();
+		const response = await page.request.post(`${url.origin}/api/control/runs`, {
+			headers: { Origin: url.origin },
+			data: { run_id, location_id, target: 'local', job_key: 'orders_job', select: ['asset:orders', 'check:counted'], exclude: [], reason: 'Build orders', priority: 0 }
+		});
+		expect(await response.json()).toMatchObject({ applied: true });
+		const latest = async () => (await (await page.request.get(url.href)).json()).runs as { run_id: string; status: string }[];
+		await expect.poll(async () => (await latest()).find(row => row.run_id === run_id)?.status, { timeout: 20_000 }).toBe('success');
+		if (fault === 'disconnect') await visibility(page, false);
+		await expect(page.locator('tr').filter({ has: page.getByTitle(run_id, { exact: true }) }).getByTestId('run-status')).toHaveText('Succeeded', { timeout: 20_000 });
+		const ids = await page.locator('.run-id a').evaluateAll(links => links.map(link => link.getAttribute('title')));
+		expect(ids).toEqual((await latest()).map(row => row.run_id));
+		expect(reads).toHaveLength(fault ? 1 : 0);
+	}
+});
+
+test('the Checks list follows real results and recovers a lost or late update', async ({ page }) => {
+	test.setTimeout(100_000);
+	await injectFaults(page, 'checks');
 	const reads: string[] = [];
 	page.on('request', request => { if (request.url().endsWith('/checks') && request.resourceType() === 'fetch') reads.push(request.url()); });
 	await page.goto('/checks');

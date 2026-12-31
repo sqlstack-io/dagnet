@@ -92,7 +92,7 @@ export const runsClient = {
 	}
 };
 
-export type Change = { topic: string; states?: Record<string, import('@sqlstack/dagnet-ui/schema').components['schemas']['AssetNodeState']>; full?: boolean };
+export type Change = { topic: string; states?: Record<string, import('@sqlstack/dagnet-ui/schema').components['schemas']['AssetNodeState']>; full?: boolean; delta?: RunPageWire & { order: string[] } };
 type Handler = (channel: string, change?: Change) => void;
 
 /** Each scope's one change feed and who listens to it: a browser opens six connections to a server at most, so reads share it. */

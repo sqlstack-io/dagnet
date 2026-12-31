@@ -4,6 +4,37 @@ import type { RunTabCounts } from '../runs';
 import type { RunsHost } from './host';
 import { createRunsState } from './state.svelte';
 
+it('keeps changes received during a gap read without issuing a second read', async () => {
+	vi.stubGlobal('document', new EventTarget());
+	let signal!: Parameters<RunsHost['onChange']>[0];
+	let finish!: () => void;
+	const pending = new Promise<void>((resolve) => (finish = resolve));
+	const read = vi.fn(async () => {
+		await pending;
+		return { rows: [], unreadable: [], nextCursor: null, counts: { active: 0, queued: 0 } };
+	});
+	let list!: ReturnType<typeof createRunsState>;
+	const teardown = $effect.root(() => {
+		list = createRunsState({ url: new URL('https://example.com/runs'), scope: { locationId: 'orders' },
+			onChange: (handler: typeof signal) => { signal = handler; return () => {}; }, client: { listRunRows: read } } as unknown as RunsHost);
+	});
+	try {
+		flushSync();
+		signal('all');
+		for (const id of ['a', 'b']) {
+			const order = id === 'a' ? ['a'] : ['b', 'a'];
+			signal(`run:${id}`, { order, rows: [{ run: { id } } as import('../runs').RunRow], unreadable: [], nextCursor: null, counts: { active: order.length, queued: 0 } });
+		}
+		finish();
+		await vi.waitFor(() => expect(list.rows.map(row => row.run.id)).toEqual(['b', 'a']));
+		expect(list.counts?.active).toBe(2);
+		expect(read).toHaveBeenCalledTimes(2);
+	} finally {
+		teardown();
+		vi.unstubAllGlobals();
+	}
+});
+
 it('discards an outstanding page when a filter changes while hidden', async () => {
 	const page = Object.assign(new EventTarget(), { hidden: false });
 	vi.stubGlobal('document', page);
