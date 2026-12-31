@@ -102,16 +102,19 @@ export function watchChanges(scope: Scope, handler: (channel: string) => void): 
 		const handlers = new Set<(channel: string) => void>();
 		const stop = visibleStream(() => {
 			const feed = new EventSource(`/api/control/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}/changes`, { withCredentials: true });
+			let waiting = true;
 			feed.addEventListener('changed', (event) => {
 				const topic = (JSON.parse((event as MessageEvent<string>).data) as { topic?: string }).topic;
+				if (topic === 'all') waiting = false;
 				if (topic) for (const h of [...handlers]) h(topic);
 			});
 			feed.onopen = () => live.set(key, 'live');
 			feed.onerror = () => {
-				const waiting = live.of(key) === 'connecting';
 				live.set(key, feed.readyState === EventSource.CLOSED ? 'offline' : 'reconnecting');
-				// Release deferred reads even if the stream couldn't reconnect.
-				if (waiting) for (const h of [...handlers]) h('all');
+				// The connection can open and fail before the initial `all` arrives.
+				if (!waiting) return;
+				waiting = false;
+				for (const h of [...handlers]) h('all');
 			};
 			return () => {
 				feed.close();

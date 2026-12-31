@@ -59,6 +59,13 @@ export function createRunsState(host: RunsHost) {
 		const scope = host.scope;
 		if (!scope) return;
 		if (hidden()) {
+			if (mode === 'reset') {
+				// The previous filter's page and counts must not populate this filter.
+				request++;
+				countsRequest++;
+				resetting = true;
+				loadingMore = false;
+			}
 			missed = true;
 			return;
 		}
@@ -163,7 +170,7 @@ export function createRunsState(host: RunsHost) {
 			return;
 		}
 		missed = false;
-		void loadRows('refresh');
+		void loadRows(resetting ? 'reset' : 'refresh');
 		for (const id of expanded) void loadChildren(id);
 	}
 
