@@ -155,7 +155,7 @@ pub struct DockerSandboxWorker {
     )]
     pub failed_container_retention_seconds: u64,
     #[serde(skip)]
-    pub(super) launch_failed: std::sync::atomic::AtomicBool,
+    pub(super) failed_claim: std::sync::Arc<std::sync::Mutex<Option<Uuid>>>,
     #[serde(skip)]
     pub(super) cleanup: Option<(Instant, tokio::task::JoinHandle<()>)>,
     #[serde(skip)]
@@ -255,6 +255,7 @@ pub enum SandboxWorker<'a> {
 #[derive(Debug)]
 pub struct DockerRunProcess {
     pub(super) claim_label: &'static str,
+    pub(super) failed_claim: std::sync::Arc<std::sync::Mutex<Option<Uuid>>>,
     pub(super) run_labels: Option<(Uuid, Uuid)>,
     pub(super) client: reqwest::Client,
     pub name: String,

@@ -35,6 +35,7 @@ impl DockerRunProcess {
             name,
             claim_id,
             claim_label,
+            failed_claim: location.failed_claim.clone(),
             run_labels: None,
             image_id: image_id.into(),
         })
@@ -59,10 +60,23 @@ impl DockerRunProcess {
         let result = self
             .start(location, command, (environment, excluded), resources)
             .await;
-        location
-            .launch_failed
-            .store(result.is_err(), std::sync::atomic::Ordering::Relaxed);
+        *self
+            .failed_claim
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            result.is_err().then_some(self.claim_id);
         result
+    }
+
+    /// An inspection can confirm a start whose HTTP response was lost. Older workers cannot clear a newer failure.
+    pub(in crate::sandbox_workers) fn confirm_launch(&self) {
+        let mut failed = self
+            .failed_claim
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *failed == Some(self.claim_id) {
+            *failed = None;
+        }
     }
 
     async fn start(
@@ -201,6 +215,7 @@ impl DockerRunProcess {
             ));
         }
         if container["State"]["Running"].as_bool() == Some(true) {
+            self.confirm_launch();
             return Ok(None);
         }
         if container["State"]["Status"].as_str() == Some("created") {
@@ -209,6 +224,7 @@ impl DockerRunProcess {
         let code = container["State"]["ExitCode"]
             .as_i64()
             .ok_or_else(|| ControlError::Invalid("Docker container has no exit evidence".into()))?;
+        self.confirm_launch();
         Ok(Some(RunProcessExit::Code(code)))
     }
 

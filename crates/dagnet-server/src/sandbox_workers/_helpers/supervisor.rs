@@ -161,10 +161,13 @@ impl<C: SupervisedRunProcess> crate::scheduler::types::RunSandboxWorker for RunP
     fn warning(&self) -> Option<&'static str> {
         use std::sync::atomic::Ordering::Relaxed;
         let workers = &self.configuration.docker;
-        if workers
-            .iter()
-            .any(|worker| worker.launch_failed.load(Relaxed))
-        {
+        if workers.iter().any(|worker| {
+            worker
+                .failed_claim
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .is_some()
+        }) {
             Some(
                 "Container launch failed; waiting for a successful launch at the affected location",
             )

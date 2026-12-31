@@ -3,7 +3,7 @@ mod helpers;
 #[path = "test_types.rs"]
 mod test_types;
 use crate::sandbox_workers::_helpers::cleanup::tests::test_types::{
-    CleanupTestCase, RetentionTestCase,
+    CleanupTestCase, LaunchTestCase, RetentionTestCase,
 };
 use crate::sandbox_workers::models::DockerSandboxWorker;
 use serde_json::json;
@@ -72,6 +72,41 @@ fn given_more_runs_than_locks_when_workers_exit_then_settled_containers_are_remo
             .expect("worker cleanup");
         assert_eq!(
             count, test_case.expected_remaining,
+            "{}",
+            test_case.description
+        );
+    }
+}
+
+#[test]
+fn given_a_lost_start_response_when_inspecting_a_worker_then_only_its_own_launch_restores_health() {
+    let test_cases = [
+        LaunchTestCase {
+            description: "a matching running worker",
+            observed: "current",
+            expected_degraded: false,
+        },
+        LaunchTestCase {
+            description: "an older worker",
+            observed: "older",
+            expected_degraded: true,
+        },
+        LaunchTestCase {
+            description: "no evidence of a start",
+            observed: "missing",
+            expected_degraded: true,
+        },
+    ];
+    for test_case in test_cases {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("async test runtime");
+        let degraded = runtime
+            .block_on(helpers::launch_warning(test_case.observed))
+            .expect("observe launch");
+        assert_eq!(
+            degraded, test_case.expected_degraded,
             "{}",
             test_case.description
         );

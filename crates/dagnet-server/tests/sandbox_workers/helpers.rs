@@ -87,3 +87,72 @@ pub(super) async fn remaining(count: usize) -> Result<usize, Box<dyn std::error:
         .await?
         .len())
 }
+
+pub(super) async fn launch_warning(observed: &str) -> Result<bool, Box<dyn std::error::Error>> {
+    use crate::sandbox_workers::models::{DockerRunProcess, RunProcesses, SandboxWorkers};
+    use crate::scheduler::types::RunSandboxWorker;
+    use axum::{
+        Json, Router,
+        http::StatusCode,
+        routing::{get, post},
+    };
+    let directory = tempfile::tempdir()?;
+    let socket = directory.path().join("docker.sock");
+    let listener = tokio::net::UnixListener::bind(&socket)?;
+    let image = format!("sha256:{}", "a".repeat(64));
+    let claim = Uuid::new_v4();
+    let older = Uuid::new_v4();
+    let inspection = |id: Uuid| {
+        let body = json!({"State":{"Running":true},"Config":{"Labels":{"io.dagnet.claim-id":id}},"Image":image});
+        get(move || async move { Json(body) })
+    };
+    let app = Router::new()
+        .route(
+            "/containers/parent/json",
+            get(|| async { Json(json!({"Config":{"WorkingDir":"/project"}})) }),
+        )
+        .route("/containers/create", post(|| async { StatusCode::CREATED }))
+        .route(
+            "/containers/current/start",
+            post(|| async {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({"message":"exceeded num_locks (32)"})),
+                )
+            }),
+        )
+        .route("/containers/current/json", inspection(claim))
+        .route("/containers/older/json", inspection(older));
+    let server = tokio::spawn(async move { axum::serve(listener, app).await });
+    let config: SandboxWorkers = serde_json::from_value(
+        json!({"docker":[{"location":"orders","target":"dev","server_url":"http://localhost","slots":1,"socket":socket,"location_container":"parent","executable":"jobs"}]}),
+    )?;
+    let workers = RunProcesses::<crate::scheduler::models::AssetRunProcess>::new(
+        config,
+        String::new(),
+        (1, std::time::Duration::from_secs(60)),
+    );
+    let location = &workers.configuration().docker[0];
+    let prepare = |name: &str, id| {
+        DockerRunProcess::prepare(
+            location,
+            name.into(),
+            ("io.dagnet.claim-id", id),
+            Some(&image),
+        )
+    };
+    let failure = prepare("current", claim)?
+        .launch(location, Vec::new(), ([], |_| false), Default::default())
+        .await
+        .expect_err("lost start response");
+    assert!(
+        matches!(failure,crate::sandbox_workers::models::LaunchFailure::Unavailable(reason) if reason.contains("exceeded num_locks (32)"))
+    );
+    assert!(workers.warning().is_some());
+    let claims = [("current", claim), ("older", older), ("missing", claim)]
+        .into_iter()
+        .collect::<std::collections::BTreeMap<_, _>>();
+    prepare(observed, claims[observed])?.try_wait().await?;
+    server.abort();
+    Ok(workers.warning().is_some())
+}

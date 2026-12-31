@@ -9,3 +9,9 @@ pub(super) struct CleanupTestCase {
     pub(super) runs: usize,
     pub(super) expected_remaining: usize,
 }
+
+pub(super) struct LaunchTestCase {
+    pub(super) description: &'static str,
+    pub(super) observed: &'static str,
+    pub(super) expected_degraded: bool,
+}

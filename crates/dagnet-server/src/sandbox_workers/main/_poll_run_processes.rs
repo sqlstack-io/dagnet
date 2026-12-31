@@ -51,6 +51,15 @@ async fn inspect_run_process<C: SupervisedRunProcess>(
     let run_process = claim.run_process();
     let run_id = run_process.run_id;
     let mut state = observe_run::<C::Event>(store, run_id).await?;
+    use crate::groups::models::RunStatus;
+    if matches!(
+        state.status,
+        RunStatus::Running | RunStatus::Success | RunStatus::Warn | RunStatus::Unresponsive
+    ) && let Some(crate::sandbox_workers::models::RunProcessChild::Docker(child)) =
+        run_process.child.as_ref()
+    {
+        child.confirm_launch();
+    }
     if run_process.relaunch.is_some() {
         let Some(lease) = lease else { return Ok(false) };
         return claim.relaunch((store, lease), locations, &state).await;
