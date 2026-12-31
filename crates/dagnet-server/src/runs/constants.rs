@@ -1,5 +1,7 @@
 /// Number of newest runs used to compute the list's tab counts.
 pub(crate) const RUN_WINDOW: usize = 1000;
+/// The unrestricted tab allows every run status.
+pub(crate) const ALL_RUNS_TAB: &str = "all";
 /// The most node keys one statement lists.
 pub const NODES_PER_STATEMENT: usize = 500;
 /// On a run someone asked to cancel, naming who and why.

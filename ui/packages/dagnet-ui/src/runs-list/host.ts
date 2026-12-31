@@ -2,8 +2,9 @@
 // reads and actions, and the words only the product knows.
 import type { Run, RunRow, RunRowQuery, RunTabCounts, UnreadableRun } from '../runs';
 
-/** Changed rows plus the server's current ordering and totals for the first unfiltered page. */
-export type RunDelta = { order: string[]; rows: RunRow[]; counts: RunTabCounts; nextCursor: string | null; unreadable: UnreadableRun[] };
+/** Changed rows plus the server's current ordering and totals for the subscribed window. */
+export type RunDelta = { order: string[]; rows: RunRow[]; counts: RunTabCounts; nextCursor: string | null; unreadable: UnreadableRun[]; members?: Record<string, string[]> };
+export type RunView = { query: RunRowQuery; expanded: string[] };
 
 /** The permissions the list's actions ask for. */
 export type RunsCapability = 'run.cancel' | 'run.rerun' | 'run.adhoc';
@@ -39,7 +40,9 @@ export type RunsHost = {
 		cancelMatchingRuns(scope: Scope, query: RunRowQuery): Promise<{ done: string[]; failed: { runId: string; error: string }[] }>;
 	};
 	/** Calls `handler` with the channel of each change the server reports; returns how to stop. */
-	onChange(handler: (channel: string, delta?: RunDelta) => void): () => void;
+	onChange(handler: (channel: string, delta?: RunDelta) => void, view?: RunView): () => void;
+	/** Changing the view opens a new stream whose first event requests a fresh read. */
+	queryAware?: boolean;
 	/** The path of the page that reviews a rerun of a selection before it starts. */
 	selectionHref(selection: { select: string; exclude: string }): string;
 	/** The product's command, as a person types it. */

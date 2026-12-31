@@ -4,7 +4,7 @@ use crate::api::main::machine::_bearer::bearer;
 use crate::api::main::machine::require_location::require_location;
 
 use axum::Extension;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue};
 use axum::response::Response;
 use uuid::Uuid;
@@ -20,6 +20,12 @@ use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::begin::begin;
 use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::models::{ControlStore, TransactionMode};
+
+type PersonStreamRequest = (
+    Path<(Uuid, String)>,
+    HeaderMap,
+    Query<std::collections::HashMap<String, String>>,
+);
 
 #[utoipa::path(get, path = "/api/locations/{location_id}/targets/{target}/changes",
     params(("location_id" = Uuid, Path), ("target" = String, Path)),
@@ -60,8 +66,21 @@ pub(crate) async fn subscribe_person<W: ChangeWatch>(
         Extension<AuthenticatedPerson>,
         Extension<AuditContext>,
     ),
-    (Path((location_id, target)), headers): (Path<(Uuid, String)>, HeaderMap),
+    (Path((location_id, target)), headers, Query(options)): PersonStreamRequest,
 ) -> Result<Response, ApiError> {
+    let view = options
+        .get("view")
+        .map(|value| serde_json::from_str::<crate::runs::models::RunView>(value))
+        .transpose()
+        .map_err(|_| ControlError::Invalid("Invalid run view".into()))?
+        .unwrap_or_default();
+    if view.query.cursor.is_some()
+        || view.query.parent_run_id.is_some()
+        || view.query.filter.node_keys.len() > 1
+        || !matches!(view.query.limit, None | Some(1..=1000))
+    {
+        return Err(ControlError::Invalid("Invalid run view".into()).into());
+    }
     let transaction = begin(&store, TransactionMode::Read).await?;
     let transaction = W::authorize_listing(
         transaction,
@@ -79,6 +98,7 @@ pub(crate) async fn subscribe_person<W: ChangeWatch>(
         principal_id,
         session,
         default_role,
+        view: Box::new(view),
     };
     stream_changes::<W>((store, cache), feed, subscriber, (location_id, target)).await
 }
