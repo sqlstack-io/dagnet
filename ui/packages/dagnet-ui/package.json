@@ -41,6 +41,7 @@
 		"./discovered": "./src/discovered.ts",
 		"./cant-run": "./src/cant-run.ts",
 		"./change-channels": "./src/change-channels.ts",
+		"./document-activity": "./src/document-activity.ts",
 		"./clipboard": "./src/clipboard.ts",
 		"./command-assist": "./src/command-assist.ts",
 		"./command-dates": "./src/command-dates.ts",

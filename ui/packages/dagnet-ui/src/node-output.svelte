@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
+	import { visibleInterval } from './document-activity';
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
@@ -133,8 +134,7 @@
 	// While the node still runs, the index grows; refresh it so the counts and Tail stay current.
 	$effect(() => {
 		if (!index?.live) return;
-		const t = setInterval(() => void readIndex(), 5_000);
-		return () => clearInterval(t);
+		return visibleInterval(() => void readIndex(), 5_000);
 	});
 
 	const total = $derived(index?.total ?? 0);

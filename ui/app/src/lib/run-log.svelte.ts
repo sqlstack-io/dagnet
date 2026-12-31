@@ -1,4 +1,5 @@
 // How the run page words a DagNet run: its log's lines, and the small hosts its tree, panels and menu take.
+import { visibleInterval } from '@sqlstack/dagnet-ui/document-activity';
 import type { DetailsDrawerHost, DetailsProvenance } from '@sqlstack/dagnet-ui/run-drawers/details-drawer';
 import type { JobDrawerHost } from '@sqlstack/dagnet-ui/run-drawers/job-drawer';
 import type { NodeDrawerHost } from '@sqlstack/dagnet-ui/run-drawers/node-drawer';
@@ -49,7 +50,7 @@ export function retryRefusals(attempts: readonly Pick<Run, 'id' | 'status' | 'pa
 
 /** The app's clock, which the page and its panels read. */
 export const clock = $state({ now: Date.now() });
-if (typeof window !== 'undefined') setInterval(() => (clock.now = Date.now()), 1000);
+if (typeof window !== 'undefined') visibleInterval(() => (clock.now = Date.now()), 1000);
 
 const levelOf = (e: DagEvent): RunEventLevel => (e.type.endsWith('_failed') || e.outcome === 'failed' ? 'error' : e.type.endsWith('_warned') ? 'warn' : 'info');
 const toneOf: Record<RunEventLevel, string> = {

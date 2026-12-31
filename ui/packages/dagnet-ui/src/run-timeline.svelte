@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Each job's runs, scheduled times and skipped ticks over a window of time the person chooses and moves.
+	import { visibleInterval } from './document-activity';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import { plural } from '@sqlstack/ui-kit/counts';
@@ -80,8 +81,12 @@
 	});
 	// The window moves on with time once a minute, which reads it once.
 	$effect(() => {
-		const timer = setInterval(() => (anchor += MIN), MIN);
-		return () => clearInterval(timer);
+		let previous = Date.now();
+		return visibleInterval(() => {
+			const current = Date.now();
+			anchor += current - previous;
+			previous = current;
+		}, MIN);
 	});
 	const nowPct = $derived(pct(now));
 

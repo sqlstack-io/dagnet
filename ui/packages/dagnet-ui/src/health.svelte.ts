@@ -1,4 +1,5 @@
 import { degradedParts, outageOf, shellHealth, type HealthComponentDetails, type Outage, type ServerHealth } from './health';
+import { hidden, onVisibilityChange } from './document-activity';
 
 type HealthClient = {
 	supports(method: 'readHealth' | 'readHealthDetails'): boolean;
@@ -34,11 +35,15 @@ export class HealthState {
 	#recovered: (() => void)[] = [];
 	#admin = false;
 	#reading = false;
+	#missed = false;
 
 	/** Read health now and keep reading it. */
 	start(client: HealthClient): void {
 		if (this.#client || !client.supports('readHealth')) return;
 		this.#client = client;
+		onVisibilityChange((paused) => {
+			if (!paused && this.#missed) void this.refresh();
+		});
 		void this.refresh();
 	}
 
@@ -62,6 +67,8 @@ export class HealthState {
 		const client = this.#client;
 		if (!client) return;
 		if (this.#timer) clearTimeout(this.#timer);
+		this.#missed = hidden();
+		if (this.#missed) return;
 		const blocked = this.outage !== null;
 		this.#reading = true;
 		try {
@@ -81,6 +88,10 @@ export class HealthState {
 
 	async #loadDetails(): Promise<void> {
 		if (!this.#client?.supports('readHealthDetails')) return;
+		if (hidden()) {
+			this.#missed = true;
+			return;
+		}
 		try {
 			this.details = await this.#client.readHealthDetails();
 		} catch {
