@@ -75,6 +75,28 @@ fn given_cancelled_nodes_when_a_job_retries_then_only_runs_nobody_cancelled_retr
  {
     let test_cases = [
         CancelledRetryTestCase {
+            description: "orders owns retries but has not run yet",
+            outcomes: [
+                NodeOutcome::Success,
+                NodeOutcome::Success,
+                NodeOutcome::NotRun,
+            ],
+            run_outcome: RunOutcome::Failed,
+            cancel_requests: 0,
+            expected_retried: vec!["orders"],
+        },
+        CancelledRetryTestCase {
+            description: "orders exhausted its own retries, inventory can still recover",
+            outcomes: [
+                NodeOutcome::Success,
+                NodeOutcome::Failed,
+                NodeOutcome::Failed,
+            ],
+            run_outcome: RunOutcome::Failed,
+            cancel_requests: 0,
+            expected_retried: vec!["inventory"],
+        },
+        CancelledRetryTestCase {
             description: "a person cancels mid-chain",
             outcomes: [
                 NodeOutcome::Success,

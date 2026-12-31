@@ -785,12 +785,16 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
     }
     async fn self_retried_nodes(
         _: &dagnet_store::store::models::ControlStore,
-        _: &FakeRequest,
+        source: &FakeRequest,
         attempted: &BTreeSet<String>,
     ) -> Result<BTreeSet<String>, ControlError> {
         Ok(attempted
             .iter()
-            .filter(|key| key.as_str() == "customer_asset")
+            .filter(|key| {
+                key.as_str() == "customer_asset"
+                    || (source.job_key.as_deref() == Some("chain_retried")
+                        && key.as_str() == "orders")
+            })
             .cloned()
             .collect())
     }
