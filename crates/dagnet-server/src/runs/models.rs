@@ -967,6 +967,7 @@ pub(crate) struct RunFilter {
 #[serde(deny_unknown_fields)]
 pub struct RunView {
     pub(crate) query: RunRowQuery,
+    pub(crate) hours: Option<u16>,
     #[serde(default)]
     pub(crate) expanded: BTreeSet<Uuid>,
 }

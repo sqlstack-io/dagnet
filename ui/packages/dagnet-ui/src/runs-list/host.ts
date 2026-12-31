@@ -4,7 +4,7 @@ import type { Run, RunRow, RunRowQuery, RunTabCounts, UnreadableRun } from '../r
 
 /** Changed rows plus the server's current ordering and totals for the subscribed window. */
 export type RunDelta = { order: string[]; rows: RunRow[]; counts: RunTabCounts; nextCursor: string | null; unreadable: UnreadableRun[]; members?: Record<string, string[]> };
-export type RunView = { query: RunRowQuery; expanded: string[] };
+export type RunView = { query: RunRowQuery; expanded: string[]; hours?: number };
 
 /** The permissions the list's actions ask for. */
 export type RunsCapability = 'run.cancel' | 'run.rerun' | 'run.adhoc';

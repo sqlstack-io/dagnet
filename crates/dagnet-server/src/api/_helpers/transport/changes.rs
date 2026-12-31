@@ -50,7 +50,8 @@ pub(crate) async fn subscribe<W: ChangeWatch>(
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/changes",
     operation_id = "subscribeChanges",
-    params(("location_id" = Uuid, Path), ("target" = String, Path)),
+    params(("location_id" = Uuid, Path), ("target" = String, Path),
+        ("view" = Option<String>, Query, description = "JSON with the run page query and expanded group IDs. Use the total loaded limit from the newest match, without a cursor.")),
     responses((status = 200, body = ref("#/components/schemas/ChangeNotice"), content_type = "text/event-stream",
         description = "changed events: all, runs, run:<id>, ticks, snapshot:<location>, node_status:<target>, and a keepalive event every 15 s. runs: a run was queued, started, ended or otherwise changed state; run:<id>: anything about that one run changed, its nodes and output included; a group run's members each have their own. Refetch REST on all/reconnect; no durable cursor. node_status carries version, previous_version and the changed states (empty when none changed), or full: refetch node states when full is set or previous_version is not the version held."),
         (status = 401, description = "Session rejected or person disabled"),
@@ -76,6 +77,7 @@ pub(crate) async fn subscribe_person<W: ChangeWatch>(
         .unwrap_or_default();
     if view.query.cursor.is_some()
         || view.query.parent_run_id.is_some()
+        || view.hours.is_some() && (view.query.since.is_some() || view.query.until.is_some())
         || view.query.filter.node_keys.len() > 1
         || !matches!(view.query.limit, None | Some(1..=1000))
     {

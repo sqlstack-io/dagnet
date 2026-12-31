@@ -7,6 +7,7 @@ import { hidden, onVisibilityChange } from '../document-activity';
 import { withinRun, type RunRow, type RunTabCounts, type UnreadableRun } from '../runs';
 import type { RunDelta, RunsCapability, RunsHost } from './host';
 import { eligibleIds, readParams, toQuery, writeParams } from './index';
+import { HOURS } from './params';
 import type { BulkAction, DisplayRow, Freshness, ListParams } from './types';
 
 const PAGE = 50;
@@ -233,8 +234,9 @@ export function createRunsState(host: RunsHost) {
 			windowSize = PAGE;
 			expanded = new Set();
 			children = {};
-			const changed = previousFilter !== undefined && previousFilter !== key;
-			previousFilter = key;
+			const filter = JSON.stringify(toQuery(params, 0));
+			const changed = previousFilter !== undefined && previousFilter !== filter;
+			previousFilter = filter;
 			if (host.queryAware && changed && !hidden()) {
 				// The new stream's initial all reads this filter after subscribing.
 				request++;
@@ -269,7 +271,11 @@ export function createRunsState(host: RunsHost) {
 		};
 		// Runs change state under `runs`; a shown run under way also moves on under its own topic.
 		const shownActive = (id: string) => [...rows, ...[...expanded].flatMap((parent) => children[parent] ?? [])].some((r) => r.run.id === id && isActiveRun(r.run.status));
-		const view = host.queryAware ? { query: { ...toQuery(params, Date.now()), limit: Math.min(1000, windowSize) }, expanded: [...expanded] } : undefined;
+		const hours = params.range === 'custom' || params.range === 'any' ? undefined : HOURS[params.range];
+		const view = host.queryAware ? {
+			query: { ...toQuery(hours ? { ...params, range: 'any' } : params, 0), limit: Math.min(1000, windowSize) },
+			expanded: [...expanded], hours
+		} : undefined;
 		const off = host.onChange((channel, delta) => {
 			if (delta) {
 				if (!mergeRows(delta)) onSignal(SIGNAL_GAP_MS);
@@ -294,7 +300,7 @@ export function createRunsState(host: RunsHost) {
 		if (next.has(id)) next.delete(id);
 		else {
 			next.add(id);
-			void loadChildren(id);
+			if (!host.queryAware) void loadChildren(id);
 		}
 		expanded = next;
 	}

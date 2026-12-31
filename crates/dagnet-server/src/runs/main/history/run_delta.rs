@@ -17,6 +17,9 @@ pub async fn run_delta<H: RunHost>(
     view: &RunView,
 ) -> Result<(ControlTransaction, Vec<H::Record>, serde_json::Value), ControlError> {
     let mut query = view.query.clone();
+    if let Some(hours) = view.hours {
+        query.since = Some(transaction.now - chrono::TimeDelta::hours(i64::from(hours)));
+    }
     normalize(&mut query);
     let (transaction, page) = select_page::<H>(transaction, scope, &query).await?;
     let edge = page

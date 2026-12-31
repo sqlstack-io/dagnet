@@ -164,12 +164,12 @@ async function injectFaults(page: import('@playwright/test').Page, list: 'runs' 
 	}, list);
 }
 
-test('the Runs list matches the server after changes and missing or late rows', async ({ page }) => {
+for (const path of ['/runs', '/runs?q=job:orders_job']) test(`${path} matches the server after changes and missing or late rows`, async ({ page }) => {
 	test.setTimeout(100_000);
 	await injectFaults(page, 'runs');
 	const reads: string[] = [];
 	page.on('request', request => { if (new URL(request.url()).pathname.endsWith('/runs/page')) reads.push(request.url()); });
-	await page.goto('/runs');
+	await page.goto(path);
 	await expect.poll(() => reads.length).toBeGreaterThanOrEqual(2);
 	const url = new URL(reads[0]);
 	const location_id = url.pathname.split('/locations/')[1].split('/')[0];
@@ -182,7 +182,7 @@ test('the Runs list matches the server after changes and missing or late rows', 
 		const run_id = randomUUID();
 		const response = await page.request.post(`${url.origin}/api/control/runs`, {
 			headers: { Origin: url.origin },
-			data: { run_id, location_id, target: 'local', job_key: 'orders_job', select: ['asset:orders', 'check:counted'], exclude: [], reason: 'Build orders', priority: 0 }
+			data: { run_id, location_id, target: 'local', job_key: 'orders_job', select: ['asset:orders'], exclude: ['check:counted'], reason: 'Build orders', priority: 0 }
 		});
 		expect(await response.json()).toMatchObject({ applied: true });
 		const latest = async () => (await (await page.request.get(url.href)).json()).runs as { run_id: string; status: string }[];
@@ -207,11 +207,15 @@ test('a refreshed second page stays loaded through later run changes', async ({ 
 	const firstHeight = await height();
 	expect(firstHeight).toBeGreaterThan(0);
 	const second = page.waitForResponse(response => response.url().includes('/runs/page?') && !!JSON.parse(new URL(response.url()).searchParams.get('query')!).cursor);
+	const subscribed = page.waitForResponse(response => response.url().includes('/runs/page?') && JSON.parse(new URL(response.url()).searchParams.get('query')!).limit === 100);
 	await viewport.evaluate(el => { el.scrollTop = el.scrollHeight; });
 	expect((await (await second).json()).runs).toHaveLength(50);
+	expect((await (await subscribed).json()).runs).toHaveLength(100);
 	await expect.poll(height).toBeGreaterThan(firstHeight * 1.8);
 	await viewport.evaluate(el => { el.scrollTop = 0; });
 	const loadedHeight = await height();
+	const reads: string[] = [];
+	page.on('request', request => { if (new URL(request.url()).pathname.endsWith('/runs/page')) reads.push(request.url()); });
 	const run_id = randomUUID();
 	const response = await page.request.post(`${url.origin}/api/control/runs`, {
 		headers: { Origin: url.origin },
@@ -220,6 +224,33 @@ test('a refreshed second page stays loaded through later run changes', async ({ 
 	expect(await response.json()).toMatchObject({ applied: true });
 	await expect(page.locator('tr').filter({ has: page.getByTitle(run_id, { exact: true }) }).getByTestId('run-status')).toHaveText('Succeeded', { timeout: 20_000 });
 	expect(await height()).toBe(loadedHeight);
+	expect(reads).toEqual([]);
+});
+
+test('expanded job runs finish live without rereading the group', async ({ page }) => {
+	const reads: URL[] = [];
+	page.on('request', request => {
+		const url = new URL(request.url());
+		if (url.pathname.endsWith('/runs/page')) reads.push(url);
+	});
+	await page.goto('/runs?range=24h');
+	await expect.poll(() => reads.length).toBeGreaterThanOrEqual(2);
+	const location_id = reads[0].pathname.split('/locations/')[1].split('/')[0];
+	const run_id = randomUUID();
+	const response = await page.request.post(`${reads[0].origin}/api/control/runs`, {
+		headers: { Origin: reads[0].origin },
+		data: { run_id, location_id, target: 'local', job_key: 'nightly_job_group', priority: 0, exclude: [], reason: 'Build nightly' }
+	});
+	expect(await response.json()).toMatchObject({ applied: true });
+	const group = page.locator('tr').filter({ has: page.getByTitle(run_id, { exact: true }) });
+	await group.getByTitle(/Show the .* job runs in this group/).click();
+	const statuses = page.locator('tr.child').getByTestId('run-status');
+	await expect(statuses.first()).toBeVisible();
+	expect(await statuses.allTextContents()).not.toEqual(Array(4).fill('Succeeded'));
+	reads.length = 0;
+	await expect(statuses).toHaveText(Array(4).fill('Succeeded'), { timeout: 20_000 });
+	await expect(group.getByTestId('run-status')).toHaveText('Succeeded');
+	expect(reads).toEqual([]);
 });
 
 test('the Checks list follows real results and recovers a lost or late update', async ({ page }) => {
