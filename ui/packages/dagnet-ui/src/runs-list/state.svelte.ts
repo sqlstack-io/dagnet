@@ -64,8 +64,9 @@ export function createRunsState(host: RunsHost) {
 		// SSE sequence orders messages, not the REST snapshot. Never roll its rows or counts back.
 		for (const row of delta.rows) {
 			const held = byId.get(row.run.id);
+			// One stale row can be ignored. A batch can also contain newer rows, so reconcile its totals with REST.
 			if (held && ((held.eventId ?? 0) > (row.eventId ?? 0) ||
-				(!isActiveRun(held.run.status) && isActiveRun(row.run.status)))) return true;
+				(!isActiveRun(held.run.status) && isActiveRun(row.run.status)))) return delta.rows.length === 1;
 			byId.set(row.run.id, row);
 		}
 		if (!delta.order.every((id) => byId.has(id))) return false;

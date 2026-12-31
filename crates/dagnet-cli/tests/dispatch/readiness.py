@@ -913,6 +913,17 @@ def invoices(ctx):
                     invoke("publish", "--snapshot", "review", *scope)
                 assert launch({**manual, "select": ["asset:invoices"], "exclude": []})[1]["applied"]
                 wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=?", manual["run_id"]).fetchone() == ("failed",), server, 90)
+                # Two real cursor pages without running a hundred separate workers.
+                with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
+                    columns = [column[0] for column in writer.execute("SELECT * FROM dgn_runs LIMIT 0").description]
+                    marker = "%s" if postgres else "?"
+                    fields = {"run_id": marker, "root_run_id": marker, "queued_at": "'2020-01-01T00:00:00.000000Z'"}
+                    select = ",".join(fields.get(column, column) for column in columns)
+                    for _ in range(99):
+                        prior = str(uuid4())
+                        writer.execute(f"INSERT INTO dgn_runs SELECT {select} FROM dgn_runs WHERE run_id={marker}",
+                                       (prior, prior, manual["run_id"]))
+                    writer.commit()
                 source.write_text(source.read_text() + "\n# Final revision\n")
                 subprocess.run(
                     ["npx", "playwright", "test", "--project=real", "--trace=retain-on-failure", "real/dagnet-installed.spec.ts"],

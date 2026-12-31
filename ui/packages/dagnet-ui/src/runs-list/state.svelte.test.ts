@@ -31,10 +31,16 @@ it('preserves the loaded window after a refresh returns two pages at once', asyn
 	}
 });
 
-it('keeps the newer result when a gap read overlaps an earlier running row', async () => {
+it.each([false, true])('keeps the newer result across a gap read (mixed updates: %s)', async (mixed) => {
 	vi.stubGlobal('document', new EventTarget());
 	let signal!: Parameters<RunsHost['onChange']>[0];
-	const read = async () => ({ rows: [{ run: { id: 'a', status: 'success' }, eventId: 12 }], unreadable: [], nextCursor: null, counts: { active: 0, queued: 0 } });
+	let reads = 0;
+	const read = async () => {
+		const recovered = ++reads > 2;
+		const rows = [{ run: { id: 'a', status: mixed ? 'running' : 'success' }, eventId: 12 }];
+		if (mixed) rows.push({ run: { id: 'b', status: recovered ? 'success' : 'running' }, eventId: recovered ? 13 : 10 });
+		return { rows, unreadable: [], nextCursor: null, counts: { active: rows.filter(r => r.run.status === 'running').length, queued: 0 } };
+	};
 	let list!: ReturnType<typeof createRunsState>;
 	const teardown = $effect.root(() => {
 		list = createRunsState({ url: new URL('https://example.com/runs'), scope: { locationId: 'orders' },
@@ -43,10 +49,13 @@ it('keeps the newer result when a gap read overlaps an earlier running row', asy
 	try {
 		flushSync();
 		signal('all');
-		signal('run:a', { order: ['a'], rows: [{ run: { id: 'a', status: 'running' }, eventId: 11 } as RunRow], counts: { active: 1, queued: 0 }, nextCursor: null, unreadable: [] });
+		const order = mixed ? ['a', 'b'] : ['a'];
+		signal('run:a', { order, rows: [{ run: { id: 'a', status: 'running' }, eventId: 11 } as RunRow], counts: { active: order.length, queued: 0 }, nextCursor: null, unreadable: [] });
+		if (mixed) signal('run:b', { order, rows: [{ run: { id: 'b', status: 'success' }, eventId: 13 } as RunRow], counts: { active: 1, queued: 0 }, nextCursor: null, unreadable: [] });
 		await vi.waitFor(() => expect(list.loading).toBe(false));
-		expect(list.rows[0].run.status).toBe('success');
-		expect(list.counts?.active).toBe(0);
+		expect(list.rows.map(row => row.eventId)).toEqual(mixed ? [12, 13] : [12]);
+		expect(list.rows.at(-1)?.run.status).toBe('success');
+		expect(list.counts?.active).toBe(mixed ? 1 : 0);
 	} finally {
 		teardown();
 		vi.unstubAllGlobals();
