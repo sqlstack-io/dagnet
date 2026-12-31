@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.2](https://github.com/sqlstack-io/dagnet/compare/v0.45.1...v0.45.2) (2026-12-31)
+
+
+### Performance Improvements
+
+* **ui:** stream changed run and check rows to visible lists ([#213](https://github.com/sqlstack-io/dagnet/issues/213)) ([584660b](https://github.com/sqlstack-io/dagnet/commit/584660b23cc1fa96d777e3fbc2cda9b1e661d3fb))
+
 ## [0.45.1](https://github.com/sqlstack-io/dagnet/compare/v0.45.0...v0.45.1) (2026-12-31)
 
 
