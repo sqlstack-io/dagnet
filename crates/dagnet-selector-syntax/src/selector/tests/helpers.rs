@@ -1,5 +1,7 @@
 use crate::selector::_helpers::json::quoted;
+use crate::selector::constants::SELECTOR_KINDS;
 use crate::selector::main::selection_json::selection_json;
+use crate::selector::models::ParsedSelector;
 
 /// The UI fixture the corpus is checked against.
 const COMMITTED_CORPUS: &str = concat!(
@@ -20,7 +22,7 @@ pub(super) fn written_corpus(inputs: &[&str]) -> String {
             format!(
                 "{{\"input\":{},\"tokens\":{}}}",
                 quoted(input),
-                selection_json(input)
+                selection_json(input, &SELECTOR_KINDS)
             )
         })
         .collect();
@@ -35,4 +37,18 @@ pub(super) fn written_corpus(inputs: &[&str]) -> String {
 /// The corpus committed for the UI's unit test, empty until the host UI build first writes it.
 pub(super) fn committed_corpus() -> String {
     std::fs::read_to_string(COMMITTED_CORPUS).unwrap_or_default()
+}
+
+/// A parsed `kind:value` part, with its `+` markers as (upstream, downstream).
+pub(super) fn kind(
+    kind: &str,
+    value: &str,
+    (upstream, downstream): (bool, bool),
+) -> ParsedSelector {
+    ParsedSelector::Kind {
+        kind: kind.to_owned(),
+        value: value.to_owned(),
+        upstream,
+        downstream,
+    }
 }

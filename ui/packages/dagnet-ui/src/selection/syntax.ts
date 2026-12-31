@@ -3,7 +3,7 @@
 // which expands that part alone before the intersection; `a~b` is the nodes on the paths from `a` to `b`. Pure: it
 // reads text and never decides what exists.
 
-import { readSelection, SELECTOR_KINDS, type ParsedPart } from './selector-syntax';
+import { readSelection, selectorKinds, type ParsedPart } from './selector-syntax';
 
 /** One comma part of a token, such as `+tag:finance`. */
 export type Part = {
@@ -75,5 +75,5 @@ export const joinTokens = (tokens: readonly string[]) => tokens.filter(Boolean).
 /** A bare name sqb reads as a folder, as it reads `models/staging`. */
 export const isFolder = (p: Part) => p.kind === 'path' && p.type === null;
 
-/** Whether sqb accepts `type` before a colon. */
-export const isKnownType = (type: string) => SELECTOR_KINDS.includes(type);
+/** Whether the app's CLI accepts `type` before a colon. */
+export const isKnownType = (type: string) => selectorKinds().includes(type);
