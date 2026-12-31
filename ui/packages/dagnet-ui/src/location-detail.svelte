@@ -173,8 +173,8 @@
 			{@render alerts?.(detail)}
 			{#snippet jobConcurrencyCaps()}
 				<span class="job-concurrency-caps">
-					{#each detail.jobConcurrencyCapWarnings as w, i (`${w.jobKey}:${w.jobConcurrencyLimit}`)}
-						<span title={w.message}>{i ? ' · ' : ''}{w.kind} <a href={to(`/jobs/${w.jobKey}`)}>{w.jobKey}</a> takes {w.amount} under job concurrency limit {w.jobConcurrencyLimit}; capped at {w.cap}, so it runs alone under that limit</span>
+					{#each detail.jobConcurrencyCapWarnings as w (`${w.jobKey}:${w.jobConcurrencyLimit}`)}
+						<span title={w.message}><a href={to(`/jobs/${w.jobKey}`)}>{w.jobKey}</a> requests {w.amount} slots for {w.jobConcurrencyLimit}. The server caps it at {w.cap}.</span>
 					{/each}
 				</span>
 			{/snippet}
@@ -186,7 +186,7 @@
 							{ label: 'Location ID', value: detail.id, mono: true },
 							{ label: 'Target', value: targetDetail(detail) },
 							...(extraFacts?.(detail) ?? []),
-							detail.jobConcurrencyCapWarnings.length && { label: 'Job concurrency caps', help: 'This server’s job_concurrency_caps lower a job concurrency limit below what these jobs ask for; each takes all slots, so it runs alone in it.', content: jobConcurrencyCaps }
+							detail.jobConcurrencyCapWarnings.length && { label: 'Job concurrency caps', help: 'Each job requests more slots than the server allows. It uses all available slots and runs alone under that limit.', content: jobConcurrencyCaps }
 						].filter((row) => !!row)}
 					/>
 				</div>
@@ -358,6 +358,12 @@
 	.facts-body {
 		max-width: 640px;
 		padding: 8px 0 2px;
+	}
+	.job-concurrency-caps {
+		display: grid;
+		gap: 4px;
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	#problems {
 		scroll-margin-top: 12px;
