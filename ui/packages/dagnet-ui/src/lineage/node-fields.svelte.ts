@@ -30,7 +30,11 @@ const STORAGE_KEY = 'sqlbuild.lineage.nodeFields';
 function load(): Partial<Record<NodeFieldKey, boolean>> {
 	try {
 		const raw = typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY);
-		return raw ? JSON.parse(raw) ?? {} : {};
+		const saved = raw ? JSON.parse(raw) ?? {} : {};
+		if (saved.jobConcurrencyLimits === undefined && typeof saved.jobPools === 'boolean') {
+			saved.jobConcurrencyLimits = saved.jobPools;
+		}
+		return saved;
 	} catch {
 		return {};
 	}
