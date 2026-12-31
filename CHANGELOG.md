@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.1](https://github.com/sqlstack-io/dagnet/compare/v0.42.0...v0.42.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* reclaim settled worker containers and report launch failures ([#200](https://github.com/sqlstack-io/dagnet/issues/200)) ([ced8ebe](https://github.com/sqlstack-io/dagnet/commit/ced8ebefe70585c4ee7887ccf2749f77e2b5e454))
+
 ## [0.42.0](https://github.com/sqlstack-io/dagnet/compare/v0.41.3...v0.42.0) (2026-12-31)
 
 
