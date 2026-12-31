@@ -1,5 +1,8 @@
 /// Immutable Docker image identities use the full SHA-256 hexadecimal digest.
 pub(super) const IMAGE_ID_HEX_LENGTH: usize = 64;
+pub(super) const CONTAINER_BACKLOG: usize = 32;
+pub(super) const EXITED: &str = "exited";
+pub(super) const CONTAINER_ID_LENGTH: usize = 64;
 /// How often a supervisor shutting down re-reads when a stopping run process's Python steps reach the end of their grace.
 pub(super) const STOPPING_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
 /// The launches a run gets when each stops before its run process's container starts, as when the scheduler loses its lease or the server stops mid-launch; the run fails once the last is interrupted too.

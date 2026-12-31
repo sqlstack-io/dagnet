@@ -35,12 +35,37 @@ impl DockerRunProcess {
             name,
             claim_id,
             claim_label,
+            run_labels: None,
             image_id: image_id.into(),
         })
     }
 
+    pub fn with_run_labels(mut self, location: uuid::Uuid, run: uuid::Uuid) -> Self {
+        self.run_labels = Some((location, run));
+        self
+    }
+
     /// Create and start the run process's container. A container API that didn't answer, timed out or failed with a 5xx is unavailable and may answer a later attempt; a create that answers 409 found the container an earlier attempt created, so a run's container never runs twice: one that started is left to monitoring, which waits for its exit, and one that never started is removed and created again, because its environment holds the credential of the launch that created it, which a later launch revokes. A container that starts before its removal answers 409 to it and is left to monitoring too.
     pub async fn launch(
+        &self,
+        location: &DockerSandboxWorker,
+        command: Vec<String>,
+        (environment, excluded): (
+            impl IntoIterator<Item = (&'static str, String)>,
+            impl Fn(&str) -> bool,
+        ),
+        resources: RunResources,
+    ) -> Result<(), LaunchFailure> {
+        let result = self
+            .start(location, command, (environment, excluded), resources)
+            .await;
+        location
+            .launch_failed
+            .store(result.is_err(), std::sync::atomic::Ordering::Relaxed);
+        result
+    }
+
+    async fn start(
         &self,
         location: &DockerSandboxWorker,
         mut command: Vec<String>,
@@ -84,10 +109,17 @@ impl DockerRunProcess {
                 .into_iter()
                 .map(|(key, value)| format!("{key}={value}")),
         );
+        let mut labels = json!({(self.claim_label): self.claim_id});
+        if let Some((location, run)) = self.run_labels
+            && let Some(namespace) = self.claim_label.strip_suffix(".claim-id")
+        {
+            labels[format!("{namespace}.location-id")] = json!(location);
+            labels[format!("{namespace}.run-id")] = json!(run);
+        }
         let body = json!({
             "Image": self.image_id, "Entrypoint": [location.executable], "Cmd": command,
             "WorkingDir": project, "User": parent["Config"]["User"], "Env": variables,
-            "Labels": {(self.claim_label): self.claim_id.to_string()},
+            "Labels": labels,
             "HostConfig": host_config(&parent, location, resources),
         });
         let create = format!("containers/create?name={}", self.name);
@@ -96,7 +128,7 @@ impl DockerRunProcess {
             .await
             .map_err(|error| LaunchFailure::Unavailable(error.to_string()))?;
         if created.status() != StatusCode::CONFLICT {
-            checked(created)?;
+            checked(created).await?;
         } else if self.ever_started().await? {
             return Ok(());
         } else {
@@ -107,7 +139,7 @@ impl DockerRunProcess {
             match removed.status() {
                 StatusCode::CONFLICT => return Ok(()),
                 StatusCode::NOT_FOUND => {}
-                _ => drop(checked(removed)?),
+                _ => drop(checked(removed).await?),
             }
             self.api(Method::POST, &create, Some(&body)).await?;
         }
@@ -145,7 +177,7 @@ impl DockerRunProcess {
             .request(method, path, body)
             .await
             .map_err(|error| LaunchFailure::Unavailable(error.to_string()))?;
-        checked(response)
+        checked(response).await
     }
 
     pub async fn try_wait(&self) -> Result<Option<RunProcessExit>, ControlError> {
@@ -306,14 +338,24 @@ fn network_mode(container: &Value) -> Value {
 }
 
 /// A response that failed with a 5xx, which a later attempt may not, or with any other error status, which it would repeat.
-fn checked(response: reqwest::Response) -> Result<reqwest::Response, LaunchFailure> {
-    let server_error = response.status().is_server_error();
-    response.error_for_status().map_err(|error| {
-        if server_error {
-            LaunchFailure::Unavailable(docker_error(error).to_string())
-        } else {
-            LaunchFailure::Failed(docker_error(error))
-        }
+async fn checked(response: reqwest::Response) -> Result<reqwest::Response, LaunchFailure> {
+    let status = response.status();
+    let Err(error) = response.error_for_status_ref() else {
+        return Ok(response);
+    };
+    let mut reason = error.to_string();
+    if let Ok(body) = response.json::<Value>().await
+        && let Some(message) = body["message"].as_str().filter(|s| !s.trim().is_empty())
+    {
+        let text = dagnet_core::redaction::main::redact_error_text::redact_error_text(message);
+        reason.push_str(": ");
+        reason.push_str(&text.replace(char::is_control, " "));
+    }
+    let failure = ControlError::SandboxWorker(format!("the Docker API request failed: {reason}"));
+    Err(if status.is_server_error() {
+        LaunchFailure::Unavailable(failure.to_string())
+    } else {
+        LaunchFailure::Failed(failure)
     })
 }
 
@@ -327,12 +369,12 @@ fn launch_failure(error: reqwest::Error) -> LaunchFailure {
 }
 
 /// A request the Docker or Podman API failed, refused or didn't answer: the sandbox worker is degraded, never the control plane's data.
-fn docker_error(error: reqwest::Error) -> ControlError {
+pub(super) fn docker_error(error: reqwest::Error) -> ControlError {
     ControlError::SandboxWorker(format!("the Docker API request failed: {error}"))
 }
 
 #[cfg(unix)]
-fn docker_client(socket: &Path) -> Result<reqwest::Client, ControlError> {
+pub(super) fn docker_client(socket: &Path) -> Result<reqwest::Client, ControlError> {
     client_builder()
         .no_proxy()
         .unix_socket(socket)
@@ -342,7 +384,7 @@ fn docker_client(socket: &Path) -> Result<reqwest::Client, ControlError> {
 }
 
 #[cfg(not(unix))]
-fn docker_client(_socket: &Path) -> Result<reqwest::Client, ControlError> {
+pub(super) fn docker_client(_socket: &Path) -> Result<reqwest::Client, ControlError> {
     Err(ControlError::Invalid(
         "Docker sandbox workers require a Unix socket".into(),
     ))

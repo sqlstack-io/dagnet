@@ -88,7 +88,13 @@ async fn poll_sandbox_worker(
     entering("polling the sandbox worker", state.lease.as_ref());
     sandbox_worker.cycled(&cycle);
     let polled = sandbox_worker.poll(store, state.lease.as_ref()).await;
-    report_sandbox_worker(state.health.as_ref(), polled.as_ref().err());
+    let warning = sandbox_worker
+        .warning()
+        .map(|reason| ControlError::SandboxWorker(reason.into()));
+    report_sandbox_worker(
+        state.health.as_ref(),
+        polled.as_ref().err().or(warning.as_ref()),
+    );
     polled.map(|()| {
         (
             Instant::from_std(cycle.wait_from + cycle.wait_for),

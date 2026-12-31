@@ -142,6 +142,7 @@ impl<C: SupervisedRunProcess> crate::scheduler::types::RunSandboxWorker for RunP
                 )
                 .await?;
         }
+        let before = self.active.len();
         crate::sandbox_workers::main::_poll_run_processes::poll_run_processes(
             (&mut self.active, self.max_cancel_grace),
             (&self.configuration, &self.control_variable),
@@ -151,7 +152,29 @@ impl<C: SupervisedRunProcess> crate::scheduler::types::RunSandboxWorker for RunP
         let Some(lease) = lease else {
             return Ok(());
         };
+        for worker in &mut self.configuration.docker {
+            worker.clean_finished::<C>(store, before > self.active.len());
+        }
         self.launch_available(store, lease).await
+    }
+
+    fn warning(&self) -> Option<&'static str> {
+        use std::sync::atomic::Ordering::Relaxed;
+        let workers = &self.configuration.docker;
+        if workers
+            .iter()
+            .any(|worker| worker.launch_failed.load(Relaxed))
+        {
+            Some(
+                "Container launch failed; waiting for a successful launch at the affected location",
+            )
+        } else if workers.iter().any(|worker| worker.backlog.load(Relaxed)) {
+            Some(
+                "At least 32 finished worker containers remain at a location; check cleanup and retention",
+            )
+        } else {
+            None
+        }
     }
 
     /// Never release claims until children have physically stopped, even if shutdown loses its fence.

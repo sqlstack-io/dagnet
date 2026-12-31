@@ -122,6 +122,11 @@ jobs:
         env:
           DAGNET_TEST_CONTROL_POSTGRES_URL: postgres://postgres:test@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
           DAGNET_TEST_POSTGRES_CHECKS_PASSWORDS: "1"
+      - name: Verify worker cleanup against Docker
+        run: cargo test --locked -p dagnet-server --lib given_more_runs_than_locks -- --ignored
+        env:
+          TEST_CONTAINER_SOCKET: /var/run/docker.sock
+          TEST_CONTAINER_IMAGE: postgres:17
       - name: Check API types, type-check the UI, render the fixture host's job and build the app
         working-directory: ui
         env:

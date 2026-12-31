@@ -14,6 +14,16 @@ pub(super) type RunProcessOutput<C> = (AssetHost, fn(&mut C, AssetHost));
 
 /// A scheduler holds the claim until its run process exits or a live container passes to the next leader.
 pub trait SupervisedRunProcess: Send + Sized {
+    /// Container name prefix and label namespace. Hosts without Docker never remove containers.
+    const DOCKER_IDENTITY: Option<(&'static str, &'static str)> = None;
+    fn container_removal(
+        _store: &ControlStore,
+        _scope: (uuid::Uuid, &str),
+        _identity: (uuid::Uuid, uuid::Uuid),
+    ) -> impl Future<Output = Result<crate::sandbox_workers::models::Removal, ControlError>> + Send
+    {
+        async { Ok(crate::sandbox_workers::models::Removal::Keep) }
+    }
     const RUN_PROCESS_NAMES: dagnet_process::ownership::models::RunProcessNames;
     const SNAPSHOT_FILES_DIRECTORY: &'static str;
     fn advance(
