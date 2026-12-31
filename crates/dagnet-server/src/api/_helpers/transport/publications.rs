@@ -415,6 +415,7 @@ pub(crate) async fn finish(
     .await
 }
 
+/// New publications require current field names even when stored snapshots use older names.
 fn prepare(
     mut graph: Value,
     scheduled: bool,
@@ -459,6 +460,17 @@ fn prepare(
         .as_object_mut()
         .ok_or_else(invalid)?
         .remove(DECLARATIONS_DOCUMENT);
+    for section in ["jobs", "job_groups"] {
+        if let Some(entries) = graph[section].as_object() {
+            for (name, entry) in entries {
+                if entry.get("pools").is_some() {
+                    return Err(ControlError::Invalid(format!(
+                        "Unknown field `{section}.{name}.pools`. Use `job_concurrency_limits` instead."
+                    )));
+                }
+            }
+        }
+    }
     let bytes = canonical_bytes(&graph).map_err(|_| invalid())?;
     let manifest_digest = sha256_hex(&bytes);
     let mut declarations =

@@ -109,11 +109,11 @@ def main(group_case=None, *, postgres=None) -> None:
             assert result.returncode == 0, (args, result.stderr)
             return result.stdout
 
-        def start(*args, cwd=project):
+        def start(*args, cwd=project, program=executable):
             output = root / f"{args[0]}.log"
             with output.open("wb") as log:
                 process = subprocess.Popen(
-                    [executable, *args],
+                    [program, *args],
                     cwd=cwd,
                     env=env,
                     stdout=log,
@@ -245,7 +245,9 @@ class BoardBinder(LeaseBinder):
             invalid = run("server", "--config", str(config))
             assert invalid.returncode and "max_cancel_grace" in invalid.stderr, invalid
             config.write_text(configured)
-        server, _ = start("server", "--config", str(config))
+        previous = group_case == "historical_limits"
+        worker = Path(os.environ["PREVIOUS_DGN"]) if previous else executable
+        server, _ = start("server", "--config", str(config), program=worker)
         wait_for(lambda: serving(origin), server)
         if postgres:
             import psycopg
@@ -410,17 +412,18 @@ class BoardBinder(LeaseBinder):
                 "--json",
             )
         )["bearer"]
-        location_process, _ = start("location-worker", "serve", *scope)
-        del env[LOCATION_TOKEN_ENV]
+        location_command = "location" if previous else "location-worker"
+        location_process, _ = start(location_command, "serve", *scope, program=worker)
+        location_token = env.pop(LOCATION_TOKEN_ENV)
         base = f"{origin}/api/control/locations/{location}/targets/local"
 
         def read(path):
             with urlopen(Request(base + path, headers=headers), timeout=5) as reply:
                 return json.loads(reply.read())
 
-        def publish_default():
+        def submit_default():
             publish, report = start(
-                "publish", "--snapshot", "default", "--no-browser", *scope
+                "publish", "--snapshot", "default", "--no-browser", *scope, program=worker
             )
             confirmation = wait_for(
                 lambda: re.search(r"#publish:(\S+)", report.read_text()), publish
@@ -432,6 +435,10 @@ class BoardBinder(LeaseBinder):
             )
             with urlopen(decision, timeout=5) as response:
                 assert response.status == 204
+            return publish, report
+
+        def publish_default():
+            publish, _ = submit_default()
             assert publish.wait(timeout=60) == 0
 
         def launch(request, route="/api/control/runs", *, as_user="orders"):
@@ -464,6 +471,49 @@ class BoardBinder(LeaseBinder):
             scheduled = jobs / "orders_job.toml"
             scheduled.write_text(scheduled.read_text().split("schedule =")[0])
             nodes = project / "python/nodes"
+            if previous:
+                # The previous worker passes the slot record through to the server.
+                with scheduled.open("a") as job:
+                    job.write("\npools.api = { amount = 1, limit = 2 }\n")
+                publish_default()
+                assert launch(manual)[0] == 200
+                snapshot = read("/jobs/orders_job")["snapshot_id"]
+                stored = "SELECT CAST(definition_json AS TEXT) FROM dgn_jobs WHERE job_key='orders_job'"
+                before = query(stored).fetchall()
+                (definition,) = before
+                old_job = json.loads(definition[0])
+                assert old_job["pools"]["api"] == {"amount": 1, "limit": 2}
+                stop(location_process)
+                stop(server)
+                server, _ = start("server", "--config", str(config))
+                wait_for(lambda: serving(origin), server)
+                detail = read("/jobs/orders_job")
+                assert detail["snapshot_id"] == snapshot
+                limit, = detail["job_concurrency_limits"]
+                assert (limit["job_concurrency_limit"], limit["amount"], limit["limit"]) == ("api", 1, 2)
+                assert manual["run_id"] in {row["run_id"] for row in read("/runs?limit=5")["runs"]}
+                print("PASS stored job limits and run history survive upgrade")
+
+                # Replay the old worker's output with the installed location client. A
+                # different release would be refused before the server reads its graph.
+                from dagnet._native import PublicationClient
+
+                client = PublicationClient.for_target(origin, location_token, (location, "local"), True)
+                for section, name in (("jobs", "orders_job"), ("job_groups", "nightly_job_group")):
+                    graph = {"nodes": [{"id": key, "kind": "asset"} for key in old_job["selection"]],
+                             "jobs": {"orders_job": old_job.copy()}}
+                    if section == "job_groups":
+                        graph[section] = {name: {"description": "Count orders", "jobs": ["orders_job"],
+                                                 "pools": graph["jobs"]["orders_job"].pop("pools")}}
+                    publish, report = submit_default()
+                    pending = wait_for(lambda: json.loads(client.request(["pending"])), publish)
+                    client.request(["default", "requests", pending["snapshot_id"]], json.dumps({"Ok": graph}))
+                    assert publish.wait(timeout=60) != 0
+                    assert f"Unknown field `{section}.{name}.pools`. Use `job_concurrency_limits` instead." in report.read_text()
+                assert query(stored).fetchall() == before
+                assert read("/jobs/orders_job")["snapshot_id"] == snapshot
+                print("PASS new publication rejects old job limits without rewriting history")
+                return
             if group_case == "sweep":
                 marker = root / "attempts"
                 (nodes / "items.py").write_text(f'''from pathlib import Path
