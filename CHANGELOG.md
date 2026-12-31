@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.44.0](https://github.com/sqlstack-io/dagnet/compare/v0.43.0...v0.44.0) (2026-12-31)
+
+
+### Features
+
+* **selector:** let a product read selections with its own kinds ([#206](https://github.com/sqlstack-io/dagnet/issues/206)) ([e729f9d](https://github.com/sqlstack-io/dagnet/commit/e729f9d17dfa996c208805ac6f266a1a7a04191e))
+
 ## [0.43.0](https://github.com/sqlstack-io/dagnet/compare/v0.42.2...v0.43.0) (2026-12-31)
 
 
