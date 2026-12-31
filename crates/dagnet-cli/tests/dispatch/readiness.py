@@ -246,8 +246,8 @@ class BoardBinder(LeaseBinder):
             assert invalid.returncode and "max_cancel_grace" in invalid.stderr, invalid
             config.write_text(configured)
         previous = group_case == "historical_limits"
-        worker = Path(os.environ["PREVIOUS_DGN"]) if previous else executable
-        server, _ = start("server", "--config", str(config), program=worker)
+        publication_cli = Path(os.environ["PREVIOUS_DGN"]) if previous else executable
+        server, _ = start("server", "--config", str(config), program=publication_cli)
         wait_for(lambda: serving(origin), server)
         if postgres:
             import psycopg
@@ -413,7 +413,7 @@ class BoardBinder(LeaseBinder):
             )
         )["bearer"]
         location_command = "location" if previous else "location-worker"
-        location_process, _ = start(location_command, "serve", *scope, program=worker)
+        location_process, _ = start(location_command, "serve", *scope, program=publication_cli)
         location_token = env.pop(LOCATION_TOKEN_ENV)
         base = f"{origin}/api/control/locations/{location}/targets/local"
 
@@ -423,7 +423,7 @@ class BoardBinder(LeaseBinder):
 
         def submit_default():
             publish, report = start(
-                "publish", "--snapshot", "default", "--no-browser", *scope, program=worker
+                "publish", "--snapshot", "default", "--no-browser", *scope, program=publication_cli
             )
             confirmation = wait_for(
                 lambda: re.search(r"#publish:(\S+)", report.read_text()), publish
