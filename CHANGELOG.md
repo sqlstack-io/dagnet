@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.43.0](https://github.com/sqlstack-io/dagnet/compare/v0.42.2...v0.43.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* rename job concurrency limits and require locked DagNet projects ([#204](https://github.com/sqlstack-io/dagnet/issues/204))
+
+### Features
+
+* rename job concurrency limits and require locked DagNet projects ([#204](https://github.com/sqlstack-io/dagnet/issues/204)) ([431e0da](https://github.com/sqlstack-io/dagnet/commit/431e0da17a6e5f88c3372b1f93e62cf0ad4db42c))
+
 ## [0.42.2](https://github.com/sqlstack-io/dagnet/compare/v0.42.1...v0.42.2) (2026-12-31)
 
 
