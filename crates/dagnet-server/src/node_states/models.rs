@@ -65,6 +65,7 @@ pub(crate) struct TargetCache<H: NodeStateHost> {
 #[derive(Debug)]
 pub(crate) struct HeldRunDelta {
     pub(crate) id: Uuid,
+    pub(crate) view: crate::runs::models::RunView,
     pub(crate) changes: tokio::sync::broadcast::Receiver<crate::changes::types::ChangeMessage>,
     pub(crate) value: Arc<tokio::sync::OnceCell<serde_json::Value>>,
 }

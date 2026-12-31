@@ -92,20 +92,22 @@ export const runsClient = {
 	}
 };
 
-export type Change = { topic: string; states?: Record<string, import('@sqlstack/dagnet-ui/schema').components['schemas']['AssetNodeState']>; full?: boolean; delta?: RunPageWire & { order: string[] } };
+export type Change = { topic: string; states?: Record<string, import('@sqlstack/dagnet-ui/schema').components['schemas']['AssetNodeState']>; full?: boolean; delta?: RunPageWire & { order: string[]; members?: Record<string, string[]> } };
 type Handler = (channel: string, change?: Change) => void;
 
 /** Each scope's one change feed and who listens to it: a browser opens six connections to a server at most, so reads share it. */
-const feeds = new Map<string, { stop: () => void; handlers: Set<Handler> }>();
+const feeds = new Map<string, { stop: () => void; handlers: Set<Handler>; view?: string }>();
 
 /** Calls `handler` with each change channel the server reports for the scope; returns how to stop. */
-export function watchChanges(scope: Scope, handler: Handler): () => void {
+export function watchChanges(scope: Scope, handler: Handler, view?: string): () => void {
 	const key = `${scope.locationId}/${scope.target}`;
 	let held = feeds.get(key);
-	if (!held) {
-		const handlers = new Set<Handler>();
+	if (!held || (view !== undefined && held.view !== view)) {
+		const handlers = held?.handlers ?? new Set<Handler>();
+		held?.stop();
+		const search = view ? `?${new URLSearchParams({ view })}` : '';
 		const stop = visibleStream(() => {
-			const feed = new EventSource(`/api/control/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}/changes`, { withCredentials: true });
+			const feed = new EventSource(`/api/control/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}/changes${search}`, { withCredentials: true });
 			let waiting = true;
 			let sequence = changeSequence();
 			const receive = (event: Event) => {
@@ -135,7 +137,7 @@ export function watchChanges(scope: Scope, handler: Handler): () => void {
 				live.set(key, 'connecting');
 			};
 		});
-		held = { stop, handlers };
+		held = { stop, handlers, view };
 		feeds.set(key, held);
 	}
 	const own = held;
@@ -144,8 +146,9 @@ export function watchChanges(scope: Scope, handler: Handler): () => void {
 	own.handlers.add(entry);
 	return () => {
 		own.handlers.delete(entry);
-		if (!own.handlers.size && feeds.get(key) === own) {
-			own.stop();
+		const current = feeds.get(key);
+		if (!own.handlers.size && current?.handlers === own.handlers) {
+			current.stop();
 			feeds.delete(key);
 		}
 	};

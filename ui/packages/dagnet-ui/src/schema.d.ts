@@ -6003,7 +6003,10 @@ export interface operations {
     };
     subscribeChanges: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description JSON with the run page query and expanded group IDs. Use the total loaded limit from the newest match, without a cursor. */
+                view?: string;
+            };
             header?: never;
             path: {
                 location_id: string;

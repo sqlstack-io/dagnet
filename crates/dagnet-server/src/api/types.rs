@@ -71,6 +71,7 @@ pub trait ChangeWatch: Sized + Send + Sync + 'static {
         _run: (
             uuid::Uuid,
             &tokio::sync::broadcast::Receiver<crate::api::models::ChangeMessage<Self::Topic>>,
+            &crate::runs::models::RunView,
         ),
     ) -> impl Future<
         Output = Result<Option<serde_json::Value>, dagnet_store::store::errors::ControlError>,

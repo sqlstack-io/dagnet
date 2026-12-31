@@ -99,7 +99,11 @@ impl dagnet_server::api::types::ChangeWatch for StandaloneWatch {
         store: &ControlStore,
         (principal, _): (Uuid, DefaultRole),
         scope: (Uuid, &str),
-        run: (Uuid, &tokio::sync::broadcast::Receiver<ChangeMessage>),
+        run: (
+            Uuid,
+            &tokio::sync::broadcast::Receiver<ChangeMessage>,
+            &dagnet_server::runs::models::RunView,
+        ),
     ) -> Result<Option<serde_json::Value>, ControlError> {
         use dagnet_server::node_states::main::shared_run_delta::shared_run_delta;
         use dagnet_server::runs::main::history::run_delta::run_delta;
@@ -108,7 +112,7 @@ impl dagnet_server::api::types::ChangeWatch for StandaloneWatch {
         use dagnet_store::store::models::TransactionMode;
         shared_run_delta(&self._watch, run, async {
             let tx = begin(store, TransactionMode::Read).await?;
-            let (tx, rows, mut delta) = run_delta::<AssetRunHost>(tx, scope, run.0).await?;
+            let (tx, rows, mut delta) = run_delta::<AssetRunHost>(tx, scope, run.0, run.2).await?;
             let (tx, rows) = AssetRunHost::shown_runs(
                 tx,
                 principal,

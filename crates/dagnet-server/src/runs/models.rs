@@ -962,6 +962,16 @@ pub(crate) struct RunFilter {
     pub text: String,
 }
 
+/// The visible prefix of a listing. Its first row stays anchored at the newest match.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct RunView {
+    pub(crate) query: RunRowQuery,
+    pub(crate) hours: Option<u16>,
+    #[serde(default)]
+    pub(crate) expanded: BTreeSet<Uuid>,
+}
+
 /// A page in the same order as the newest-first listing, including the filters used for its tab counts.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]

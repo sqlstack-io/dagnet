@@ -93,6 +93,56 @@ it('keeps changes received during a gap read without issuing a second read', asy
 	}
 });
 
+it('does not restore a completed run to Active during recovery', async () => {
+	vi.stubGlobal('document', new EventTarget());
+	let signal!: Parameters<RunsHost['onChange']>[0];
+	const active = { rows: [{ run: { id: 'a', status: 'running' }, eventId: 11 } as RunRow], unreadable: [], nextCursor: null, counts: { active: 1, queued: 0 } };
+	const read = vi.fn().mockResolvedValueOnce(active).mockResolvedValue({ ...active, rows: [], counts: { active: 0, queued: 0 } });
+	let list!: ReturnType<typeof createRunsState>;
+	const teardown = $effect.root(() => {
+		list = createRunsState({ url: new URL('https://example.com/runs?tab=active'), scope: { locationId: 'orders' }, queryAware: true,
+			onChange: (handler: typeof signal) => { signal = handler; return () => {}; }, client: { listRunRows: read } } as unknown as RunsHost);
+	});
+	try {
+		flushSync();
+		await vi.waitFor(() => expect(list.rows).toHaveLength(1));
+		signal('all');
+		signal('run:a', { ...active, order: ['a'], members: {} });
+		await vi.waitFor(() => expect(list.loading).toBe(false));
+		expect(list.rows).toEqual([]);
+		expect(list.counts?.active).toBe(0);
+	} finally {
+		teardown();
+		vi.unstubAllGlobals();
+	}
+});
+
+it('keeps the latest group recovery when the earlier read returns first', async () => {
+	vi.stubGlobal('document', new EventTarget());
+	const pending: ((status: string) => void)[] = [];
+	const read = async (_: unknown, query: { parentRunId?: string }) => {
+		const status = query.parentRunId ? await new Promise<string>(resolve => pending.push(resolve)) : 'success';
+		return { rows: [{ run: { id: query.parentRunId ? 'child' : 'group', status } }], unreadable: [], nextCursor: null, counts: { active: 0, queued: 0 } };
+	};
+	let list!: ReturnType<typeof createRunsState>;
+	const teardown = $effect.root(() => {
+		list = createRunsState({ url: new URL('https://example.com/runs'), scope: { locationId: 'orders' }, queryAware: true,
+			onChange: () => () => {}, client: { listRunRows: read } } as unknown as RunsHost);
+	});
+	try {
+		flushSync();
+		list.toggleExpanded('group');
+		list.refresh();
+		list.refresh();
+		pending[0]('running');
+		pending[1]('success');
+		await vi.waitFor(() => expect(list.display[1]?.row.run.status).toBe('success'));
+	} finally {
+		teardown();
+		vi.unstubAllGlobals();
+	}
+});
+
 it('discards an outstanding page when a filter changes while hidden', async () => {
 	const page = Object.assign(new EventTarget(), { hidden: false });
 	vi.stubGlobal('document', page);
