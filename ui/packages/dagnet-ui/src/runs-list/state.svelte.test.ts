@@ -1,8 +1,57 @@
 import { flushSync } from 'svelte';
 import { expect, it, vi } from 'vitest';
-import type { RunTabCounts } from '../runs';
+import type { RunRow, RunTabCounts } from '../runs';
 import type { RunsHost } from './host';
 import { createRunsState } from './state.svelte';
+
+it('preserves the loaded window after a refresh returns two pages at once', async () => {
+	vi.stubGlobal('document', new EventTarget());
+	let signal!: Parameters<RunsHost['onChange']>[0];
+	const all = Array.from({ length: 100 }, (_, id) => ({ run: { id: String(id) } } as RunRow));
+	const read = vi.fn(async (_scope: unknown, query: { cursor: string | null; limit: number }) => ({
+		rows: query.cursor ? all.slice(50) : all.slice(0, query.limit), unreadable: [], nextCursor: query.limit === 50 && !query.cursor ? 'second' : 'third', counts: { active: 0, queued: 0 }
+	}));
+	let list!: ReturnType<typeof createRunsState>;
+	const teardown = $effect.root(() => {
+		list = createRunsState({ url: new URL('https://example.com/runs'), scope: { locationId: 'orders' },
+			onChange: (handler: typeof signal) => { signal = handler; return () => {}; }, client: { listRunRows: read } } as unknown as RunsHost);
+	});
+	try {
+		flushSync();
+		await vi.waitFor(() => expect(list.rows).toHaveLength(50));
+		await list.loadMore();
+		for (let i = 0; i < 2; i++) {
+			signal('run:0', { order: all.slice(0, 50).map(row => row.run.id), rows: [all[0]], counts: { active: 0, queued: 0 }, nextCursor: 'second', unreadable: [] });
+			await vi.waitFor(() => expect(list.loading).toBe(false));
+			expect(list.rows).toHaveLength(100);
+		}
+	} finally {
+		teardown();
+		vi.unstubAllGlobals();
+	}
+});
+
+it('keeps the newer result when a gap read overlaps an earlier running row', async () => {
+	vi.stubGlobal('document', new EventTarget());
+	let signal!: Parameters<RunsHost['onChange']>[0];
+	const read = async () => ({ rows: [{ run: { id: 'a', status: 'success' }, eventId: 12 }], unreadable: [], nextCursor: null, counts: { active: 0, queued: 0 } });
+	let list!: ReturnType<typeof createRunsState>;
+	const teardown = $effect.root(() => {
+		list = createRunsState({ url: new URL('https://example.com/runs'), scope: { locationId: 'orders' },
+			onChange: (handler: typeof signal) => { signal = handler; return () => {}; }, client: { listRunRows: read } } as unknown as RunsHost);
+	});
+	try {
+		flushSync();
+		signal('all');
+		signal('run:a', { order: ['a'], rows: [{ run: { id: 'a', status: 'running' }, eventId: 11 } as RunRow], counts: { active: 1, queued: 0 }, nextCursor: null, unreadable: [] });
+		await vi.waitFor(() => expect(list.loading).toBe(false));
+		expect(list.rows[0].run.status).toBe('success');
+		expect(list.counts?.active).toBe(0);
+	} finally {
+		teardown();
+		vi.unstubAllGlobals();
+	}
+});
 
 it('keeps changes received during a gap read without issuing a second read', async () => {
 	vi.stubGlobal('document', new EventTarget());

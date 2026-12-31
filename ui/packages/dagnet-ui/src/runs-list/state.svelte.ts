@@ -51,7 +51,7 @@ export function createRunsState(host: RunsHost) {
 	let duringRead: RunDelta | undefined;
 
 	function mergeRows(delta: RunDelta): boolean {
-		if (hidden() || loadingMore || expanded.size || delta.unreadable.length || pagesShown !== 1 ||
+		if (hidden() || loadingMore || expanded.size || delta.unreadable.length || pagesShown !== 1 || rows.length > PAGE ||
 			params.tab !== 'all' || params.q || params.range !== 'any' || params.children) return false;
 		if (loading) {
 			// A gap read can overlap the next event. Keep only the newest row per visible ID.
@@ -60,7 +60,14 @@ export function createRunsState(host: RunsHost) {
 			return true;
 		}
 		if (error || unreadable.length) return false;
-		const byId = new Map([...rows, ...delta.rows].map((row) => [row.run.id, row]));
+		const byId = new Map(rows.map((row) => [row.run.id, row]));
+		// SSE sequence orders messages, not the REST snapshot. Never roll its rows or counts back.
+		for (const row of delta.rows) {
+			const held = byId.get(row.run.id);
+			if (held && ((held.eventId ?? 0) > (row.eventId ?? 0) ||
+				(!isActiveRun(held.run.status) && isActiveRun(row.run.status)))) return true;
+			byId.set(row.run.id, row);
+		}
 		if (!delta.order.every((id) => byId.has(id))) return false;
 		rows = delta.order.map((id) => byId.get(id)!);
 		counts = delta.counts;
