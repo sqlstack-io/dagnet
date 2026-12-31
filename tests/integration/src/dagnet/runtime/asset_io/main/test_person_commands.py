@@ -12,8 +12,61 @@ from tests.integration.src.dagnet.runtime.asset_io.main._test_types import (
     API_KEY_ENV,
     InvalidCase,
     PayloadCase,
+    RunReadCase,
 )
 from tests.integration.src.dagnet.runtime.snapshots.main.helpers import replies
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RunReadCase("runs", (), {"runs": [], "unreadable": []}),
+        RunReadCase(
+            "logs", (str(uuid4()),), {"rows": [], "line_count": 0, "from": 1, "to": 1}
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_local_target_when_reading_runs_then_only_an_explicit_target_overrides_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: RunReadCase
+) -> None:
+    monkeypatch.setenv(API_KEY_ENV, "example-key")
+    (tmp_path / "dagnet_project.toml").write_text(
+        'default_target = "dev"\n[targets.dev]\n[targets.orders]\n'
+    )
+    nested: Path = tmp_path / "reports"
+    nested.mkdir()
+    command: list[str] = [
+        str(Path(sys.executable).with_name("dgn")),
+        test_case.description,
+        *test_case.arguments,
+    ]
+    with replies([test_case.page] * len(test_case.expected_targets)) as (server, sent):
+        command.extend(
+            [
+                "--server",
+                server.removesuffix("/control"),
+                "--location-id",
+                str(uuid4()),
+                "--json",
+            ]
+        )
+        subprocess.check_output(command, cwd=nested, timeout=10)
+        local: Path = tmp_path / "dagnet_local.toml"
+        local.write_text('target = "test"\n[targets.test]\n')
+        subprocess.check_output(command, cwd=nested, timeout=10)
+        local.write_text('target = "stale"\n')
+        rejected: subprocess.CompletedProcess[str] = subprocess.run(
+            command, cwd=nested, capture_output=True, text=True, timeout=10
+        )
+        assert rejected.returncode != 0 and "unknown target" in rejected.stderr
+        subprocess.check_output(
+            [*command, "--target", "orders"], cwd=nested, timeout=10
+        )
+    assert (
+        tuple(url.split("/targets/")[1].split("/")[0] for _, url, _ in sent)
+        == test_case.expected_targets
+    )
 
 
 @pytest.mark.parametrize(

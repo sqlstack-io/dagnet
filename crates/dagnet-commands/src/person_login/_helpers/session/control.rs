@@ -5,28 +5,68 @@ use crate::person_login::models::LoginHost;
 
 use std::io::Error;
 
-fn project_config(filename: &str, args: &Namespace) -> Result<Option<toml::Table>, Error> {
+fn project_config(
+    filename: &str,
+    args: &Namespace,
+) -> Result<(Option<toml::Table>, Option<String>), Error> {
     let root = std::env::current_dir()?.join(text(args, "project_dir").unwrap_or_default());
     let root = root.canonicalize()?;
-    let publish = text(args, "command").as_deref() == Some("publish");
+    let command = text(args, "command");
     for parent in root.ancestors() {
         let path = parent.join(filename);
         if path.try_exists()? {
             let content = std::fs::read_to_string(path)?;
+            let local_name = filename.replace("_project.toml", "_local.toml");
+            let local_path = parent.join(&local_name);
+            let local = if matches!(
+                command.as_deref(),
+                Some("login" | "logout" | "runs" | "logs")
+            ) && text(args, "target").is_none()
+                && local_path.try_exists()?
+            {
+                Some(std::fs::read_to_string(local_path)?)
+            } else {
+                None
+            };
             if filename == crate::person_login::constants::STANDALONE_PROJECT {
-                dagnet_project::standalone::main::check_project::check_project(&content, None)
-                    .map_err(Error::other)?;
+                dagnet_project::standalone::main::check_project::check_project(
+                    &content,
+                    local.as_deref(),
+                )
+                .map_err(Error::other)?;
             }
-            return content
+            let project = content
                 .parse::<toml::Table>()
-                .map(Some)
-                .map_err(|_| Error::other(format!("could not read {filename}")));
+                .map_err(|_| Error::other(format!("could not read {filename}")))?;
+            let local = local
+                .as_deref()
+                .map(str::parse::<toml::Table>)
+                .transpose()
+                .map_err(|_| Error::other(format!("could not read {local_name}")))?;
+            let target = match local.as_ref().and_then(|table| table.get("target")) {
+                None => None,
+                Some(toml::Value::String(name)) if !name.trim().is_empty() => Some(name.clone()),
+                Some(_) => return Err(Error::other(format!("invalid target in {local_name}"))),
+            };
+            if let Some(name) = &target
+                && !local.iter().chain([&project]).any(|table| {
+                    table
+                        .get("targets")
+                        .and_then(|targets| targets.get(name))
+                        .is_some()
+                })
+            {
+                return Err(Error::other(format!(
+                    "unknown target in {local_name}: {name}"
+                )));
+            }
+            return Ok((Some(project), target));
         }
-        if publish {
+        if command.as_deref() == Some("publish") {
             break;
         }
     }
-    Ok(None)
+    Ok((None, None))
 }
 
 fn setting(variable: &str, explicit: Option<String>) -> Result<Option<String>, Error> {
@@ -76,8 +116,8 @@ pub(crate) fn resolve(host: LoginHost, mut args: Namespace) -> Result<Namespace,
         return Ok(args);
     }
     let filename = format!("{}_project.toml", host.product.to_ascii_lowercase());
-    let project = project_config(&filename, &args)?;
-    let selected = text(&args, "target");
+    let (project, local) = project_config(&filename, &args)?;
+    let selected = text(&args, "target").or(local);
     let target = selected
         .as_deref()
         .or_else(|| project.as_ref()?.get("default_target")?.as_str());
