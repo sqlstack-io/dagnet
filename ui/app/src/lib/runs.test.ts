@@ -21,6 +21,21 @@ it('releases deferred reads once if the feed opens but fails before its first al
 		feed.onerror?.(new Event('error'));
 		feed.onerror?.(new Event('error'));
 		expect(signal.mock.calls).toEqual([['all']]);
+		signal.mockClear();
+		const emit = (lastEventId: string, topic?: string) => feed.dispatchEvent(
+			new MessageEvent(topic ? 'changed' : 'keepalive', { lastEventId, data: JSON.stringify({ topic }) })
+		);
+		feed.onopen?.(new Event('open'));
+		emit('1:1', 'all');
+		emit('1:2');
+		emit('1:3', 'runs');
+		emit('1:5');
+		emit('1:4', 'runs');
+		emit('1:6', 'checks');
+		emit('2:7', 'runs');
+		feed.onopen?.(new Event('open'));
+		emit('1:1', 'all');
+		expect(signal.mock.calls.map(([topic]) => topic)).toEqual(['all', 'runs', 'all', 'checks', 'all', 'all']);
 	} finally {
 		stop();
 		vi.unstubAllGlobals();

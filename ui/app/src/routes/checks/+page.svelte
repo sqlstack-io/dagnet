@@ -15,13 +15,13 @@
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { PRODUCT, openRow, to } from '$lib/app';
-	import { listChecks, type AssetCheck } from '$lib/checks';
+	import { listChecks, mergeChecks, type AssetCheck } from '$lib/checks';
 	import { useNow } from '$lib/now.svelte';
 	import { place } from '$lib/place.svelte';
 	import { createResource } from '$lib/resource.svelte';
 	import { planHref } from '$lib/plan';
 
-	const checks = createResource(listChecks, ['checks', 'runs', 'snapshot']);
+	const checks = createResource(listChecks, () => place.snapshot ? ['runs', 'snapshot'] : ['node_status', 'snapshot'], { merge: mergeChecks });
 	const now = useNow();
 	const all = $derived(checks.data ?? []);
 	let query = $state(page.url.searchParams.get('q') ?? '');

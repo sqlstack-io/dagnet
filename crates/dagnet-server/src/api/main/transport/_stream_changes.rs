@@ -36,6 +36,7 @@ pub(in crate::api) fn stream_changes<W: ChangeWatch>(
         stopped,
         keepalive: tokio::time::interval(Duration::from_secs(15)),
         initial: true,
+        sequence: 0,
     };
     let headers = [
         (header::CACHE_CONTROL, STREAM_CACHE_CONTROL),
@@ -87,10 +88,19 @@ async fn still_authorized<W: ChangeWatch>(state: &ChangeStream<W>) -> Result<boo
     }
 }
 
-/// Revalidate every emission, keeping unexpected storage failures as stream errors.
+/// Revalidate every emission and number each person's events for gap detection within this connection.
 async fn next_event<W: ChangeWatch>(
     mut state: ChangeStream<W>,
 ) -> Result<Option<(Event, ChangeStream<W>)>, ControlError> {
+    let emit = |mut state: ChangeStream<W>, event: Event| {
+        let event = if matches!(state.subscriber, ChangeSubscriber::Person { .. }) {
+            state.sequence += 1;
+            event.id(format!("1:{}", state.sequence))
+        } else {
+            event
+        };
+        Ok(Some((event, state)))
+    };
     loop {
         if *state.stopped.borrow() {
             return Ok(None);
@@ -112,7 +122,7 @@ async fn next_event<W: ChangeWatch>(
                             return Ok(None);
                         }
                         let event = Event::default().event("changed").data(&*update.data);
-                        return Ok(Some((event, state)));
+                        return emit(state, event);
                     }
                     Ok(_) => continue,
                     Err(broadcast::error::RecvError::Lagged(_)) => Some(ChangeMessage::Resync),
@@ -139,21 +149,39 @@ async fn next_event<W: ChangeWatch>(
             Some(ChangeMessage::Resync) => Some("all".into()),
             Some(ChangeMessage::CredentialsChanged) | None => None,
         };
+        let mut notice = serde_json::json!({"topic": topic});
+        if let ChangeSubscriber::Person {
+            principal_id,
+            default_role,
+            ..
+        } = &state.subscriber
+            && let Some(id) = topic.as_deref().and_then(|name| name.strip_prefix("run:"))
+            && let Ok(id) = Uuid::parse_str(id)
+            && let Some(delta) = state
+                ._watch
+                .run_delta(
+                    &state.store,
+                    (*principal_id, *default_role),
+                    (state.location_id, &state.target),
+                    (id, &state.receiver),
+                )
+                .await?
+        {
+            notice["delta"] = delta;
+        }
         if !still_authorized(&state).await? {
             return Ok(None);
         }
-        if let Some(topic) = topic {
+        if topic.is_some() {
             let event = Event::default()
                 .event("changed")
-                .json_data(serde_json::json!({"topic": topic}))
+                .json_data(notice)
                 .map_err(|error| ControlError::Invalid(error.to_string()))?;
-            return Ok(Some((event, state)));
+            return emit(state, event);
         }
         if keepalive {
-            return Ok(Some((
-                Event::default().event("keepalive").data("{}"),
-                state,
-            )));
+            let event = Event::default().event("keepalive").data("{}");
+            return emit(state, event);
         }
     }
 }

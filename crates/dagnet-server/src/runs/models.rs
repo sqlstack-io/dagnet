@@ -963,7 +963,7 @@ pub(crate) struct RunFilter {
 }
 
 /// A page in the same order as the newest-first listing, including the filters used for its tab counts.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(crate) struct RunRowQuery {
     pub tab: Option<String>,

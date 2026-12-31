@@ -1,6 +1,7 @@
 // What the runs list reads of `dgn server`: its asset runs, a window at a time, and the change signals that say
 // when to read again.
 import { ApiError, responseError } from '@sqlstack/dagnet-ui/api-errors';
+import { changeSequence } from '@sqlstack/dagnet-ui/change-channels';
 import { visibleStream } from '@sqlstack/dagnet-ui/document-activity';
 import { live } from '$lib/live.svelte';
 import { outputLive, pageQuery, SEARCH_PARTS, toNodeOutputIndex, toNodeOutputPage, type NodeOutputAt, type OutputWire as Wire } from '@sqlstack/dagnet-ui/output-wire';
@@ -91,24 +92,37 @@ export const runsClient = {
 	}
 };
 
+export type Change = { topic: string; states?: Record<string, import('@sqlstack/dagnet-ui/schema').components['schemas']['AssetNodeState']>; full?: boolean; delta?: RunPageWire & { order: string[] } };
+type Handler = (channel: string, change?: Change) => void;
+
 /** Each scope's one change feed and who listens to it: a browser opens six connections to a server at most, so reads share it. */
-const feeds = new Map<string, { stop: () => void; handlers: Set<(channel: string) => void> }>();
+const feeds = new Map<string, { stop: () => void; handlers: Set<Handler> }>();
 
 /** Calls `handler` with each change channel the server reports for the scope; returns how to stop. */
-export function watchChanges(scope: Scope, handler: (channel: string) => void): () => void {
+export function watchChanges(scope: Scope, handler: Handler): () => void {
 	const key = `${scope.locationId}/${scope.target}`;
 	let held = feeds.get(key);
 	if (!held) {
-		const handlers = new Set<(channel: string) => void>();
+		const handlers = new Set<Handler>();
 		const stop = visibleStream(() => {
 			const feed = new EventSource(`/api/control/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}/changes`, { withCredentials: true });
 			let waiting = true;
-			feed.addEventListener('changed', (event) => {
-				const topic = (JSON.parse((event as MessageEvent<string>).data) as { topic?: string }).topic;
-				if (topic === 'all') waiting = false;
-				if (topic) for (const h of [...handlers]) h(topic);
-			});
-			feed.onopen = () => live.set(key, 'live');
+			let sequence = changeSequence();
+			const receive = (event: Event) => {
+				const message = event as MessageEvent<string>;
+				const action = sequence(message.lastEventId);
+				if (action === 'ignore') return;
+				if (action === 'accept' && event.type === 'keepalive') return;
+				const change: Change = action === 'reload' ? { topic: 'all' } : JSON.parse(message.data);
+				if (change.topic === 'all') waiting = false;
+				if (change.topic) for (const h of [...handlers]) h(change.topic, change);
+			};
+			feed.addEventListener('changed', receive);
+			feed.addEventListener('keepalive', receive);
+			feed.onopen = () => {
+				sequence = changeSequence();
+				live.set(key, 'live');
+			};
 			feed.onerror = () => {
 				live.set(key, feed.readyState === EventSource.CLOSED ? 'offline' : 'reconnecting');
 				// The connection can open and fail before the initial `all` arrives.
@@ -126,7 +140,7 @@ export function watchChanges(scope: Scope, handler: (channel: string) => void): 
 	}
 	const own = held;
 	// Each watch is its own entry, so the same handler watched twice stops once per stop.
-	const entry = (channel: string) => handler(channel);
+	const entry: Handler = (...args) => handler(...args);
 	own.handlers.add(entry);
 	return () => {
 		own.handlers.delete(entry);

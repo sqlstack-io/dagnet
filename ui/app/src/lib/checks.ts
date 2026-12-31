@@ -1,7 +1,7 @@
 // What the checks pages read of `dgn server`: each asset check's newest result, a check's history and what it checks.
 import type { components } from '@sqlstack/dagnet-ui/schema';
 import type { CheckEvaluation, CheckOutcome, CheckRow } from '@sqlstack/dagnet-ui/checks';
-import { read } from '$lib/runs';
+import { read, type Change } from '$lib/runs';
 import { place } from '$lib/place.svelte';
 import { namedNode, namedProject } from '$lib/snapshots';
 
@@ -39,6 +39,23 @@ function evaluation(wire: Wire['DecidedNode']): CheckEvaluation {
 	};
 }
 
+function outcomes(result?: Wire['DecidedNode']) {
+	return {
+		latest: result ? evaluation(result) : null,
+		recentOutcomes: result?.recent_outcomes?.length ? result.recent_outcomes.map(outcomeOf) : null
+	};
+}
+
+/** Default-target state updates never describe named snapshots. */
+export function mergeChecks(held: AssetCheck[], change: Change): AssetCheck[] | undefined {
+	if (change.full || !change.states || place.snapshot) return undefined;
+	const states = change.states;
+	return held.map((check) => {
+		const state = states[check.id];
+		return state ? { ...check, ...outcomes({ node_key: check.id, ...state }) } : check;
+	});
+}
+
 /** Every check of the current snapshot with its newest result, by name; a check that never ran has none. */
 export async function listChecks(scope: Scope): Promise<AssetCheck[]> {
 	const project = place.snapshot ? await namedProject(scope, place.snapshot.name) : null;
@@ -56,8 +73,7 @@ export async function listChecks(scope: Scope): Promise<AssetCheck[]> {
 				name: bareName(n.key),
 				definition: null,
 				evaluationMode: 'violations' as const,
-				latest: result ? evaluation(result) : null,
-				recentOutcomes: result?.recent_outcomes?.length ? result.recent_outcomes.map(outcomeOf) : null,
+				...outcomes(result),
 				severity: n.severity ?? 'error',
 				checks: n.depends_on.map(bareName),
 				reads: n.depends_on

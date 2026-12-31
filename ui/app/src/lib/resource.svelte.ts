@@ -3,7 +3,7 @@ import { hidden, onVisibilityChange } from '@sqlstack/dagnet-ui/document-activit
 import type { Resource } from '@sqlstack/ui-kit/list/resource';
 import { live } from '$lib/live.svelte';
 import { place } from '$lib/place.svelte';
-import { watchChanges } from '$lib/runs';
+import { watchChanges, type Change } from '$lib/runs';
 
 type Scope = { locationId: string; target: string };
 
@@ -21,7 +21,11 @@ export function createResource<T>(
 	/** `serverWide` loads even when the person may view no location, as for a read that ignores its scope; `everyMs` also reads
 	 *  again on a timer, for facts that change without a change signal, such as a location going quiet; `scope` reads a
 	 *  location other than the chosen one, as a location's own page does. */
-	{ serverWide = false, everyMs, scope: scopeOf = () => place.scope }: { serverWide?: boolean; everyMs?: number; scope?: () => Scope | null } = {}
+	{ serverWide = false, everyMs, scope: scopeOf = () => place.scope, merge }: {
+		serverWide?: boolean; everyMs?: number; scope?: () => Scope | null;
+		/** Return undefined when the held data needs a fresh read. */
+		merge?: (held: T, change: Change) => T | undefined;
+	} = {}
 ): Resource<T> {
 	let data = $state<T | undefined>(undefined);
 	let error = $state<string | null>(null);
@@ -58,8 +62,15 @@ export function createResource<T>(
 		}
 		refresh();
 		const scope = current;
-		return scope ? watchChanges(scope, (channel) => {
+		return scope ? watchChanges(scope, (channel, change) => {
 			if (!channelMatches(channel, typeof topics === 'function' ? topics() : topics)) return;
+			if (merge && change && data !== undefined && !missed && !hidden() && !loading && !error) {
+				const next = merge(data, change);
+				if (next !== undefined) {
+					data = next;
+					return;
+				}
+			}
 			if (missed && !hidden()) resumed++;
 			else refresh();
 		}) : undefined;

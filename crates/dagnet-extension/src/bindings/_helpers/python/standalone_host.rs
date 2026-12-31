@@ -93,6 +93,36 @@ impl dagnet_server::api::types::ChangeWatch for StandaloneWatch {
     fn visible_topic(topic: ChangeTopic, location_id: Uuid, person: bool) -> Option<String> {
         visible_topic(topic, location_id, person)
     }
+    /// Standalone adds publication generations only. Its projection is identical for all viewers.
+    async fn run_delta(
+        &self,
+        store: &ControlStore,
+        (principal, _): (Uuid, DefaultRole),
+        scope: (Uuid, &str),
+        run: (Uuid, &tokio::sync::broadcast::Receiver<ChangeMessage>),
+    ) -> Result<Option<serde_json::Value>, ControlError> {
+        use dagnet_server::node_states::main::shared_run_delta::shared_run_delta;
+        use dagnet_server::runs::main::history::run_delta::run_delta;
+        use dagnet_server::runs::types::RunReadHost;
+        use dagnet_store::store::main::{begin::begin, commit::commit};
+        use dagnet_store::store::models::TransactionMode;
+        shared_run_delta(&self._watch, run, async {
+            let tx = begin(store, TransactionMode::Read).await?;
+            let (tx, rows, mut delta) = run_delta::<AssetRunHost>(tx, scope, run.0).await?;
+            let (tx, rows) = AssetRunHost::shown_runs(
+                tx,
+                principal,
+                (scope.0, scope.1, Default::default()),
+                rows,
+            )
+            .await?;
+            commit(tx).await?;
+            delta["runs"] = serde_json::json!(rows);
+            Ok(delta)
+        })
+        .await
+        .map(Some)
+    }
     async fn holds_view(
         store: &ControlStore,
         principal: Uuid,

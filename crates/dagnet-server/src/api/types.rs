@@ -62,6 +62,21 @@ pub trait ChangeWatch: Sized + Send + Sync + 'static {
         >,
     > + Send;
     fn visible_topic(topic: Self::Topic, location_id: uuid::Uuid, person: bool) -> Option<String>;
+    /// Return only fields this person can see. Other hosts keep topic-only notifications.
+    fn run_delta(
+        &self,
+        _store: &dagnet_store::store::models::ControlStore,
+        _reader: (uuid::Uuid, crate::api::models::DefaultRole),
+        _scope: (uuid::Uuid, &str),
+        _run: (
+            uuid::Uuid,
+            &tokio::sync::broadcast::Receiver<crate::api::models::ChangeMessage<Self::Topic>>,
+        ),
+    ) -> impl Future<
+        Output = Result<Option<serde_json::Value>, dagnet_store::store::errors::ControlError>,
+    > + Send {
+        std::future::ready(Ok(None))
+    }
     fn holds_view(
         store: &dagnet_store::store::models::ControlStore,
         principal: uuid::Uuid,

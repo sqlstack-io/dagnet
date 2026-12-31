@@ -46,6 +46,7 @@ export type RunWire = {
 	cancel_reason?: string | null;
 	cancel_forced?: boolean;
 	last_heartbeat_at?: string | null;
+	last_event_storage_id?: number;
 	node_counts_json: Record<string, number>;
 	waiting_for?: { node_key: string; run_id?: string | null; job_key?: string | null; kind?: 'capacity_busy' | null; requested_at?: string | null }[];
 	not_waited_for?: { job_key: string; run_id?: string | null; status?: RunStatus | null }[];
@@ -216,6 +217,7 @@ function rowOf<R extends Run>(run: R, wire: RunWire): RunRow<R> {
 	const total = c.success + c.warn + c.failed + c.skipped + c.notRun + c.running + c.pending;
 	return {
 		run,
+		eventId: wire.last_event_storage_id,
 		progress: { done: total - c.running - c.pending, total },
 		waits: [],
 		cancelRequestedAt: run.cancelRequestedAt,

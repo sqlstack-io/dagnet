@@ -7,6 +7,7 @@
 	import RunTimeline from '@sqlstack/dagnet-ui/run-timeline.svelte';
 	import UnreadableRuns from '@sqlstack/dagnet-ui/unreadable-runs.svelte';
 	import type { RunsHost } from '@sqlstack/dagnet-ui/runs-list/host';
+	import { toRun, toRunPage } from '@sqlstack/dagnet-ui/run-wire';
 	import RunList from '@sqlstack/dagnet-ui/runs-list/run-list.svelte';
 	import RunsToolbar from '@sqlstack/dagnet-ui/runs-list/runs-toolbar.svelte';
 	import { createRunsState } from '@sqlstack/dagnet-ui/runs-list/state.svelte';
@@ -61,7 +62,16 @@
 			cancelRun: (s, runId) => runsClient.cancelRun({ ...s, target: scope?.target ?? '' }, runId),
 			cancelMatchingRuns: (s, query) => runsClient.cancelMatchingRuns({ ...s, target: scope?.target ?? '' }, query)
 		},
-		onChange: (handler) => (scope ? watchChanges(scope, handler) : () => {}),
+		onChange: (handler) => {
+			const current = scope;
+			if (!current) return () => {};
+			return watchChanges(current, (channel, change) => {
+				// The target-wide notice also covers attention. Only run:<id> changes a list row.
+				if (channel === 'runs') return;
+				const delta = change?.delta;
+				handler(channel, delta && { order: delta.order, ...toRunPage(delta, current.locationId, toRun) });
+			});
+		},
 		selectionHref: () => to('/runs'),
 		cli: 'dgn',
 		commandSelection: () => [],

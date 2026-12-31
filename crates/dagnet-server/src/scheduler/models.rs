@@ -573,6 +573,9 @@ pub struct AssetNodeState {
     /// The node's definition fingerprint in the snapshot its run built; null when that snapshot no longer lists it.
     #[serde(default)]
     pub definition_hash: Option<String>,
+    /// Latest check outcomes, oldest first, including this one. Absent for assets and individual history rows.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recent_outcomes: Vec<String>,
     /// Where in the event log the outcome was recorded; a later read starts after the newest one held.
     #[serde(default, skip_serializing)]
     #[schema(ignore)]
@@ -585,9 +588,6 @@ pub struct DecidedNode {
     pub node_key: String,
     #[serde(flatten)]
     pub state: AssetNodeState,
-    /// The check's latest outcomes, oldest first and this one last; only the list of every check's newest result fills it.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub recent_outcomes: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

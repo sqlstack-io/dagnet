@@ -665,6 +665,8 @@ pub(crate) struct ChangeStream<W: crate::api::types::ChangeWatch> {
     pub(crate) stopped: tokio::sync::watch::Receiver<bool>,
     pub(crate) keepalive: tokio::time::Interval,
     pub(crate) initial: bool,
+    /// Count only events emitted to this browser, after scope and permission checks.
+    pub(crate) sequence: u64,
 }
 /// A serialized response and the entity tag naming its snapshot and state version.
 #[derive(Clone, Debug)]

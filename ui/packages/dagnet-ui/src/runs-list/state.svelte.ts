@@ -5,7 +5,7 @@ import { untrack } from 'svelte';
 import { channelMatches } from '../change-channels';
 import { hidden, onVisibilityChange } from '../document-activity';
 import { withinRun, type RunRow, type RunTabCounts, type UnreadableRun } from '../runs';
-import type { RunsCapability, RunsHost } from './host';
+import type { RunDelta, RunsCapability, RunsHost } from './host';
 import { eligibleIds, readParams, toQuery, writeParams } from './index';
 import type { BulkAction, DisplayRow, Freshness, ListParams } from './types';
 
@@ -48,6 +48,34 @@ export function createRunsState(host: RunsHost) {
 	let countsRequest = 0;
 	let pagesShown = 1;
 	let missed = false;
+	let duringRead: RunDelta | undefined;
+
+	function mergeRows(delta: RunDelta): boolean {
+		if (hidden() || loadingMore || expanded.size || delta.unreadable.length || pagesShown !== 1 || rows.length > PAGE ||
+			params.tab !== 'all' || params.q || params.range !== 'any' || params.children) return false;
+		if (loading) {
+			// A gap read can overlap the next event. Keep only the newest row per visible ID.
+			const latest = new Map([...(duringRead?.rows ?? []), ...delta.rows].map((row) => [row.run.id, row]));
+			duringRead = { ...delta, rows: delta.order.flatMap((id) => latest.get(id) ?? []) };
+			return true;
+		}
+		if (error || unreadable.length) return false;
+		const byId = new Map(rows.map((row) => [row.run.id, row]));
+		// SSE sequence orders messages, not the REST snapshot. Never roll its rows or counts back.
+		for (const row of delta.rows) {
+			const held = byId.get(row.run.id);
+			// One stale row can be ignored. A batch can also contain newer rows, so reconcile its totals with REST.
+			if (held && ((held.eventId ?? 0) > (row.eventId ?? 0) ||
+				(!isActiveRun(held.run.status) && isActiveRun(row.run.status)))) return delta.rows.length === 1;
+			byId.set(row.run.id, row);
+		}
+		if (!delta.order.every((id) => byId.has(id))) return false;
+		rows = delta.order.map((id) => byId.get(id)!);
+		counts = delta.counts;
+		nextCursor = delta.nextCursor;
+		updatedAt = Date.now();
+		return true;
+	}
 
 	const memoryKey = (locationId: string) => `${host.userName ?? ''}|${locationId}|${key}`;
 
@@ -79,6 +107,7 @@ export function createRunsState(host: RunsHost) {
 			if (mode === 'reset') resetting = true;
 		}
 		const id = ++request;
+		duringRead = undefined;
 		try {
 			const wanted = mode === 'refresh' ? Math.max(PAGE, rows.length) : PAGE;
 			const result = await host.client.listRunRows(scope, {
@@ -130,6 +159,8 @@ export function createRunsState(host: RunsHost) {
 				loading = false;
 				resetting = false;
 				loadingMore = false;
+				if (duringRead && !error && !mergeRows(duringRead)) refresh();
+				duringRead = undefined;
 			}
 		}
 	}
@@ -214,8 +245,10 @@ export function createRunsState(host: RunsHost) {
 		};
 		// Runs change state under `runs`; a shown run under way also moves on under its own topic.
 		const shownActive = (id: string) => [...rows, ...[...expanded].flatMap((parent) => children[parent] ?? [])].some((r) => r.run.id === id && isActiveRun(r.run.status));
-		const off = host.onChange((channel) => {
-			if (channelMatches(channel, ['runs'])) onSignal(SIGNAL_GAP_MS);
+		const off = host.onChange((channel, delta) => {
+			if (delta) {
+				if (!mergeRows(delta)) onSignal(SIGNAL_GAP_MS);
+			} else if (channelMatches(channel, ['runs'])) onSignal(SIGNAL_GAP_MS);
 			else if (channel.startsWith('run:') && shownActive(channel.slice(4))) onSignal(PROGRESS_GAP_MS);
 		});
 		const stop = onVisibilityChange((paused) => {
