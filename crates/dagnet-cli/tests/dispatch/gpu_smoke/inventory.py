@@ -85,7 +85,7 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     Path("dagnet_project.toml").write_text(
         'default_target="local"\n[targets.local]\nartifact_store="file://.dagnet/orders"\n'
-        f'[targets.local.control]\nserver="{origin}"\nallow_http_login=true\n'
+        f'[targets.local.control]\nallow_http_login=true\n[control]\nserver="{origin}"\n'
     )
     Path("orchestration/jobs").mkdir(parents=True)
     Path("orchestration/jobs/orders.toml").write_text(

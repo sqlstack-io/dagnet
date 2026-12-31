@@ -783,6 +783,21 @@ impl dagnet_server::runs::types::RunHost for FakeHost {
     ) -> Result<(BTreeSet<String>, BTreeSet<String>), ControlError> {
         Ok((BTreeSet::new(), BTreeSet::new()))
     }
+    async fn self_retried_nodes(
+        _: &dagnet_store::store::models::ControlStore,
+        source: &FakeRequest,
+        attempted: &BTreeSet<String>,
+    ) -> Result<BTreeSet<String>, ControlError> {
+        Ok(attempted
+            .iter()
+            .filter(|key| {
+                key.as_str() == "customer_asset"
+                    || (source.job_key.as_deref() == Some("chain_retried")
+                        && key.as_str() == "orders")
+            })
+            .cloned()
+            .collect())
+    }
     async fn blocked_nodes(
         _: &dagnet_store::store::models::ControlStore,
         _: Uuid,

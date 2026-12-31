@@ -13,6 +13,38 @@ dgn build --json
 Look for `checks.counted.status` equal to `pass`. Set `ORDER_COUNT=16` and run
 the build again to see the check fail. Restore `17` before running the job again.
 
+## Choose a target and supply values
+
+Use `dgn plan --target local` to check a target before building. Without
+`--target`, DagNet reads `target` in `dagnet_local.toml`, then `default_target`
+in `dagnet_project.toml`. Keep the local file out of version control.
+
+```toml
+# dagnet_project.toml
+default_target = "local"
+
+[targets.local]
+artifact_store = "file://.dagnet/orders"
+
+[targets.local.vars]
+region = "${ENV:ORDERS_REGION}"
+```
+
+Set `ORDERS_REGION` before building, or pass `--vars region=west`. Assets read
+`ctx.vars["region"]`. Command-line values override job `[settings.vars]`, then
+target vars, then project vars. Write `$${ENV:ORDERS_REGION}` for literal text.
+An unset environment reference stops the command with `P001`.
+
+For a typed provider setting, declare a field on the provider. For example,
+`day: date` with `from datetime import date` reads `DAY=2026-01-01` from the
+environment or the target's `env_file`. Keep dates in vars quoted as text.
+Provider setup receives `ctx.target_config` without vars. In an asset, use
+`ctx.log.info(f"Building {ctx.target} for {ctx.run_id}")` to identify the run.
+
+DagNet checks the project and local files (`D001`) and all job and group files
+(`D017`), including jobs outside the selection. Use the file and key in the
+error to correct a misspelling before running again.
+
 ## Choose what runs together
 
 The [provider](../crates/dagnet-cli/tests/dispatch/orders/python/providers/order_source/provider.py)
@@ -36,9 +68,41 @@ Use `0 6 * * *` for a daily run at 06:00 UTC. Publish `default` again to apply a
 changed schedule. Set `ORDER_COUNT` in the sandbox too. The snapshot carries
 the code, not the value from your shell.
 
+Use `dgn plan orders_job` or `dgn plan job:orders_job` to preview the job.
+Combine selections with spaces, for example `dgn plan orders_job check:counted`.
+Each job applies its own `exclude` before the selections combine. Use
+`--exclude` to remove nodes from the combined plan.
+
+To retry a failed asset locally and on the server, add `[retry]` to the job
+file. For example, `attempts = 3` and `delay_seconds = 5` allow two more calls
+to the asset, five seconds apart. Set `@asset(retry=RetryPolicy(max_attempts=1))`
+to opt out. An asset's own policy always wins, even with `--no-job-settings`,
+which ignores job settings and job retry defaults. The job retries a check
+that raises an exception. A check that returns `ctx.fail(...)` runs once.
+
 A selection can leave out a node's upstream assets. `dgn build check:counted`
 runs only the check, which reads the latest successful result of `orders`. If
 `orders` has never succeeded, the check fails and says to build it first.
+
+## Limit simultaneous jobs
+
+Declare a shared limit in `dagnet_project.toml`. A target can override a
+declared limit. For example, allow four concurrent requests by default and
+only one on `local`:
+
+```toml
+[pools]
+orders_api = 4
+
+[targets.local.pools]
+orders_api = 1
+```
+
+Put `[pools]` with `orders_api = 1` in each job or group file that needs one
+slot. Use whole numbers from 1 to 10,000. The amount must fit on every target
+the job or group lists. The server queues a second request until a slot frees
+up. Separate local builds do not share a queue. For parallel assets within
+one build, use `dgn build --concurrency 2`.
 
 ## Plan an asset's resource request
 
@@ -250,8 +314,12 @@ jobs = ["orders_only_job", "counted_job"]
 The server orders the members by lineage. `counted_job` checks what
 `orders_only_job` builds, so it starts once `orders_only_job` ends. Each node
 must belong to one member only. A group also accepts `pin_version`,
-`[dependencies]`, `schedule`, `targets`, `owner`, `overlap` and `pools`. The
-server doesn't retry runs automatically, so a group with `[retry]` fails to publish.
+`[dependencies]`, `schedule`, `targets`, `owner`, `overlap` and `pools`.
+
+To rerun unfinished nodes after a group fails on the server, set `[retry]` in
+the group file. `attempts` includes the first run. For example, `attempts = 2`
+and `delay_seconds = 30` give the group one more try after 30 seconds. A local
+`dgn build` does not repeat the group.
 
 When a member doesn't succeed, the members that wait for it still run, but skip
 the nodes downstream of what failed. Set `on_failure = "skip"` under
@@ -266,8 +334,12 @@ run ends, its **Rerun** menu runs it again, either whole or only what didn't suc
 
 Ask the administrator for the server URL, location ID and target. For a local
 example with no existing server, follow [Run a scheduled job](standalone.md).
-For an existing installation, set `DAGNET_CONTROL_SERVER` to its HTTPS URL and
-`DAGNET_LOCATION_ID` to your location ID. Use the target configured for that location.
+Set `server` and `location` under `[control]` in `dagnet_project.toml`.
+Only `allow_http_login` belongs under `[targets.local.control]`. To override
+the project server, set `DAGNET_CONTROL_SERVER` to its HTTPS URL or pass
+`--server`. When using an API key, supply the server explicitly through one
+of those two options. Set `DAGNET_LOCATION_ID` for the commands below and use
+the target configured for that location.
 
 ```bash
 dgn login --server "$DAGNET_CONTROL_SERVER"

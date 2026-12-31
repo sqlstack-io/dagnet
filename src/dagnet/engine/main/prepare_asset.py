@@ -11,7 +11,7 @@ from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion
 from dagnet.engine.classes.asset_context import AssetContext
-from dagnet.engine.constants import CANCEL_GRACE_SECONDS
+from dagnet.engine.classes.node_output import NodeOutput
 from dagnet.engine.main._invoke_asset import invoke_asset
 from dagnet.engine.main._result_key import result_key
 from dagnet.engine.main._reuse_result import reuse_result
@@ -36,13 +36,14 @@ def prepare_asset(
     function: Callable[..., object],
     version: ArtifactVersion,
     inputs: Mapping[str, ArtifactVersion],
-    vars: dict[str, object],
-    config_fingerprint: str,
+    config: tuple[dict[str, object], str],
     reuse: bool,
+    job_retry: tuple[int, int] | None = None,
     pinned: bool = False,
     resources: LeasedResources = LeasedResources(),
     isolated: Callable[..., ArtifactVersion | PythonNodeSkipResult] | None = None,
 ) -> ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult]:
+    vars, config_fingerprint = config
     definition: AssetDefinition | None = read_asset_definition(function)
     if definition is None:
         raise ArtifactError("Expected an @asset function")
@@ -67,6 +68,7 @@ def prepare_asset(
         return partial(
             isolated,
             store=store,
+            job_retry=job_retry,
             cache_key=key,
             version=version,
             inputs=inputs,
@@ -84,8 +86,8 @@ def prepare_asset(
         version=version,
         vars=vars,
         key=key,
-        retry=definition.retry,
-        grace=definition.cancel_grace_seconds or CANCEL_GRACE_SECONDS,
+        retry=definition.retry or job_retry,
+        grace=definition.cancel_grace_seconds or NodeOutput.grace.get(),
     )
 
 
@@ -99,7 +101,7 @@ def _execute(
     version: ArtifactVersion,
     vars: dict[str, object],
     key: str | None,
-    retry: RetryPolicy | None,
+    retry: RetryPolicy | tuple[int, int] | None,
     grace: float,
 ) -> ArtifactVersion | PythonNodeSkipResult:
     with ResourceAttemptLifecycle(
@@ -128,7 +130,7 @@ def _execute(
             with running_step_scope(scope=scope):
                 try:
                     value: object = invoke_asset(
-                        function=function, new_context=new_context, retry=retry
+                        function=function, new_context=new_context, retry=retry, scope=scope
                     )
                 finally:
                     if scope.cancelled:

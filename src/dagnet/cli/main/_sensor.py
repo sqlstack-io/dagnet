@@ -12,7 +12,6 @@ from types import SimpleNamespace
 from dagnet.snapshots.exceptions import SnapshotError
 from dagnet._native import redact_diagnostic_text
 from dagnet.cli._helpers.discovery import project_imports, project_providers
-from dagnet.cli._helpers.load_environment import load_environment
 from dagnet.cli._helpers.sensors import sensors
 from dagnet.cli.constants import CONTEXT, DAG, MAX_SENSOR_RUN_REQUESTS
 from dagnet.cli.main._evaluate_pinned import evaluate_pinned
@@ -51,7 +50,6 @@ def _invoke(request: dict) -> dict:
         SimpleNamespace(command=DAG, target=request["target"], vars={})
     )
     target: dict = args.config["targets"][args.target]
-    _ = load_environment(args=args, target=target)
     root: Path = args.project.parent
     declared: dict[str, Sensor] = {
         item.name: item

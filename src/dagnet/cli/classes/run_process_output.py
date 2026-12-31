@@ -2,17 +2,46 @@
 
 import io
 import json
+import logging
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
+from types import SimpleNamespace
 
+from dagnet.diagnostics.classes.diagnostics_console_formatter import DiagnosticsConsoleFormatter
+from dagnet.diagnostics.classes.dynamic_stderr_handler import DynamicStderrHandler
 from dagnet.engine.classes.node_output import NodeOutput
 
 
 class RunProcessOutput(io.RawIOBase):
     @staticmethod
     @contextmanager
-    def scope(supervised: bool) -> Iterator[None]:
+    def scope(
+        *, args: SimpleNamespace, run_id: str, supervised: bool
+    ) -> Iterator[None]:
+        with (
+            NodeOutput.run_scope(
+                run_id=run_id,
+                target=args.target,
+                config=args.config,
+            ) as args.target_config,
+            RunProcessOutput._streams(supervised),
+        ):
+            logger: logging.Logger = logging.getLogger("dagnet.node")
+            level: int = logger.level
+            handler: DynamicStderrHandler = DynamicStderrHandler()
+            handler.setFormatter(DiagnosticsConsoleFormatter())
+            logger.setLevel(logging.INFO)
+            logger.addHandler(handler)
+            try:
+                yield
+            finally:
+                logger.removeHandler(handler)
+                logger.setLevel(level)
+
+    @staticmethod
+    @contextmanager
+    def _streams(supervised: bool) -> Iterator[None]:
         if not supervised:
             yield
             return

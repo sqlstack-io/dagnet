@@ -74,7 +74,7 @@ def _execute_child(data: bytes) -> None:
     )
     with (
         run_process_report() as report,
-        RunProcessOutput.scope(True),
+        RunProcessOutput.scope(args=args, run_id=request.run_id, supervised=True),
         NodeOutput.scope(key),
         project_imports(args.project.parent),
     ):
@@ -84,9 +84,7 @@ def _execute_child(data: bytes) -> None:
         )
         session: ProviderSession = build_provider_session(
             discovered_providers=providers,
-            setup_context=SimpleNamespace(
-                target_config=SimpleNamespace(**args.config["targets"][args.target])
-            ),
+            setup_context=SimpleNamespace(target_config=args.target_config),
         )
         with session, provider_session_scope(session), identity_pass():
             store.upload_owner = request.owner
@@ -94,14 +92,14 @@ def _execute_child(data: bytes) -> None:
                 ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult]
             ) = prepare_asset(
                 function=plan.functions[version.asset],
+                job_retry=request.job_retry,
                 store=store,
                 version=version,
                 inputs=request.inputs,
                 pinned=request.pinned,
-                vars=request.vars,
+                config=(request.vars, request.config_fingerprint),
                 reuse=False,
                 resources=request.resources,
-                config_fingerprint=request.config_fingerprint,
             )
             result: ArtifactVersion | PythonNodeSkipResult = (
                 task if isinstance(task, ArtifactVersion) else task()

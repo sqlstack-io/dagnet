@@ -25,6 +25,7 @@ class AssetPlan:
         checks_only: bool = False,
         only: set[str] | None = None,
         resource_profiles: object = None,
+        job_nodes: tuple[dict, dict, dict] | None = None,
     ) -> None:
         profiles: dict[str, Resources] = read_resource_profiles(resource_profiles)
         self.resources: dict[str, dict[str, object]] = {}
@@ -76,15 +77,20 @@ class AssetPlan:
                 if upstream not in self.successors:
                     raise ArtifactError(f"Missing dependency {upstream} for {key}")
                 self.successors[upstream].append(key)
-        order: list[str] = (
+        order: list[str]
+        order, self.retries = (
             asset_order(
                 list(self.parents.items()),
                 tags,
-                set(self.checks),
+                (
+                    set(self.checks),
+                    job_nodes or ({}, {}, {}),
+                    {k for k, asset in self.assets.items() if asset.retry is not None},
+                ),
                 (select, exclude, checks_only),
             )
             if self.functions or select
-            else []
+            else ([], {})
         )
         if only is not None:
             order = [key for key in order if key in only or key not in self.checks]

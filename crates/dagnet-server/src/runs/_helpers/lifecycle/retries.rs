@@ -1,9 +1,9 @@
 //! Queue the `[retry]` attempts of a run's failures in the same transaction: a top-level job run's as each node fails, a group member's inside its group run when it ends.
 
 use crate::runs::main::retries::member_retry_budget::member_retry_budget;
-use crate::runs::main::retries::member_unfinished::member_unfinished;
 use crate::runs::main::retries::retried_nodes::retried_nodes;
 use crate::runs::main::retries::retry_chain::retry_chain;
+use crate::runs::main::retries::unfinished_nodes::unfinished_nodes;
 use crate::runs::main::retries::unsettled_nodes::unsettled_nodes;
 
 use std::collections::BTreeSet;
@@ -31,6 +31,28 @@ use dagnet_store::store::models::{ControlTransaction, Parameter};
 use crate::runs::_helpers::lifecycle::queued::narrow_queued_run;
 use crate::runs::constants::RETRY_NARROWED_EVENT;
 use crate::runs::models::QueuedRetry;
+
+fn failed_nodes(rows: &[dagnet_store::store::types::Row]) -> BTreeSet<String> {
+    rows.iter()
+        .filter(|row| row["status"] == crate::runs::constants::NODE_FAILED)
+        .filter_map(|row| row["node_key"].as_str().map(str::to_owned))
+        .collect()
+}
+
+pub(crate) async fn unfinished_rows(
+    transaction: ControlTransaction,
+    run_id: Uuid,
+) -> Result<(ControlTransaction, Vec<dagnet_store::store::types::Row>), ControlError> {
+    query(
+        transaction,
+        &format!(
+            "SELECT node_key, status, skipped_because_of FROM {{prefix}}run_nodes WHERE run_id=$1 AND kind='node' \
+             AND status IN ({UNFINISHED_NODE_STATUSES})"
+        ),
+        vec![Parameter::Id(run_id)],
+    )
+    .await
+}
 
 /// Rerun the unfinished nodes after the policy's delay, unless a cancel of the run was requested, used up its retries, or its retry's ID is already taken. A run whose stored request no longer decodes is not retried: there is nothing to retry it from.
 pub(crate) fn queue_retry<'a, H: RunHost>(
@@ -80,14 +102,7 @@ pub(crate) fn queue_retry<'a, H: RunHost>(
         if source.kind() == RunKind::JobGroup {
             return queue_group_retry::<H>(transaction, &source, policy).await;
         }
-        let (transaction, rows) = query(
-            transaction,
-            &format!(
-                "SELECT node_key, status FROM {{prefix}}run_nodes WHERE run_id=$1 AND kind='node' AND status IN ({UNFINISHED_NODE_STATUSES})"
-            ),
-            vec![Parameter::Id(run_id)],
-        )
-        .await?;
+        let (transaction, rows) = unfinished_rows(transaction, run_id).await?;
         let (transaction, covered) = retried_nodes(transaction, run_id).await?;
         let unfinished: BTreeSet<String> = rows
             .iter()
@@ -102,12 +117,14 @@ pub(crate) fn queue_retry<'a, H: RunHost>(
             .filter(|key| unfinished.contains(*key))
             .map(str::to_owned)
             .collect();
+        let mut failed = failed_nodes(&rows);
+        failed.retain(|key| unfinished.contains(key));
         let retry_id = Uuid::new_v5(&run_id, b"retry");
         let (transaction, retried) = retry_nodes::<H>(
             transaction,
             &source,
-            (retry_id, &unfinished, &attempted),
-            policy,
+            (&unfinished, &attempted, &failed),
+            (retry_id, policy),
         )
         .await?;
         Ok((
@@ -201,8 +218,13 @@ pub(crate) fn queue_node_retry<'a, H: RunHost>(
         }
         let failed = BTreeSet::from([node_key.to_owned()]);
         let retry_id = Uuid::new_v5(&event_id, b"retry");
-        let (transaction, _) =
-            retry_nodes::<H>(transaction, &source, (retry_id, &retried, &failed), policy).await?;
+        let (transaction, _) = retry_nodes::<H>(
+            transaction,
+            &source,
+            (&retried, &failed, &failed),
+            (retry_id, policy),
+        )
+        .await?;
         Ok(transaction)
     })
 }
@@ -226,8 +248,8 @@ async fn retry_now<H: RunHost>(
 async fn retry_nodes<H: RunHost>(
     transaction: ControlTransaction,
     source: &H::Request,
-    (retry_id, nodes, attempted): (Uuid, &BTreeSet<String>, &BTreeSet<String>),
-    policy: OnFailure,
+    (nodes, attempted, failed): (&BTreeSet<String>, &BTreeSet<String>, &BTreeSet<String>),
+    (retry_id, policy): (Uuid, OnFailure),
 ) -> Result<(ControlTransaction, bool), ControlError> {
     let (transaction, chain) = retry_chain(transaction, source.run_id()).await?;
     let attempt_of = |key: &String| -> u8 {
@@ -237,11 +259,13 @@ async fn retry_nodes<H: RunHost>(
             .count();
         u8::try_from(earlier).unwrap_or(u8::MAX).saturating_add(1)
     };
-    let spent: BTreeSet<String> = attempted
-        .iter()
-        .filter(|key| attempt_of(key) > policy.retries)
-        .cloned()
-        .collect();
+    let mut spent = H::self_retried_nodes(&transaction.store, source, failed).await?;
+    spent.extend(
+        attempted
+            .iter()
+            .filter(|key| attempt_of(key) > policy.retries)
+            .cloned(),
+    );
     let mut nodes = nodes.clone();
     if !spent.is_empty() {
         let blocked =
@@ -446,9 +470,14 @@ async fn queue_member_retry<H: RunHost>(
     if parent.is_empty() || !taken.is_empty() {
         return Ok((transaction, QueuedRetry::None));
     }
-    let (transaction, selection) =
-        member_unfinished(transaction, source.run_id(), source.selection()).await?;
-    if selection.is_empty() {
+    let (transaction, rows) = unfinished_rows(transaction, source.run_id()).await?;
+    let selection = unfinished_nodes(source.selection(), &rows);
+    let failed = failed_nodes(&rows);
+    if selection.is_empty()
+        || !H::self_retried_nodes(&transaction.store, source, &failed)
+            .await?
+            .is_empty()
+    {
         return Ok((transaction, QueuedRetry::None));
     }
     let (transaction, (selection, write_set)) =

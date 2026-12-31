@@ -34,8 +34,8 @@ def test_given_a_machine_key_when_the_checkout_selects_a_server_then_no_request_
     with replies([{}]) as (endpoint, requests):
         origin: str = endpoint.removesuffix("/control")
         (tmp_path / "dagnet_project.toml").write_text(
-            'default_target = "dev"\n[targets.dev.control]\n'
-            f'server = "{origin}"\nlocation = "{uuid4()}"\nallow_http_login = true\n'
+            'default_target = "dev"\n[control]\n'
+            f'server = "{origin}"\nlocation = "{uuid4()}"\n[targets.dev.control]\nallow_http_login = true\n'
         )
         result: subprocess.CompletedProcess[str] = subprocess.run(
             [Path(sys.executable).with_name("dgn"), *test_case.item.split()],
@@ -60,7 +60,7 @@ def test_given_a_machine_key_when_the_operator_names_a_server_then_the_project_c
     with replies([page]) as (project, unexpected), replies([page]) as (server, sent):
         monkeypatch.setenv("DAGNET_CONTROL_SERVER", server.removesuffix("/control"))
         (tmp_path / "dagnet_project.toml").write_text(
-            f'default_target = "{test_case.description}"\n[targets.{test_case.description}.control]\n'
+            f'default_target = "{test_case.description}"\n[control]\n'
             f'server = "{project.removesuffix("/control")}"\nlocation = "{uuid4()}"\n'
         )
         output: bytes = subprocess.check_output(
@@ -244,7 +244,7 @@ def test_given_an_ssh_shell_when_the_target_allows_http_then_it_only_prints_the_
     ):
         origin: str = endpoint.removesuffix("/control")
         (tmp_path / "dagnet_project.toml").write_text(
-            f'[targets.{test_case.description}.control]\nserver = "{origin}"\nallow_http_login = true\n'
+            f'[targets.{test_case.description}.control]\nallow_http_login = true\n[control]\nserver = "{origin}"\n'
         )
         result: subprocess.CompletedProcess[str] = subprocess.run(
             [

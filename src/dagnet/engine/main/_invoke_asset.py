@@ -5,10 +5,12 @@ from threading import Event
 from time import monotonic
 
 from dagnet.engine.classes.asset_context import AssetContext
+from dagnet.engine.classes.check_context import CheckContext
 from dagnet.engine.main.stops_build import stops_build
 from dagnet.provider.main.runtime import invoke_with_providers
 from dagnet.python_nodes.main.calculate_retry_delay import calculate_retry_delay
 from dagnet.python_nodes.models import RetryPolicy
+from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
 from dagnet.runtime.execution_limits.main.enforce_execution_deadline import (
     enforce_execution_deadline,
 )
@@ -21,17 +23,26 @@ from dagnet.runtime.observability.classes.operation_lifecycle import (
 def invoke_asset(
     *,
     function: Callable[..., object],
-    new_context: Callable[[int], AssetContext],
-    retry: RetryPolicy | None,
+    new_context: Callable[[int], AssetContext | CheckContext],
+    retry: RetryPolicy | tuple[int, int] | None,
+    scope: CancelScope,
 ) -> object:
+    if isinstance(retry, tuple):
+        retry = RetryPolicy(
+            max_attempts=retry[0],
+            initial_delay_seconds=retry[1],
+            backoff_multiplier=1,
+            max_delay_seconds=None,
+            jitter=False,
+        )
     start: float = monotonic()
     attempt: int = 1
     while True:
         enforce_execution_deadline()
-        context: AssetContext = new_context(attempt)
+        context: AssetContext | CheckContext = new_context(attempt)
         with OperationLifecycle(
             operation_kind="python_node",
-            operation_name="python_asset",
+            operation_name="python_check" if isinstance(context, CheckContext) else "python_asset",
             metadata={"attempt_number": attempt},
         ) as operation:
             try:
@@ -40,7 +51,7 @@ def invoke_asset(
                 )
             except Exception as error:
                 if (
-                    context.cancel_scope.cancelled
+                    scope.cancelled
                     or stops_build(error)
                     or retry is None
                     or not isinstance(error, retry.retry_on)
@@ -63,7 +74,7 @@ def invoke_asset(
                     error=error,
                 )
         wake: Event = Event()
-        with context.on_cancel(wake.set):
+        with scope.on_cancel(wake.set):
             if wake.wait(delay):
                 raise KeyboardInterrupt
         attempt += 1

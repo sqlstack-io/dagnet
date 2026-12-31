@@ -40,11 +40,6 @@ fn compile(
     (deps, zone): (&BTreeMap<String, BTreeSet<String>>, Option<&str>),
 ) -> Result<JobGroupDefinition<JobDefinition<serde_json::Value>>, ControlError> {
     let refuse = |why: String| ControlError::Invalid(format!("Job group {name}: {why}"));
-    if authored.retry.is_some() {
-        return Err(refuse(
-            "dgn server doesn't retry runs automatically; remove [retry]".into(),
-        ));
-    }
     if authored
         .dependencies
         .wait_for
@@ -69,7 +64,7 @@ fn compile(
             declared_at: None,
             owner: authored.owner.clone(),
             overlap: authored.overlap,
-            on_failure: None,
+            on_failure: authored.on_failure,
             resources: None,
             work: serde_json::Value::Null,
         },

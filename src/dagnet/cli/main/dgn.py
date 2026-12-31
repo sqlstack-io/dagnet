@@ -8,7 +8,6 @@ from types import SimpleNamespace
 
 from dagnet._native import init_project
 from dagnet.artifacts.exceptions import ArtifactError
-from dagnet.cli._helpers.load_environment import load_environment
 from dagnet.cli._helpers.run_outcomes import run_process_report, upstream_verdicts
 from dagnet.cli.constants import (
     DEBUG,
@@ -53,9 +52,8 @@ def dgn(*, claim: dict | None = None) -> int:
             args.job_settings = True
         args = configure_project(args)
         target: dict = args.config["targets"][args.target]
-        names: list[str] = load_environment(args=args, target=target)
         if args.command == DEBUG:
-            return debug_project(args=args, env_names=names)
+            return debug_project(args=args, env_names=args.env_names)
         if args.command == JANITOR:
             return cleanup(args)
         duration: str | None = target.get("execution_limits", {}).get("max_duration")

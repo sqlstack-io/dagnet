@@ -59,7 +59,9 @@ def build_assets(args: SimpleNamespace) -> int:
             print_plan(plan=plan, requests=requests, as_json=args.json)
             return 0
         claim: dict | None = getattr(args, "claim", None)
-        if requests and (claim is None or PLACEMENT not in claim or not claim[PLACEMENT]):
+        if requests and (
+            claim is None or PLACEMENT not in claim or not claim[PLACEMENT]
+        ):
             raise SnapshotError(
                 f"{min(requests)} requests resources. Run this job through a server with resource placement."
             )
@@ -72,18 +74,20 @@ def build_assets(args: SimpleNamespace) -> int:
                 or args.target != claim["target"]
                 or args.job != claim["job_key"]
             ):
-                raise SnapshotError("Run process selection does not match the pinned run")
+                raise SnapshotError(
+                    "Run process selection does not match the pinned run"
+                )
         args.artifact_run_id = uuid7()
         args.artifact_snapshot = (
-            DEFAULT_SNAPSHOT
-            if claim is None
-            else claim["snapshot"] or DEFAULT_SNAPSHOT
+            DEFAULT_SNAPSHOT if claim is None else claim["snapshot"] or DEFAULT_SNAPSHOT
         )
         identity_id: str = (
             str(args.artifact_run_id) if claim is None else claim["run_id"]
         )
         with (
-            RunProcessOutput.scope(claim is not None),
+            RunProcessOutput.scope(
+                args=args, run_id=identity_id, supervised=claim is not None
+            ),
             invocation_scope(),
             run_scope(identity_id) as identity,
             dispatcher_scope(current_event_dispatcher() or EventDispatcher()),
@@ -107,7 +111,9 @@ def _execute(
     )
     claim: dict = getattr(args, "claim", None) or {}
     pinned: dict[str, str] | None = claim.get("pinned_inputs")
-    reporter: NodeReporter = NodeReporter(report=args.report, project=args.project, target=args.target)
+    reporter: NodeReporter = NodeReporter(
+        report=args.report, project=args.project, target=args.target
+    )
     build: AssetBuild = AssetBuild(
         store=store,
         run_id=UUID(claim["artifact_run_id"])
@@ -126,9 +132,7 @@ def _execute(
     )
     session: ProviderSession = build_provider_session(
         discovered_providers=providers,
-        setup_context=SimpleNamespace(
-            target_config=SimpleNamespace(**args.config["targets"][args.target])
-        ),
+        setup_context=SimpleNamespace(target_config=args.target_config),
     )
     with (
         redirect_stdout(sys.stderr if args.report is None else sys.stdout),

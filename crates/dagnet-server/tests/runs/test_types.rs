@@ -470,6 +470,7 @@ pub(crate) struct GroupOverlapTestCase {
 pub(crate) struct MemberRetryTestCase {
     pub(crate) description: &'static str,
     pub(crate) backend: crate::store_test_types::Backend,
+    pub(crate) staging_nodes: &'static [&'static str],
     pub(crate) retry_outcome: (NodeOutcome, RunOutcome),
     pub(crate) expected_claims: Vec<(String, Option<u8>)>,
     pub(crate) expected_group: &'static str,

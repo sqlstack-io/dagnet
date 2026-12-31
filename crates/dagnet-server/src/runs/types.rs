@@ -382,6 +382,14 @@ pub trait RunHost: Send + Sync + 'static {
         source: &Self::Request,
         failed: &str,
     ) -> impl Future<Output = Result<(BTreeSet<String>, BTreeSet<String>), ControlError>> + Send;
+    /// Attempted nodes whose own retry policy replaces the job default and prevents partial member recovery.
+    fn self_retried_nodes(
+        _store: &dagnet_store::store::models::ControlStore,
+        _source: &Self::Request,
+        _attempted: &BTreeSet<String>,
+    ) -> impl Future<Output = Result<BTreeSet<String>, ControlError>> + Send {
+        std::future::ready(Ok(BTreeSet::new()))
+    }
     /// The `open` nodes of snapshot `snapshot_id` that the `failed` ones block.
     fn blocked_nodes(
         store: &dagnet_store::store::models::ControlStore,

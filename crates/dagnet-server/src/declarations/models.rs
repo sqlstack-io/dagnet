@@ -469,9 +469,8 @@ pub(crate) struct AuthoredJobGroup {
     pub(crate) overlap: Overlap,
     #[serde(default)]
     pub(crate) pools: BTreeMap<String, PoolSlots>,
-    /// Read only to refuse it: `dgn server` doesn't retry runs automatically.
     #[serde(default)]
-    pub(crate) retry: Option<serde_json::Value>,
+    pub(crate) on_failure: Option<OnFailure>,
 }
 
 /// A group's `[dependencies]`: its own `wait_for` and `on_failure`, and a table per member.

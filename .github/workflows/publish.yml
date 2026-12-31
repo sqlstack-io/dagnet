@@ -116,17 +116,35 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: false
-      - name: Install the release from PyPI
+      - name: Wait for the release wheel on PyPI
+        timeout-minutes: 3
         env:
           TAG: ${{ needs.release-tag.outputs.tag }}
         run: |
-          export DAGNET_VERSION="${TAG#v}"
+          set -o pipefail
+          version="${TAG#v}"
+          echo "PYPI_RETRY_UNTIL=$((EPOCHSECONDS + 180))" >> "$GITHUB_ENV"
+          # Check the index pip uses. The release can appear before its Linux wheel.
+          for attempt in {1..12}; do
+            if curl -fsS --max-time 5 -H 'Accept: application/vnd.pypi.simple.v1+json' https://pypi.org/simple/dagnet/ |
+              jq -e --arg prefix "dagnet-$version-" 'any(.files[]; .yanked == false and
+                (.filename | startswith($prefix) and contains("manylinux") and endswith("_x86_64.whl")))' >/dev/null; then
+              echo "DAGNET_VERSION=$version" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            echo "Waiting for dagnet $version on PyPI ($attempt/12)"
+            if (( attempt < 12 )); then sleep 10; fi
+          done
+          echo "PyPI did not list the Linux x86_64 wheel for dagnet $version." >&2
+          exit 1
+      - name: Install the release from PyPI
+        run: |
           for attempt in {1..12}; do
             if python -m pip install --no-cache-dir --only-binary=:all: "dagnet==$DAGNET_VERSION"; then break; fi
+            if (( attempt == 12 )); then exit 1; fi
             sleep 10
           done
           test "$(dgn --version)" = "dgn $DAGNET_VERSION"
-          echo "DAGNET_VERSION=$DAGNET_VERSION" >> "$GITHUB_ENV"
       - name: Check the installed release
         if: matrix.suite != 'compose'
         run: python -I crates/dagnet-cli/tests/dispatch/readiness.py ${{ matrix.suite }}

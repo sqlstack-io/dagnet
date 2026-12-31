@@ -17,6 +17,21 @@ pub struct RunResources {
     pub pids: Option<u64>,
 }
 
+impl RunResources {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if self
+            .cpus
+            .is_some_and(|n| !n.is_normal() || n.is_sign_negative())
+        {
+            return Err("cpus must be a positive number");
+        }
+        if self.pids == Some(0) {
+            return Err("pids must be a positive whole number");
+        }
+        Ok(())
+    }
+}
+
 /// Bytes, written as an integer or with a `k`, `m` or `g` suffix (powers of 1024), as Docker's `--memory` reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(transparent)]

@@ -595,11 +595,12 @@ pub(crate) async fn overlapping_groups(
 /// A person's group run whose `staging_job_retried` member retries once after it fails, with `marts_job` after it: staging fails, its retry ends as `retry_outcome` and marts, when it runs, as the retry did. Each claimed member's job and try in claim order, and the group's status once the scheduler ended it.
 pub(crate) async fn member_retrying_once(
     store: &ControlStore,
+    staging_nodes: &[&str],
     retry_outcome: (NodeOutcome, RunOutcome),
 ) -> (Vec<(String, Option<u8>)>, String) {
     let (lease, (location_id, snapshot_id), _) = setup(store).await;
     let members: [GroupMember<'_>; 2] = [
-        ("staging_job_retried", &["customers"]),
+        ("staging_job_retried", staging_nodes),
         ("marts_job", &["orders"]),
     ];
     let declaration =

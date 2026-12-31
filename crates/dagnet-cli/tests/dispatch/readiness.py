@@ -159,7 +159,7 @@ def main(group_case=None, *, postgres=None) -> None:
         origin = f"http://127.0.0.1:{port}"
         with (project / "dagnet_project.toml").open("a") as settings:
             settings.write(
-                f'\n[targets.local.control]\nserver = "{origin}"\nallow_http_login = true\n'
+                f'\n[targets.local.control]\nallow_http_login = true\n[control]\nserver = "{origin}"\n'
             )
         location = json.loads(invoke("admin", "create-location", "orders", "--json"))[
             "location_id"
@@ -187,7 +187,7 @@ allow_named_snapshots = true
 location = "orders"
 target = "local"
 server_url = "{origin}"
-slots = {2 if rebuild or group_case == "placement" else 1}
+slots = {2 if rebuild or group_case in {"placement", "pools"} else 1}
 project_dir = {json.dumps(str(project))}
 executable = {json.dumps(str(executable))}
 [trusted_proxy]
@@ -197,7 +197,7 @@ trusted_peers = ["127.0.0.1"]
 [retention]
 scheduler_event_days = 30
 ''')
-        if group_case and group_case not in {"between", "retry", "inventory", "placement", "browser"}:
+        if group_case and group_case not in {"between", "retry", "inventory", "placement", "browser", "pools", "sweep"}:
             launched = config.read_text()
             config.write_text(launched.split("[[sandbox_workers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
         if group_case == "inventory":
@@ -459,6 +459,102 @@ class BoardBinder(LeaseBinder):
             scheduled = jobs / "orders_job.toml"
             scheduled.write_text(scheduled.read_text().split("schedule =")[0])
             nodes = project / "python/nodes"
+            if group_case == "sweep":
+                marker = root / "attempts"
+                (nodes / "items.py").write_text(f'''from pathlib import Path
+from dagnet.assets import asset
+
+@asset()
+def items(ctx):
+    """Fail until the second attempt."""
+    marker = Path({str(marker)!r})
+    with marker.open("a") as output:
+        output.write("x")
+    if marker.read_text() != "xx":
+        raise ValueError("items unavailable")
+    return 1
+''')
+                (jobs / "items_job.toml").write_text('name="items_job"\ndescription="Count items"\nselect="items"\n')
+                group = project / "orchestration/job_groups/nightly_job_group.toml"
+                group.write_text(group.read_text().replace('"counted_job"', '"items_job"') + '\n[retry]\nattempts=2\ndelay_seconds=2\n')
+                local = run("build", "job_group:nightly_job_group")
+                assert local.returncode and marker.read_text() == "x", local
+                marker.unlink()
+                publish_default()
+                for expected in ("success", "failed"):
+                    run_id = str(uuid4())
+                    assert launch({**nightly, "run_id": run_id})[1]["applied"]
+                    retry_id, started, ended = wait_for(lambda: query(
+                        "SELECT b.run_id, b.started_at, a.ended_at FROM dgn_runs a JOIN dgn_runs b ON b.rerun_of_run_id=a.run_id WHERE a.run_id=? AND a.status='failed' AND b.status=?",
+                        run_id, expected,
+                    ).fetchone(), server, 90)
+                    assert datetime.fromisoformat(str(started)) - datetime.fromisoformat(str(ended)) >= timedelta(seconds=2)
+                    assert query("SELECT job_key FROM dgn_runs WHERE parent_run_id=?", retry_id).fetchall() == [("items_job",)]
+                    assert not query("SELECT 1 FROM dgn_runs WHERE rerun_of_run_id=?", retry_id).fetchone()
+                assert marker.read_text() == "xxxx"
+                print("PASS delayed group sweep retries only unfinished work and stops at the attempt limit")
+                marker.unlink()
+                with (jobs / "items_job.toml").open("a") as job:
+                    job.write("[retry]\nattempts=2\n")
+                publish_default()
+                for expected in ("success", "failed"):
+                    run_id = str(uuid4())
+                    assert launch({**manual, "run_id": run_id, "job_key": "items_job", "exclude": []})[1]["applied"]
+                    wait_for(lambda: query("SELECT 1 FROM dgn_runs WHERE run_id=? AND status=?", run_id, expected).fetchone(), server, 90)
+                    assert query("SELECT status FROM dgn_run_nodes WHERE run_id=? AND node_key='asset:items'", run_id).fetchall() == [(expected,)]
+                    assert not query("SELECT 1 FROM dgn_runs WHERE rerun_of_run_id=?", run_id).fetchone()
+                assert marker.read_text() == "xxxx"
+                print("PASS job retries stay within one server run")
+                return
+            if group_case == "pools":
+                with (project / "dagnet_project.toml").open("a") as settings:
+                    settings.write("\n[pools]\napi=2\n[targets.local.pools]\napi=1\n")
+                (nodes / "stock.py").write_text(f'''from pathlib import Path
+import time
+from dagnet.assets import asset
+
+@asset()
+def inventory(ctx):
+    """Hold the only API slot until the independent job finishes."""
+    Path({str(root / "entered")!r}).touch()
+    for _ in range(900):
+        if Path({str(root / "release")!r}).exists():
+            return 1
+        time.sleep(.1)
+    raise TimeoutError
+
+@asset()
+def shipments(ctx):
+    """Also require the API slot."""
+    assert Path({str(root / "release")!r}).exists()
+    return 2
+
+@asset()
+def products(ctx):
+    """Use the second worker without accessing the API."""
+    return 3
+''')
+                runs = {}
+                for key in ("inventory", "shipments", "products"):
+                    pool = "" if key == "products" else "pools.api=1\n"
+                    (jobs / f"{key}_job.toml").write_text(
+                        f'name="{key}_job"\ndescription="Count {key}"\nselect="{key}"\n{pool}'
+                    )
+                    runs[key] = str(uuid4())
+                publish_default()
+                for key, run_id in runs.items():
+                    response = launch({**manual, "job_key": f"{key}_job", "run_id": run_id, "exclude": []})
+                    assert response == (200, {"applied": True, "run_id": run_id}), response
+                    if key == "inventory":
+                        wait_for((root / "entered").exists, server, 60)
+                wait_for(lambda: query("SELECT 1 FROM dgn_runs WHERE run_id=? AND status='success'", runs["products"]).fetchone(), server, 60)
+                waiting = query("SELECT status, started_at FROM dgn_runs WHERE run_id=?", runs["shipments"]).fetchone()
+                assert waiting == ("queued", None), waiting
+                (root / "release").touch()
+                wait_for(lambda: query("SELECT 1 FROM dgn_runs WHERE run_id=? AND status='success'", runs["shipments"]).fetchone(), server, 60)
+                assert query("SELECT 1 FROM dgn_runs a JOIN dgn_runs b ON a.ended_at <= b.started_at WHERE a.run_id=? AND b.run_id=? AND a.status='success'", runs["inventory"], runs["shipments"]).fetchone()
+                print("PASS target pool serializes independent jobs while unrelated work proceeds")
+                return
             if group_case == "remote":
                 publish_default()
                 key = account("orders-dispatch", "admin")
@@ -2124,6 +2220,8 @@ if __name__ == "__main__":
     suite = parser.parse_args().suite
     if suite != "remote":
         main()
+        main("sweep")
+        main("pools")
         main("inventory")
     if suite != "install":
         main("remote")

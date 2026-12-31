@@ -177,10 +177,10 @@ class AssetBuild:
             prepare_asset(
                 store=self.store,
                 function=self.plan.functions[key],
+                job_retry=self.plan.retries.get(key),
                 version=ArtifactVersion(asset=key, run_id=self.run_id, retention=self.plan.assets[key].retention, snapshot=self.snapshot),
                 inputs=self.inputs(key),
-                vars=deepcopy(self.vars),
-                config_fingerprint=self.config_fingerprint,
+                config=(deepcopy(self.vars), self.config_fingerprint),
                 reuse=self.reuse,
                 pinned=self.pinned_inputs is not None,
                 isolated=self.isolated if key in self.plan.resources else None,

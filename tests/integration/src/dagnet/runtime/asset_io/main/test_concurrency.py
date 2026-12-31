@@ -62,6 +62,8 @@ def test_given_a_parallel_build_when_the_target_deadline_expires_then_both_callb
     project: Path = tmp_path / "dagnet_project.toml"
     project.write_text("""
 default_target = "dev"
+[settings]
+cancel_grace = "7s"
 [targets.dev]
 artifact_store = "file://outputs"
 concurrency = 1
@@ -74,6 +76,8 @@ from dagnet.assets import asset
 ready = Barrier(2, timeout=5)
 
 def wait(ctx, name):
+    expected = 2 if name == "orders" else 3 if ctx.vars.get("hold") else 7
+    assert ctx.cancel_scope.grace_seconds == expected, ctx.cancel_scope.grace_seconds
     done = Event()
     with ctx.on_cancel(done.set):
         ready.wait()
@@ -116,7 +120,7 @@ def customers(ctx):
         and "example_private" not in diagnostics + built.stderr
     )
     project.write_text(
-        project.read_text() + '[targets.dev.execution_limits]\nmax_duration = "2s"\n'
+        project.read_text() + '[targets.dev.execution_limits]\nmax_duration = "2s"\ncancel_grace = "3s"\n'
     )
     stopped: subprocess.CompletedProcess[str] = subprocess.run(
         [*command, "--vars", '{"hold":true}'],

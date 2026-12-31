@@ -55,9 +55,9 @@ impl Graph<'_> {
     pub(crate) fn selected(
         &self,
         parents: &Rows,
-        select: &str,
-        exclude: &str,
-    ) -> Result<HashSet<String>, String> {
+        (select, exclude): (&str, &str),
+        suppressed: &HashSet<String>,
+    ) -> Result<(HashSet<String>, HashSet<String>), String> {
         let mut selected = if self.checks_only && select.is_empty() {
             self.checks.clone()
         } else if select.is_empty() {
@@ -70,11 +70,12 @@ impl Graph<'_> {
             selected.remove(key);
         }
         if self.checks_only {
-            return Ok(selected);
+            return Ok((selected, excluded));
         }
         for (name, inputs) in parents {
             if self.checks.contains(name)
                 && !excluded.contains(name)
+                && !suppressed.contains(name)
                 && inputs.iter().all(|key| selected.contains(key))
             {
                 selected.insert(name.clone());
@@ -83,7 +84,7 @@ impl Graph<'_> {
         if selected.is_empty() {
             return Err("Empty asset selection".to_owned());
         }
-        Ok(selected)
+        Ok((selected, excluded))
     }
 
     /// The node's kind, `asset` or `check`, which `kind:<glob>` matches.

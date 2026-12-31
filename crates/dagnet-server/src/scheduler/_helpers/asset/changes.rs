@@ -69,6 +69,7 @@ pub(crate) async fn freeze_rerun(
     frozen.run_id = request.run_id;
     frozen.parent_run_id = None;
     frozen.member_attempt = None;
+    frozen.retry = None;
     frozen.trigger_id = None;
     frozen.tick_id = None;
     frozen.requested_by = Some(context.actor.clone());

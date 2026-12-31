@@ -8,6 +8,7 @@ use dagnet_project::debug_report::models::{DebugLine, DebugProvider, DebugRuntim
 use dagnet_project::init_command::main::{
     init_project_name::init_project_name, scaffold_blank_project::scaffold_blank_project,
 };
+use dagnet_project::standalone::main::{check_project::check_project, check_run::check_run};
 use pyo3::exceptions::{PyOSError, PyValueError};
 use pyo3::prelude::{Bound, PyModule, PyModuleMethods, PyResult, pyfunction};
 use pyo3::wrap_pyfunction;
@@ -115,7 +116,60 @@ fn project_report(
         "providers":lines(debug_provider_lines(&providers,verbose,"dgn")),"missing_secrets":missing}).to_string()
 }
 
+fn validate_run(
+    cron: Option<(&str, &str)>,
+    starts_at: Option<&str>,
+    resources: Option<toml::Value>,
+) -> Result<(), dagnet_project::rules::models::Problem> {
+    use dagnet_project::rules::models::Problem;
+    if let Some((expr, zone)) = cron {
+        dagnet_control::scheduler::main::parse_cron::parse_cron(expr, zone)
+            .map_err(|e| Problem::plain(format!("schedule: {e}")).at("schedule.cron"))?;
+    }
+    if let Some(start) = starts_at {
+        chrono::DateTime::parse_from_rfc3339(start).map_err(|_| {
+            Problem::plain("schedule.starts_at must be an RFC 3339 timestamp")
+                .at("schedule.starts_at")
+        })?;
+    }
+    if let Some(written) = resources {
+        let limits: dagnet_server::sandbox_workers::models::RunResources = written
+            .try_into()
+            .map_err(|e| Problem::plain(format!("resources: {e}")).at("resources"))?;
+        limits
+            .validate()
+            .map_err(|e| Problem::plain(format!("resources: {e}")).at("resources"))?;
+    }
+    Ok(())
+}
+
+#[pyfunction]
+fn project_limits(
+    project: &str,
+    local: Option<&str>,
+    files: Vec<(String, String, bool)>,
+    target: &Bound<'_, pyo3::PyAny>,
+) -> PyResult<Vec<std::collections::BTreeMap<String, std::collections::BTreeMap<String, u32>>>> {
+    use pyo3::prelude::PyAnyMethods;
+    let limits = check_project(project, local).map_err(PyValueError::new_err)?;
+    let target = target.extract::<String>()?;
+    let mut jobs: std::collections::BTreeSet<String> = Default::default();
+    files
+        .iter()
+        .map(|(path, text, group)| {
+            check_run(
+                (path, text),
+                (*group, &mut jobs),
+                (&limits, &target),
+                validate_run,
+            )
+            .map_err(PyValueError::new_err)
+        })
+        .collect()
+}
+
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_function(wrap_pyfunction!(project_limits, module)?)?;
     module.add_function(wrap_pyfunction!(init_project, module)?)?;
     module.add_function(wrap_pyfunction!(provider_variables, module)?)?;
     module.add_function(wrap_pyfunction!(project_report, module)?)

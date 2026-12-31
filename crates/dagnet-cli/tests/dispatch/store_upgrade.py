@@ -54,10 +54,13 @@ def check(db, prefix, release, env, versions):
             FROM sqb_runs WHERE status = 'failed'""")
     before = history(db, prefix)
     assert list(map(len, before)) == [1, 2, 1]
+    expected = {**versions, "core": 43}
+    if prefix == "sqb":
+        expected["sqlbuild"] = 37
     for name in ("customers", "products"):
         subprocess.run([prefix, "admin", "create-location", name], env=env, check=True)
         actual = dict(db.execute(components))
-        assert actual == {**versions, "core": 43}, (prefix, actual)
+        assert actual == expected, (prefix, actual)
         assert history(db, prefix) == before, f"{prefix} changed loss events or claims on {name} open"
         assert db.execute(f"SELECT count(*) FROM {prefix}_node_resource_leases").fetchone() == (0,)
         assert db.execute(f"SELECT count(sandbox_worker_session_id) FROM {prefix}_runs").fetchone() == (0,)

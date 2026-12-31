@@ -91,16 +91,19 @@ def test_given_a_job_when_planning_then_building_then_only_selected_nodes_run(
     jobs.mkdir(parents=True)
     (tmp_path / "dagnet_project.toml").write_text("""
 default_target = "dev"
+env_file = ".env"
 [vars]
 day = 1
 region = "all"
-source = "local"
+source = "${ENV:ORDERS_SOURCE}"
 [targets.dev]
 artifact_store = "file://outputs"
 [targets.dev.vars]
 day = 2
 region = "west"
+nested = { values = ["$${ENV:ORDERS_SOURCE}", "from-${ENV:ORDERS_SOURCE}"] }
 """)
+    (tmp_path / ".env").write_text("ORDERS_SOURCE=local\nORDERS_REGION=east\n")
     (tmp_path / "dagnet_local.toml").write_text('[targets.dev.vars]\nmode = "test"\n')
     job: Path = jobs / "nightly_job.toml"
     job.write_text("""
@@ -108,13 +111,18 @@ name = "nightly_job"
 description = "Order summary"
 select = "tag:daily+"
 [settings]
-vars = { day = 3, region = "east" }
+vars = { day = 3, region = "${ENV:ORDERS_REGION}" }
 """)
     (nodes / "orders.py").write_text("""
 from dagnet.assets import asset
 
 @asset(tags=["daily"])
 def orders(ctx):
+    assert ctx.target == "dev" and ctx.target_config.artifact_store == "file://outputs"
+    assert not hasattr(ctx.target_config, "vars")
+    assert ctx.logger is ctx.log
+    assert ctx.vars["nested"]["values"] == ["${ENV:ORDERS_SOURCE}", "from-local"]
+    ctx.log.info(f"orders run {ctx.run_id}")
     print(ctx.vars)
     return ctx.result(payload=ctx.vars["day"], metadata={"count": 42}, materialized=True)
 
@@ -143,28 +151,90 @@ def summary(ctx):
         str(tmp_path),
     ]
     expected: list[str] = [test_case.description, "summary"]
-    for selector in ("orders+", "job:nightly_job", "+summary"):
+    groups: Path = jobs.parent / "job_groups"
+    groups.mkdir()
+    (jobs / "first_job.toml").write_text(
+        'name="first_job"\ndescription="First"\nselect="orders+"\nexclude="summary"\n'
+    )
+    (jobs / "last_job.toml").write_text(
+        'name="last_job"\ndescription="Last"\nselect="summary"\n'
+    )
+    (groups / "daily_job_group.toml").write_text(
+        'name="daily_job_group"\ndescription="Daily"\njobs=["first_job", "last_job"]\n'
+    )
+    for selectors in (
+        ["orders+"],
+        ["job:nightly_job"],
+        ["+summary"],
+        ["nightly_job"],
+        ["job:first_job", "summary"],
+        ["first_job", "job:last_job"],
+        ["daily_job_group"],
+        ["job_group:daily_job_group"],
+    ):
         plan: dict = json.loads(
-            subprocess.check_output([*command, "plan", selector, "--json"])
+            subprocess.check_output([*command, "plan", *selectors, "--json"])
         )
         assert plan["assets"] == expected
         assert len(plan["assets"]) == test_case.expected_size
+    assert json.loads(
+        subprocess.check_output(
+            [*command, "plan", "daily_job_group", "--exclude", "first_job", "--json"]
+        )
+    )["assets"] == ["summary"]
+    for flags, code in (
+        (["job:missing"], "S007"),
+        (["job:nightly_job", "--target", "missing"], "E001"),
+    ):
+        error: subprocess.CompletedProcess[str] = subprocess.run(
+            [*command, "plan", *flags], text=True, capture_output=True
+        )
+        assert error.returncode == 1 and code in error.stderr
+    for options in (["--concurrency", "2"], ["--fail-fast"]):
+        error = subprocess.run(
+            [*command, "plan", *options], text=True, capture_output=True
+        )
+        assert (
+            error.returncode == 2
+            and "C900" in error.stderr
+            and options[0] in error.stderr
+        )
     assert not (tmp_path / ".dagnet").exists() and not (tmp_path / "outputs").exists()
     for bad in ("missing", "--job", "--params", "--project"):
         rejected: subprocess.CompletedProcess[str] = subprocess.run(
             [*command, "build", bad], capture_output=True, text=True
         )
         assert rejected.returncode != 0 and bad in rejected.stderr
-    build: list[str] = [*command, "build", "job:nightly_job", "--json"]
+    build: list[str] = [
+        *command,
+        "build",
+        "job:nightly_job",
+        "--concurrency",
+        "2",
+        "--fail-fast",
+        "--json",
+    ]
     for flags, day, region in (
         ([], 3, "east"),
         (["--no-job-settings"], 2, "west"),
-        (["--vars", "day=6", "--vars", '{"day":7}'], 7, "east"),
+        (
+            [
+                "--vars",
+                "day=6",
+                "--vars",
+                '{"day":7}',
+                "--vars",
+                "region=${ENV:ORDERS_SOURCE}",
+            ],
+            7,
+            "local",
+        ),
     ):
         result: subprocess.CompletedProcess[str] = subprocess.run(
             [*build, *flags], capture_output=True, text=True, check=True
         )
         assert list(json.loads(result.stdout)["assets"]) == expected
+        assert f"orders run {json.loads(result.stdout)['run_id']}" in result.stderr
         assert (
             f"'day': {day}" in result.stderr
             and f"'region': '{region}'" in result.stderr
@@ -172,6 +242,16 @@ def summary(ctx):
         assert (
             "'source': 'local'" in result.stderr and "'mode': 'test'" in result.stderr
         )
+    missing: subprocess.CompletedProcess[str] = subprocess.run(
+        [*build, "--vars", "region=${ENV:ORDERS_MISSING}"],
+        capture_output=True,
+        text=True,
+    )
+    assert (
+        missing.returncode == 1
+        and "P001" in missing.stderr
+        and "ORDERS_MISSING" in missing.stderr
+    )
     job.write_text(job.read_text() + "full_refresh = true\n")
     invalid: subprocess.CompletedProcess[str] = subprocess.run(
         build, capture_output=True, text=True
