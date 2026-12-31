@@ -114,11 +114,14 @@ pub fn check_project(project: &str, local: Option<&str>) -> Result<JobConcurrenc
             let location = crate::rules::main::source_position::source_position(text, path)
                 .map(|p| format!(":{}:{}", p.line, p.column))
                 .unwrap_or_default();
-            format!(
-                "error[{PROJECT_CODE}] {file}{location}: {} {}",
-                e.message,
-                e.help.unwrap_or_default()
-            )
+            let mut message = format!("error[{PROJECT_CODE}] {file}{location}: {}", e.message);
+            if let Some(help) = e.help
+                && !help.starts_with("supported keys:")
+            {
+                message.push(' ');
+                message.push_str(&help);
+            }
+            message
         })
     };
     let limits = read(project, "dagnet_project.toml", false)?;

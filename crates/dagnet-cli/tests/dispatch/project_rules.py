@@ -90,6 +90,8 @@ def check(program):
                 )
                 if members == 'absent':
                     assert 'orders_job_group.toml:3:9:' in output, output
+                if standalone and key == "nope":
+                    assert output.count("settings") == 1, output
                 assert valid, (program, command, project, local, extra, members, code, key, output)
         (directory / f"{product}_project.toml").write_text(root)
         (directory / f"{product}_local.toml").write_text("")
