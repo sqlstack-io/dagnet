@@ -45,6 +45,7 @@ export function createRunsState(host: RunsHost) {
 	let countsError = $state(false);
 	let expanded = $state<Set<string>>(new Set());
 	let children = $state<Record<string, RunRow[]>>({});
+	const childReads = new Map<string, symbol>();
 	let request = 0;
 	let countsRequest = 0;
 	let pagesShown = 1;
@@ -53,7 +54,7 @@ export function createRunsState(host: RunsHost) {
 	let missed = false;
 	let duringRead: RunDelta | undefined;
 
-	function mergeRows(delta: RunDelta): boolean {
+	function mergeRows(delta: RunDelta, recovering = false): boolean {
 		if (hidden() || loadingMore || delta.unreadable.length || windowSize > 1000) return false;
 		if ((!host.queryAware || !delta.members) && (expanded.size || pagesShown !== 1 || rows.length > PAGE ||
 			params.tab !== 'all' || params.q || params.range !== 'any' || params.children)) return false;
@@ -66,6 +67,9 @@ export function createRunsState(host: RunsHost) {
 			return true;
 		}
 		if (error || unreadable.length) return false;
+		// A status change can remove a row entirely, leaving no event ID to compare.
+		if (recovering && (params.tab !== 'all' || toQuery(params, 0).filter?.statuses?.length) &&
+			(delta.order.length !== rows.length || rows.some((row, i) => row.run.id !== delta.order[i]))) return false;
 		const byId = new Map(rows.map((row) => [row.run.id, row]));
 		for (const parent of expanded) for (const child of children[parent] ?? []) byId.set(child.run.id, child);
 		// SSE sequence orders messages, not the REST snapshot. Never roll its rows or counts back.
@@ -79,6 +83,7 @@ export function createRunsState(host: RunsHost) {
 		if (!delta.order.every((id) => byId.has(id))) return false;
 		for (const [parent, ids] of Object.entries(delta.members ?? {})) {
 			if (!expanded.has(parent) || !ids.every((id) => byId.has(id))) return false;
+			childReads.delete(parent);
 			children[parent] = ids.map((id) => byId.get(id)!).reverse();
 		}
 		rows = delta.order.map((id) => byId.get(id)!);
@@ -171,7 +176,7 @@ export function createRunsState(host: RunsHost) {
 				loading = false;
 				resetting = false;
 				loadingMore = false;
-				if (duringRead && !error && !mergeRows(duringRead)) refresh();
+				if (duringRead && !error && !mergeRows(duringRead, true)) refresh();
 				duringRead = undefined;
 			}
 		}
@@ -199,13 +204,16 @@ export function createRunsState(host: RunsHost) {
 	async function loadChildren(parentId: string) {
 		const scope = host.scope;
 		if (!scope) return;
-		const previous = children[parentId];
+		const token = Symbol();
+		childReads.set(parentId, token);
 		try {
 			const result = await host.client.listRunRows(scope, { parentRunId: parentId, includeChildren: true, limit: 200 });
-			if (children[parentId] !== previous || !expanded.has(parentId)) return;
+			if (childReads.get(parentId) !== token || !expanded.has(parentId)) return;
 			children = { ...children, [parentId]: [...result.rows].sort((a, b) => a.run.queuedAt.localeCompare(b.run.queuedAt) || a.run.id.localeCompare(b.run.id)) };
 		} catch {
-			if (children[parentId] === previous) children = { ...children, [parentId]: [] };
+			if (childReads.get(parentId) === token) children = { ...children, [parentId]: [] };
+		} finally {
+			if (childReads.get(parentId) === token) childReads.delete(parentId);
 		}
 	}
 
@@ -233,6 +241,7 @@ export function createRunsState(host: RunsHost) {
 			armed = null;
 			windowSize = PAGE;
 			expanded = new Set();
+			childReads.clear();
 			children = {};
 			const filter = JSON.stringify(toQuery(params, 0));
 			const changed = previousFilter !== undefined && previousFilter !== filter;
