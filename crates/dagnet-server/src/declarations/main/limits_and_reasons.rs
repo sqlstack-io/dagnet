@@ -39,21 +39,25 @@ pub fn limits_and_reasons<W: Default + PartialEq, N>(
     Ok(())
 }
 
-/// `limits` with the declaration's own: no amount above its pool's limit, and one limit per pool.
+/// `limits` with the declaration's own: no amount above its job concurrency limit, and one limit per job concurrency limit.
 fn same_limits<W: Default + PartialEq>(
     name: &str,
     job: &JobDefinition<W>,
     mut limits: BTreeMap<String, NonZeroU32>,
 ) -> Result<BTreeMap<String, NonZeroU32>, ControlError> {
-    for (pool, slots) in &job.pools {
+    for (job_concurrency_limit, slots) in &job.job_concurrency_limits {
         if slots.amount > slots.limit {
             return Err(ControlError::Invalid(format!(
-                "{name} takes more slots of pool {pool} than its limit"
+                "{name} takes more slots under job concurrency limit {job_concurrency_limit} than its limit"
             )));
         }
-        if *limits.entry(pool.clone()).or_insert(slots.limit) != slots.limit {
+        if *limits
+            .entry(job_concurrency_limit.clone())
+            .or_insert(slots.limit)
+            != slots.limit
+        {
             return Err(ControlError::Invalid(format!(
-                "pool {pool} has more than one limit"
+                "job concurrency limit {job_concurrency_limit} has conflicting values"
             )));
         }
     }

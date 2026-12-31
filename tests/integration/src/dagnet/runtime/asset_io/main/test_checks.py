@@ -26,6 +26,8 @@ def test_given_a_selected_asset_when_building_then_its_check_controls_the_exit_s
 ) -> None:
     nodes: Path = tmp_path / "python/nodes"
     nodes.mkdir(parents=True)
+    (tmp_path / "pyproject.toml").touch()
+    (tmp_path / "uv.lock").write_text("version = 1\n")
     (tmp_path / "dagnet_project.toml").write_text(
         'default_target="local"\n[targets.local]\nartifact_store="file://outputs"\n'
     )
@@ -81,6 +83,8 @@ def test_given_a_committed_asset_when_checking_then_only_the_selected_check_runs
 ) -> None:
     nodes: Path = tmp_path / "python/nodes"
     nodes.mkdir(parents=True)
+    (tmp_path / "pyproject.toml").touch()
+    (tmp_path / "uv.lock").write_text("version = 1\n")
     (tmp_path / "dagnet_project.toml").write_text(
         'name="orders"\ndefault_target="local"\n[targets.local]\nartifact_store="file://outputs"\n'
     )

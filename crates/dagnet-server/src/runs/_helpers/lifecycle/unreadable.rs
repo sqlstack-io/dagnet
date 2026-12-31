@@ -147,7 +147,7 @@ pub(crate) async fn fail_unreadable_run<H: RunHost>(
     .await
 }
 
-/// Fail group `group_id`, whose snapshot can't be read, under the scheduler's lease, a page of members per writer turn so other writers go between turns. The group ends failed only once no member is open, so a member still running keeps its pool slots until it ends; a later pass, which meets the same unreadable snapshot, finishes the group.
+/// Fail group `group_id`, whose snapshot can't be read, under the scheduler's lease, a page of members per writer turn so other writers go between turns. The group ends failed only once no member is open, so a member still running keeps its job concurrency slots until it ends; a later pass, which meets the same unreadable snapshot, finishes the group.
 pub(crate) async fn fail_unreadable_group<H: RunHost>(
     store: &ControlStore,
     lease: &SchedulerLease,

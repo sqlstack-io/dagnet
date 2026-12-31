@@ -156,7 +156,7 @@ server_url="http://localhost"
             publisher: subprocess.Popen = subprocess.Popen(
                 [
                     executable,
-                    "location",
+                    "location-worker",
                     "serve",
                     "--location-id",
                     location,

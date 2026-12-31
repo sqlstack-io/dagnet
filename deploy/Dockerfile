@@ -23,4 +23,4 @@ CMD ["server", "--config", "/etc/dagnet/server.toml"]
 
 FROM runtime AS location
 COPY --chown=10001:10001 crates/dagnet-cli/tests/dispatch/orders/ /project/
-CMD ["location", "serve", "--target", "local"]
+CMD ["location-worker", "serve", "--target", "local"]

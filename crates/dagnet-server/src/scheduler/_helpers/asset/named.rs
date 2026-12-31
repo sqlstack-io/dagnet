@@ -224,7 +224,7 @@ async fn refit(
             .collect(),
         selection,
         settings: job.settings,
-        pools: job.pools,
+        job_concurrency_limits: job.job_concurrency_limits,
         ..run.clone()
     };
     Ok((transaction, Ok(moved)))

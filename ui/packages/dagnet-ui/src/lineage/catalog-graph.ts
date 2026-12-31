@@ -67,7 +67,7 @@ export function cardData(node: CatalogNode): Record<string, unknown> {
 		lastBuiltAt: node.kind === 'source' ? (node.sourceFreshness?.loadedAt ?? undefined) : (node.statusAt ?? undefined),
 		description: node.description || undefined,
 		tags: node.tags,
-		jobPools: node.jobPools,
+		jobConcurrencyLimits: node.jobConcurrencyLimits,
 		columnCount: node.columnCount || undefined,
 		...checksBadge(node)
 	};

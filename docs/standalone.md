@@ -15,7 +15,7 @@ docker compose build
 ```
 
 Both images install the matching wheel from PyPI. The [server](../deploy/server.toml)
-owns the SQLite database, snapshot files and run process directory. The location serves
+owns the SQLite database, snapshot files and run process directory. The location worker serves
 the project and reads snapshots. It shares the server's loopback network, so only
 use this setup with code you trust. The host port binds to `127.0.0.1`.
 

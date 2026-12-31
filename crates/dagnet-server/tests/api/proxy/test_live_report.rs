@@ -70,7 +70,7 @@ fn given_a_run_process_reporting_each_node_as_it_goes_when_the_server_polls_then
                 target: "dev",
                 server_url: "http://localhost",
                 slots: std::num::NonZeroUsize::MIN,
-                pool_caps: &Default::default(),
+                job_concurrency_caps: &Default::default(),
             };
             let eligible = BTreeSet::from([(setup.location_id, "dev".to_owned())]);
             AssetRunProcess::advance(session, scope, &eligible)

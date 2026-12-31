@@ -6,7 +6,15 @@ from types import SimpleNamespace
 
 from dagnet._native import effective_config_vars, project_limits
 from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.artifacts.main.config_fingerprint import config_fingerprint
 from dagnet.cli.constants import CHECK, DAG, PLAN
+
+
+def require_dependencies(root: Path) -> None:
+    if not (root / "pyproject.toml").is_file():
+        raise ArtifactError("Missing pyproject.toml. Run `uv init --bare`, then `uv lock`.")
+    if not (root / "uv.lock").is_file():
+        raise ArtifactError("Missing uv.lock. Run `uv lock` in the project directory.")
 
 
 def build_settings(args: SimpleNamespace) -> SimpleNamespace:
@@ -14,11 +22,17 @@ def build_settings(args: SimpleNamespace) -> SimpleNamespace:
     settings: dict = job.get("settings", {}) if job and args.job_settings else {}
     target: dict = args.config["targets"][args.target]
     if args.command in (CHECK, DAG):
+        args.config_fingerprint = ""
         args.no_audits = False
         args.concurrency = 1
         args.fail_fast = False
         args.no_cache = True
-    elif args.command != PLAN:
+    else:
+        require_dependencies(args.project.parent)
+        args.config_fingerprint = config_fingerprint(
+            config=args.config, target=args.target, root=args.project.parent
+        )
+    if args.command not in (CHECK, DAG, PLAN):
         args.fail_fast = getattr(args, "fail_fast", False) or settings.get(
             "fail_fast", False
         )
@@ -82,7 +96,7 @@ def read_files(args: SimpleNamespace) -> tuple[SimpleNamespace, str | None]:
         if key in args.declarations[folder]:
             raise ArtifactError(f"Duplicate declaration: {key}")
         if pairs:
-            declaration["pools"] = pairs
+            declaration["job_concurrency_limits"] = pairs
         args.declarations[folder][key] = declaration
         args.sources[folder, key] = {"source_file": path, "line": 1, "code": text}
     return args, target

@@ -65,6 +65,9 @@ def check(program):
     with TemporaryDirectory() as tmp:
         directory = Path(tmp)
         check_control(program, product, directory, root)
+        if standalone:
+            (directory / "pyproject.toml").touch()
+            (directory / "uv.lock").write_text("version = 1\n")
         node = directory / "python/nodes/tasks/orders/asset.py"
         jobs = directory / "orchestration/jobs/orders_job.toml"
         groups = directory / "orchestration/job_groups/orders_job_group.toml"
@@ -90,6 +93,8 @@ def check(program):
                 )
                 if members == 'absent':
                     assert 'orders_job_group.toml:3:9:' in output, output
+                if standalone and key == "nope":
+                    assert output.count("settings") == 1, output
                 assert valid, (program, command, project, local, extra, members, code, key, output)
         (directory / f"{product}_project.toml").write_text(root)
         (directory / f"{product}_local.toml").write_text("")
@@ -201,16 +206,20 @@ CASES = [
     ("settings.not_a_setting=1", "", "", "", "D001", "not_a_setting"),
     ("settings.concurrency=0", "", "", "", "D001", "concurrency"),
     ('settings.cancel_grace="bad"', "", "", "", "D001", "cancel_grace"),
-    ('pools.api="bad"', "", "", "", "D001", "api"),
-    ("pools.api=10001", "", "", "", "D001", "api"),
-    ("targets.dev.pools.zzz=5", "", "", "", "D001", "zzz"),
+    ("pools.api=1", "", "", "", "D001", "pools"),
+    ("targets.dev.pools.api=1", "", "", "", "D001", "pools"),
+    ("", "", "pools.api=1", "", "D017", "pools"),
+    ("", "", "", "pools.api=1", "D017", "pools"),
+    ('job_concurrency_limits.api="bad"', "", "", "", "D001", "api"),
+    ("job_concurrency_limits.api=10001", "", "", "", "D001", "api"),
+    ("targets.dev.job_concurrency_limits.zzz=5", "", "", "", "D001", "zzz"),
     ('targets.dev.control.server="https://example.com"', "", "", "", "D001", "server"),
     ("targets.dev.vars.day=2026-01-01", "", "", "", "D001", "day"),
     ("", "", "bad=1", "", "D017", "bad"),
     ("", "", "", "bad=1", "D017", "bad"),
-    ("", "", "pools.api=1", "", "D017", "api"),
-    ("", "", "", "pools.api=1", "D017", "api"),
-    ("pools.api=2\ntargets.dev.pools.api=1", "", "pools.api=2", "", "D017", "api"),
+    ("", "", "job_concurrency_limits.api=1", "", "D017", "api"),
+    ("", "", "", "job_concurrency_limits.api=1", "D017", "api"),
+    ("job_concurrency_limits.api=2\ntargets.dev.job_concurrency_limits.api=1", "", "job_concurrency_limits.api=2", "", "D017", "api"),
     ("", "", "retry.attempts=1", "", "D017", "attempts"),
     ("", "", "", "retry.attempts=2", "", ""),
     ("", "", "", "retry.attempts=1", "D017", "attempts"),
@@ -218,7 +227,7 @@ CASES = [
     ("", "", 'schedule.cron="bad"', "", "D017", "timezone"),
     ("", "", "settings.concurrency=0", "", "D017", "concurrency"),
     ("", "", "", 'dependencies.wait_for="bad"', "D017", "wait_for"),
-    ("pools.api=1", 'target="dev"', "pools.api=1\nsettings.no_cache=true\nsettings.fail_fast=true", "pin_version=true", "", ""),
+    ("job_concurrency_limits.api=1", 'target="dev"', "job_concurrency_limits.api=1\nsettings.no_cache=true\nsettings.fail_fast=true", "pin_version=true", "", ""),
 ]
 
 if __name__ == "__main__":

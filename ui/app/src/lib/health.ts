@@ -2,7 +2,7 @@
 // publication it serves, and the server's live problems.
 import { createContext } from 'svelte';
 import type { components } from '@sqlstack/dagnet-ui/schema';
-import { instancesOf, poolCapWarningsOf, type LocationFacts } from '@sqlstack/dagnet-ui/location-detail';
+import { instancesOf, jobConcurrencyCapWarningsOf, type LocationFacts } from '@sqlstack/dagnet-ui/location-detail';
 import type { LocationRow } from '@sqlstack/dagnet-ui/locations';
 import { problemsAt, toProblems, type Problem } from '@sqlstack/dagnet-ui/problems';
 import { toPlatformHealth, type PlatformHealth } from '@sqlstack/dagnet-ui/scheduler';
@@ -51,7 +51,7 @@ export async function readTargetHealth(scope: Scope, name: string, now: number):
 		lastLoadError: null,
 		instances: instancesOf(health.observations, now),
 		imageId: null,
-		poolCapWarnings: poolCapWarningsOf(health.observations),
+		jobConcurrencyCapWarnings: jobConcurrencyCapWarningsOf(health.observations),
 		releaseRefusal: health.release_refusal ? { refusedAt: health.release_refusal.refused_at, reason: health.release_refusal.reason } : null,
 		snapshot: served
 			? { id: served.snapshot_id, generation: served.generation, gitRevision: served.git_revision ?? '', gitDirty: served.git_dirty, gitAuthor: served.git_author ?? '', publishedAt: served.published_at }

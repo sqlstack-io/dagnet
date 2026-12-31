@@ -18,6 +18,8 @@ def test_given_resource_requests_when_planning_then_only_selected_steps_need_cap
 ) -> None:
     nodes: Path = tmp_path / "python/nodes"
     nodes.mkdir(parents=True)
+    (tmp_path / "pyproject.toml").touch()
+    (tmp_path / "uv.lock").write_text("version = 1\n")
     project: Path = tmp_path / "dagnet_project.toml"
     config: str = (
         'default_target = "dev"\n[targets.dev]\nartifact_store = "file://outputs"\n'
@@ -89,6 +91,8 @@ def test_given_a_job_when_planning_then_building_then_only_selected_nodes_run(
     jobs: Path = tmp_path / "orchestration/jobs"
     nodes.mkdir(parents=True)
     jobs.mkdir(parents=True)
+    (tmp_path / "pyproject.toml").touch()
+    (tmp_path / "uv.lock").write_text("version = 1\n")
     (tmp_path / "dagnet_project.toml").write_text("""
 default_target = "dev"
 env_file = ".env"

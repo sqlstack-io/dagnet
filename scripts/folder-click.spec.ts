@@ -33,7 +33,7 @@ test('the Folders control leaves the next job folder clickable after a group exp
 	await fake.install(page);
 	await page.route('**/preferences/job_graph_folders', route => route.fulfill({ status: 204 }));
 	await page.route(/\/jobs(\?|$)/, route => route.fulfill({ json: jobs.map((job, i) => ({
-		job_key: job.key, kind: job.kind, description: job.key, selection: Object.keys(run.members[i]?.nodes ?? {}), pools: [],
+		job_key: job.key, kind: job.kind, description: job.key, selection: Object.keys(run.members[i]?.nodes ?? {}), job_concurrency_limits: [],
 		concurrency: null, resolved_concurrency: { limit: 4 }, overlap: 'queue', work: { command: 'build', clone_from: null },
 		declared_at: { path: `jobs/warehouse/${job.folder}/${job.key}.toml`, line: 1 }
 	})) }));

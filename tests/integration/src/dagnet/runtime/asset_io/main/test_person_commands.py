@@ -75,7 +75,7 @@ def test_given_a_local_target_when_reading_runs_then_only_an_explicit_target_ove
         InvalidCase("publisher", "publish --snapshot default", API_KEY_ENV),
         InvalidCase("reader", "runs", API_KEY_ENV),
         InvalidCase("republisher", "location republish --reason refresh", API_KEY_ENV),
-        InvalidCase("location", "location serve", "DAGNET_LOCATION_TOKEN"),
+        InvalidCase("location", "location-worker serve", "DAGNET_LOCATION_TOKEN"),
     ],
     ids=lambda case: case.description,
 )

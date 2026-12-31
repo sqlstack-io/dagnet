@@ -143,11 +143,14 @@ pub(crate) fn run_file(text: &str, raw: RawRun) -> Result<RunFile, FileError> {
         .owner
         .map(|owner| nonblank(text, owner, "owner"))
         .transpose()?;
-    let mut pools: BTreeMap<String, u32> = BTreeMap::new();
-    for (pool, amount) in raw.pools {
-        let slots = crate::rules::main::pool_amount::pool_amount(&pool, *amount.get_ref())
-            .map_err(|e| error_at(text, amount.span().start, e.message))?;
-        pools.insert(pool, slots);
+    let mut job_concurrency_limits: BTreeMap<String, u32> = BTreeMap::new();
+    for (job_concurrency_limit, amount) in raw.job_concurrency_limits {
+        let slots = crate::rules::main::job_concurrency_limit_amount::job_concurrency_limit_amount(
+            &job_concurrency_limit,
+            *amount.get_ref(),
+        )
+        .map_err(|e| error_at(text, amount.span().start, e.message))?;
+        job_concurrency_limits.insert(job_concurrency_limit, slots);
     }
     let name: Positioned<String> = nonblank(text, raw.name, "name")?;
     let description: String = nonblank(text, raw.description, "description")?.value;
@@ -162,7 +165,7 @@ pub(crate) fn run_file(text: &str, raw: RawRun) -> Result<RunFile, FileError> {
         targets: raw.targets,
         owner: owner.map(|owner| owner.value),
         overlap: raw.overlap,
-        pools,
+        job_concurrency_limits,
         schedule: scheduled,
         retry,
     })

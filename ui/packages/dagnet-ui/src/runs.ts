@@ -1,5 +1,5 @@
 // What the server says of runs that has nothing to do with a warehouse: their kinds and origins, node counts,
-// failures, output, the queue's pools, the timeline's bars and the runs list's filters.
+// failures, output, the queue's job concurrency limits, the timeline's bars and the runs list's filters.
 import type { Principal } from '@sqlstack/dagnet-ui/principal';
 import type { LostRunBlock, NodeWait, QueueWait } from '@sqlstack/dagnet-ui/queue';
 import type { RunNodeStatus } from '@sqlstack/dagnet-ui/node-status';
@@ -293,18 +293,18 @@ export type CursorWindow = {
 	end: string | null;
 };
 
-/** A pool a job takes: `amount` of its `limit` slots, shared with the other jobs and groups taking it. */
-export type PoolUse = {
-	pool: string;
+/** A job concurrency limit a job takes: `amount` of its `limit` slots, shared with the other jobs and groups taking it. */
+export type JobConcurrencyLimitUse = {
+	jobConcurrencyLimit: string;
 	/** The slots the job asks for. */
 	amount: number;
 	/** The project's limit on the target. */
 	limit: number;
-	/** This server's `pool_caps` entry; null when it sets none. */
+	/** This server's `job_concurrency_caps` entry; null when it sets none. */
 	cap: number | null;
 	/** The limit on this server: `limit` lowered to `cap`. */
 	serverLimit: number;
-	/** `amount` is above `serverLimit`, so on this server the job takes the whole pool. */
+	/** `amount` is above `serverLimit`, so on this server the job takes all slots. */
 	clamped: boolean;
 	sharedWith: string[];
 };

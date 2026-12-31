@@ -13,5 +13,6 @@ command with `uv tool install dagnet --python 3.12`.
 * [Run a scheduled job with Docker Compose](docs/standalone.md)
 * [Build and publish a Python project](docs/projects.md)
 * [Store artifacts](docs/artifacts.md)
+* [DagNet glossary](docs/glossary.md)
 
 [Apache License 2.0](LICENSE)

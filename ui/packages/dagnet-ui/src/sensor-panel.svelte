@@ -31,7 +31,7 @@
 			<ul>{#each trigger.selection as key (key)}<li><code>{key}</code></li>{/each}</ul>
 		</details>
 	{/if}
-	<p title="Each tick calls this function in the code location, once per event">Runs <code>{sensor.action}</code></p>
+	<p title="Each tick calls this function in the location worker, once per event">Runs <code>{sensor.action}</code></p>
 	{#each sensor.nodeConditions as c (c)}<p class="faint">and {c}</p>{/each}
 	<p class="faint" title={[sensor.minimumIntervalSeconds ? `Checks at most every ${sensor.minimumIntervalSeconds}s` : 'Checks each time something relevant happens', sensor.timeoutSeconds ? `a check is stopped if it takes over ${sensor.timeoutSeconds}s` : ''].filter(Boolean).join('; ')}>
 		{sensor.minimumIntervalSeconds ? `Min interval ${sensor.minimumIntervalSeconds}s` : 'On every event'}{sensor.timeoutSeconds ? ` · timeout ${sensor.timeoutSeconds}s` : ''}

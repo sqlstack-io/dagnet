@@ -36,7 +36,7 @@ services:
     depends_on:
       server:
         condition: service_healthy
-    command: [location, serve, --target, local, --location-id, "${DAGNET_LOCATION_ID:-}"]
+    command: [location-worker, serve, --target, local, --location-id, "${DAGNET_LOCATION_ID:-}"]
     environment:
       DAGNET_CONTROL_SERVER: http://127.0.0.1:8000
       DAGNET_LOCATION_TOKEN:

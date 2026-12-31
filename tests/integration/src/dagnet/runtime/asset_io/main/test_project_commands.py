@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import tomllib
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
@@ -27,6 +28,27 @@ def test_given_the_installed_command_tree_when_loading_help_then_shared_actions_
 
 
 @pytest.mark.parametrize(
+    "test_case", [PayloadCase("python", 1), PayloadCase("python/nodes", 1)], ids=lambda case: case.description
+)
+def test_given_a_linked_node_directory_when_initializing_then_no_files_escape(
+    tmp_path: Path, test_case: PayloadCase
+) -> None:
+    root: Path = tmp_path / "project"
+    outside: Path = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "note.txt").touch()
+    link: Path = root / test_case.description
+    link.parent.mkdir(parents=True)
+    link.symlink_to(outside, target_is_directory=True)
+    result: subprocess.CompletedProcess[bytes] = subprocess.run(
+        [Path(sys.executable).with_name("dgn"), "init"], cwd=root, capture_output=True
+    )
+    assert result.returncode == test_case.expected_size and b"directory link" in result.stderr
+    assert list(outside.iterdir()) == [outside / "note.txt"]
+    assert not (root / "dagnet_project.toml").exists()
+
+
+@pytest.mark.parametrize(
     "test_case", [PayloadCase("Orders-Catalog", 1)], ids=lambda case: case.description
 )
 def test_given_a_new_project_when_diagnosing_then_only_setting_names_are_visible(
@@ -38,10 +60,31 @@ def test_given_a_new_project_when_diagnosing_then_only_setting_names_are_visible
         "--project-dir",
         str(root),
     ]
-    subprocess.run([*command, "init"], check=True)
+    assert b"uv lock" in subprocess.check_output([*command, "init"])
     config: Path = root / "dagnet_project.toml"
     assert tomllib.loads(config.read_text())["name"] == "orders_catalog"
     assert ".env" in (root / ".gitignore").read_text().splitlines()
+    project: Path = root / "pyproject.toml"
+    assert f"dagnet=={version('dagnet')}" in tomllib.loads(project.read_text())["project"]["dependencies"]
+    lock: Path = root / "uv.lock"
+    assert not lock.exists()
+    lock.write_text("version = 1\n")
+    for file, remedy in ((lock, "uv lock"), (project, "uv init --bare")):
+        saved: Path = file.rename(root / "saved.toml")
+        for flags in (["plan", "--json"], ["build", "--json"], ["dev", "--port", "0"]):
+            missing: subprocess.CompletedProcess[str] = subprocess.run(
+                [command[0], *flags], cwd=root, capture_output=True, text=True, timeout=20
+            )
+            output: str = missing.stdout + missing.stderr
+            assert missing.returncode != 0 and "Traceback" not in output, output
+            assert file.name in output and remedy in " ".join(output.split()), output
+            assert flags[0] == "dev" or not missing.stdout
+        saved.rename(file)
+    (root / "python/nodes/orders.py").unlink()
+    empty_dev: subprocess.CompletedProcess[str] = subprocess.run(
+        [command[0], "dev", "--port", "0"], cwd=root, capture_output=True, text=True, timeout=20
+    )
+    assert empty_dev.returncode != 0 and "@asset" in empty_dev.stderr + empty_dev.stdout
     for verb, empty in (("plan", []), ("build", {})):
         empty_run: subprocess.CompletedProcess[str] = subprocess.run(
             [*command, verb, "--json"], capture_output=True, text=True, check=True

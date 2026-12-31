@@ -308,7 +308,7 @@ sharing="mps"
             )
         )["bearer"]
         start(
-            "location", "serve", *scope, env={**os.environ, LOCATION_TOKEN_ENV: token}
+            "location-worker", "serve", *scope, env={**os.environ, LOCATION_TOKEN_ENV: token}
         )
         approve(
             ["publish", "--snapshot", "default", "--no-browser", *scope],

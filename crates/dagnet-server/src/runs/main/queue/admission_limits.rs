@@ -12,14 +12,16 @@ pub fn admission_limits<'a, R: AdmissionRequest + 'a>(
         return BTreeSet::new();
     }
     let mut limits: BTreeSet<String> = request
-        .pools
+        .job_concurrency_limits
         .keys()
         .chain(
             children
                 .into_iter()
-                .flat_map(|child| child.admission().pools.keys()),
+                .flat_map(|child| child.admission().job_concurrency_limits.keys()),
         )
-        .map(|pool| slot_key(request.location_id, request.target, pool))
+        .map(|job_concurrency_limit| {
+            slot_key(request.location_id, request.target, job_concurrency_limit)
+        })
         .collect();
     limits.extend(file.map(|file| file_slot_key(request.location_id, file)));
     limits

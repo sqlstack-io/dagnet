@@ -1,11 +1,11 @@
-//! A standalone server's targets are healthy unless their location agent went quiet: the server's own sandbox workers run their jobs, so only publishing and sensors wait for the agent.
+//! A standalone server's targets are healthy unless their location worker went quiet: the server's own sandbox workers run their jobs, so only publishing and sensors wait for the agent.
 
 use chrono::{DateTime, TimeDelta, Utc};
 use uuid::Uuid;
 
 use crate::health::constants::LOCATION_SILENCE_SECONDS;
 use crate::location_health::models::{
-    FailedDeploy, Observation, PoolCapWarning, ProblemFact, ReportPhase,
+    FailedDeploy, JobConcurrencyCapWarning, Observation, ProblemFact, ReportPhase,
 };
 use crate::location_health::types::LocationReport;
 use crate::node_states::models::NoExtra;
@@ -28,18 +28,21 @@ impl LocationReport for AssetReport {
     fn phase(&self) -> ReportPhase {
         match self.health {
             AssetHealth::Heartbeat => ReportPhase::CheckIn,
-            AssetHealth::PoolCapped { .. } => ReportPhase::Other,
+            AssetHealth::JobConcurrencyLimitCapped { .. } => ReportPhase::Other,
         }
     }
     fn failed_deploy(&self, _: DateTime<Utc>) -> Option<FailedDeploy<NoExtra>> {
         None
     }
-    fn pool_capped(snapshot: &SnapshotRecord, jobs: Vec<PoolCapWarning>) -> Self {
+    fn job_concurrency_limit_capped(
+        snapshot: &SnapshotRecord,
+        jobs: Vec<JobConcurrencyCapWarning>,
+    ) -> Self {
         Self {
             event_id: snapshot.snapshot_id,
             session_id: Uuid::nil(),
             target: snapshot.target.clone(),
-            health: AssetHealth::PoolCapped {
+            health: AssetHealth::JobConcurrencyLimitCapped {
                 generation: snapshot.generation,
                 jobs,
             },

@@ -36,6 +36,8 @@ mod test_group_retries;
 mod test_group_root_failures;
 #[path = "test_group_warnings.rs"]
 mod test_group_warnings;
+#[path = "test_job_concurrency_limits.rs"]
+mod test_job_concurrency_limits;
 #[path = "test_lifecycle.rs"]
 mod test_lifecycle;
 #[path = "test_member_cancels.rs"]
@@ -48,8 +50,6 @@ mod test_monitor;
 mod test_node_claims;
 #[path = "test_outlived_member_retries.rs"]
 mod test_outlived_member_retries;
-#[path = "test_pools.rs"]
-mod test_pools;
 #[path = "test_recall_windows.rs"]
 mod test_recall_windows;
 #[path = "test_reports.rs"]

@@ -8,7 +8,7 @@ fn given_target_overrides_when_checking_job_then_every_declared_target_must_fit(
             description: "unrestricted jobs must also fit the smaller target",
             targets: "",
             expected_pair: Err(
-                "error[D017] orders.toml:1:6: job 'orders_job' takes 2 slots of pool 'api', more than its limit of 1 on target 'dev' take at most 1, or raise the limit in [targets.dev.pools]",
+                "error[D017] orders.toml:1:6: job 'orders_job' takes 2 slots under job concurrency limit 'api', more than its limit of 1 on target 'dev' take at most 1, or raise the limit in [targets.dev.job_concurrency_limits]",
             ),
         },
         RunTestCase {
@@ -19,12 +19,12 @@ fn given_target_overrides_when_checking_job_then_every_declared_target_must_fit(
     ];
     for test_case in test_cases {
         let limits = check_project(
-            "[pools]\napi=2\n[targets.dev.pools]\napi=1\n[targets.prod.pools]\napi=3",
+            "[job_concurrency_limits]\napi=2\n[targets.dev.job_concurrency_limits]\napi=1\n[targets.prod.job_concurrency_limits]\napi=3",
             None,
         )
-        .expect("both targets override a declared pool");
+        .expect("both targets override a declared job_concurrency_limit");
         let job = format!(
-            "name='orders_job'\ndescription='Orders'\nselect='orders'\npools.api=2\n{}",
+            "name='orders_job'\ndescription='Orders'\nselect='orders'\njob_concurrency_limits.api=2\n{}",
             test_case.targets
         );
         let pair = check_run(

@@ -185,7 +185,7 @@ pub(crate) fn dispatch_cli_arguments<'py>(
     let command = dagnet_commands::argv::main::text::text(&args, "command");
     if matches!(
         command.as_deref(),
-        Some("runs" | "logs" | "location" | "publish")
+        Some("runs" | "logs" | "location" | "location-worker" | "publish")
     ) || matches!(command.as_deref(), Some(BUILD | "plan"))
         && dagnet_commands::argv::main::text::text(&args, "snapshot").is_some()
     {

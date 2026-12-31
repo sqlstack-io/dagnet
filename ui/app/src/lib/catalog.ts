@@ -1,4 +1,4 @@
-import { withJobPools } from '@sqlstack/dagnet-ui/catalog/folders';
+import { withJobConcurrencyLimits } from '@sqlstack/dagnet-ui/catalog/folders';
 // The current snapshot's nodes as the shared catalog and lineage views draw them: each asset, check and sink with its
 // file, description, declared columns and its newest outcome, read from `dgn server`'s nodes and node states.
 import BoxIcon from '@lucide/svelte/icons/box';
@@ -115,14 +115,14 @@ export function toCatalogNodes(nodes: readonly Wire['AssetNode'][], states: Read
 export async function listCatalog(scope: Scope): Promise<AssetCatalogNode[]> {
 	if (place.snapshot) {
 		const { nodes, states, jobs } = await namedProject(scope, place.snapshot.name);
-		return withJobPools(toCatalogNodes(nodes, states), jobs);
+		return withJobConcurrencyLimits(toCatalogNodes(nodes, states), jobs);
 	}
 	const [nodes, states, jobs] = await Promise.all([
 		read<Wire['AssetNode'][]>(`${base(scope)}/nodes`),
 		read<{ states: Record<string, Wire['AssetNodeState']> }>(`${base(scope)}/node-states`),
 		read<Wire['JobRecord_AssetDocument'][]>(`${base(scope)}/jobs`).catch(() => [])
 	]);
-	return withJobPools(toCatalogNodes(nodes, states.states), jobs);
+	return withJobConcurrencyLimits(toCatalogNodes(nodes, states.states), jobs);
 }
 
 /**

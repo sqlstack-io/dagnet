@@ -163,7 +163,7 @@ impl SupervisedRunProcess for AssetRunProcess {
             store,
             lease,
             (
-                scope.pool_caps,
+                scope.job_concurrency_caps,
                 RunDispatch {
                     scope: Some((scope.location_id, scope.target)),
                     eligible: Some(eligible),

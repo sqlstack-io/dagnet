@@ -5,7 +5,7 @@ use crate::runs::test_types::{
     FakeChange, FakeChangeRequest, FakeClaim, FakeHost, FakeNode, FakeNodes, FakeRecord,
     FakeRequest,
 };
-use dagnet_server::declarations::models::PoolSlots;
+use dagnet_server::declarations::models::JobConcurrencySlots;
 use dagnet_server::groups::models::RunStatus;
 use dagnet_server::lost_runs::models::ConfirmedFrom;
 use dagnet_server::runs::models::{
@@ -39,18 +39,18 @@ impl AdmissionRequest for FakeRequest {
             target: &self.target,
             parent_run_id: self.parent_run_id,
             exclusive_job: self.job_key.as_deref().filter(|_| self.exclusive),
-            pools: &self.pools,
+            job_concurrency_limits: &self.job_concurrency_limits,
             write_set: &self.selection,
         }
     }
 }
 
 impl RunRequestFields for FakeRequest {
-    fn pools(&self) -> &BTreeMap<String, PoolSlots> {
-        &self.pools
+    fn job_concurrency_limits(&self) -> &BTreeMap<String, JobConcurrencySlots> {
+        &self.job_concurrency_limits
     }
-    fn pools_mut(&mut self) -> &mut BTreeMap<String, PoolSlots> {
-        &mut self.pools
+    fn job_concurrency_limits_mut(&mut self) -> &mut BTreeMap<String, JobConcurrencySlots> {
+        &mut self.job_concurrency_limits
     }
     fn run_id(&self) -> Uuid {
         self.run_id
@@ -973,7 +973,7 @@ pub(crate) async fn queued_run_at(store: &ControlStore, name: &str) -> (Uuid, Uu
         requested_by: "tester".into(),
         priority: 0,
         job_key: None,
-        pools: BTreeMap::new(),
+        job_concurrency_limits: BTreeMap::new(),
         retry: None,
         stale_reads: Vec::new(),
         group: None,

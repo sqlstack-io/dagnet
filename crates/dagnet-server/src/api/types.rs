@@ -4,7 +4,7 @@ use openidconnect::{EndpointMaybeSet, EndpointNotSet, EndpointSet};
 
 pub type WorkerDispatch = (
     tokio::sync::watch::Receiver<Option<dagnet_control::scheduler::models::SchedulerLease>>,
-    crate::declarations::models::ServerPoolCaps,
+    crate::declarations::models::ServerJobConcurrencyCaps,
     Option<String>,
 );
 

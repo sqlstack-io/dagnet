@@ -32,14 +32,14 @@ impl dagnet_server::location_health::types::LocationReport for HostReport {
     ) -> Option<dagnet_server::location_health::models::FailedDeploy<()>> {
         None
     }
-    fn pool_capped(
+    fn job_concurrency_limit_capped(
         snapshot: &dagnet_server::platform::models::SnapshotRecord,
-        jobs: Vec<dagnet_server::location_health::models::PoolCapWarning>,
+        jobs: Vec<dagnet_server::location_health::models::JobConcurrencyCapWarning>,
     ) -> Self {
         Self {
             target: snapshot.target.clone(),
             session_id: uuid::Uuid::nil(),
-            health: dagnet_server::scheduler::models::AssetHealth::PoolCapped {
+            health: dagnet_server::scheduler::models::AssetHealth::JobConcurrencyLimitCapped {
                 generation: snapshot.generation,
                 jobs,
             },

@@ -1,4 +1,4 @@
-//! Reserve a claimed run's pool slots all or none, then take each free node it writes and wait in claim order for the rest.
+//! Reserve a claimed run's job concurrency slots all or none, then take each free node it writes and wait in claim order for the rest.
 
 use uuid::Uuid;
 

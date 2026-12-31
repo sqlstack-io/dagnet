@@ -1,5 +1,5 @@
 //! One scheduler owns all local and container run processes through leadership changes.
-use crate::declarations::models::ServerPoolCaps;
+use crate::declarations::models::ServerJobConcurrencyCaps;
 use crate::runs::types::{AdmissionRequest, RunProcessClaim};
 use crate::sandbox_workers::constants::{DEFAULT_UNUSED_ENVIRONMENT_HOURS, SLOW_SCHEDULER_CYCLE};
 use crate::sandbox_workers::models::{LaunchResult, RunProcesses, SandboxWorker, SandboxWorkers};
@@ -52,9 +52,9 @@ impl<C> RunProcesses<C> {
     }
 }
 impl<C> RunProcesses<C> {
-    /// Each sandbox worker's `pool_caps`, by its resolved location and target.
-    pub fn pool_caps(&self) -> ServerPoolCaps {
-        ServerPoolCaps {
+    /// Each sandbox worker's `job_concurrency_caps`, by its resolved location and target.
+    pub fn job_concurrency_caps(&self) -> ServerJobConcurrencyCaps {
+        ServerJobConcurrencyCaps {
             sandbox_workers: self
                 .configuration
                 .locations()
@@ -62,7 +62,7 @@ impl<C> RunProcesses<C> {
                     let scope = sandbox_worker.scope();
                     (
                         (scope.location_id, scope.target.to_owned()),
-                        scope.pool_caps.clone(),
+                        scope.job_concurrency_caps.clone(),
                     )
                 })
                 .collect(),

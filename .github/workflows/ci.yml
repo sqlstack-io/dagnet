@@ -158,13 +158,18 @@ jobs:
           psql "$PGURL/postgres" -c 'CREATE DATABASE retry_inputs'
           psql "$PGURL/postgres" -c 'CREATE DATABASE inventory'
           psql "$PGURL/postgres" -c 'CREATE DATABASE placement'
-          psql "$PGURL/postgres" -c 'CREATE DATABASE pools'
+          psql "$PGURL/postgres" -c 'CREATE DATABASE job_concurrency_limits'
+          psql "$PGURL/postgres" -c 'CREATE DATABASE historical_limits'
           psql "$PGURL/postgres" -c 'CREATE DATABASE sweep'
           psql "$PGURL/postgres" -c 'CREATE DATABASE remote_workers'
+          PREVIOUS_DGN=$(uvx --python 3.12 --from dagnet==0.41.3 which dgn)
+          export PREVIOUS_DGN
           uv run --isolated --no-project --python 3.12 --with dist/test/dagnet-*.whl --with 'psycopg[binary]' python -I -c '
           import os, runpy
           main = runpy.run_path("crates/dagnet-cli/tests/dispatch/readiness.py")["main"]
-          main("pools", postgres=os.environ["PGURL"] + "/pools")
+          main("historical_limits")
+          main("historical_limits", postgres=os.environ["PGURL"] + "/historical_limits")
+          main("job_concurrency_limits", postgres=os.environ["PGURL"] + "/job_concurrency_limits")
           main("sweep", postgres=os.environ["PGURL"] + "/sweep")
           main("concurrent_writer", postgres=os.environ["PGURL"] + "/retry_inputs")
           main("inventory", postgres=os.environ["PGURL"] + "/inventory")

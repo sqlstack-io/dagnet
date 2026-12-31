@@ -63,7 +63,7 @@ class SandboxWorkerCase:
 class DevelopmentCase:
     description: str
     options: tuple[str, ...]
-    expected_status: str
+    expected_status: tuple[str] | None
 
 
 @dataclass(frozen=True)

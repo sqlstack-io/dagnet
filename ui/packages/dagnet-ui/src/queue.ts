@@ -19,10 +19,10 @@ export type NodeWait = { nodeKey: string; runId: string | null; jobKey?: string 
 
 /** Why the scheduler can't claim a queued run yet; a run in another location or target is never named (`runId` null). */
 export type QueueWait =
-	/** Running runs of the same location and target hold the slots of a pool this run takes. */
-	| { kind: 'pool_full'; pool: string; holders: string[] }
-	/** An earlier queued run takes the same pool, so it goes first. */
-	| { kind: 'earlier_run'; runId: string | null; pool: string }
+	/** Running runs of the same location and target hold the slots of a job concurrency limit this run takes. */
+	| { kind: 'job_concurrency_limit_full'; jobConcurrencyLimit: string; holders: string[] }
+	/** An earlier queued run takes the same job concurrency limit, so it goes first. */
+	| { kind: 'earlier_run'; runId: string | null; jobConcurrencyLimit: string }
 	/** Runs of the location hold the local database file this run opens, which one process opens at a time; a holder in another target is not named. */
 	| { kind: 'database_file'; file: string; holders: string[] }
 	/** An earlier queued run of the location opens the same database file, so it goes first. */
@@ -53,13 +53,13 @@ const runLink = (id: string): WaitPart => ({ text: `run ${shortRunId(id)}`, href
  */
 export function describeWait(wait: QueueWait): WaitPart[] {
 	switch (wait.kind) {
-		case 'pool_full':
+		case 'job_concurrency_limit_full':
 			return [
-				{ text: `${wait.pool} pool full · ` },
+				{ text: `${wait.jobConcurrencyLimit} limit reached · ` },
 				...wait.holders.flatMap((id, i) => [...(i ? [{ text: ', ' }] : []), runLink(id)])
 			];
 		case 'earlier_run':
-			return [{ text: 'Behind ' }, wait.runId ? runLink(wait.runId) : { text: 'a run elsewhere' }, { text: ` · ${wait.pool} pool` }];
+			return [{ text: 'Behind ' }, wait.runId ? runLink(wait.runId) : { text: 'a run elsewhere' }, { text: ` · ${wait.jobConcurrencyLimit} limit` }];
 		case 'database_file':
 			return [
 				{ text: `Waiting for ${wait.file} · ` },
@@ -117,10 +117,10 @@ export function waitText(wait: QueueWait): string {
 /** The scheduler's own name for a wait, for tooltips and debugging. */
 export function waitTechnical(wait: QueueWait): string {
 	switch (wait.kind) {
-		case 'pool_full':
-			return `pool ${wait.pool} full, slots held by ${wait.holders.join(', ')}`;
+		case 'job_concurrency_limit_full':
+			return `job concurrency limit ${wait.jobConcurrencyLimit} full, slots held by ${wait.holders.join(', ')}`;
 		case 'earlier_run':
-			return `${wait.runId ?? 'a run elsewhere'} is ahead on pool ${wait.pool} (priority, then queue order)`;
+			return `${wait.runId ?? 'a run elsewhere'} is ahead on job concurrency limit ${wait.jobConcurrencyLimit} (priority, then queue order)`;
 		case 'database_file':
 			return `database file ${wait.file} open in ${wait.holders.length ? wait.holders.join(', ') : 'another target'}; one process opens it at a time`;
 		case 'earlier_file_run':

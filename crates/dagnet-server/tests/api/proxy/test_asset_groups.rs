@@ -105,7 +105,7 @@ fn given_a_job_group_when_a_member_fails_and_a_person_retries_it_then_the_group_
                 target: "dev",
                 server_url: "http://localhost",
                 slots: std::num::NonZeroUsize::MIN,
-                pool_caps: &Default::default(),
+                job_concurrency_caps: &Default::default(),
             };
             let eligible = BTreeSet::from([(location_id, "dev".to_owned())]);
             let advance = async || {
