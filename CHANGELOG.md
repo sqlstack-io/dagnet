@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.42.0](https://github.com/sqlstack-io/dagnet/compare/v0.41.3...v0.42.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* validate shared project and job settings before execution ([#196](https://github.com/sqlstack-io/dagnet/issues/196))
+
+### Features
+
+* validate shared project and job settings before execution ([#196](https://github.com/sqlstack-io/dagnet/issues/196)) ([af348e7](https://github.com/sqlstack-io/dagnet/commit/af348e7056a16ffe12738b59bc17ec5aa59cf1da))
+
 ## [0.41.3](https://github.com/sqlstack-io/dagnet/compare/v0.41.2...v0.41.3) (2026-12-31)
 
 
