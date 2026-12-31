@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.2](https://github.com/sqlstack-io/dagnet/compare/v0.42.1...v0.42.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* respect the local target when reading runs and logs ([#202](https://github.com/sqlstack-io/dagnet/issues/202)) ([421cfc0](https://github.com/sqlstack-io/dagnet/commit/421cfc0668e5a36c3851208f74c4a1a26f10a6fe))
+
 ## [0.42.1](https://github.com/sqlstack-io/dagnet/compare/v0.42.0...v0.42.1) (2026-12-31)
 
 
