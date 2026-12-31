@@ -52,6 +52,10 @@ use dagnet_store::store::models::ControlStore;
 
 /// Physical process ownership survives leadership loss, but durable writes require a live fence.
 pub trait RunSandboxWorker {
+    fn warning(&self) -> Option<&'static str> {
+        None
+    }
+
     /// Report a new unit of work within a poll that may inspect many run processes.
     fn entering(&self, step: &'static str, lease: Option<&SchedulerLease>) {
         dagnet_control::scheduler::main::entering::entering(step, lease);

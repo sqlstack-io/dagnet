@@ -148,6 +148,47 @@ pub struct DockerSandboxWorker {
     pub pool_caps: BTreeMap<String, NonZeroU32>,
     #[serde(default)]
     pub launch_retry: LaunchRetry,
+    #[serde(
+        default = "DockerSandboxWorker::failed_retention",
+        rename = "failed_container_retention",
+        deserialize_with = "DockerSandboxWorker::parse_retention"
+    )]
+    pub failed_container_retention_seconds: u64,
+    #[serde(skip)]
+    pub(super) failed_claim: std::sync::Arc<std::sync::Mutex<Option<Uuid>>>,
+    #[serde(skip)]
+    pub(super) cleanup: Option<(Instant, tokio::task::JoinHandle<()>)>,
+    #[serde(skip)]
+    pub(super) backlog: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl DockerSandboxWorker {
+    fn failed_retention() -> u64 {
+        3600
+    }
+
+    fn parse_retention<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u64, D::Error> {
+        let text = String::deserialize(input)?;
+        match text.trim() {
+            "0s" => Ok(0),
+            value => dagnet_cursor::algebra::main::parse_duration::parse_duration(value)
+                .and_then(|digits| digits.fixed_seconds())
+                .map(|seconds| seconds.unsigned_abs())
+                .ok_or_else(|| {
+                    serde::de::Error::custom(
+                        "failed_container_retention must be a fixed duration such as 1h or 0s",
+                    )
+                }),
+        }
+    }
+}
+
+/// The host verifies the retained claim and reports the age of a failed ending in seconds.
+#[derive(Debug, PartialEq)]
+pub enum Removal {
+    Keep,
+    Remove,
+    RemoveAfter(u64),
 }
 
 /// How a run launches again while the container API doesn't answer, with `RetryPolicy`'s fields: `max_attempts` counts the first launch, and a launch that would start after `max_elapsed_seconds` from the first failure fails the run instead.
@@ -214,6 +255,8 @@ pub enum SandboxWorker<'a> {
 #[derive(Debug)]
 pub struct DockerRunProcess {
     pub(super) claim_label: &'static str,
+    pub(super) failed_claim: std::sync::Arc<std::sync::Mutex<Option<Uuid>>>,
+    pub(super) run_labels: Option<(Uuid, Uuid)>,
     pub(super) client: reqwest::Client,
     pub name: String,
     pub claim_id: Uuid,
