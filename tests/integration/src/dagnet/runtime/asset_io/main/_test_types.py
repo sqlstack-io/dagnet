@@ -18,6 +18,14 @@ class PayloadCase:
 
 
 @dataclass(frozen=True)
+class RunReadCase:
+    description: str
+    arguments: tuple[str, ...]
+    page: dict
+    expected_targets: tuple[str, ...] = ("dev", "test", "orders")
+
+
+@dataclass(frozen=True)
 class InvalidCase:
     description: str
     item: str
