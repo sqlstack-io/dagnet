@@ -120,7 +120,7 @@ impl PublishedReadHost for AssetRunHost {
     }
 }
 
-/// Asset projects publish with `dgn publish`; no location agent claims republish work.
+/// Asset projects publish with `dgn publish`; no location worker claims republish work.
 impl crate::api::types::RepublishHost for AssetRunHost {
     async fn request_republish(
         _: &dagnet_store::store::models::ControlStore,

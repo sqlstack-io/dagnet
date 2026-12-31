@@ -122,7 +122,7 @@ def test_given_a_proxy_when_the_browser_approves_then_only_a_live_session_refres
                 origin,
             ]
             run_process: subprocess.Popen[bytes] = subprocess.Popen(
-                [dgn, "location", "serve", *scope],
+                [dgn, "location-worker", "serve", *scope],
                 cwd=tmp_path,
                 env={**os.environ, "DAGNET_LOCATION_TOKEN": token},
             )

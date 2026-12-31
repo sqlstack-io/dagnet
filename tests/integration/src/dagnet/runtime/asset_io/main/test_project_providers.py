@@ -21,6 +21,7 @@ def test_given_a_shared_provider_when_building_then_one_session_serves_both_asse
     providers: Path = tmp_path / "python/providers/catalog"
     nodes.mkdir(parents=True)
     providers.mkdir(parents=True)
+    (tmp_path / "uv.lock").write_text("version = 1\n")
     (tmp_path / "dagnet_project.toml").write_text("""
 default_target = "dev"
 env_file = "unused.env"
@@ -105,6 +106,7 @@ def test_given_a_secret_setting_when_rebuilding_then_the_asset_runs_without_expo
 ) -> None:
     (tmp_path / "python/providers").mkdir(parents=True)
     (tmp_path / "python/nodes").mkdir()
+    (tmp_path / "uv.lock").write_text("version = 1\n")
     (tmp_path / "dagnet_project.toml").write_text(
         '[targets.dev]\nartifact_store = "file://outputs"\nenv_file = "catalog.env"\n'
     )
@@ -141,6 +143,7 @@ def test_given_a_provider_default_when_set_or_invalid_then_reuse_respects_asset_
 ) -> None:
     (tmp_path / "python/providers").mkdir(parents=True)
     (tmp_path / "python/nodes").mkdir()
+    (tmp_path / "uv.lock").write_text("version = 1\n")
     (tmp_path / "dagnet_project.toml").write_text(
         '[targets.dev]\nartifact_store = "file://outputs"\nenv_file = "catalog.env"\n'
     )
@@ -185,6 +188,7 @@ def test_given_a_provider_mapping_when_reordered_then_warm_and_uncached_readers_
 ) -> None:
     (tmp_path / "python/providers").mkdir(parents=True)
     (tmp_path / "python/nodes").mkdir()
+    (tmp_path / "uv.lock").write_text("version = 1\n")
     (tmp_path / "dagnet_project.toml").write_text(
         '[targets.dev]\nartifact_store = "file://outputs"\n'
     )

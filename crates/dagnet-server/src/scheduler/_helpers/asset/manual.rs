@@ -210,7 +210,7 @@ pub(crate) async fn unsupported(
         return Ok((tx, Some(reason)));
     }
     resources.retain(|_, request| request.get("gpu").is_some() || request.get("extra").is_some());
-    Ok((tx, unplaceable(&resources, &readings).into_iter().next().map(|key| format!("{key} requests resources that no available worker can provide. Check worker capacity or exclude the node."))))
+    Ok((tx, unplaceable(&resources, &readings).into_iter().next().map(|key| format!("{key} requests resources that no available worker can provide. Check sandbox worker capacity or exclude the node."))))
 }
 
 /// Only a selected asset can require placement or disclose its request in Plan.
@@ -408,7 +408,7 @@ pub(crate) async fn queue_own(
             .collect(),
         selection,
         settings: job.settings,
-        pools: job.pools,
+        job_concurrency_limits: job.job_concurrency_limits,
         rerun_of_run_id: None,
         chain_run_id: None,
         kind,

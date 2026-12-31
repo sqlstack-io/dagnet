@@ -191,7 +191,8 @@ pub(crate) async fn candidate(
         run.selection = selection;
         run.snapshot_id = snapshot;
         run.settings.clone_from(&after.settings);
-        run.pools.clone_from(&after.pools);
+        run.job_concurrency_limits
+            .clone_from(&after.job_concurrency_limits);
         runs.push(run);
     }
     if !inputs.is_subset(&covered) {

@@ -1,6 +1,6 @@
 import { toTick } from './ticks';
 import { describe, expect, it } from 'vitest';
-import { onFailureText, overlapPlain, ownerChip, poolText, selectionTokens } from './jobs';
+import { onFailureText, overlapPlain, ownerChip, jobConcurrencyLimitText, selectionTokens } from './jobs';
 
 describe('selectionTokens', () => {
 	it('splits on whitespace and separates the method prefix', () => {
@@ -79,22 +79,22 @@ describe('toTick', () => {
 });
 
 describe('concurrency in plain words', () => {
-	const use = { pool: 'supplier_api', amount: 1, limit: 2, cap: null, serverLimit: 2, clamped: false, sharedWith: ['orders_refresh'] };
+	const use = { jobConcurrencyLimit: 'supplier_api', amount: 1, limit: 2, cap: null, serverLimit: 2, clamped: false, sharedWith: ['orders_refresh'] };
 
-	it('states a pool the job takes against the limit on this server, with what shares it', () => {
-		expect(poolText(use)).toEqual({ text: 'supplier_api: takes 1 of 2', detail: null, clamped: false, shared: ['orders_refresh'], more: 0 });
+	it('states a job concurrency limit the job takes against the limit on this server, with what shares it', () => {
+		expect(jobConcurrencyLimitText(use)).toEqual({ text: 'supplier_api: takes 1 of 2', detail: null, clamped: false, shared: ['orders_refresh'], more: 0 });
 	});
 
-	it('names only the first few jobs sharing a pool', () => {
-		const text = poolText({ ...use, sharedWith: ['a', 'b', 'c', 'd', 'e'] });
+	it('names only the first few jobs sharing a limit', () => {
+		const text = jobConcurrencyLimitText({ ...use, sharedWith: ['a', 'b', 'c', 'd', 'e'] });
 		expect(text.shared).toEqual(['a', 'b', 'c']);
 		expect(text.more).toBe(2);
 	});
 
-	it('says when this server lowered the pool, and takes the whole pool when the job asks for more', () => {
-		expect(poolText({ ...use, limit: 3, cap: 2 }).detail).toBe('capped on this server; the project allows 3');
-		const clamped = poolText({ pool: 'warehouse_heavy', amount: 3, limit: 3, cap: 1, serverLimit: 1, clamped: true, sharedWith: [] });
+	it('says when this server lowered the job concurrency limit, and takes all slots when the job asks for more', () => {
+		expect(jobConcurrencyLimitText({ ...use, limit: 3, cap: 2 }).detail).toBe('capped on this server; the project allows 3');
+		const clamped = jobConcurrencyLimitText({ jobConcurrencyLimit: 'warehouse_heavy', amount: 3, limit: 3, cap: 1, serverLimit: 1, clamped: true, sharedWith: [] });
 		expect(clamped.clamped).toBe(true);
-		expect(`${clamped.text} (${clamped.detail})`).toBe('Takes the whole warehouse_heavy pool on this server (capped at 1; the project asks for 3)');
+		expect(`${clamped.text} (${clamped.detail})`).toBe('Uses all slots for warehouse_heavy on this server (capped at 1; the project asks for 3)');
 	});
 });

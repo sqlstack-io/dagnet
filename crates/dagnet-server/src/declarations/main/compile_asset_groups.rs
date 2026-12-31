@@ -56,7 +56,7 @@ fn compile(
             description: authored.description.clone(),
             selection: selections.values().flatten().cloned().collect(),
             settings: BTreeMap::new(),
-            pools: authored.pools.clone(),
+            job_concurrency_limits: authored.job_concurrency_limits.clone(),
             resolved_concurrency: None,
             select: None,
             exclude: None,

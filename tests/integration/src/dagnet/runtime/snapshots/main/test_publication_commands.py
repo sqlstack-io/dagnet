@@ -108,7 +108,7 @@ def test_given_uploaded_checkout_when_location_compiles_then_only_default_suppli
     }
     with replies([True, invalid, None, pending, 1, None, None]) as (origin, requests):
         process: subprocess.Popen = subprocess.Popen(
-            [executable, "location", "serve", *scope, origin],
+            [executable, "location-worker", "serve", *scope, origin],
             cwd=tmp_path,
             env={**env, "DAGNET_LOCATION_TOKEN": "location"},
         )

@@ -149,7 +149,7 @@ pub(super) async fn serve(
             slots: std::num::NonZeroUsize::MIN,
             project_dir: root.clone(),
             executable,
-            pool_caps: Default::default(),
+            job_concurrency_caps: Default::default(),
             written: vec![],
         };
         let mut state = SchedulerState::new(health.server_id()).with_health(health.clone());

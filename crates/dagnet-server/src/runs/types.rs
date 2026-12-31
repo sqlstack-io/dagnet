@@ -531,9 +531,13 @@ pub trait RunHost: Send + Sync + 'static {
 pub trait RunRequestFields:
     crate::runs::types::AdmissionRequest + Clone + serde::Serialize + Send + Sync
 {
-    /// The pools the run takes slots of, by name.
-    fn pools(&self) -> &BTreeMap<String, crate::declarations::models::PoolSlots>;
-    fn pools_mut(&mut self) -> &mut BTreeMap<String, crate::declarations::models::PoolSlots>;
+    /// The job concurrency limits the run takes slots of, by name.
+    fn job_concurrency_limits(
+        &self,
+    ) -> &BTreeMap<String, crate::declarations::models::JobConcurrencySlots>;
+    fn job_concurrency_limits_mut(
+        &mut self,
+    ) -> &mut BTreeMap<String, crate::declarations::models::JobConcurrencySlots>;
     fn run_id(&self) -> Uuid;
     fn snapshot_id(&self) -> Uuid;
     /// The nodes the run selects.

@@ -67,7 +67,7 @@ export function latestAttempts<R extends Run>(children: readonly R[]): R[] {
 /**
  * A queued job, as its group run's page shows it: whether it waits on upstream jobs (or its group run starting),
  * whether it is held on purpose until its `not_before` time, its place in the location's queue, what else the
- * scheduler says holds it back (a full pool, an earlier run, its job already running, a retry delay; none when it
+ * scheduler says holds it back (a full job concurrency limit, an earlier run, its job already running, a retry delay; none when it
  * starts once claimed), and, for a retry, the attempt it retries and how many of that attempt's nodes failed.
  */
 export type QueuedJob<R extends Run = Run> = { upstream: boolean; notBefore: NotBeforeWait | null; position: number | null; retry: { prior: R; failed: number } | null; waits: QueueWait[] };

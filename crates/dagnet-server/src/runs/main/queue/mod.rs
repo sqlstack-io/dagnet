@@ -10,5 +10,5 @@ pub mod readable_rows;
 pub mod refreeze_queued_run;
 pub mod rewrite_queued_request;
 pub mod slot_file;
-pub mod slot_pool;
+pub mod slot_job_concurrency_limit;
 pub mod unreadable_run_id;

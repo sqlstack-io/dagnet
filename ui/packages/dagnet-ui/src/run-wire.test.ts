@@ -66,14 +66,14 @@ describe('queueEntriesOf', () => {
 	it('keeps claim order, drops runs that started meanwhile and never names a run elsewhere', () => {
 		const entries = queueEntriesOf(
 			[
-				{ ...run(1, 'queued'), queue: { position: 1, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: ['held'] }] } },
+				{ ...run(1, 'queued'), queue: { position: 1, waits: [{ kind: 'job_concurrency_limit_full', job_concurrency_limit: 'warehouse', holders: ['held'] }] } },
 				run(2, 'queued'),
 				{
 					...run(3, 'queued'),
 					queue: {
 						position: 2,
 						waits: [
-							{ kind: 'earlier_run', run_id: null, pool: 'warehouse' },
+							{ kind: 'earlier_run', run_id: null, job_concurrency_limit: 'warehouse' },
 							{ kind: 'upstream_job', run_id: 'stage', job_key: 'staging' },
 							{ kind: 'upstream_job', run_id: 'retry', job_key: 'partner_export', attempt: 2 },
 							{ kind: 'not_before', time: '06:00', timezone: 'UTC', due_at: '2026-12-23T05:00:00Z' }
@@ -88,9 +88,9 @@ describe('queueEntriesOf', () => {
 			['run-1', 1],
 			['run-3', 2]
 		]);
-		expect(entries[0].waits).toEqual([{ kind: 'pool_full', pool: 'warehouse', holders: ['held'] }]);
+		expect(entries[0].waits).toEqual([{ kind: 'job_concurrency_limit_full', jobConcurrencyLimit: 'warehouse', holders: ['held'] }]);
 		expect(entries[1].waits).toEqual([
-			{ kind: 'earlier_run', runId: null, pool: 'warehouse' },
+			{ kind: 'earlier_run', runId: null, jobConcurrencyLimit: 'warehouse' },
 			{ kind: 'upstream_job', runId: 'stage', jobKey: 'staging', attempt: null },
 			{ kind: 'upstream_job', runId: 'retry', jobKey: 'partner_export', attempt: 2 },
 			{ kind: 'not_before', time: '06:00', timezone: 'UTC', dueAt: '2026-12-23T05:00:00Z' }

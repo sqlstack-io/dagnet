@@ -1,4 +1,4 @@
-//! Group members that share a pool slot run one at a time, and a group run and a plain run waiting for the same slot are admitted by priority, then queue order.
+//! Group members that share a job concurrency limit slot run one at a time, and a group run and a plain run waiting for the same slot are admitted by priority, then queue order.
 
 use crate::runs::groups_helpers::{
     dispatch_past_an_unserved_group, members_sharing_one_slot, mixed_admission_order,
@@ -198,7 +198,7 @@ fn given_an_older_blocked_allow_group_when_an_independent_generation_is_queued_t
                     vec!["success".to_owned(); 5],
                     0
                 ),
-                "{}: the newer group runs past the older one its pool blocks, which runs once the pool frees, and all end",
+                "{}: the newer group runs past the older one its job concurrency limit blocks, which runs once the job_concurrency_limit frees, and all end",
                 test_case.description
             );
             close_test_store(fixture).await;

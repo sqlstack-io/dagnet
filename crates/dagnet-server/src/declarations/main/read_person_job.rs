@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::access::main::authorize_listed_nodes::authorize_listed_nodes;
 use crate::api::models::DefaultRole;
 use crate::declarations::_helpers::job_detail::job_detail;
-use crate::declarations::models::{JobDetailRecord, ServerPoolCaps, StoredJob};
+use crate::declarations::models::{JobDetailRecord, ServerJobConcurrencyCaps, StoredJob};
 use crate::declarations::types::PublishedReadHost;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
@@ -14,12 +14,12 @@ use dagnet_store::store::main::commit::commit;
 use dagnet_store::store::main::query_records::query_records;
 use dagnet_store::store::models::{ControlStore, Parameter, TransactionMode};
 
-/// The job or group as declared with its groups and pools; `None` when the target publishes none by that name, and refusal comes first either way.
+/// The job or group as declared with its groups and job concurrency limits; `None` when the target publishes none by that name, and refusal comes first either way.
 pub async fn read_person_job<A, H: PublishedReadHost>(
     store: &ControlStore,
     (context, credentials): (&AuditContext, Uuid),
     (location_id, target, job_key): (Uuid, &str, &str),
-    (default_role, caps): (DefaultRole, &ServerPoolCaps),
+    (default_role, caps): (DefaultRole, &ServerJobConcurrencyCaps),
 ) -> Result<Option<JobDetailRecord<H::ShownWork, H::Variables>>, ControlError>
 where
     A: dagnet_auth::access::types::AccessAction + Send + Sync,
@@ -51,13 +51,13 @@ where
         H::cursor_type(transaction, job.snapshot_id, &definition.selection).await?;
     let (transaction, declarations) = H::declarations(transaction, job.snapshot_id).await?;
     commit(transaction).await?;
-    let pool_caps = caps.on((location_id, target));
+    let job_concurrency_caps = caps.on((location_id, target));
     let declaration = values
         .then(|| declarations.jobs.get(job_key).cloned())
         .flatten();
     Ok(Some(job_detail::<H>(
         (job, &stored, &groups),
         (values, cursor_type, declaration),
-        &pool_caps,
+        &job_concurrency_caps,
     )))
 }

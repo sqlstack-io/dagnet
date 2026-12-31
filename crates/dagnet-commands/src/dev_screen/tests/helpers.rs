@@ -222,7 +222,7 @@ pub(super) fn interrupted() -> Vec<ScreenMessage> {
         ScreenMessage::Stopping,
         ScreenMessage::Tick,
         ScreenMessage::Stopped {
-            label: "Stopped code location".to_owned(),
+            label: "Stopped location worker".to_owned(),
             elapsed: Duration::from_millis(300),
         },
         ScreenMessage::Stopped {

@@ -954,7 +954,7 @@ paths = [
     "crates/dagnet-server/src/runs/main/queue/refreeze_queued_run.rs",
     "crates/dagnet-server/src/runs/main/queue/rewrite_queued_request.rs",
     "crates/dagnet-server/src/runs/main/queue/slot_file.rs",
-    "crates/dagnet-server/src/runs/main/queue/slot_pool.rs",
+    "crates/dagnet-server/src/runs/main/queue/slot_job_concurrency_limit.rs",
     "crates/dagnet-server/src/runs/main/queue/unreadable_run_id.rs",
     "crates/dagnet-server/src/runs/main/retries/member_retry_budget.rs",
     "crates/dagnet-server/src/runs/main/retries/member_unfinished.rs",

@@ -22,7 +22,7 @@ from tests.integration.src.dagnet.runtime.snapshots.main.helpers import replies
         InvalidCase("publisher", "publish --snapshot default", API_KEY_ENV),
         InvalidCase("reader", "runs", API_KEY_ENV),
         InvalidCase("republisher", "location republish --reason refresh", API_KEY_ENV),
-        InvalidCase("location", "location serve", "DAGNET_LOCATION_TOKEN"),
+        InvalidCase("location", "location-worker serve", "DAGNET_LOCATION_TOKEN"),
     ],
     ids=lambda case: case.description,
 )

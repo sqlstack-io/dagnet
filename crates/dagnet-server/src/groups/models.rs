@@ -326,10 +326,16 @@ pub enum QueueWait {
     },
     /// Another run of the same job is running.
     JobRunning { run_id: Uuid },
-    /// Running runs of the same location and target hold the slots of a pool this run takes.
-    PoolFull { pool: String, holders: Vec<Uuid> },
-    /// An earlier queued run takes the same pool, so it goes first.
-    EarlierRun { run_id: Option<Uuid>, pool: String },
+    /// Running runs of the same location and target hold the slots of a job concurrency limit this run takes.
+    JobConcurrencyLimitFull {
+        job_concurrency_limit: String,
+        holders: Vec<Uuid>,
+    },
+    /// An earlier queued run takes the same job concurrency limit, so it goes first.
+    EarlierRun {
+        run_id: Option<Uuid>,
+        job_concurrency_limit: String,
+    },
     /// A running run of this location holds the local DuckDB or SQLite file this run's target uses, which one run opens at a time; one running for another target is not named.
     DatabaseFile { file: String, holders: Vec<Uuid> },
     /// An earlier queued run of this location uses the same database file, so it goes first; one queued for another target is not named.

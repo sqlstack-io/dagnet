@@ -35,7 +35,7 @@ describe("a group run's queued jobs", () => {
 	const at = (minute: number) => `2026-11-28T14:${String(minute).padStart(2, '0')}:00Z`;
 	const job = (id: string, jobKey: string, status: Run['status'], memberAttempt: number | null, endedAt: string | null, queuedAt: string) => ({ ...member(id, jobKey, memberAttempt), status, endedAt, queuedAt }) as Run;
 	// Export failed twice; nothing holds its third attempt back. Load waits for an upstream job, stage only for a
-	// pool, publish for its group run to start, and late is queued but not in the queue read.
+	// job concurrency limit, publish for its group run to start, and late is queued but not in the queue read.
 	const children = [
 		job('ex1', 'export_job', 'failed', null, at(2), at(0)),
 		job('ex2', 'export_job', 'failed', 2, at(5), at(3)),
@@ -56,7 +56,7 @@ describe("a group run's queued jobs", () => {
 	const entry = (id: string, position: number, waits: QueueEntry['waits']) => ({ run: children.find((c) => c.id === id)!, position, waits }) as QueueEntry;
 	const queue = [
 		entry('load', 1, [{ kind: 'upstream_job', runId: 'busy', jobKey: 'busy_job', attempt: null }]),
-		entry('stage', 2, [{ kind: 'pool_full', pool: 'warehouse', holders: ['busy'] }]),
+		entry('stage', 2, [{ kind: 'job_concurrency_limit_full', jobConcurrencyLimit: 'warehouse', holders: ['busy'] }]),
 		entry('publish', 3, [{ kind: 'group_parent', runId: 'group' }]),
 		entry('ex3', 4, [])
 	];
@@ -65,7 +65,7 @@ describe("a group run's queued jobs", () => {
 		expect(Object.fromEntries(queuedJobs(children, nodes, queue)!)).toEqual({
 			ex3: { upstream: false, notBefore: null, position: 4, retry: { prior: children[1], failed: 2 }, waits: [] },
 			load: { upstream: true, notBefore: null, position: 1, retry: null, waits: [] },
-			stage: { upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'pool_full', pool: 'warehouse', holders: ['busy'] }] },
+			stage: { upstream: false, notBefore: null, position: 2, retry: null, waits: [{ kind: 'job_concurrency_limit_full', jobConcurrencyLimit: 'warehouse', holders: ['busy'] }] },
 			publish: { upstream: true, notBefore: null, position: 3, retry: null, waits: [] },
 			late: { upstream: true, notBefore: null, position: null, retry: null, waits: [] }
 		});

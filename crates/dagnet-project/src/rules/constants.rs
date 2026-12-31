@@ -1,6 +1,6 @@
 //! Keys common to project hosts and the limits used at both ends of a declaration.
-pub const POOLS_KEY: &str = "pools";
-pub const MAX_POOL_LIMIT: i64 = 10_000;
+pub const JOB_CONCURRENCY_LIMITS_KEY: &str = "job_concurrency_limits";
+pub const MAX_JOB_CONCURRENCY_LIMIT: i64 = 10_000;
 pub const PROJECT_KEYS: &[&str] = &[
     "name",
     "default_target",
@@ -9,14 +9,14 @@ pub const PROJECT_KEYS: &[&str] = &[
     "vars",
     "janitor",
     "control",
-    POOLS_KEY,
+    JOB_CONCURRENCY_LIMITS_KEY,
     "env_file",
 ];
 pub const TARGET_KEYS: &[&str] = &[
     "vars",
     "execution_limits",
     "concurrency",
-    POOLS_KEY,
+    JOB_CONCURRENCY_LIMITS_KEY,
     "env_file",
     "control",
 ];
@@ -45,7 +45,7 @@ pub const JOB_KEYS: [&str; 14] = [
     "targets",
     "owner",
     "overlap",
-    POOLS_KEY,
+    JOB_CONCURRENCY_LIMITS_KEY,
     "schedule",
     "retry",
     "resources",
@@ -58,7 +58,7 @@ pub const GROUP_KEYS: [&str; 11] = [
     "targets",
     "owner",
     "overlap",
-    POOLS_KEY,
+    JOB_CONCURRENCY_LIMITS_KEY,
     "schedule",
     "retry",
     "dependencies",

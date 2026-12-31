@@ -33,6 +33,7 @@ from tests.integration.src.dagnet.runtime.asset_io.main._test_types import (
 def test_given_a_cached_parent_when_building_then_readers_receive_the_original_output(
     tmp_path: Path, test_case: PayloadCase
 ) -> None:
+    (tmp_path / "uv.lock").write_text("version = 1\n")
     project: Path = tmp_path / "dagnet_project.toml"
     project.write_text('[targets.dev]\nartifact_store = "file://outputs"\n')
     (tmp_path / "python/nodes").mkdir(parents=True)
@@ -126,10 +127,12 @@ def summary(ctx):
             "cached": True,
         }
     lock.unlink()
-    assert json.loads(subprocess.check_output(command))["assets"]["orders"] == {
-        "uri": json.loads(changed.stdout)["assets"]["orders"]["uri"],
-        "cached": True,
-    }
+    for flags in ([], ["--no-cache"]):
+        missing: subprocess.CompletedProcess[bytes] = subprocess.run(
+            [*command, *flags], capture_output=True
+        )
+        assert missing.returncode == 1 and not missing.stdout
+        assert b"uv.lock" in missing.stderr and b"executing orders" not in missing.stderr
 
 
 @pytest.mark.parametrize(
@@ -329,6 +332,7 @@ def test_given_a_named_snapshot_when_building_then_it_writes_apart_and_default_n
 def test_given_a_cached_asset_when_a_module_it_reaches_changes_then_it_runs_again(
     tmp_path: Path, test_case: ReachedEditCase
 ) -> None:
+    (tmp_path / "uv.lock").write_text("version = 1\n")
     (tmp_path / "dagnet_project.toml").write_text('[targets.dev]\nartifact_store = "file://outputs"\nenv_file = "catalog.env"\n')
     files: dict[str, str] = {
         "catalog.env": "CATALOG_BATCH_SIZE=3\nDAY=2026-01-01\n",

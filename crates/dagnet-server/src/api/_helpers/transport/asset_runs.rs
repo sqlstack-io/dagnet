@@ -451,7 +451,7 @@ pub(crate) async fn request_job(
 /// Live advertisements for a target. A person must pass Plan's target gate before any lookup.
 #[utoipa::path(get, path = "/api/locations/{location_id}/targets/{target}/capacity", operation_id = "workerCapacity",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("include_offline" = Option<bool>, Query)),
-    responses((status = 200, body = Vec<WorkerCapacity>, description = "Worker capacity for this target, live only by default"),
+    responses((status = 200, body = Vec<WorkerCapacity>, description = "Sandbox worker capacity for this target, live only by default"),
         (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody)), security(("session" = []), ("cliSession" = [])))]
 pub(crate) async fn worker_capacity(

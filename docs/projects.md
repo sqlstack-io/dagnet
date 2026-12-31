@@ -15,6 +15,10 @@ the build again to see the check fail. Restore `17` before running the job again
 
 ## Choose a target and supply values
 
+`dgn plan` and `dgn build` require `uv.lock` beside `dagnet_project.toml`.
+If your project has no `pyproject.toml`, run `uv init --bare` first.
+Declare your Python dependencies, run `uv lock` and commit both files.
+
 Use `dgn plan --target local` to check a target before building. Without
 `--target`, DagNet reads `target` in `dagnet_local.toml`, then `default_target`
 in `dagnet_project.toml`. Keep the local file out of version control.
@@ -91,14 +95,14 @@ declared limit. For example, allow four concurrent requests by default and
 only one on `local`:
 
 ```toml
-[pools]
+[job_concurrency_limits]
 orders_api = 4
 
-[targets.local.pools]
+[targets.local.job_concurrency_limits]
 orders_api = 1
 ```
 
-Put `[pools]` with `orders_api = 1` in each job or group file that needs one
+Put `[job_concurrency_limits]` with `orders_api = 1` in each job or group file that needs one
 slot. Use whole numbers from 1 to 10,000. The amount must fit on every target
 the job or group lists. The server queues a second request until a slot frees
 up. Separate local builds do not share a queue. For parallel assets within
@@ -196,7 +200,7 @@ enters the queue. Reaching it fails the node with `placement_timeout`.
 If no live worker available to this target can fit the request, the node
 fails without waiting for the limit.
 
-## Report worker capacity
+## Report sandbox worker capacity
 
 If you can run jobs on a target, open **Status** to see each worker's
 capacity, free memory and enforcement. After 30 seconds without a check-in,
@@ -314,7 +318,7 @@ jobs = ["orders_only_job", "counted_job"]
 The server orders the members by lineage. `counted_job` checks what
 `orders_only_job` builds, so it starts once `orders_only_job` ends. Each node
 must belong to one member only. A group also accepts `pin_version`,
-`[dependencies]`, `schedule`, `targets`, `owner`, `overlap` and `pools`.
+`[dependencies]`, `schedule`, `targets`, `owner`, `overlap` and `job_concurrency_limits`.
 
 To rerun unfinished nodes after a group fails on the server, set `[retry]` in
 the group file. `attempts` includes the first run. For example, `attempts = 2`

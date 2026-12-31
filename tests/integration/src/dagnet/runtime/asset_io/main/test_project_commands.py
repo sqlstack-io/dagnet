@@ -42,6 +42,14 @@ def test_given_a_new_project_when_diagnosing_then_only_setting_names_are_visible
     config: Path = root / "dagnet_project.toml"
     assert tomllib.loads(config.read_text())["name"] == "orders_catalog"
     assert ".env" in (root / ".gitignore").read_text().splitlines()
+    for verb in ("plan", "build"):
+        missing: subprocess.CompletedProcess[str] = subprocess.run(
+            [*command, verb, "--json"], capture_output=True, text=True
+        )
+        assert missing.returncode == 1 and not missing.stdout
+        assert "uv.lock" in missing.stderr and "uv lock" in missing.stderr
+    assert not (root / ".dagnet/control.db").exists()
+    (root / "uv.lock").write_text("version = 1\n")
     for verb, empty in (("plan", []), ("build", {})):
         empty_run: subprocess.CompletedProcess[str] = subprocess.run(
             [*command, verb, "--json"], capture_output=True, text=True, check=True

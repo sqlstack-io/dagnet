@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 from dagnet._native import PublicationClient
-from dagnet.cli.constants import LOCATION, LOCATION_TOKEN_ENV
+from dagnet.cli.constants import LOCATION_WORKER, LOCATION_TOKEN_ENV
 from dagnet.cli.main._publication import publish_checkout
 from dagnet.cli.main._evaluate_pinned import evaluate_pinned
 from dagnet.snapshots.exceptions import SnapshotError
@@ -19,7 +19,7 @@ from dagnet.snapshots.main.compile_generation import compile_generation
 
 def publication_command(args: SimpleNamespace) -> int:
     token: str | None = None
-    if args.command == LOCATION:
+    if args.command == LOCATION_WORKER:
         token = os.environ.get(LOCATION_TOKEN_ENV)
         if not token or not token.strip():
             raise SnapshotError(f"Set {LOCATION_TOKEN_ENV} for the location")

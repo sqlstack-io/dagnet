@@ -6,7 +6,7 @@
 	import DiscoveredFacts from '@sqlstack/dagnet-ui/discovered-facts.svelte';
 	import { itemOf, type DiscoveredSet } from '@sqlstack/dagnet-ui/discovered';
 	import { shortName } from '@sqlstack/dagnet-ui/discovered-labels';
-	import { onFailureText, overlapHelp, overlapPlain, poolText } from '@sqlstack/dagnet-ui/jobs';
+	import { onFailureText, overlapHelp, overlapPlain, jobConcurrencyLimitText } from '@sqlstack/dagnet-ui/jobs';
 	import { shortRunId } from '@sqlstack/dagnet-ui/run-id';
 	import { runStatusLabel, runStatusTone } from '@sqlstack/dagnet-ui/run-status';
 	import { TriggerChanges, changePending, readsReplaceChoices, shownState } from '@sqlstack/dagnet-ui/trigger-changes.svelte';
@@ -85,8 +85,8 @@
 	const finished = $derived(finishedRuns(rows));
 	const succeeded = $derived(finished.filter((r) => r.status === 'success').length);
 	const typicalMs = $derived(typicalDuration(finished));
-	// Each pool the job takes, as published.
-	const pools = $derived(def?.pools ?? []);
+	// Each job concurrency limit the job takes, as published.
+	const jobConcurrencyLimits = $derived(def?.jobConcurrencyLimits ?? []);
 	const notes = $derived(def ? (host.settingNotes?.(def) ?? []) : []);
 	const hasSettings = $derived(!!def && (!!def.onFailure || notes.length > 0 || !!def.targets || !!(def.settings && Object.keys(def.settings).length) || def.variables.length > 0));
 	const runColumns = $derived<TableColumn[]>([
@@ -309,16 +309,16 @@
 								{/if}
 							</dl>
 						</InspectorSection>
-						<!-- Concurrency as facts, each explained in a help tip: nodes at once, shared tables, overlap and pools. -->
+						<!-- Concurrency as facts, each explained in a help tip: nodes at once, shared tables, overlap and job concurrency limits. -->
 						<InspectorSection title="Concurrency">
 							{#snippet meta()}<HelpTip text={host.concurrency.help} docs={host.concurrency.docs} label="How concurrency works" />{/snippet}
 							{@const resolved = def.resolvedConcurrency}
 							<div class="concurrency">
-								{#snippet poolList()}
-									<ul class="pools">
-										{#each pools as use (use.pool)}
-											{@const text = poolText(use)}
-											<li class="pool" class:clamped={text.clamped}>
+								{#snippet jobConcurrencyLimitList()}
+									<ul class="jobConcurrencyLimits">
+										{#each jobConcurrencyLimits as use (use.jobConcurrencyLimit)}
+											{@const text = jobConcurrencyLimitText(use)}
+											<li class="jobConcurrencyLimit" class:clamped={text.clamped}>
 												<span
 													>{#if text.clamped}<TriangleAlertIcon size={12} class="inline-icon" />{/if}{text.text}{#if text.detail}&nbsp;<span class:muted={!text.clamped}>({text.detail})</span>{/if}{#if text.shared.length}, shared with {#each text.shared as other, i (other)}{i ? ', ' : ''}<a href={host.to(`/jobs/${other}`)}>{other}</a>{/each}{#if text.more}&nbsp;+{text.more} more{/if}{/if}</span
 												>
@@ -331,7 +331,7 @@
 										...(resolved ? [{ label: 'Nodes at once', value: String(resolved.limit), help: host.concurrencyHelp(def.kind) }] : []),
 										host.exclusive,
 										...(def.overlap ? [{ label: 'When already running', value: overlapPlain[def.overlap], title: `${overlapHelp[def.overlap]} (overlap = ${def.overlap})` }] : []),
-										pools.length ? { label: 'Pools', content: poolList } : { label: 'Pools', value: 'None' }
+										jobConcurrencyLimits.length ? { label: 'Job concurrency limits', content: jobConcurrencyLimitList } : { label: 'Job concurrency limits', value: 'None' }
 									]}
 								/>
 							</div>
@@ -546,11 +546,11 @@
 	.picked li {
 		padding: 2px 0;
 	}
-	/* The Concurrency panel: key-value facts; pools list one per line, any detail quieter beside it. */
+	/* The Concurrency panel: key-value facts; job concurrency limits list one per line, any detail quieter beside it. */
 	.concurrency :global(dd) {
 		white-space: normal;
 	}
-	.pools {
+	.jobConcurrencyLimits {
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
@@ -559,27 +559,27 @@
 		list-style: none;
 		line-height: 1.4;
 	}
-	.pools .muted {
+	.jobConcurrencyLimits .muted {
 		color: var(--muted-foreground);
 	}
-	.pools .pool {
+	.jobConcurrencyLimits .jobConcurrencyLimit {
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
 	}
-	/* A pool this server caps below what the job asks: it takes the whole pool, so it runs alone there. */
-	.pools .pool.clamped {
+	/* A job concurrency limit this server caps below what the job asks: it takes all slots, so it runs alone there. */
+	.jobConcurrencyLimits .jobConcurrencyLimit.clamped {
 		padding: 4px 8px;
 		border-left: 3px solid var(--sb-warning);
 		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--sb-warning) 10%, transparent);
 		color: var(--sb-warning);
 	}
-	.pools .pool.clamped a {
+	.jobConcurrencyLimits .jobConcurrencyLimit.clamped a {
 		color: inherit;
 		text-decoration: underline;
 	}
-	.pools :global(.inline-icon) {
+	.jobConcurrencyLimits :global(.inline-icon) {
 		display: inline;
 		margin-right: 4px;
 		vertical-align: -1px;

@@ -48,7 +48,7 @@ impl AdmissionRequest for AssetRun {
                 .rerun_of_run_id
                 .is_none()
                 .then_some(self.job_key.as_str()),
-            pools: &self.pools,
+            job_concurrency_limits: &self.job_concurrency_limits,
             write_set: &self.write_set,
         }
     }
@@ -155,7 +155,7 @@ impl AssetRun {
                     .collect(),
                 selection,
                 settings: job.settings.clone(),
-                pools: job.pools.clone(),
+                job_concurrency_limits: job.job_concurrency_limits.clone(),
                 select: Vec::new(),
                 exclude: Vec::new(),
                 rerun_of_run_id: self.rerun_of_run_id.map(member),
@@ -263,7 +263,7 @@ impl SchedulerHost for AssetScheduler {
             selection: job.selection.clone(),
             write_set: writes.clone(),
             settings: job.settings.clone(),
-            pools: job.pools.clone(),
+            job_concurrency_limits: job.job_concurrency_limits.clone(),
             rerun_of_run_id: None,
             chain_run_id: None,
             kind: if trigger.run_kind == RunKind::JobGroup.as_str() {

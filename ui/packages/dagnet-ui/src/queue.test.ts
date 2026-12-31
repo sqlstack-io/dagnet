@@ -5,9 +5,9 @@ const text = (w: QueueWait) => describeWait(w).map((p) => p.text).join('');
 
 describe('why a queued run waits', () => {
 	it('words queue waits as facts, keeping the scheduler’s wording for the tooltip', () => {
-		expect(text({ kind: 'pool_full', pool: 'api_heavy', holders: ['run-1'] } as QueueWait)).toBe('api_heavy pool full · run 1');
-		expect(waitTechnical({ kind: 'pool_full', pool: 'api_heavy', holders: ['run-1'] } as QueueWait)).toBe('pool api_heavy full, slots held by run-1');
-		expect(text({ kind: 'earlier_run', runId: 'run-2', pool: 'api_heavy' } as QueueWait)).toBe('Behind run 2 · api_heavy pool');
+		expect(text({ kind: 'job_concurrency_limit_full', jobConcurrencyLimit: 'api_heavy', holders: ['run-1'] } as QueueWait)).toBe('api_heavy limit reached · run 1');
+		expect(waitTechnical({ kind: 'job_concurrency_limit_full', jobConcurrencyLimit: 'api_heavy', holders: ['run-1'] } as QueueWait)).toBe('job concurrency limit api_heavy full, slots held by run-1');
+		expect(text({ kind: 'earlier_run', runId: 'run-2', jobConcurrencyLimit: 'api_heavy' } as QueueWait)).toBe('Behind run 2 · api_heavy limit');
 		expect(text({ kind: 'job_running', runId: 'run-3' } as QueueWait)).toBe('Job running · run 3');
 		expect(text({ kind: 'upstream_job', runId: 'run-4', jobKey: 'orders', attempt: null } as QueueWait)).toBe('After orders');
 		expect(text({ kind: 'group_parent', runId: 'run-5' } as QueueWait)).toBe('Job group run 5 not started');
