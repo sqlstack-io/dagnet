@@ -19,6 +19,7 @@ type Scope = { locationId: string; target: string };
 
 /** A catalog node with what DagNet declares beyond the shared fields. */
 export type AssetCatalogNode = CatalogNode & {
+	definitionHash?: string;
 	columns: Wire['DeclaredColumn'][];
 	columnLineage: Record<string, Wire['ColumnRef'][]>;
 	/** The run that last built it. */
@@ -88,6 +89,7 @@ export function toCatalogNodes(nodes: readonly Wire['AssetNode'][], states: Read
 			const status: NodeBuildStatus = built === 'current' ? staleStatus(reasons) : built;
 			return {
 				key: n.key,
+				definitionHash: n.definition_hash,
 				kind,
 				kindLine: kind,
 				icon: kind,
