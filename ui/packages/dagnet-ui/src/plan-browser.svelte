@@ -572,21 +572,17 @@
 		grid-template-columns: minmax(0, 1fr) auto auto;
 	}
 	.name {
-		overflow: hidden;
+		overflow-wrap: anywhere;
 		color: var(--foreground);
 		font-family: var(--font-mono);
 		font-size: 11.5px;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 	a.name:hover {
 		color: var(--primary);
 	}
 	.action {
-		overflow: hidden;
+		overflow-wrap: anywhere;
 		color: var(--muted-foreground);
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 	.detail {
 		color: var(--muted-foreground);
@@ -595,7 +591,7 @@
 	/* At phone width a row's detail goes under its name, so its action keeps its whole text. */
 	@media (max-width: 767px) {
 		.row {
-			grid-template-columns: minmax(0, 1fr) auto;
+			grid-template-columns: minmax(0, 1fr) fit-content(40%);
 			gap: 2px 12px;
 		}
 		.row .detail {

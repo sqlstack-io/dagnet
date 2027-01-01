@@ -29,7 +29,7 @@
 	const href = (key: string) => to(`/catalog/${key}`);
 	const columns: TableColumn[] = $derived([
 		{ id: 'state', label: '', width: '34px' },
-		{ id: 'node', label: nodeNoun.charAt(0).toUpperCase() + nodeNoun.slice(1), minWidth: 160 },
+		{ id: 'node', label: nodeNoun.charAt(0).toUpperCase() + nodeNoun.slice(1), minWidth: 160, truncate: false },
 		{ id: 'kind', label: 'Kind', width: '100px' },
 		{ id: 'why', label: "Why it can't run", minWidth: 200, truncate: false }
 	]);

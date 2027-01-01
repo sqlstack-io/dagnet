@@ -52,7 +52,7 @@
 	const checked = $derived([...new Set(all.flatMap((c) => c.reads))].sort());
 	const byNode = $derived(countBy(all.flatMap((c) => c.reads), (k) => k));
 	const columns: TableColumn[] = [
-		{ id: 'checks', label: 'Checks', width: '30%' },
+		{ id: 'checks', label: 'Checks', width: '30%', truncate: false },
 		{ id: 'severity', label: 'Severity', width: '90px' }
 	];
 	const refusal = $derived(place.can('job.run') ? null : 'Requires job.run');
@@ -89,7 +89,8 @@
 
 <style>
 	.assets {
-		display: inline-flex;
+		display: flex;
+		flex-wrap: wrap;
 		gap: 8px;
 		font: 12px var(--font-mono);
 	}

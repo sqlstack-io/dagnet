@@ -11,7 +11,7 @@
 
 	/** The four attributes of an audit-style check, which `details` draws by default. */
 	const AUDIT_COLUMNS: TableColumn[] = [
-		{ id: 'node', label: 'Attached to', width: '17%' },
+		{ id: 'node', label: 'Attached to', width: '17%', truncate: false },
 		{ id: 'severity', label: 'Severity', width: '80px' },
 		{ id: 'phase', label: 'Scope', width: '120px', truncate: false },
 		{ id: 'mode', label: 'Result type', width: '110px', truncate: false }
@@ -33,13 +33,12 @@
 	const all = $derived(checks.data ?? []);
 	const hasRecent = $derived(all.some((c) => c.recentOutcomes !== null));
 
-	const ROW_H = 52;
 	/** The latest outcomes the Recent column holds, newest on the right: 4 px each with 1 px between, in 68 px inside its padding. */
 	const RECENT_SHOWN = 13;
 	const tableColumns = $derived<TableColumn[]>([
 		// Attached to takes a share and the check's name the rest; the short columns wrap to a second line rather
 		// than cutting, so together the columns fit a 1,440 px window without scrolling sideways.
-		{ id: 'check', label: 'Check', minWidth: 260 },
+		{ id: 'check', label: 'Check', minWidth: 260, truncate: false },
 		{ id: 'outcome', label: 'Outcome', width: '145px', truncate: false },
 		...detailColumns,
 		...(results ? [{ id: 'result', label: 'Result', width: '80px', align: 'right' as const }] : []),
@@ -48,7 +47,7 @@
 	]);
 </script>
 
-<DataTable class="checks" columns={tableColumns} rows={filtered} key={(c) => c.id} rowHeight={ROW_H} resource={checks} empty={all.length ? 'No checks match the filter.' : 'No checks yet.'}>
+<DataTable class="checks" columns={tableColumns} rows={filtered} key={(c) => c.id} resource={checks} empty={all.length ? 'No checks match the filter.' : 'No checks yet.'}>
 	{#snippet row(c)}
 		{@const o = outcomeOf(c)}
 		<tr onclick={(e) => opensCheck(c.id) && openRow(e, `/checks/${c.id}`)}>
@@ -76,8 +75,6 @@
 <style>
 	.check-name {
 		display: block;
-		overflow: hidden;
-		text-overflow: ellipsis;
 		color: var(--foreground);
 		font: 12px var(--font-mono);
 	}

@@ -112,10 +112,9 @@
 	const byStatus = $derived(countBy(all, statusesOf));
 	const counts = $derived({ failed: byStatus.get('failed') ?? 0, warn: byStatus.get('warn') ?? 0, changed: byStatus.get('changed') ?? 0, behind: byStatus.get('behind') ?? 0 });
 
-	const ROW_H = 52;
 	const tableColumns = $derived<TableColumn[]>([
-		{ id: 'name', label: 'Name', minWidth: 240 },
-		{ id: 'kind', label: 'Kind', width: '190px' },
+		{ id: 'name', label: 'Name', minWidth: 240, truncate: false },
+		{ id: 'kind', label: 'Kind', width: '190px', truncate: false },
 		...(showBuildState ? [{ id: 'outcome', label: 'Last outcome', width: '150px' }] : []),
 		...(showStale ? [{ id: 'stale', label: 'Stale', width: '230px', truncate: false }] : []),
 		...(showChecks ? [{ id: 'checks', label: 'Checks', width: '90px', align: 'right' as const }] : []),
@@ -159,7 +158,7 @@
 {#if byFolder && showBuildState}
 	<FolderTree nodes={filtered} {linksNodes} onopen={openFolder} {vocabulary} to={host.to} nodeHref={(key) => host.to(host.nodeHref(key) ?? '')} readOnly={host.readOnly} />
 {:else}
-<DataTable class="catalog" columns={tableColumns} rows={filtered} key={(n) => n.key} rowHeight={ROW_H} resource={catalog} empty={all.length ? 'No nodes match the filter.' : 'Nothing deployed yet.'}>
+<DataTable class="catalog" columns={tableColumns} rows={filtered} key={(n) => n.key} resource={catalog} empty={all.length ? 'No nodes match the filter.' : 'Nothing deployed yet.'}>
 	{#snippet row(n)}
 				{@const Glyph = iconOf(vocabulary, n.icon)}
 				{@const href = host.nodeHref(n.key)}
@@ -173,7 +172,7 @@
 							</div>
 						</div>
 					</td>
-					<td class="muted">{n.kindLine}{#if n.group}<div class="cell-desc">{n.group}</div>{/if}</td>
+					<td class="muted">{n.kindLine}{#if n.group}<div class="cell-desc group-name">{n.group}</div>{/if}</td>
 					{#if showBuildState}
 					<td>
 						{#if n.kind === 'source'}
@@ -210,10 +209,11 @@
 	:global(.catalog) .cell-name a,
 	:global(.catalog) .cell-name .mono {
 		display: block;
-		overflow: hidden;
-		text-overflow: ellipsis;
 	}
-	/* Two lines of stale badges stay inside the list's fixed row height. */
+
+	.cell-desc.group-name {
+		white-space: normal;
+	}
 	:global(.catalog .stale-badges) {
 		row-gap: 2px;
 	}
