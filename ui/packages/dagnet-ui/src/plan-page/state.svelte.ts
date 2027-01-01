@@ -660,6 +660,9 @@ export function planState<V extends string, C extends string, P extends PagePlan
 		get cantRun() {
 			return cantRun;
 		},
+		get invalidSelection() {
+			return !!parseCommand(cmd).selectionError;
+		},
 		get cmd() {
 			return cmd;
 		},

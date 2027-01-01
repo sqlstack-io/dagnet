@@ -22,7 +22,7 @@ def test_given_bare_selectors_when_parsing_then_suggest_explicit_selection_befor
         cwd=tmp_path, capture_output=True, text=True,
     )
     assert result.returncode == test_case.expected_size and not result.stdout
-    assert f"selectors need --select. Run: dgn {verb} --select orders items --vars 'region=eu west' -s customers" in result.stderr
+    assert result.stderr.strip() == f"dgn {verb}: error: selectors need --select. Run: dgn {verb} --select orders items --vars 'region=eu west' -s customers"
     assert not list(tmp_path.iterdir())
 
 

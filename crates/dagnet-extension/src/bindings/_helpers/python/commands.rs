@@ -1,6 +1,8 @@
 //! Bind the shared command table and variable precedence to the installed interpreter.
 use dagnet_commands::argv::main::{parse_arguments::parse_arguments, read_table::read_table};
-use dagnet_commands::argv::models::{ArgvSettings, ParserSpec, Run, Stream, TypeFailure, Value};
+use dagnet_commands::argv::models::{
+    ArgvSettings, Exit, ParserSpec, Run, Stream, TypeFailure, Value,
+};
 use dagnet_commands::argv::types::ArgvHost;
 use dagnet_commands::person_login::main::run_login_invocation::run_login_invocation;
 use dagnet_commands::person_login::models::LoginHost;
@@ -149,9 +151,13 @@ pub(crate) fn dispatch_cli_arguments<'py>(
                 if args.has("select")
                     && let Some(command) = run.selection_error(&parser.prog, &argv, &unknown)
                 {
-                    return Err(
-                        run.error(parser, &format!("selectors need --select. Run: {command}"))
+                    let prog = run.command_prog.as_deref().unwrap_or(&parser.prog);
+                    let status = run.host.usage_exit(prog);
+                    run.write(
+                        Stream::Stderr,
+                        format!("{prog}: error: selectors need --select. Run: {command}\n"),
                     );
+                    return Err(Exit(status));
                 }
                 return Err(run.error(
                     parser,
