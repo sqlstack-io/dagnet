@@ -243,10 +243,30 @@ test('expanded job runs finish live without rereading the group', async ({ page 
 	});
 	expect(await response.json()).toMatchObject({ applied: true });
 	const group = page.locator('tr').filter({ has: page.getByTitle(run_id, { exact: true }) });
+	// Hold the parent snapshot across a real live update while the children load normally.
+	await page.evaluate(() => {
+		const changed = Promise.withResolvers<void>();
+		const listen = EventSource.prototype.addEventListener;
+		EventSource.prototype.addEventListener = function (type, handler, options) {
+			if (type === 'changed') listen.call(this, type, (event) => {
+				if (JSON.parse((event as MessageEvent).data).delta) changed.resolve();
+			});
+			listen.call(this, type, handler, options);
+		};
+		const fetch = window.fetch;
+		window.fetch = async (...args) => {
+			const response = await fetch(...args);
+			const url = new URL(response.url);
+			if (url.pathname.endsWith('/runs/page') && !JSON.parse(url.searchParams.get('query')!).parentRunId) await changed.promise;
+			return response;
+		};
+	});
+	reads.length = 0;
 	await group.getByTitle(/Show the .* job runs in this group/).click();
 	const statuses = page.locator('tr.child').getByTestId('run-status');
 	await expect(statuses.first()).toBeVisible();
 	expect(await statuses.allTextContents()).not.toEqual(Array(4).fill('Succeeded'));
+	expect(reads).toHaveLength(2);
 	reads.length = 0;
 	await expect(statuses).toHaveText(Array(4).fill('Succeeded'), { timeout: 20_000 });
 	await expect(group.getByTestId('run-status')).toHaveText('Succeeded');
