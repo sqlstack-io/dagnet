@@ -1,5 +1,6 @@
 <script lang="ts">
 	// A clone or janitor job's plan: what its run would do to each node, from the location, changing nothing.
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
@@ -43,13 +44,13 @@
 	const columns = $derived<TableColumn[]>(
 		command === 'clone'
 			? [
-					{ id: 'node', label: 'Node', minWidth: 200 },
-					{ id: 'action', label: 'Action', width: '180px' },
-					{ id: 'where', label: 'From → to', width: '40%' }
+					{ id: 'node', label: 'Node', minWidth: 200, truncate: false },
+					{ id: 'action', label: 'Action', width: '180px', truncate: false },
+					{ id: 'where', label: 'From → to', width: '40%', truncate: false }
 				]
 			: [
-					{ id: 'node', label: 'Object', minWidth: 200 },
-					{ id: 'action', label: 'Action', width: '180px' }
+					{ id: 'node', label: 'Object', minWidth: 200, truncate: false },
+					{ id: 'action', label: 'Action', width: '180px', truncate: false }
 				]
 	);
 	// ---- a clone: its nodes by the schema they go into, then by folder, with a search and an action filter ----
@@ -68,7 +69,8 @@
 		if (!next.delete(g.key)) next.add(g.key);
 		opened = next;
 	}
-	const INDENT = 18;
+	// Leave room for the name, chevron and count even in the 200px column.
+	const indent = (depth: number) => Math.min(depth, 4) * 18;
 	const rowKey = (r: CloneRow) => (r.kind === 'group' ? r.group.key : `n:${r.node.node}`);
 	const actionText = (g: CloneGroup) =>
 		[...g.actions]
@@ -77,8 +79,8 @@
 			.join(' · ');
 
 	const keptColumns: TableColumn[] = [
-		{ id: 'name', label: 'Kept', minWidth: 200 },
-		{ id: 'reason', label: 'Why', width: '50%' }
+		{ id: 'name', label: 'Kept', minWidth: 200, truncate: false },
+		{ id: 'reason', label: 'Why', width: '50%', truncate: false }
 	];
 </script>
 
@@ -92,7 +94,7 @@
 	{:else}
 		<div class="summary" data-testid="work-plan-summary">
 			{#if work.command === 'clone'}
-				<span><b>{nodes.length.toLocaleString()}</b> {noun(nodes.length, 'node')} from <b class="mono">{work.from}</b> into <b class="mono">{work.to}</b></span>
+				<span><b>{nodes.length.toLocaleString()}</b> {noun(nodes.length, 'node')} from <b class="mono"><BreakableName text={work.from} /></b> into <b class="mono"><BreakableName text={work.to} /></b></span>
 			{:else if counts.length}
 				<span>{#each counts as [action, count], i (action)}{i ? ' · ' : ''}<b>{count.toLocaleString()}</b> to {plannedActionLabel[action] ?? action}{/each}</span>
 			{:else}
@@ -101,7 +103,7 @@
 			<Button variant="ghost" size="sm" class="ml-auto" onclick={onreplan} disabled={planning}><RotateCwIcon class={planning ? 'animate-spin' : ''} />{planning ? 'Planning…' : 'Plan again'}</Button>
 		</div>
 		{#if work.command === 'janitor' && work.blockedSchemas.length}
-			<p class="blocked" data-testid="work-plan-blocked">Cleans nothing: loaders write to {work.blockedSchemas.join(', ')}.</p>
+			<p class="blocked" data-testid="work-plan-blocked">Cleans nothing: loaders write to <BreakableName text={work.blockedSchemas.join(', ')} />.</p>
 		{/if}
 		{#if work.command === 'clone' && nodes.length}
 			<div class="clone" data-testid="clone-plan">
@@ -118,16 +120,16 @@
 						{/if}
 					{/snippet}
 				</ListToolbar>
-				<DataTable class="static compact clone-groups" embedded {columns} {rows} key={rowKey} rowHeight={32} label="Clone plan" empty="No node matches.">
+				<DataTable class="static compact clone-groups" embedded wrapRows {columns} {rows} key={rowKey} rowHeight={32} label="Clone plan" empty="No node matches.">
 					{#snippet row(r)}
 						{#if r.kind === 'group'}
 							{@const g = r.group}
 							<tr class="group expandable" data-testid="clone-group" data-kind={g.kind} data-key={g.key} aria-level={g.depth + 1} onclick={(e) => !filtering && !(e.target as Element).closest('a, button') && toggle(g)}>
 								<td>
-									<div class="inner" style:padding-left="{g.depth * INDENT}px">
+									<div class="inner" style:padding-left="{indent(g.depth)}px">
 										{#if filtering}<span class="chev-space"></span>{:else}<Button variant="ghost" size="icon-xs" class="chev {r.expanded ? 'open' : ''}" aria-expanded={r.expanded} aria-label="{r.expanded ? 'Collapse' : 'Expand'} {g.name}" onclick={() => toggle(g)}><ChevronRightIcon /></Button>{/if}
 										{#if g.kind === 'schema'}<DatabaseIcon size={13} class="gicon" />{:else if r.expanded}<FolderOpenIcon size={13} class="gicon" />{:else}<FolderIcon size={13} class="gicon" />{/if}
-										<span class={g.kind === 'schema' ? 'mono gname' : 'gname'}>{g.name}</span>
+										<span class={g.kind === 'schema' ? 'mono gname' : 'gname'}><BreakableName text={g.name} /></span>
 										<small>{g.total.toLocaleString()}</small>
 									</div>
 								</td>
@@ -136,19 +138,19 @@
 						{:else}
 							{@const n = r.node}
 							<tr data-testid="work-plan-node" data-node={n.node} data-action={n.action} aria-level={r.depth + 1}>
-								<td><div class="inner" style:padding-left="{r.depth * INDENT + 22}px"><a href={nodeHref(n.node)} class="mono">{nameOf(n.node)}</a></div></td>
+								<td><div class="inner" style:padding-left="{indent(r.depth) + 22}px"><a href={nodeHref(n.node)} class="mono"><BreakableName text={nameOf(n.node)} /></a></div></td>
 								<td>{plannedActionLabel[n.action] ?? n.action}</td>
-								<td class="faint mono" title={n.origin ? undefined : `No relation in ${work?.command === 'clone' ? work.from : 'the origin'} is known for it yet`}>{n.origin ?? '—'} → {n.destination ?? '—'}</td>
+								<td class="faint mono" title={n.origin ? undefined : `No relation in ${work?.command === 'clone' ? work.from : 'the origin'} is known for it yet`}><BreakableName text={n.origin ?? '—'} /> → <BreakableName text={n.destination ?? '—'} /></td>
 							</tr>
 						{/if}
 					{/snippet}
 				</DataTable>
 			</div>
 		{:else if nodes.length}
-			<DataTable class="static compact" embedded {columns} rows={nodes} key={(n) => n.node} rowHeight={32} empty="">
+			<DataTable class="static compact" embedded wrapRows {columns} rows={nodes} key={(n) => n.node} rowHeight={32} empty="">
 				{#snippet row(n)}
 					<tr data-testid="work-plan-node" data-node={n.node} data-action={n.action}>
-						<td><span class="mono">{nameOf(n.node)}</span></td>
+						<td><span class="mono"><BreakableName text={nameOf(n.node)} /></span></td>
 						<td>{plannedActionLabel[n.action] ?? n.action}</td>
 					</tr>
 				{/snippet}
@@ -156,9 +158,9 @@
 		{/if}
 		{#if work.command === 'janitor' && work.kept.length}
 			<div class="kept">
-				<DataTable class="static compact" embedded columns={keptColumns} rows={work.kept} key={(k) => k.name} rowHeight={32} empty="">
+				<DataTable class="static compact" embedded wrapRows columns={keptColumns} rows={work.kept} key={(k) => k.name} rowHeight={32} empty="">
 					{#snippet row(k)}
-						<tr data-testid="work-plan-kept"><td class="mono">{k.name}</td><td class="faint">{k.reason}</td></tr>
+						<tr data-testid="work-plan-kept"><td class="mono"><BreakableName text={k.name} /></td><td class="faint"><BreakableName text={k.reason} /></td></tr>
 					{/snippet}
 				</DataTable>
 			</div>
@@ -168,6 +170,7 @@
 
 <style>
 	.work-plan {
+		overflow-wrap: anywhere;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-6);
@@ -199,9 +202,7 @@
 	}
 	.inner a,
 	.gname {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		min-width: 0;
 	}
 	.inner small {
 		flex-shrink: 0;
