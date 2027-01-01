@@ -333,7 +333,7 @@
 	{#if cantRunShown}
 		<section class="pane" data-section={CANT_RUN}>
 			<header><h3>Can’t run <span class="count">{sinkBlocks(cantRun) ? `every ${nodeNoun}` : plural(blocked.length, nodeNoun)}</span></h3></header>
-			<PlanCantRun entries={cantRun} binary={host.binary} to={host.to} {kindOf} {upstreamOf} />
+			<PlanCantRun entries={cantRun} binary={host.binary} to={host.to} {kindOf} {upstreamOf} {nodeNoun} />
 		</section>
 	{:else if group}
 		<section class="pane" data-section={group.key}>

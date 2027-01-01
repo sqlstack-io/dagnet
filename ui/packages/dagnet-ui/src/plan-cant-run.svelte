@@ -11,12 +11,14 @@
 		entries,
 		binary,
 		to,
+		nodeNoun = 'node',
 		kindOf = () => '',
 		upstreamOf = () => [],
 		then = 'plan again'
 	}: {
 		entries: PlanCantRun[];
 		binary: string;
+		nodeNoun?: string;
 		to: (path: string) => string;
 		kindOf?: (key: string) => string;
 		upstreamOf?: (key: string) => string[];
@@ -25,20 +27,20 @@
 
 	const rows = $derived(cantRunRows(entries, upstreamOf));
 	const href = (key: string) => to(`/catalog/${key}`);
-	const columns: TableColumn[] = [
+	const columns: TableColumn[] = $derived([
 		{ id: 'state', label: '', width: '34px' },
-		{ id: 'node', label: 'Node', minWidth: 160 },
+		{ id: 'node', label: nodeNoun.charAt(0).toUpperCase() + nodeNoun.slice(1), minWidth: 160 },
 		{ id: 'kind', label: 'Kind', width: '100px' },
 		{ id: 'why', label: "Why it can't run", minWidth: 200, truncate: false }
-	];
+	]);
 </script>
 
 <div class="cant-run" data-testid="plan-cant-run">
 	{#each entries as e (e.provider)}<CantRunProblem entry={e} {binary} {to} {then} />{/each}
-	<DataTable class="static compact" embedded {columns} {rows} key={(r) => r.key} empty="No nodes.">
+	<DataTable class="static compact" embedded {columns} {rows} key={(r) => r.key} empty="No {nodeNoun}s.">
 		{#snippet row(r)}
 			<tr class:uses={r.uses}>
-				<td><span class="state" class:hollow={!r.uses} aria-label={r.uses ? 'uses the provider' : 'reads a node that can’t run'}>{r.uses ? '✕' : '!'}</span></td>
+				<td><span class="state" class:hollow={!r.uses} aria-label={r.uses ? 'uses the provider' : `reads a ${nodeNoun} that can’t run`}>{r.uses ? '✕' : '!'}</span></td>
 				<td><a href={href(r.key)} class="mono">{keyName(r.key)}</a></td>
 				<td class="faint">{kindOf(r.key)}</td>
 				<td>{r.why}</td>

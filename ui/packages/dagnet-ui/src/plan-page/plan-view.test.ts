@@ -33,6 +33,9 @@ it.each([
 	expect(page(2, 'plan')).toContain(title);
 	expect(page(2, 'check')).toContain('Checking the command…');
 	expect(text(page(2, null, 'normal'))).toContain(`Build 2 ${noun}s`);
-	expect(text(page(2, null, 'one'))).toContain(`Can’t run 1 ${noun}`);
+	const blocked = page(2, null, 'one');
+	expect(text(blocked)).toContain(`Can’t run 1 ${noun}`);
+	const headers = Array.from(blocked.matchAll(/<th\b[^>]*>(.*?)<\/th>/gs), (match) => text(match[1]).trim());
+	expect(headers).toContain(heading.slice(0, -1));
 	expect(text(page(2, null, 'all'))).toContain(`Can’t run every ${noun}`);
 });
