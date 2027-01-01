@@ -8,6 +8,11 @@ pub(super) struct PoolTestCase {
     pub(super) expected_size: u32,
 }
 
+pub(super) struct CancelledBeginTestCase {
+    pub(super) description: &'static str,
+    pub(super) expected_snapshot: (&'static str, &'static str),
+}
+
 #[derive(Debug)]
 pub(super) struct SessionLimitTestCase {
     pub(super) description: &'static str,

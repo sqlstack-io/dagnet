@@ -172,7 +172,7 @@ pub(crate) async fn postgres_session(
     ))
 }
 
-/// A transaction from `pool` set up for `mode`, holding the writer lock unless it only reads.
+/// Finish BEGIN independently so SQLx can roll back on cancellation, then take the writer lock unless `mode` only reads.
 async fn open_transaction(
     pool: &PostgresStore,
     mode: TransactionMode,
@@ -183,7 +183,9 @@ async fn open_transaction(
     ),
     ControlError,
 > {
-    let mut transaction = pool.begin().await?;
+    let connection = pool.acquire().await?;
+    let mut transaction =
+        tokio::spawn(sqlx_core::transaction::Transaction::begin(connection, None)).await??;
     let mut locked_at = None;
     if mode == TransactionMode::Read {
         sqlx_core::query::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
