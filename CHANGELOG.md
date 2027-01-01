@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.4](https://github.com/sqlstack-io/dagnet/compare/v0.45.3...v0.45.4) (2027-01-01)
+
+
+### Bug Fixes
+
+* **store:** roll back cancelled PostgreSQL transaction starts ([#218](https://github.com/sqlstack-io/dagnet/issues/218)) ([788679b](https://github.com/sqlstack-io/dagnet/commit/788679b970b80ad0c13db7e922d7a43488949388))
+
 ## [0.45.3](https://github.com/sqlstack-io/dagnet/compare/v0.45.2...v0.45.3) (2027-01-01)
 
 
