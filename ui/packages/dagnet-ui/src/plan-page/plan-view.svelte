@@ -11,7 +11,7 @@
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import SpinnerCard from '@sqlstack/ui-kit/spinner-card.svelte';
-	import type { Snippet } from 'svelte';
+	import { setContext, type Snippet } from 'svelte';
 	import { sinkBlocks } from '../cant-run';
 	import AssistDates from '../command-assist/dates.svelte';
 	import AssistDetail from '../command-assist/detail.svelte';
@@ -20,7 +20,7 @@
 	import { createCopyState } from '../copy-state.svelte';
 	import GroupPlan from '../group-plan.svelte';
 	import type { OwnPlan, PageJob, PagePlan } from './host';
-	import type { PlanViewHost, RunButton } from './plan-view';
+	import { PLAN_NODE_NOUN, type PlanViewHost, type RunButton } from './plan-view';
 	import type { PlanState } from './state.svelte';
 
 	// The Plan page under its top bar: the command line and what it suggests, why a command is refused, the plan's
@@ -81,6 +81,8 @@
 		run: Snippet<[RunButton]>;
 	} = $props();
 
+	const nodeNoun = $derived(host.nodeNoun?.trim() || 'node');
+	setContext(PLAN_NODE_NOUN, () => nodeNoun);
 	let lineWidth = $state(0);
 	let lineEl = $state<HTMLElement>();
 	let footEl = $state<HTMLElement>();
@@ -196,7 +198,7 @@
 				{:else if core.assisted.kind === 'date' && core.assisted.dates}
 					<AssistDates bind:this={core.datesList} result={core.assisted} index={core.assistIndex} target={host.target} room={lineWidth} moved={core.acMoved} onpick={core.pick} onhover={core.hover} onreturn={() => document.activeElement !== core.cmdEl && core.cmdEl?.focus()} onleave={core.calendarLeft} />
 				{:else}
-					<AssistList result={core.assisted} index={core.assistIndex} target={host.target} room={lineWidth} icons={host.icons} onpick={core.pick} onhover={core.hover} />
+					<AssistList result={core.assisted} index={core.assistIndex} target={host.target} room={lineWidth} icons={host.icons} noun={nodeNoun} onpick={core.pick} onhover={core.hover} />
 				{/if}
 			{/if}
 		</div>
@@ -242,7 +244,7 @@
 			{#if core.shown?.verb}
 				<div class="summary" class:capped={core.shown.verb === 'build' && !wide}>
 					{#if core.shown.verb !== 'build'}
-						<b>{core.picked.length}</b> {noun(core.picked.length, 'node')}{#if core.shown.writeSet.length}<span>·</span> updates <b>{core.shown.writeSet.length}</b>{/if}
+						<b>{core.picked.length}</b> {noun(core.picked.length, nodeNoun)}{#if core.shown.writeSet.length}<span>·</span> updates <b>{core.shown.writeSet.length}</b>{/if}
 					{/if}
 					<!-- The options after the tabs, each cut short and all but four counted, so a long value can't move the tabs. -->
 					{#if core.optionChips.range}<span class="sb-tag chip range" title={core.optionChips.range.title} data-testid="plan-range-chip">{core.optionChips.range.text}</span>{/if}<!--
@@ -279,7 +281,7 @@
 
 		{#if core.waiting}
 			<div class="overlay" role="status" data-testid="plan-loading">
-				<SpinnerCard title={core.waiting === 'plan' ? 'Planning on the location…' : 'Checking the command…'}>
+				<SpinnerCard title={core.waiting === 'plan' ? (host.planningTitle ?? 'Planning on the location…') : 'Checking the command…'}>
 					{#if core.waiting === 'plan' && core.shownProgress}
 						<div class="progress-step" data-testid="plan-progress">{core.shownProgress.step ?? 'Waiting for the location'} · {core.shownProgress.elapsedSeconds}s</div>
 					{/if}

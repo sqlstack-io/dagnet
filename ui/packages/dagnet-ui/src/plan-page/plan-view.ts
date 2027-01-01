@@ -4,6 +4,9 @@ import type { GroupPlanMember } from '../group-plan';
 import type { SelectorIcons } from '../selector-suggest';
 import type { PlanCapability } from './host';
 
+/** A browser rendered by the app's snippet inherits the surrounding Plan page's noun. */
+export const PLAN_NODE_NOUN = Symbol('plan-node-noun');
+
 export type PlanViewHost<V extends string, C extends string, P> = {
 	/** The product's command, as a person types it. */
 	binary: string;
@@ -16,6 +19,10 @@ export type PlanViewHost<V extends string, C extends string, P> = {
 	to(path: string): string;
 	/** The app's own selector types' icons, for the list of suggestions. */
 	icons?: SelectorIcons;
+	/** What the app calls one of the things a command selects, such as `model`; `node` when left out. */
+	nodeNoun?: string;
+	/** What the page says while a build's plan is worked out; DagNet's own words when left out. */
+	planningTitle?: string;
 	/** A command the empty box shows as an example. */
 	placeholder: string;
 	/** What a variable's chip says where the person may not read its value. */
