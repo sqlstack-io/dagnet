@@ -459,7 +459,7 @@ def recent(ctx):
     for tag, flags, hits in (
         ("daily", [], set()),
         ("daily", ["--reuse"], {"total", "summary"}),
-        ("weekly", ["--reuse", "total+"], set()),
+        ("weekly", ["--reuse", "--select", "total+"], set()),
         ("weekly", ["--reuse"], set()),
         ("weekly", ["--reuse"], {"total", "summary"}),
     ):
@@ -487,6 +487,6 @@ def recent(ctx):
         )
         db.execute("UPDATE dgn_consumption SET evidence_json='{' WHERE read_mode='payload'")
     repaired: bytes = subprocess.check_output(
-        [*command, "--reuse", "total"], cwd=tmp_path, env={**os.environ, "ORDERS_TAG": "weekly"}
+        [*command, "--reuse", "--select", "total"], cwd=tmp_path, env={**os.environ, "ORDERS_TAG": "weekly"}
     )
     assert not json.loads(repaired)["assets"]["total"]["cached"]

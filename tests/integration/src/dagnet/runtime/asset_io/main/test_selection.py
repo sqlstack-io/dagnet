@@ -11,6 +11,22 @@ from tests.integration.src.dagnet.runtime.asset_io.main._test_types import Paylo
 
 
 @pytest.mark.parametrize(
+    "test_case", [PayloadCase(verb, 2) for verb in ("build", "plan", "check")], ids=lambda case: case.description
+)
+def test_given_bare_selectors_when_parsing_then_suggest_explicit_selection_before_discovery(
+    tmp_path: Path, test_case: PayloadCase
+) -> None:
+    verb: str = test_case.description
+    result: subprocess.CompletedProcess[str] = subprocess.run(
+        [str(Path(sys.executable).with_name("dgn")), verb, "orders", "--vars", "region=eu west", "items", "-s", "customers"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert result.returncode == test_case.expected_size and not result.stdout
+    assert result.stderr.strip() == f"dgn {verb}: error: selectors need --select. Run: dgn {verb} --select orders items --vars 'region=eu west' -s customers"
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(
     "test_case", [PayloadCase("orders", 4)], ids=lambda case: case.description
 )
 def test_given_resource_requests_when_planning_then_only_selected_steps_need_capacity(
@@ -70,7 +86,7 @@ def customers(ctx):
     (jobs / "daily.toml").write_text(
         'name="daily"\ndescription="Daily orders"\nselect="orders items customers"\n[settings]\nresources=["cpu=3@items"]\n'
     )
-    selected: list[str] = [*command, "plan", "job:daily", "--json", "--resources", "gpu=1,memory=12Gi"]
+    selected: list[str] = [*command, "plan", "--select", "job:daily", "--json", "--resources", "gpu=1,memory=12Gi"]
     mixed: dict = json.loads(subprocess.check_output(selected))
     assert mixed["resources"]["orders"]["memory"] == "12Gi"
     assert mixed["resources"]["items"] == {"cpu": 3, "memory": "4Gi"}
@@ -90,12 +106,12 @@ def customers(ctx):
     assert refused.returncode != 0 and "requests resources" in refused.stderr
     assert not (tmp_path / "outputs").exists()
     assert "resources" not in json.loads(
-        subprocess.check_output([*command, "plan", "customers", "--json"])
+        subprocess.check_output([*command, "plan", "--select", "customers", "--json"])
     )
     assert (
         "customers"
         in json.loads(
-            subprocess.check_output([*command, "build", "customers", "--json"])
+            subprocess.check_output([*command, "build", "--select", "customers", "--json"])
         )["assets"]
     )
 
@@ -196,13 +212,13 @@ def summary(ctx):
         ["job_group:daily_job_group"],
     ):
         plan: dict = json.loads(
-            subprocess.check_output([*command, "plan", *selectors, "--json"])
+            subprocess.check_output([*command, "plan", "--select", *selectors, "--json"])
         )
         assert plan["assets"] == expected
         assert len(plan["assets"]) == test_case.expected_size
     assert json.loads(
         subprocess.check_output(
-            [*command, "plan", "daily_job_group", "--exclude", "first_job", "--json"]
+            [*command, "plan", "--select", "daily_job_group", "--exclude", "first_job", "--json"]
         )
     )["assets"] == ["summary"]
     for flags, code in (
@@ -210,7 +226,7 @@ def summary(ctx):
         (["job:nightly_job", "--target", "missing"], "E001"),
     ):
         error: subprocess.CompletedProcess[str] = subprocess.run(
-            [*command, "plan", *flags], text=True, capture_output=True
+            [*command, "plan", "--select", *flags], text=True, capture_output=True
         )
         assert error.returncode == 1 and code in error.stderr
     for options in (["--concurrency", "2"], ["--fail-fast"]):
@@ -231,7 +247,7 @@ def summary(ctx):
     build: list[str] = [
         *command,
         "build",
-        "job:nightly_job",
+        "--select", "job:nightly_job",
         "--concurrency",
         "2",
         "--fail-fast",
