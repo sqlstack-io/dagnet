@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from dagnet.engine.classes.observed_result import ObservedResult
 from dagnet.python_nodes.types import PythonCheckSeverity, SkipMode
 
 
@@ -47,8 +48,8 @@ class EngineLimits[KeyT]:
     node_jobs: Mapping[KeyT, tuple[str, ...]]
 
 
-@dataclass(frozen=True)
-class NodeResultEnvelope:
+@dataclass(frozen=True, slots=True)
+class NodeResultEnvelope(ObservedResult):
     """User-facing persisted runtime result envelope."""
 
     node_type: str

@@ -10,8 +10,8 @@ from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion, Manifest
+from dagnet.engine.classes.input_reads import InputReads
 from dagnet.engine.classes.node_output import NodeOutput
-from dagnet.engine.main._result_history import result_history
 from dagnet.engine.models import NodeResultEnvelope
 from dagnet.provider.classes.session import ProviderSession, shared_session
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
@@ -42,6 +42,7 @@ class BasePythonNodeContext:
         self._store = store
         self._inputs = inputs
         self._pinned = pinned
+        self.reads = InputReads()
         self._downloads = downloads
         self._loaded: dict[str, NodeResultEnvelope] = {}
 
@@ -54,29 +55,32 @@ class BasePythonNodeContext:
         return self._inputs[definition.name]
 
     def result_of(self, node_function: Callable[..., object]) -> NodeResultEnvelope:
-        source: ArtifactVersion = self._source(node_function)
-        return self._read(self._store.manifest(version_prefix(source)))
+        try:
+            source: ArtifactVersion = self._source(node_function)
+            manifest: Manifest = self._store.manifest(version_prefix(source))
+            envelope: NodeResultEnvelope = self._read(manifest)
+            object.__setattr__(envelope, "_observation", self.reads.observe(manifest))
+            return envelope
+        except BaseException:
+            self.reads.reusable = False
+            raise
 
     def results_of(
         self, node_function: Callable[..., object], *, limit: int
     ) -> tuple[NodeResultEnvelope, ...]:
-        if limit < 1:
-            raise ArtifactError("limit must be positive")
-        source: ArtifactVersion = self._source(node_function)
-        current: tuple[NodeResultEnvelope, ...] = ()
-        if self._pinned:
-            current = (self.result_of(node_function),)
-            if limit == 1:
-                return current
-        return current + tuple(
-            self._read(item)
-            for item in result_history(
-                store=self._store,
-                source=source,
-                limit=limit - len(current),
-                before=current[0].ts if current else None,
+        try:
+            if limit < 1:
+                raise ArtifactError("limit must be positive")
+            return tuple(
+                self._read(item)
+                for item in self.reads.history(
+                    store=self._store, source=self._source(node_function),
+                    limit=limit, pinned=self._pinned,
+                )
             )
-        )
+        except BaseException:
+            self.reads.reusable = False
+            raise
 
     def _read(self, manifest: Manifest) -> NodeResultEnvelope:
         source: ArtifactVersion = manifest.version

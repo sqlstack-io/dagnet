@@ -55,6 +55,11 @@ def summary(ctx):
 @check(depends_on=orders)
 def counted(ctx):
     return ctx.result_of(orders).payload == 7
+
+@asset()
+def products(ctx):
+    Path({str(tmp_path / "products_started")!r}).touch()
+    return 3
 """)
     command: list[str] = [
         str(Path(sys.executable).with_name("dgn")),
@@ -63,11 +68,12 @@ def counted(ctx):
         "build",
     ]
     first: subprocess.CompletedProcess[str] = subprocess.run(
-        [*command, "summary", "--json"], capture_output=True, text=True
+        [*command, "products", "summary", "--json"], capture_output=True, text=True
     )
     unread_check: subprocess.CompletedProcess[str] = subprocess.run(
-        [*command, "counted", "--json"], capture_output=True, text=True
+        [*command, "products", "counted", "--json"], capture_output=True, text=True
     )
+    assert not (tmp_path / "products_started").exists(), test_case.description
     subprocess.run([*command, "orders", "--json"], capture_output=True, check=True)
     rebuilt: subprocess.CompletedProcess[str] = subprocess.run(
         [*command, "summary", "counted", "--json"],

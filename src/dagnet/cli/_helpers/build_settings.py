@@ -37,18 +37,16 @@ def build_settings(args: SimpleNamespace) -> SimpleNamespace:
         args.no_audits = False
         args.concurrency = 1
         args.fail_fast = False
-        args.no_cache = True
+        args.reuse = False
     else:
         require_dependencies(args.project.parent)
+        args.reuse = getattr(args, "reuse", False)
         args.config_fingerprint = config_fingerprint(
             config=args.config, target=args.target, root=args.project.parent
         )
     if args.command not in (CHECK, DAG, PLAN):
         args.fail_fast = getattr(args, "fail_fast", False) or settings.get(
             "fail_fast", False
-        )
-        args.no_cache = getattr(args, "no_cache", False) or settings.get(
-            "no_cache", False
         )
         args.concurrency = args.concurrency or settings.get(
             "concurrency",

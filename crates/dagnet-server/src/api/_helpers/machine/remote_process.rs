@@ -21,11 +21,12 @@ impl RemoteProcess {
     pub(super) fn register(
         processes: &RemoteProcesses,
         session: Uuid,
-        claim: AssetClaim,
+        (claim, payload): (AssetClaim, &Value),
         scheduler: SchedulerState,
     ) -> Result<(), ControlError> {
         let run = claim.request.run_id;
         let (mut process, _) = AssetRunProcess::with_report(claim)?;
+        process.told.bind_launch(payload);
         let (sender, replies) = tokio::sync::mpsc::unbounded_channel();
         process.remote = true;
         process.output_warning =

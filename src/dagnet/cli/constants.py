@@ -1,7 +1,11 @@
 """Explicit interactive approval responses."""
 
 APPROVAL: frozenset[str] = frozenset({"y", "yes"})
+EVIDENCE: str = "evidence"
+EVIDENCE_CHUNK: int = 64 * 1024
 DEBUG: str = "debug"
+OUTSIDE_INPUT: str = "outside"
+UNKNOWN_UNTIL_RUN: str = "unknown_until_run"
 PAUSED: str = "paused"
 MAX_SENSOR_RUN_REQUESTS: int = 100
 CONTEXT: str = "ctx"

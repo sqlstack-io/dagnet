@@ -562,7 +562,25 @@ def items(ctx):
                     assert not query("SELECT 1 FROM dgn_runs WHERE rerun_of_run_id=?", run_id).fetchone()
                 assert marker.read_text() == "xxxx"
                 print("PASS job retries stay within one server run")
+                # A missing input in the check job must stop even the independent items job.
+                original_group = group.read_text()
+                marker.unlink()
+                group.write_text(group.read_text().split("[retry]")[0].replace('"orders_only_job"', '"counted_job"'))
+                check = nodes / "verify.py"
+                check.write_text(check.read_text().replace("python.nodes.orders import orders", "python.nodes.stock import stock")
+                                 .replace("depends_on=orders", "depends_on=stock").replace("result_of(orders)", "result_of(stock)"))
+                (nodes / "stock.py").write_text('from dagnet.assets import asset\n@asset()\ndef stock(ctx):\n    """Count inventory."""\n    return {"rows": 17}\n')
+                publish_default()
+                run_id = str(uuid4())
+                assert launch({**nightly, "run_id": run_id})[1]["applied"]
+                wait_for(lambda: query("SELECT 1 FROM dgn_runs WHERE run_id=? AND status='failed'", run_id).fetchone(), server, 90)
+                assert not marker.exists()
+                assert not query("SELECT 1 FROM dgn_node_results n JOIN dgn_runs r ON n.run_id=r.run_id WHERE r.parent_run_id=?", run_id).fetchone()
+                print("PASS missing outside input prevents all group work")
                 if not postgres:
+                    group.write_text(original_group)
+                    check.write_text(check.read_text().replace("stock", "orders"))
+                    (nodes / "stock.py").unlink()
                     # Drop capacity at the parent verdict, before the retry checks placement.
                     (nodes / "items.py").write_text('''from dagnet.assets import Resources, asset
 
@@ -681,7 +699,7 @@ host_id = "{uuid4()}"
 from pathlib import Path
 from dagnet.assets import Resources, asset
 
-@asset(tags=["daily"], resources=Resources(cpu=1))
+@asset(tags=["daily"], cache=True, resources=Resources(cpu=1))
 def items(ctx):
     """Count items on the remote host."""
     assert not {{{API_KEY_ENV!r}, "DAGNET_CONTROL_DATABASE_URL"}}.intersection(os.environ)
@@ -689,6 +707,13 @@ def items(ctx):
     print("counted remote items")
     Path({str(root / "remote-result")!r}).touch()
     return 17
+
+@asset(tags=["daily"], cache=True, depends_on=items)
+def total(ctx):
+    # The read evidence must span multiple worker polls, including on reuse.
+    for size in range(1, 701):
+        assert len(ctx.results_of(items, limit=size)) == 1
+    return ctx.result_of(items).payload + 1
 
 @asset(tags=["daily"], resources=Resources(cpu=1))
 def pending(ctx):
@@ -703,10 +728,18 @@ def pending(ctx):
         time.sleep(.1)
     return 1
 ''')
+                scheduled.write_text(scheduled.read_text() + "\n[settings]\nreuse = true\n")
                 publish_default()
+                route = "/api/control/runs/plan"
+                preview = {**manual, "select": ["asset:total"], "exclude": []}
+                before = launch(preview, route)[1]
+                assert before["inputs"]["asset:total"] == {"asset:items": "outside"}
+                assert before["reuse"]["asset:total"]["outcome"] == "unknown_until_run"
+                suppressed = {**preview, "no_job_settings": True}
+                assert launch(suppressed, route)[1]["reuse"]["asset:total"]["outcome"] == "build"
                 run_id = str(uuid4())
                 post(sessions, account("orders-capacity", "admin"), {**registration, "host_id": str(uuid4()), "devices": [{**device, "unit_id": "cpu", "kind": "cpu"}]})
-                assert launch({**manual, "run_id": run_id, "select": ["asset:items"], "exclude": []})[1]["applied"]
+                assert launch({**manual, "run_id": run_id, "select": ["asset:items", "asset:total"], "exclude": []})[1]["applied"]
                 assert "run_id" not in post(f"{sessions}/{replacement['session_id']}/poll", replacement["session_token"], update)
                 env[API_KEY_ENV] = account("orders-execute", "admin")
                 worker_dir = root / "worker"
@@ -723,6 +756,23 @@ def pending(ctx):
                 assert {"node_resource_leased", "node_resource_released"} <= {event["event_type"] for event in events}, events
                 assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
                 print("PASS installed sandbox worker, frozen inputs, CPU placement and release")
+                estimate = launch({**suppressed, "reuse": True}, route)[1]["reuse"]["asset:total"]
+                assert estimate["outcome"] == "likely_reuse" and estimate["source_run_id"] == run_id, estimate
+                for selection in (["asset:items", "asset:total"], ["asset:total"]):
+                    again = str(uuid4())
+                    explicit = len(selection) == 1
+                    assert launch({**manual, "run_id": again, "select": selection, "exclude": [], "reuse": explicit, "no_job_settings": explicit})[1]["applied"]
+                    row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", again).fetchone(), supervisor, 60)
+                    events = read(f"/runs/{again}/events")
+                    assert row == ("success",), (row, events)
+                    assert not {"node_started", "node_resource_leased"}.intersection(e["event_type"] for e in events), events
+                    results = [e for e in events if e["event_type"] == "node_result"]
+                    assert [e["node_key"] for e in results] == selection, events
+                    assert all(e["outcome"] == "reused" and e["source_run_id"] == run_id and e["reuse_reason"] == ("--reuse" if explicit else "job") for e in results), results
+                    assert results[-1]["inputs"]["items"]["source_run_id"] == run_id
+                    assert len(results[-1]["inputs"]) == 701
+                    assert all(item["source_run_id"] == run_id for item in results[-1]["inputs"].values())
+                print("PASS remote reuse and outside input identify the original run without another lease")
                 assert launch(nightly)[1]["applied"]
                 group = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", nightly["run_id"]).fetchone(), supervisor, 60)
                 assert group == ("success",), (group, log.read_text())

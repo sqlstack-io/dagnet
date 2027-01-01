@@ -2,6 +2,7 @@ pub mod advance_group;
 pub mod group_skipped_versions;
 pub mod load_group;
 pub mod member_dependencies;
+pub(crate) mod member_inputs;
 pub mod member_not_waited_for;
 pub mod member_on_newest;
 pub mod member_ready;

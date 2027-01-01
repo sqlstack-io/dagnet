@@ -9,11 +9,13 @@ from types import SimpleNamespace
 from typing import TextIO
 
 from dagnet.artifacts.classes.blob_store import BlobStore
-from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.artifacts.exceptions import ArtifactError, MissingRebuiltInput
 from dagnet.artifacts.main.version_prefix import version_prefix
-from dagnet.artifacts.models import ArtifactVersion, Manifest
+from dagnet.artifacts.models import ArtifactVersion
+from dagnet.cli.constants import CHECK, EVIDENCE, EVIDENCE_CHUNK
 from dagnet.cli.main._sized_asset import sized_asset
-from dagnet.cli.models import NodeRequest
+from dagnet.cli.models import NodePublication, NodeRequest
+from dagnet.engine.classes.input_reads import InputReads
 from dagnet.engine.classes.node_output import NodeOutput
 from dagnet.engine.models import PythonNodeSkipResult
 from dagnet.resources.classes.node_process import NodeProcess
@@ -33,8 +35,14 @@ class NodeReporter:
 
     def _write(self, line: dict) -> None:
         if self.report is not None:
+            text: str = json.dumps(line, ensure_ascii=True, separators=(",", ":"))
             with self.lock:
-                self.report.write(json.dumps(line) + "\n")
+                if EVIDENCE in line and len(text) > EVIDENCE_CHUNK:
+                    for start in range(0, len(text), EVIDENCE_CHUNK):
+                        end: int = start + EVIDENCE_CHUNK
+                        self.report.write(("+" if end < len(text) else "=") + text[start:end] + "\n")
+                else:
+                    self.report.write(text + "\n")
                 self.report.flush()
 
     def report_node(
@@ -45,10 +53,26 @@ class NodeReporter:
         )
         if isinstance(error, MemoryLimitExceeded):
             line.update(used_bytes=error.used_bytes, leased_bytes=error.leased_bytes)
+        if isinstance(error, MissingRebuiltInput):
+            kind, _, name = key.partition(":")
+            print(f"{name} fail {error}" if kind == CHECK else f"{name} failed: {error}", flush=True)
         self._write(line)
 
-    def _exchange(self, *, key: str, action: str) -> dict:
-        self._write({action: key})
+    def group_inputs(self, *, key: str, proposal: dict) -> dict:
+        reply: dict = self._exchange(key=key, action=EVIDENCE, operation="group_inputs", body=proposal)
+        pins: object = reply.get("answer")
+        if not isinstance(pins, dict) or pins.keys() != proposal.keys():
+            raise ArtifactError("The supervisor rejected the group's input bindings")
+        return pins
+
+    def evidence(self, *, name: str, operation: str, body: dict) -> object:
+        reply: dict = self._exchange(key=f"asset:{name}", action=EVIDENCE, operation=operation, body=body)
+        if reply.get("answer") is None:
+            raise ArtifactError("The supervisor rejected the result evidence")
+        return reply["answer"]
+
+    def _exchange(self, *, key: str, action: str, **fields: object) -> dict:
+        self._write({action: key, **fields})
         while True:
             with self.ready:
                 if key in self.replies:
@@ -75,7 +99,7 @@ class NodeReporter:
         self,
         *,
         store: BlobStore,
-        cache_key: str | None,
+        reads: InputReads,
         job_retry: tuple[int, int] | None,
         version: ArtifactVersion,
         inputs: Mapping[str, ArtifactVersion],
@@ -111,7 +135,7 @@ class NodeReporter:
         )
         self.report_node(key=key, status=None)
         with store.index.upload_lock(request.owner):
-            result: Manifest | PythonNodeSkipResult = sized_asset(
+            result: NodePublication | PythonNodeSkipResult = sized_asset(
                 request=request, process=process
             )
             reply: dict = self._exchange(
@@ -127,10 +151,10 @@ class NodeReporter:
                 )
             if isinstance(result, PythonNodeSkipResult):
                 return result
-            store.commit_manifest(result)
-            if store.manifest(version_prefix(version)) != result:
+            reads.accept(requests=result.requests, reusable=result.reusable, inputs=inputs)
+            store.commit_manifest(result.manifest)
+            if store.manifest(version_prefix(version)) != result.manifest:
                 raise ArtifactError(
                     "Published manifest does not match the asset output"
                 )
-            store.index.record_result(version=version, key=cache_key)
             return version

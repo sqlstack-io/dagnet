@@ -1,13 +1,13 @@
 //! Failed nodes block only their lineage dependents inside a group, unless the member's policy says otherwise.
 
 use crate::runs::models::JobGroupContext;
-use crate::runs::types::{RunHost, RunRequestFields};
+use crate::runs::types::{MemberInputs, RunHost, RunRequestFields};
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::group_outcomes::models::{EndedNode, NotWaitedFor, UpstreamOutcome};
+use crate::group_outcomes::models::{EndedNode, NotWaitedFor};
 use crate::groups::models::DependencyFailure;
 use crate::groups::models::{JobGroupMember, QueueWait, RunStatus};
 use crate::runs::_helpers::groups::context::held_group;
@@ -142,7 +142,7 @@ pub(crate) async fn group_upstream_outcomes<H: RunHost>(
     transaction: ControlTransaction,
     group: &JobGroupContext<H>,
     requests: &[&H::Request],
-) -> Result<(ControlTransaction, BTreeMap<Uuid, Vec<UpstreamOutcome>>), ControlError> {
+) -> Result<(ControlTransaction, BTreeMap<Uuid, MemberInputs>), ControlError> {
     let members: BTreeSet<&str> = group.members().map(|member| member.job_key).collect();
     let mut needed: Vec<(&H::Request, &str, BTreeSet<&str>)> = Vec::new();
     for &request in requests {
@@ -157,7 +157,7 @@ pub(crate) async fn group_upstream_outcomes<H: RunHost>(
             needed.push((request, name, upstream));
         }
     }
-    let mut outcomes: BTreeMap<Uuid, Vec<UpstreamOutcome>> = BTreeMap::new();
+    let mut outcomes: BTreeMap<Uuid, MemberInputs> = BTreeMap::new();
     if needed.is_empty() {
         return Ok((transaction, outcomes));
     }
@@ -227,7 +227,7 @@ fn visible_outcomes<H: RunHost>(
     (request, name, upstream): (&H::Request, &str, BTreeSet<&str>),
     mut attempts: Vec<(String, Uuid, RunStatus)>,
     (previous, nodes): (&BTreeMap<Uuid, Uuid>, &BTreeMap<Uuid, Vec<Row>>),
-) -> Result<Vec<UpstreamOutcome>, ControlError> {
+) -> Result<MemberInputs, ControlError> {
     let runs_regardless = group.declaration().is_some_and(|declaration| {
         declaration.member_dependency_failure(name) == DependencyFailure::Run
     });
@@ -257,9 +257,11 @@ fn visible_outcomes<H: RunHost>(
         )));
     }
     let mut ended: BTreeMap<String, EndedNode> = BTreeMap::new();
+    let mut sources: BTreeMap<String, Uuid> = BTreeMap::new();
     for (job, run_id, member) in attempts {
         ended.extend(nodes.get(&run_id).into_iter().flatten().filter_map(|row| {
             let key: String = row.get("node_key")?.as_str()?.to_owned();
+            sources.insert(key.clone(), run_id);
             Some((
                 key.clone(),
                 EndedNode {
@@ -274,6 +276,7 @@ fn visible_outcomes<H: RunHost>(
             ))
         }));
     }
+    sources.retain(|key, _| matches!(ended[key].status.as_str(), "success" | "warn"));
     let ended: Vec<EndedNode> = ended.into_values().collect();
-    Ok(upstream_seeds(&ended, runs_regardless))
+    Ok((upstream_seeds(&ended, runs_regardless), sources))
 }

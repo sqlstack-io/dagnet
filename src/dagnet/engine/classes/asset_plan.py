@@ -26,7 +26,7 @@ class AssetPlan:
         checks_only: bool = False,
         only: set[str] | None = None,
         resources: tuple[object, list[str], dict[str, list[str]]] | None = None,
-        job_nodes: tuple[dict, dict, dict] | None = None,
+        job_nodes: tuple[dict, dict, dict, set[str]] | None = None,
     ) -> None:
         resource_profiles, overrides, defaults = resources or (None, [], {})
         profiles: dict[str, Resources] = read_resource_profiles(resource_profiles)
@@ -83,6 +83,7 @@ class AssetPlan:
                 if upstream not in self.successors:
                     raise ArtifactError(f"Missing dependency {upstream} for {key}")
                 self.successors[upstream].append(key)
+        jobs, groups, retries, reuse_jobs = job_nodes or ({}, {}, {}, set())
         order: list[str]
         order, self.retries = (
             asset_order(
@@ -90,7 +91,7 @@ class AssetPlan:
                 tags,
                 (
                     set(self.checks),
-                    job_nodes or ({}, {}, {}),
+                    (jobs, groups, retries),
                     {k for k, asset in self.assets.items() if asset.retry is not None},
                 ),
                 (select, exclude, checks_only),
@@ -104,39 +105,60 @@ class AssetPlan:
         self.check_order: list[str] = (
             [] if no_audits else [key for key in order if key in self.checks]
         )
-        if overrides or any(defaults.values()):
-
-            def scope(selector: str) -> list[str]:
-                jobs, groups, _ = job_nodes or ({}, {}, {})
-                selector, _ = named_jobs(selector, set(jobs), groups)
-                return asset_order(
-                    list(self.parents.items()),
-                    tags,
-                    (
-                        set(self.checks),
-                        (
-                            {k: (s, e, False) for k, (s, e, _) in jobs.items()},
-                            groups,
-                            {},
-                        ),
-                        set(),
-                    ),
-                    (selector, "", False),
-                )[0]
-
-            assets: dict = {
-                k: self.resources.get(k) for k in self.order if k not in self.off_target
-            }
-            values: list[tuple[str, set[str] | None]] = []
-            for job, entries in defaults.items():
-                if entries:
-                    keys: set[str] = set(scope(f"job:{job}"))
-                    if not keys.isdisjoint(assets):
-                        values.extend((entry, keys) for entry in entries)
-            values.extend((entry, None) for entry in overrides)
-            self.resource_overrides = json.loads(
-                resource_overrides(json.dumps([assets, self.profiles]), values, scope)
+        self.reuse: dict[str, str] = {}
+        if overrides or any(defaults.values()) or reuse_jobs:
+            self._apply_settings(
+                tags=tags,
+                declarations=(jobs, groups),
+                reuse_jobs=reuse_jobs,
+                overrides=overrides,
+                defaults=defaults,
             )
-            for name, change in self.resource_overrides.items():
-                if change["after"] is not None:
-                    self.resources[name] = change["after"]
+
+    def _apply_settings(
+        self,
+        *,
+        tags: dict,
+        declarations: tuple[dict, dict],
+        reuse_jobs: set[str],
+        overrides: list[str],
+        defaults: dict[str, list[str]],
+    ) -> None:
+        def scope(selector: str) -> list[str]:
+            jobs, groups = declarations
+            selector, _ = named_jobs(selector, set(jobs), groups)
+            return asset_order(
+                list(self.parents.items()),
+                tags,
+                (
+                    set(self.checks),
+                    (
+                        {k: (s, e, False) for k, (s, e, _) in jobs.items()},
+                        groups,
+                        {},
+                    ),
+                    set(),
+                ),
+                (selector, "", False),
+            )[0]
+
+        assets: dict = {
+            k: self.resources.get(k) for k in self.order if k not in self.off_target
+        }
+        values: list[tuple[str, set[str] | None]] = []
+        for job, entries in defaults.items():
+            if entries or job in reuse_jobs:
+                keys: set[str] = set(scope(f"job:{job}"))
+                if job in reuse_jobs:
+                    self.reuse.update(dict.fromkeys(assets.keys() & keys, "job"))
+                if not keys.isdisjoint(assets):
+                    values.extend((entry, keys) for entry in entries)
+        values.extend((entry, None) for entry in overrides)
+        if not values:
+            return
+        self.resource_overrides = json.loads(
+            resource_overrides(json.dumps([assets, self.profiles]), values, scope)
+        )
+        for name, change in self.resource_overrides.items():
+            if change["after"] is not None:
+                self.resources[name] = change["after"]

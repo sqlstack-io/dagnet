@@ -351,6 +351,7 @@ pub(crate) fn decode_asset_nodes(rows: Vec<Row>) -> Result<Vec<AssetNode>, Contr
         let text = |field: &str| definition[field].as_str().map(str::to_owned);
         nodes.push(AssetNode {
             check: row["node_kind"] == CHECK_KIND,
+            cache: definition["cache"].as_bool().unwrap_or(false),
             resources: definition.get("resources").cloned(),
             depends_on: strings("depends_on"),
             tags: strings("tags"),
@@ -395,6 +396,7 @@ pub(crate) async fn queue_own(
         run_id: request.run_id,
         resource_overrides: request.resource_overrides.clone(),
         no_job_settings: request.no_job_settings,
+        reuse: request.reuse,
         resolved_resources: requested.resources,
         location_id: request.location_id,
         target: request.target.clone(),

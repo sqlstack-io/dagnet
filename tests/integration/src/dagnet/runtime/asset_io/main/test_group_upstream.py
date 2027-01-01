@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from uuid6 import uuid7
 
 from tests.integration.src.dagnet.runtime.asset_io.main._test_types import (
     GroupUpstreamCase,
@@ -81,12 +82,19 @@ def counted(ctx):
     subprocess.run([*dgn, "build", "orders", "--json"], capture_output=True, check=True)
     claim: dict = {
         "run_id": str(uuid4()),
+        "artifact_run_id": str(uuid7()),
         "selection": ["asset:summary", "asset:products", "check:counted"],
         "target": "dev",
         "job_key": "after_job",
         "snapshot": None,
         "upstream_outcomes": test_case.upstream_outcomes,
     }
+    # The standalone input has no managed fingerprint. Held nodes never ask for a reply.
+    replies: list[dict] = [
+        {"node_key": "asset:products", "answer": {"source_run_id": claim["run_id"], "inputs": {}}},
+        {"node_key": "asset:summary", "answer": {}},
+        {"node_key": "asset:summary", "answer": {"source_run_id": claim["run_id"], "inputs": {"orders": None}}},
+    ]
     member: subprocess.CompletedProcess[str] = subprocess.run(
         [
             sys.executable,
@@ -99,6 +107,7 @@ def counted(ctx):
             "--select",
             "job:after_job",
         ],
+        input="".join(json.dumps(reply) + "\n" for reply in replies),
         capture_output=True,
         text=True,
         cwd=tmp_path,

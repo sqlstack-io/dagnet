@@ -11,13 +11,14 @@ from pydantic import TypeAdapter
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.open_artifact_store import open_artifact_store
-from dagnet.artifacts.models import ArtifactVersion, Manifest
+from dagnet.artifacts.models import ArtifactVersion
 from dagnet.cli._helpers.discover_plan import discover_plan
 from dagnet.cli._helpers.discovery import project_imports
 from dagnet.cli._helpers.run_outcomes import run_process_report
 from dagnet.cli.classes.run_process_output import RunProcessOutput
 from dagnet.cli.main._project import configure_project
-from dagnet.cli.models import NodeRequest
+from dagnet.cli.models import NodePublication, NodeRequest
+from dagnet.engine.classes.input_reads import InputReads
 from dagnet.engine.classes.node_output import NodeOutput
 from dagnet.engine.main.prepare_asset import prepare_asset
 from dagnet.engine.models import PythonNodeSkipResult
@@ -29,7 +30,7 @@ from dagnet.resources.classes.node_process import NodeProcess
 
 def sized_asset(
     *, request: NodeRequest, process: NodeProcess
-) -> Manifest | PythonNodeSkipResult:
+) -> NodePublication | PythonNodeSkipResult:
     with TemporaryFile() as output:
         code: int = process.run(
             command=[
@@ -46,10 +47,10 @@ def sized_asset(
                 f"Asset {request.version.asset} exited with status {code}"
             )
         output.seek(0)
-        result: Manifest | PythonNodeSkipResult = TypeAdapter(
-            Manifest | PythonNodeSkipResult
+        result: NodePublication | PythonNodeSkipResult = TypeAdapter(
+            NodePublication | PythonNodeSkipResult
         ).validate_json(output.read())
-        if isinstance(result, Manifest) and result.version != request.version:
+        if isinstance(result, NodePublication) and result.manifest.version != request.version:
             raise ArtifactError("Asset output does not match the requested version")
         return result
 
@@ -88,6 +89,7 @@ def _execute_child(data: bytes) -> None:
         )
         with session, provider_session_scope(session), identity_pass():
             store.upload_owner = request.owner
+            reads: InputReads = InputReads()
             task: (
                 ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult]
             ) = prepare_asset(
@@ -98,18 +100,19 @@ def _execute_child(data: bytes) -> None:
                 inputs=request.inputs,
                 pinned=request.pinned,
                 config=(request.vars, request.config_fingerprint),
-                reuse=False,
-                resources=request.resources,
+                child=(request.resources, reads),
             )
             result: ArtifactVersion | PythonNodeSkipResult = (
                 task if isinstance(task, ArtifactVersion) else task()
             )
-        report.write(
-            TypeAdapter(Manifest | PythonNodeSkipResult)
-            .dump_json(
-                result
-                if isinstance(result, PythonNodeSkipResult)
-                else store.pending_manifest
-            )
-            .decode()
-        )
+        report.write(_publication(result=result, store=store, reads=reads))
+
+
+def _publication(*, result: ArtifactVersion | PythonNodeSkipResult, store: BlobStore, reads: InputReads) -> str:
+    if isinstance(result, PythonNodeSkipResult):
+        return TypeAdapter(PythonNodeSkipResult).dump_json(result).decode()
+    if store.pending_manifest is None:
+        raise ArtifactError("Missing pending asset output")
+    return NodePublication(
+        manifest=store.pending_manifest, reusable=reads.reusable, requests=reads.requests
+    ).model_dump_json()

@@ -26,6 +26,7 @@ from dagnet.cli.constants import CHECK, DAG, PLACEMENT, PLAN
 from dagnet.cli.main._dag import render_dag
 from dagnet.engine.classes.asset_build import AssetBuild
 from dagnet.engine.classes.asset_plan import AssetPlan
+from dagnet.engine.classes.result_history import ResultHistory
 from dagnet.engine.constants import CHECK_FAILURE
 from dagnet.engine.main.run_checks import run_checks
 from dagnet.provider.classes.session import ProviderSession
@@ -76,12 +77,12 @@ def build_assets(args: SimpleNamespace) -> int:
                 raise SnapshotError(
                     "Run process selection does not match the pinned run"
                 )
-        args.artifact_run_id = uuid7()
+        args.artifact_run_id = uuid7() if claim is None else UUID(claim["artifact_run_id"])
         args.artifact_snapshot = (
             DEFAULT_SNAPSHOT if claim is None else claim["snapshot"] or DEFAULT_SNAPSHOT
         )
         identity_id: str = (
-            str(args.artifact_run_id) if claim is None else claim["run_id"]
+            f"{args.artifact_run_id}" if claim is None else claim["run_id"]
         )
         with (
             RunProcessOutput.scope(
@@ -109,23 +110,24 @@ def _execute(
         project=args.project, target=args.target, config=args.config
     )
     claim: dict = getattr(args, "claim", None) or {}
-    pinned: dict[str, str] | None = claim.get("pinned_inputs")
     reporter: NodeReporter = NodeReporter(
         report=args.report, project=args.project, target=args.target
     )
     build: AssetBuild = AssetBuild(
         store=store,
-        run_id=UUID(claim["artifact_run_id"])
-        if pinned is not None
-        else args.artifact_run_id,
+        project=(args.project.parent, args.config_fingerprint),
+        history=None if not plan.order else ResultHistory(
+            store=store, target=args.target,
+            reuse=plan.reuse,
+            exchange=reporter.evidence if claim else None,
+        ),
+        run_id=args.artifact_run_id,
         vars=args.vars,
-        reuse=not args.no_cache,
         snapshot=args.artifact_snapshot,
         upstream=args.upstream,
-        pinned_inputs=pinned,
+        group_inputs=(claim, reporter.group_inputs),
         on_node=reporter.report_node,
         isolated=reporter.execute,
-        config_fingerprint=args.config_fingerprint,
     )
     session: ProviderSession = build_provider_session(
         discovered_providers=providers,

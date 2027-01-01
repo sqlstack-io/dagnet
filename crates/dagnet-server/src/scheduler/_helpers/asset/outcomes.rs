@@ -20,12 +20,15 @@ impl AssetRunProcess {
         if let Some(broken) = self.told.broken {
             return Err(broken);
         }
+        if !self.told.partial.is_empty() {
+            return Err("Incomplete result evidence");
+        }
         if !self.held.is_empty() || !self.waiting.is_empty() {
             return Err("Run process exited before reporting a leased node's outcome");
         }
         let report = self.report.as_mut().ok_or("Missing run process report")?;
         report
-            .rewind()
+            .seek(std::io::SeekFrom::Start(self.told.read))
             .map_err(|_| "Unreadable run process report")?;
         let selection = &self.claim.request.selection;
         let limit = selection
@@ -44,7 +47,7 @@ impl AssetRunProcess {
             .iter()
             .rposition(|b| *b == b'\n')
             .map_or(0, |at| at + 1);
-        let mut seen = crate::scheduler::models::ToldSoFar::default();
+        let mut seen = self.told.seen.clone();
         for line in bytes[..last].split_inclusive(|b| *b == b'\n') {
             seen.record(&super::live_report::told_line(
                 &line[..line.len() - 1],
@@ -52,7 +55,7 @@ impl AssetRunProcess {
                 &seen,
             )?);
         }
-        if bytes.len() - last > limit {
+        if seen.evidence != self.told.seen.evidence || bytes.len() - last > limit {
             return Err("Invalid run process report");
         }
         let nodes: BTreeMap<String, RunOutcome> =

@@ -1,9 +1,8 @@
 //! `upstream_outcomes`: how every node of `request`'s upstream members ended, in the attempts it was decided from, which the member's build decides its own nodes from as one build would; empty for a run outside a group.
 
 use crate::group_outcomes::models::UpstreamOutcome;
-use crate::runs::_helpers::groups::selection::group_upstream_outcomes;
-use crate::runs::main::groups::load_group::load_group;
-use crate::runs::types::{RunHost, RunRequestFields};
+use crate::runs::main::groups::member_inputs::member_inputs;
+use crate::runs::types::RunHost;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
@@ -12,14 +11,6 @@ pub async fn upstream_outcomes<H: RunHost>(
     transaction: ControlTransaction,
     request: &H::Request,
 ) -> Result<(ControlTransaction, Vec<UpstreamOutcome>), ControlError> {
-    let (Some(parent_id), Some(_)) = (request.parent_run_id(), request.job_key()) else {
-        return Ok((transaction, Vec::new()));
-    };
-    let (transaction, group) = load_group::<H>(transaction, parent_id).await?;
-    let (transaction, mut outcomes) =
-        group_upstream_outcomes(transaction, &group, &[request]).await?;
-    Ok((
-        transaction,
-        outcomes.remove(&request.run_id()).unwrap_or_default(),
-    ))
+    let (tx, (outcomes, _)) = member_inputs::<H>(transaction, request).await?;
+    Ok((tx, outcomes))
 }

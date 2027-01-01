@@ -1709,6 +1709,8 @@ export interface components {
             reason: string;
             /** @description Command line values in application order. Only the server resolves amounts. */
             resource_overrides?: string[];
+            /** @description Explicit --reuse, independent of each selected job's settings. */
+            reuse?: boolean;
             /**
              * Format: uuid
              * @description A new random (UUID v4) or time-ordered (UUID v7) ID; resending it with the same request changes nothing.
@@ -1788,6 +1790,8 @@ export interface components {
             amount_microunits?: number | null;
             /** Format: int64 */
             attempt?: number | null;
+            /** Format: date-time */
+            committed_at?: string | null;
             /**
              * Format: int64
              * @description How long a finished preparation step took.
@@ -1797,6 +1801,9 @@ export interface components {
             event_type: string;
             /** Format: uuid */
             host_id?: string | null;
+            inputs?: {
+                [key: string]: unknown;
+            } | null;
             invocation_id: string;
             /** Format: uuid */
             lease_id?: string | null;
@@ -1814,6 +1821,9 @@ export interface components {
             outcome?: string | null;
             producer?: string | null;
             reason?: string | null;
+            reuse_reason?: string | null;
+            /** Format: uuid */
+            source_run_id?: string | null;
             /** @description The preparation step a step event is about, such as `fetched`. */
             step?: string | null;
             /** Format: int64 */
@@ -1821,6 +1831,7 @@ export interface components {
             unit_id?: string | null;
             /** Format: int64 */
             used_bytes?: number | null;
+            version?: string | null;
         };
         /** @description What a run's page follows of one asset run in one read: its events since the cursor given, and its output when asked. */
         AssetRunFollow: {
@@ -2628,6 +2639,12 @@ export interface components {
              * @description That snapshot's generation of its name.
              */
             generation?: number | null;
+            /** @description Each selected node's declared inputs and whether this run selects them. */
+            inputs: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
             /**
              * Format: uuid
              * @description The run still waiting on the same named snapshot that the same build request would join instead of queuing its own.
@@ -2640,6 +2657,10 @@ export interface components {
             /** @description Requests declared by selected assets, keyed by node. */
             resources?: {
                 [key: string]: unknown;
+            };
+            /** @description Estimates from published definitions and visible history, never a promise of a cache hit. */
+            reuse: {
+                [key: string]: components["schemas"]["ReuseEstimate"];
             };
             /** @description The nodes the run would build, in key order. */
             selection: string[];
@@ -3826,6 +3847,14 @@ export interface components {
             };
             /** Format: uuid */
             snapshot_id: string;
+        };
+        /** @description The evidence available without starting a worker. */
+        ReuseEstimate: {
+            outcome: string;
+            reason: string;
+            /** Format: uuid */
+            source_run_id?: string | null;
+            unknown_until_run: string[];
         };
         RoleAssignmentRequest: {
             /** Format: uuid */
