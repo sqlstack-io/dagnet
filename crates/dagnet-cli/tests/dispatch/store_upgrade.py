@@ -57,6 +57,8 @@ def check(db, prefix, release, env, versions):
     expected = {**versions, "core": 43}
     if prefix == "sqb":
         expected["sqlbuild"] = 37
+    else:
+        expected["results"] = 35
     for name in ("customers", "products"):
         subprocess.run([prefix, "admin", "create-location", name], env=env, check=True)
         actual = dict(db.execute(components))

@@ -108,6 +108,14 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
                                 "0036_event_retention_indexes".into()
                             ]
                         }
+                    ),
+                    (
+                        "results",
+                        MigrationPlan::Upgrade {
+                            from: 34,
+                            to: 35,
+                            names: vec!["0035_results".into()]
+                        }
                     )
                 ]
             );
@@ -178,7 +186,8 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
                         }
                     ),
                     ("publications", MigrationPlan::Create { version: 37 }),
-                    ("events", MigrationPlan::Create { version: 36 })
+                    ("events", MigrationPlan::Create { version: 36 }),
+                    ("results", MigrationPlan::Create { version: 35 })
                 ]
             );
             migrate_store(store).await.expect("create");
@@ -193,7 +202,8 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
                         }
                     ),
                     ("publications", MigrationPlan::Current { version: 37 }),
-                    ("events", MigrationPlan::Current { version: 36 })
+                    ("events", MigrationPlan::Current { version: 36 }),
+                    ("results", MigrationPlan::Current { version: 35 })
                 ]
             );
             let tx = begin(store, TransactionMode::Read).await.expect("read");
@@ -210,8 +220,8 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
             commit(tx).await.expect("finish");
             assert_eq!(
                 rows.len(),
-                62,
-                "{}: 56 core tables, three publication tables, one event log and two version tables",
+                65,
+                "{}: 56 core tables, three publication tables, three result tables, one event log and two version tables",
                 test_case.description
             );
             assert!(rows.iter().all(|row| {
@@ -224,7 +234,8 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
                 rows.iter()
                     .any(|row| row["name"] == "dgn_development_locations")
             );
-            assert_eq!(components.len(), 3);
+            assert_eq!(components.len(), 4);
+            assert_eq!(components[3]["component"], "results");
             assert_eq!(components[1]["component"], "events");
             assert_eq!(components[2]["component"], "publications");
             assert_eq!(components[0]["component"], "core");

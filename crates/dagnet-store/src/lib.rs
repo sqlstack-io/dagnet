@@ -3,6 +3,8 @@
 
 pub mod causes;
 
+pub mod results;
+
 pub mod snapshots;
 
 pub mod store;

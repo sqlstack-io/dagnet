@@ -6,6 +6,8 @@ mod migration_helpers;
 mod pool_size;
 #[path = "snapshots/publication/test_contracts.rs"]
 mod publication;
+#[path = "results/append_result/test_contracts.rs"]
+mod results;
 #[path = "store/session_limits/test_contracts.rs"]
 mod session_limits;
 #[path = "store/fixture/helpers.rs"]
