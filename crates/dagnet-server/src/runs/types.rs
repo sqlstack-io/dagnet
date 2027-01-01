@@ -4,6 +4,12 @@ use dagnet_store::store::models::ControlTransaction;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
+/// Verdicts for scheduling and the exact successful attempts visible at claim time.
+pub(crate) type MemberInputs = (
+    Vec<crate::group_outcomes::models::UpstreamOutcome>,
+    BTreeMap<String, Uuid>,
+);
+
 /// Read the cancellation and grace period from a host's validated change request.
 pub trait StopEvent: serde::de::DeserializeOwned {
     fn cancellation(self) -> Option<(Uuid, (String, String, bool))>;

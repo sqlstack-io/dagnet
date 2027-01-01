@@ -179,6 +179,7 @@ async fn resumed_attempts<H: RunHost>(
             } else if member.state.run_process_instance.is_some() {
                 let held = outcomes
                     .get(&latest.run_id())
+                    .map(|(verdicts, _)| verdicts)
                     .into_iter()
                     .flatten()
                     .filter_map(|seed| seed.root.as_ref())

@@ -110,7 +110,6 @@ def _execute(
         project=args.project, target=args.target, config=args.config
     )
     claim: dict = getattr(args, "claim", None) or {}
-    pinned: dict[str, str] | None = claim.get("pinned_inputs")
     reporter: NodeReporter = NodeReporter(
         report=args.report, project=args.project, target=args.target
     )
@@ -126,7 +125,7 @@ def _execute(
         vars=args.vars,
         snapshot=args.artifact_snapshot,
         upstream=args.upstream,
-        pinned_inputs=pinned,
+        group_inputs=(claim.get("member_versions", {}), claim.get("rebuild_inputs", False)),
         on_node=reporter.report_node,
         isolated=reporter.execute,
     )

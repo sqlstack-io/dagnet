@@ -647,14 +647,6 @@ pub struct AssetRun {
     pub retry: Option<crate::runs::models::RunRetry>,
 }
 
-/// A member's durable claim, including the time cleared from the live run on exit.
-#[derive(Debug, Deserialize)]
-pub(crate) struct RetryArtifactClaim {
-    pub request_json: AssetRun,
-    pub event_id: Uuid,
-    pub occurred_at: DateTime<Utc>,
-}
-
 /// The exact extra work a person saw before confirming a member retry.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]

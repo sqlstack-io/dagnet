@@ -89,7 +89,7 @@ def _check(*, build: AssetBuild, key: str, definition: CheckDefinition) -> Pytho
                 new_context=lambda _: CheckContext(
                     store=build.store,
                     inputs=build.inputs(key),
-                    pinned=build.pinned_inputs is not None,
+                    pinned=build.rebuild_inputs,
                     vars=deepcopy(build.vars),
                     downloads=downloads,
                 ),

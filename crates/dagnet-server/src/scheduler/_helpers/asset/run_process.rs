@@ -1,7 +1,7 @@
 //! Launch one project interpreter per claim. The location publisher has no claim authority.
 use crate::run_process::models::{RunObservation, RunProcessSignal};
 use crate::runs::main::execution::advance_groups::advance_groups;
-use crate::runs::main::groups::upstream_outcomes::upstream_outcomes;
+use crate::runs::main::groups::member_inputs::member_inputs;
 use crate::runs::models::RunDispatch;
 use crate::runs::models::RunOutcome;
 use crate::sandbox_workers::{
@@ -45,7 +45,7 @@ impl AssetClaim {
             return Ok(None);
         };
         let read = begin(session.0, TransactionMode::Read).await?;
-        let upstream = match upstream_outcomes::<AssetRunHost>(read, run).await {
+        let (upstream, attempts) = match member_inputs::<AssetRunHost>(read, run).await {
             Ok((transaction, upstream)) => {
                 commit(transaction).await?;
                 upstream
@@ -77,25 +77,27 @@ impl AssetClaim {
         if placement {
             request["placement"] = json!(true);
         }
-        if let Some(parent) = run.parent_run_id.filter(|_| rebuild) {
-            let mut claims = read_records::<crate::scheduler::models::RetryArtifactClaim>(session.0,
-                "SELECT r.request_json, e.event_id, e.occurred_at FROM {prefix}runs r JOIN {events} e \
-                 ON e.invocation_id='scheduler/' || CAST(r.run_id AS TEXT) AND e.event_type=$3 \
-                 WHERE r.parent_run_id=$1 AND r.snapshot_id=$2",
-                vec![Parameter::Id(parent), Parameter::Id(run.snapshot_id),
-                     Parameter::Text(crate::runs::constants::RUN_CLAIMED_EVENT.into())]).await?;
-            claims.sort_by_key(|claim| claim.request_json.member_attempt.unwrap_or(1));
-            let mut inputs: std::collections::BTreeMap<String, Uuid> = Default::default();
-            for claim in claims {
-                if claim.request_json.run_id != run.run_id {
-                    let version =
-                        Self::artifact_version(claim.event_id, &json!(claim.occurred_at))?;
-                    for key in claim.request_json.write_set {
-                        inputs.insert(key, version);
-                    }
+        if let Some(parent) = run.parent_run_id {
+            let mut inputs = json!({});
+            for key in attempts.keys() {
+                inputs[key] = Value::Null;
+            }
+            let results=read_records::<Value>(session.0,
+                "SELECT n.run_id,n.node_name,n.source_version,n.snapshot_id FROM {prefix}node_results n \
+                 JOIN {prefix}runs r ON r.run_id=n.run_id WHERE r.parent_run_id=$1 AND n.location_id=$2 AND n.target=$3",
+                vec![Parameter::Id(parent),Parameter::Id(run.location_id),Parameter::Text(run.target.clone())]).await?;
+            for row in results {
+                let key = format!("asset:{}", row["node_name"].as_str().unwrap_or_default());
+                if attempts
+                    .get(&key)
+                    .is_some_and(|id| row["run_id"] == id.to_string())
+                    && (!rebuild || row["snapshot_id"] == run.snapshot_id.to_string())
+                {
+                    inputs[key] = row["source_version"].clone();
                 }
             }
-            request["pinned_inputs"] = json!(inputs);
+            request["member_versions"] = inputs;
+            request["rebuild_inputs"] = json!(rebuild);
         }
         Ok(Some(
             json!({"run":request,"source":source["source"],"upstream":upstream}),

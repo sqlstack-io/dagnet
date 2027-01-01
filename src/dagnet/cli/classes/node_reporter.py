@@ -9,9 +9,10 @@ from types import SimpleNamespace
 from typing import TextIO
 
 from dagnet.artifacts.classes.blob_store import BlobStore
-from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.artifacts.exceptions import ArtifactError, MissingRebuiltInput
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion
+from dagnet.cli.constants import CHECK
 from dagnet.cli.main._sized_asset import sized_asset
 from dagnet.cli.models import NodePublication, NodeRequest
 from dagnet.engine.classes.input_reads import InputReads
@@ -46,6 +47,9 @@ class NodeReporter:
         )
         if isinstance(error, MemoryLimitExceeded):
             line.update(used_bytes=error.used_bytes, leased_bytes=error.leased_bytes)
+        if isinstance(error, MissingRebuiltInput):
+            kind, _, name = key.partition(":")
+            print(f"{name} fail {error}" if kind == CHECK else f"{name} failed: {error}", flush=True)
         self._write(line)
 
     def evidence(self, *, name: str, operation: str, body: dict) -> object:

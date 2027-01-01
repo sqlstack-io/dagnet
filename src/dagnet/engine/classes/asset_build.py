@@ -10,7 +10,7 @@ from uuid import UUID
 from dagnet._native import BuildVerdicts, redact_diagnostic_text
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.constants import DEFAULT_SNAPSHOT
-from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.artifacts.exceptions import ArtifactError, MissingRebuiltInput
 from dagnet.artifacts.models import ArtifactVersion, Manifest
 from dagnet.engine.classes.asset_identities import AssetIdentities
 from dagnet.engine.classes.asset_plan import AssetPlan
@@ -52,7 +52,7 @@ class AssetBuild:
         vars: dict[str, object],
         snapshot: str = DEFAULT_SNAPSHOT,
         upstream: dict[str, str],
-        pinned_inputs: dict[str, str] | None = None,
+        group_inputs: tuple[dict[str, str | None], bool],
         on_node: Callable[..., None] = lambda *, key, status, error=None: None,
         isolated: Callable[..., ArtifactVersion | PythonNodeSkipResult] | None = None,
     ) -> None:
@@ -62,7 +62,7 @@ class AssetBuild:
         self.root, self.config_fingerprint = project
         self.history = history
         self.upstream = upstream
-        self.pinned_inputs = pinned_inputs
+        self.member_versions, self.rebuild_inputs = group_inputs
         self.run_id = run_id
         self.snapshot = snapshot
         self.vars = vars
@@ -169,26 +169,37 @@ class AssetBuild:
             for name in self.plan.parents[key]:
                 if name in self.selected or name in self.kept:
                     continue
-                pinned: dict[str, str] | None = self.pinned_inputs
-                run: str | None = str(self.run_id) if pinned is None else pinned.get(f"asset:{name}")
-                if run:
-                    source: ArtifactVersion = ArtifactVersion(
-                        asset=name, run_id=UUID(run),
-                        retention=self.plan.assets[name].retention, snapshot=self.snapshot,
-                    )
-                    version: ArtifactVersion | None = outside_input(
-                        store=self.store, source=source, exact=pinned is not None
-                    )
-                    if version is not None:
-                        self.kept[name] = version
-                        continue
-                if pinned is not None:
-                    raise ArtifactError(
+                version: ArtifactVersion | None = self._bound_version(name)
+                if version is not None:
+                    self.kept[name] = version
+                    continue
+                if self.rebuild_inputs:
+                    error: MissingRebuiltInput = MissingRebuiltInput(
                         f"The group retry cannot read its rebuilt result for '{name}'. "
                         "Start a new group run to rebuild the missing input."
                     )
+                    kind: str = "check" if key in self.plan.checks else "asset"
+                    self.on_node(key=f"{kind}:{key}", status="failed", error=error)
+                    raise error
                 both: str = f"{name} {key}" if key in self.plan.checks else f"+{key}"
                 raise ArtifactError(f"Upstream asset '{name}' has no successful result to read. Build it first with 'dgn build {name}', or build both with 'dgn build {both}'.")
+
+    def _bound_version(self, name: str) -> ArtifactVersion | None:
+        key: str = f"asset:{name}"
+        if key in self.member_versions or self.rebuild_inputs:
+            path: str | None = self.member_versions.get(key)
+            if not path:
+                return None
+            try:
+                source: ArtifactVersion = self.store.manifest(path).version
+            except FileNotFoundError:
+                return None
+            if source.asset != name or source.snapshot not in (self.snapshot, DEFAULT_SNAPSHOT):
+                raise ArtifactError(f"Invalid upstream version for '{name}'")
+            return outside_input(store=self.store, source=source, exact=True)
+        return outside_input(store=self.store, source=ArtifactVersion(
+            asset=name, run_id=self.run_id, retention=self.plan.assets[name].retention, snapshot=self.snapshot,
+        ), exact=False)
 
     def pre_dispatch(self, key: str) -> bool:
         graph: str | None = self.identities.bind(name=key, parents=self.plan.parents[key])
@@ -203,7 +214,7 @@ class AssetBuild:
                 inputs=self.inputs(key),
                 config=(deepcopy(self.vars), self.config_fingerprint),
                 evidence=(self.history, {**self.identities.definitions[key], "version_hash": graph}, self.identities.expected[key]),
-                pinned=self.pinned_inputs is not None,
+                pinned=self.rebuild_inputs,
                 isolated=self.isolated if key in self.plan.resources else None,
             )
         )
@@ -222,15 +233,11 @@ class AssetBuild:
                 inputs[name] = self.results[name]
                 continue
             if name not in self.kept:
-                version_id: UUID = self.run_id
-                if self.pinned_inputs is not None:
-                    pinned: str | None = self.pinned_inputs.get(f"asset:{name}")
-                    if pinned is None:
-                        continue
-                    version_id = UUID(pinned)
+                if self.rebuild_inputs:
+                    continue
                 source: ArtifactVersion = ArtifactVersion(
                     asset=name,
-                    run_id=version_id,
+                    run_id=self.run_id,
                     retention=self.plan.assets[name].retention,
                     snapshot=self.snapshot,
                 )
@@ -238,7 +245,7 @@ class AssetBuild:
                     store=self.store,
                     source=source,
                     limit=1,
-                    exact=self.pinned_inputs is not None,
+                    exact=False,
                 )
                 self.kept[name] = history[0].version if history else None
             if version := self.kept[name]:
