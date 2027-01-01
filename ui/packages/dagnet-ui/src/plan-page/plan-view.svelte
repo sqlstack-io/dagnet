@@ -81,6 +81,7 @@
 		run: Snippet<[RunButton]>;
 	} = $props();
 
+	const nodeNoun = $derived(host.nodeNoun?.trim() || 'node');
 	let lineWidth = $state(0);
 	let lineEl = $state<HTMLElement>();
 	let footEl = $state<HTMLElement>();
@@ -196,7 +197,7 @@
 				{:else if core.assisted.kind === 'date' && core.assisted.dates}
 					<AssistDates bind:this={core.datesList} result={core.assisted} index={core.assistIndex} target={host.target} room={lineWidth} moved={core.acMoved} onpick={core.pick} onhover={core.hover} onreturn={() => document.activeElement !== core.cmdEl && core.cmdEl?.focus()} onleave={core.calendarLeft} />
 				{:else}
-					<AssistList result={core.assisted} index={core.assistIndex} target={host.target} room={lineWidth} icons={host.icons} noun={host.nodeNoun} onpick={core.pick} onhover={core.hover} />
+					<AssistList result={core.assisted} index={core.assistIndex} target={host.target} room={lineWidth} icons={host.icons} noun={nodeNoun} onpick={core.pick} onhover={core.hover} />
 				{/if}
 			{/if}
 		</div>
@@ -242,7 +243,7 @@
 			{#if core.shown?.verb}
 				<div class="summary" class:capped={core.shown.verb === 'build' && !wide}>
 					{#if core.shown.verb !== 'build'}
-						<b>{core.picked.length}</b> {noun(core.picked.length, host.nodeNoun ?? 'node')}{#if core.shown.writeSet.length}<span>·</span> updates <b>{core.shown.writeSet.length}</b>{/if}
+						<b>{core.picked.length}</b> {noun(core.picked.length, nodeNoun)}{#if core.shown.writeSet.length}<span>·</span> updates <b>{core.shown.writeSet.length}</b>{/if}
 					{/if}
 					<!-- The options after the tabs, each cut short and all but four counted, so a long value can't move the tabs. -->
 					{#if core.optionChips.range}<span class="sb-tag chip range" title={core.optionChips.range.title} data-testid="plan-range-chip">{core.optionChips.range.text}</span>{/if}<!--
