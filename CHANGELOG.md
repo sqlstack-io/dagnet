@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.47.1](https://github.com/sqlstack-io/dagnet/compare/v0.47.0...v0.47.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **ui:** wrap long names and align the shared Plan filter ([#227](https://github.com/sqlstack-io/dagnet/issues/227)) ([0edca37](https://github.com/sqlstack-io/dagnet/commit/0edca371a2a93a6fc2c21bedf8022031333c34d6))
+
 ## [0.47.0](https://github.com/sqlstack-io/dagnet/compare/v0.46.0...v0.47.0) (2027-01-01)
 
 
