@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.45.3](https://github.com/sqlstack-io/dagnet/compare/v0.45.2...v0.45.3) (2027-01-01)
+
+
+### Bug Fixes
+
+* **ui:** retain live updates while expanding run groups ([#217](https://github.com/sqlstack-io/dagnet/issues/217)) ([d5a2dc7](https://github.com/sqlstack-io/dagnet/commit/d5a2dc74c05321776f1dd809a202873772387ca4))
+
+
+### Performance Improvements
+
+* **ui:** share live updates for filtered runs and expanded groups ([#215](https://github.com/sqlstack-io/dagnet/issues/215)) ([ef4260b](https://github.com/sqlstack-io/dagnet/commit/ef4260b15c07496def2d48bf4c5be47772148623))
+
 ## [0.45.2](https://github.com/sqlstack-io/dagnet/compare/v0.45.1...v0.45.2) (2026-12-31)
 
 
