@@ -3,6 +3,7 @@
 	// its subfolders' included; sorting applies within each level. An open folder lists its subfolders,
 	// then its own nodes (the first 20, then a link to the rest). Clicking anywhere on a folder's label
 	// opens or closes it, except on its name, which, like each count, opens those nodes in the catalog.
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import type { CatalogNode } from './types';
 	import { iconOf, type CatalogVocabulary } from './vocabulary';
 	import { folderPaths, folderTree, visibleTreeRows, type FolderNode, type FolderSort, type TreeRow } from './folder-tree';
@@ -40,8 +41,8 @@
 	} = $props();
 
 	const NODE_LIMIT = 20;
-	const ROW_H = 36;
-	const INDENT = 18;
+	// Leave room for the name even in a narrow column with deeply nested folders.
+	const indent = (depth: number) => Math.min(depth, 4) * 18;
 	let sort = $state<FolderSort>('urgency');
 	let reverse = $state(false);
 	let attentionOnly = $state(false);
@@ -51,7 +52,7 @@
 	const needing = $derived(tree.filter(needsAttention).length);
 
 	const columns: TableColumn[] = [
-		{ id: 'group', label: '', minWidth: 260 },
+		{ id: 'group', label: '', minWidth: 260, truncate: false },
 		{ id: 'bar', label: '', width: '160px', truncate: false },
 		{ id: 'current', label: '', width: '104px', align: 'right' },
 		{ id: 'changed', label: '', width: '96px', align: 'right' },
@@ -105,7 +106,7 @@
 		<Button variant="ghost" size="sm" onclick={() => (expanded = new Set(folderPaths(tree)))}>Expand all</Button>
 		<Button variant="ghost" size="sm" disabled={!expanded.size} onclick={() => (expanded = new Set())}>Collapse all</Button>
 	</div>
-	<DataTable class="folders static" {columns} {rows} key={rowKey} rowHeight={ROW_H} label="Folders" empty={attentionOnly ? 'No folder needs attention.' : 'Nothing deployed yet.'}>
+	<DataTable class="folders static" rowHeight={36} wrapRows {columns} {rows} key={rowKey} label="Folders" empty={attentionOnly ? 'No folder needs attention.' : 'Nothing deployed yet.'}>
 		{#snippet head(c)}
 			{#if c.id !== 'bar'}
 				<Button variant="ghost" size="inline" class="sort" aria-label="Sort by {LABELS[c.id]}" onclick={() => sortBy(c.id as FolderSort)}>{LABELS[c.id]}{arrow(c.id)}</Button>
@@ -116,7 +117,7 @@
 				{@const f = r.folder}
 				<tr class:quiet={!needsAttention(f)} class:expandable={r.expandable} data-path={f.path} aria-level={f.depth + 1} onclick={(e) => labelClick(e, r)}>
 					<td class="label" data-testid="folder-label">
-						<div class="inner" style:padding-left="{f.depth * INDENT}px">
+						<div class="inner" style:padding-left="{indent(f.depth)}px">
 							{#if r.expandable}
 								<Button variant="ghost" size="icon-xs" class="chev {r.expanded ? 'open' : ''}" aria-expanded={r.expanded} aria-label="{r.expanded ? 'Collapse' : 'Expand'} {f.path}" onclick={() => toggle(f.path)} data-testid="folder-toggle"><ChevronRightIcon /></Button>
 							{:else}
@@ -124,7 +125,7 @@
 							{/if}
 							{#if r.expanded}<FolderOpenIcon size={14} class="ficon" />{:else}<FolderIcon size={14} class="ficon" />{/if}
 							<!-- The demo selects nothing, so its folder names and counts link to no catalog of them. -->
-							<a href={readOnly ? undefined : href(f.selection)} onclick={(e) => open(e, f.selection)} title={readOnly ? undefined : `Open ${f.path} in the catalog`} data-testid="folder-name">{f.group}</a>
+							<a href={readOnly ? undefined : href(f.selection)} onclick={(e) => open(e, f.selection)} title={readOnly ? undefined : `Open ${f.path} in the catalog`} data-testid="folder-name"><BreakableName text={f.group} /></a>
 							{#if !r.expanded && f.children.length}<small>{f.children.length} subfolders</small>{/if}
 						</div>
 					</td>
@@ -147,9 +148,9 @@
 				{@const state = nodeState(n)}
 				<tr class="leaf">
 					<td>
-						<div class="inner" style:padding-left="{r.depth * INDENT + 22}px">
+						<div class="inner" style:padding-left="{indent(r.depth) + 22}px">
 							<Glyph size={13} strokeWidth={1.75} class="ficon" />
-							{#if linksNodes}<a class="mono" href={nodeHref(n.key)} title={n.key}>{shortName(n.key)}</a>{:else}<span class="mono" title={n.key}>{shortName(n.key)}</span>{/if}
+							{#if linksNodes}<a class="mono" href={nodeHref(n.key)} title={n.key}><BreakableName text={shortName(n.key)} /></a>{:else}<span class="mono" title={n.key}><BreakableName text={shortName(n.key)} /></span>{/if}
 						</div>
 					</td>
 					<td><span class="state" style:color={state.tone}>{state.label}</span></td>
@@ -161,8 +162,8 @@
 			{:else}
 				<tr class="leaf">
 					<td>
-						<div class="inner" style:padding-left="{(r.folder.depth + 1) * INDENT + 22}px">
-							<a class="more" href={readOnly ? undefined : href(ownSelection(r.folder))} onclick={(e) => open(e, ownSelection(r.folder))} data-testid="folder-more">{r.hidden} more in {r.folder.group}{readOnly ? '' : ' →'}</a>
+						<div class="inner" style:padding-left="{indent(r.folder.depth + 1) + 22}px">
+							<a class="more" href={readOnly ? undefined : href(ownSelection(r.folder))} onclick={(e) => open(e, ownSelection(r.folder))} data-testid="folder-more">{r.hidden} more in <BreakableName text={r.folder.group} />{readOnly ? '' : ' →'}</a>
 						</div>
 					</td>
 					<td></td>
@@ -190,7 +191,7 @@
 	/* A folder that opens: its name underlines on the row's hover (the shared `expandable` rules do the rest). */
 	tr:global(.expandable):hover .label a { text-decoration: underline; }
 	.inner { display: flex; min-width: 0; align-items: center; gap: 6px; }
-	.inner a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.inner a, .inner .mono { min-width: 0; }
 	.label a:hover, .leaf a:hover { color: var(--primary); text-decoration: underline; }
 	.inner small { flex-shrink: 0; color: var(--sb-text-faint); font-size: 11.5px; }
 	.inner :global(.chev svg) { transition: transform 0.12s; }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
@@ -36,15 +37,14 @@
 	}
 
 	const host = $derived(list.host);
-	const ROW_H = 52;
 	const OVERSCAN = 8;
 	const rows = $derived(list.display);
 	let last = $state(0);
 	const runColumns: TableColumn[] = [
 		{ id: 'sel', label: '', width: '40px', class: 'sel' },
 		{ id: 'run', label: 'Run', width: '140px' },
-		{ id: 'what', label: 'What', minWidth: 200 },
-		{ id: 'by', label: 'Started by', width: '220px' },
+		{ id: 'what', label: 'What', minWidth: 200, truncate: false },
+		{ id: 'by', label: 'Started by', width: '220px', truncate: false },
 		{ id: 'status', label: 'Status', width: '280px' },
 		{ id: 'started', label: 'Started', width: '150px' },
 		{ id: 'took', label: 'Took', width: '90px', align: 'right' }
@@ -58,19 +58,20 @@
 	const toneColor = { muted: 'var(--muted-foreground)', warn: 'var(--sb-warning)', error: 'var(--sb-error)', live: 'var(--sb-running)' };
 	const kindToken = (r: RunRow) => (r.run.kind === 'adhoc' ? 'adhoc' : r.run.kind);
 	// What an ad-hoc command ran: its selectors, else whatever followed the verb (`--changed`, `--exclude …`).
-	/** An ad-hoc run's selectors in one line, or how many when they are many; the row's tooltip has the whole command. */
+	/** An ad-hoc run's selectors, or how many when they are many; the row's tooltip has the whole command. */
 	const adhocWhat = (command: string[]) => {
 		const select = host.commandSelection(command);
+		if (select.length === 1) return select[0];
 		return select.length ? selectionSummary(select, 'selector').text : command.slice(1).join(' ') || 'whole project';
 	};
 </script>
 
 {#snippet chip(key: TokenKey, value: string, label: string, title: string)}
 	<!-- raw-button: a value chip in a run row; clicking it filters the list by that value -->
-	<button type="button" class="chip" onclick={() => onfilter(key, value)} {title}>{label}</button>
+	<button type="button" class="chip" onclick={() => onfilter(key, value)} {title}><BreakableName text={label} /></button>
 {/snippet}
 
-<DataTable class="runs" columns={runColumns} rows={rows} key={(d) => d.key} rowHeight={ROW_H} windowAbove={0} onwindow={(r) => (last = r.last)} empty={emptyText}>
+<DataTable class="runs" rowHeight={52} wrapRows columns={runColumns} rows={rows} key={(d) => d.key} windowAbove={0} onwindow={(r) => (last = r.last)} empty={emptyText}>
 	{#snippet head(c)}
 		{#if c.id === 'sel'}
 			<input type="checkbox" class="sb-check" checked={list.allVisibleSelected} indeterminate={list.selected.size > 0 && !list.allVisibleSelected} onchange={() => list.toggleAll()} aria-label="Select all loaded runs" />
@@ -102,7 +103,7 @@
 								{@render chip('job', r.jobKey, r.jobKey, `Show only runs of ${r.jobKey}`)}
 								{#if r.narrowing}{@const tag = host.narrowingTag(r.narrowing, r.jobKey)}<span class="part" title={tag.title}>{tag.text}</span>{/if}{#if r.window}<span class="part" title="Processed the cursor range {r.window.start} → {r.window.end}">window</span>{/if}
 							{:else}
-								{#if r.adhocJobs.length}<span class="adhoc" title="Runs {r.adhocJobs.join(', ')} as one job group{r.command ? `: ${host.cli} ${r.command.join(' ')}` : ''}">ad hoc · {r.adhocJobs.join(' + ')}</span>{:else}<span class="adhoc" title={r.command ? `${host.cli} ${r.command.join(' ')}` : undefined}>ad hoc{#if r.command}: <code>{adhocWhat(r.command)}</code>{/if}</span>{/if}
+								{#if r.adhocJobs.length}<span class="adhoc" title="Runs {r.adhocJobs.join(', ')} as one job group{r.command ? `: ${host.cli} ${r.command.join(' ')}` : ''}">ad hoc · <BreakableName text={r.adhocJobs.join(' + ')} /></span>{:else}<span class="adhoc" title={r.command ? `${host.cli} ${r.command.join(' ')}` : undefined}>ad hoc{#if r.command}: <code><BreakableName text={adhocWhat(r.command)} /></code>{/if}</span>{/if}
 							{/if}
 							{#if r.snapshotName && r.snapshotName !== 'default'}
 								{@render chip('snapshot', r.snapshotName, r.snapshotName, `Show only runs on ${r.snapshotName}`)}
@@ -223,8 +224,16 @@
 		gap: 6px;
 		color: var(--muted-foreground);
 	}
+	.what .line {
+		flex-wrap: wrap;
+	}
+	.by :global(svg) {
+		flex-shrink: 0;
+	}
 	.chip {
-		overflow: hidden;
+		min-width: 0;
+		overflow-wrap: anywhere;
+		text-align: left;
 		max-width: 100%;
 		padding: 0 7px;
 		border: 1px solid var(--border);
@@ -232,15 +241,12 @@
 		color: var(--foreground);
 		font-size: 12px;
 		line-height: 18px;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 	.chip:hover {
 		border-color: color-mix(in srgb, var(--primary) 50%, var(--border));
 		background: var(--sb-hover);
 	}
 	.what .chip + .chip {
-		flex-shrink: 0;
 		color: var(--muted-foreground);
 		font-size: 11.5px;
 	}
@@ -249,9 +255,8 @@
 		font-size: 11.5px;
 	}
 	.adhoc {
-		overflow: hidden;
+		min-width: 0;
 		color: var(--muted-foreground);
-		text-overflow: ellipsis;
 	}
 	.go {
 		color: var(--sb-text-faint);
