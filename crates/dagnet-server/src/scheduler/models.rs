@@ -426,6 +426,9 @@ pub struct AssetRunProcess {
 /// How far the server has read a run process's report, and the node starts and finishes it projected from it.
 #[derive(Debug, Default)]
 pub struct ReportProgress {
+    pub(crate) partial: Vec<u8>,
+    pub(crate) offered: BTreeMap<String, serde_json::Value>,
+    pub(crate) pins: BTreeMap<String, serde_json::Value>,
     /// The bytes read, up to the end of the last whole line.
     pub(crate) read: u64,
     pub(crate) seen: ToldSoFar,
@@ -436,8 +439,9 @@ pub struct ReportProgress {
 /// The nodes a run process's report started and finished, and its preparation steps started and done.
 #[derive(Clone, Debug, Default)]
 pub struct ToldSoFar {
+    pub(crate) evidence: std::collections::BTreeSet<(String, String)>,
     pub(crate) requested: std::collections::BTreeSet<String>,
-    pub(crate) released: std::collections::BTreeSet<String>,
+    pub(crate) released: std::collections::BTreeMap<String, crate::runs::models::RunOutcome>,
     pub(crate) started: std::collections::BTreeSet<String>,
     pub(crate) finished: std::collections::BTreeMap<String, crate::runs::models::RunOutcome>,
     pub(crate) steps_started: std::collections::BTreeSet<String>,
@@ -466,6 +470,9 @@ pub struct AssetJobRunRequest {
     pub resource_overrides: Vec<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_job_settings: bool,
+    /// Explicit --reuse, independent of each selected job's settings.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reuse: bool,
     /// The published snapshot to run, at its newest generation; `default` when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snapshot: Option<String>,
@@ -494,6 +501,10 @@ pub(crate) struct RequestedJob {
 /// What a job run request would run if it were sent now, without queuing anything.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct JobPlanResponse {
+    /// Each selected node's declared inputs and whether this run selects them.
+    pub inputs: BTreeMap<String, BTreeMap<String, String>>,
+    /// Estimates from published definitions and visible history, never a promise of a cache hit.
+    pub reuse: BTreeMap<String, ReuseEstimate>,
     /// The snapshot the run would start on: the newest generation of the requested name.
     pub snapshot_id: Uuid,
     /// That snapshot's generation of its name.
@@ -516,6 +527,15 @@ pub struct JobPlanResponse {
     pub joins: Option<Uuid>,
 }
 
+/// The evidence available without starting a worker.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ReuseEstimate {
+    pub outcome: String,
+    pub reason: String,
+    pub source_run_id: Option<Uuid>,
+    pub unknown_until_run: Vec<String>,
+}
+
 /// One completed publication of a named snapshot, with its manifest.
 #[derive(Debug)]
 pub(crate) struct NamedPublication {
@@ -529,6 +549,8 @@ pub(crate) struct NamedPublication {
 pub struct AssetNode {
     pub key: String,
     pub check: bool,
+    #[serde(skip)]
+    pub(crate) cache: bool,
     #[serde(skip)]
     pub(crate) resources: Option<serde_json::Value>,
     /// Its upstream node keys.
@@ -629,6 +651,9 @@ pub struct AssetRun {
     pub resource_overrides: Vec<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_job_settings: bool,
+    /// Explicit --reuse, independent of each selected job's settings.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reuse: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub resolved_resources: BTreeMap<String, serde_json::Value>,
     /// The selectors a person narrowed the job with, which a run on a named snapshot resolves again on the generation it starts on.
@@ -660,14 +685,6 @@ pub struct AssetRun {
     /// Automatic group sweep and the earliest time it may start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry: Option<crate::runs::models::RunRetry>,
-}
-
-/// A member's durable claim, including the time cleared from the live run on exit.
-#[derive(Debug, Deserialize)]
-pub(crate) struct RetryArtifactClaim {
-    pub request_json: AssetRun,
-    pub event_id: Uuid,
-    pub occurred_at: DateTime<Utc>,
 }
 
 /// The exact extra work a person saw before confirming a member retry.
@@ -904,6 +921,16 @@ pub struct AssetRunEvent {
     pub leased_bytes: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_run_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub committed_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reuse_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inputs: Option<BTreeMap<String, serde_json::Value>>,
 }
 
 /// What an asset run recorded about how it ended; its nodes' printed output is in the run's output index.

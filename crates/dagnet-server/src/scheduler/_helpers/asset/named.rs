@@ -95,6 +95,7 @@ pub(crate) async fn waiting_twin(
             && run.priority == request.priority
             && run.resource_overrides == request.resource_overrides
             && run.no_job_settings == request.no_job_settings
+            && run.reuse == request.reuse
             && !held
         {
             return Ok((transaction, Some(run.run_id)));

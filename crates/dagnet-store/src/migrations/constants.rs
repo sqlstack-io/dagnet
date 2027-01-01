@@ -12,6 +12,7 @@ pub const CORE_BASELINE: i64 = 34;
 pub const CORE: Component<'static> = Component {
     name: "core",
     schema: concat!(
+        include_str!("installation.sql"),
         include_str!("core.sql"),
         "\n",
         include_str!("sql/0040_calendar_renewals.sqlite.sql"),
@@ -176,6 +177,22 @@ const EVENTS: Component<'static> = Component {
     leading_statements: crate::migrations::_helpers::events::statements,
 };
 
+/// Asset results belong to DagNet, not to hosts using only the shared scheduler.
+const RESULTS: Component<'static> = Component {
+    name: "results",
+    schema: include_str!("results.sql"),
+    indexes: "",
+    concurrent_indexes: "",
+    migrations: &[Migration {
+        name: "results",
+        sqlite: include_str!("results.sql"),
+        postgres: include_str!("results.sql"),
+        step: None,
+        rebuilds_views: false,
+    }],
+    leading_statements: |_| Vec::new(),
+};
+
 /// DagNet has no stores predating component versioning.
 pub const DAGNET_SCHEMA: Schema<'static> = Schema {
     prefix: "dgn_",
@@ -183,9 +200,21 @@ pub const DAGNET_SCHEMA: Schema<'static> = Schema {
     sqlite_baseline_checksums: &[],
     postgres_baseline_checksums: &[],
     migrations: &[],
-    components: &[CORE, STANDALONE_PUBLICATIONS, EVENTS],
+    components: &[CORE, STANDALONE_PUBLICATIONS, EVENTS, RESULTS],
     recreate_views: |transaction| Box::pin(async move { Ok(transaction) }),
     postgres_open_statements: &[],
+};
+
+/// A local artifact index needs result history without server accounts or run queues.
+pub const LOCAL_RESULTS_SCHEMA: Schema<'static> = Schema {
+    components: &[Component {
+        schema: concat!(
+            include_str!("installation.sql"),
+            include_str!("results.sql")
+        ),
+        ..RESULTS
+    }],
+    ..DAGNET_SCHEMA
 };
 
 /// The indexes in a PostgreSQL store's own schema, where its unqualified tables and their indexes live, by name and whether each is valid, from the catalog alone, so reading them locks no table.

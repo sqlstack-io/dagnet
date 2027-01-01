@@ -223,7 +223,7 @@ pub(crate) async fn poll(
                 body["snapshot_id"] = json!(claim.request.snapshot_id);
                 body["run_token"] = json!(issued.bearer);
                 body["payload"] = payload;
-                RemoteProcess::register(&processes, session, claim, scheduler)?;
+                RemoteProcess::register(&processes, session, (claim, &body["payload"]), scheduler)?;
             }
         } else {
             commit(tx).await?;

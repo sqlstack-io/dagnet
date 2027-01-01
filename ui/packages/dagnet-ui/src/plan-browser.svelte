@@ -28,6 +28,8 @@
 	let {
 		host,
 		panes = {},
+		rowSummary,
+		rowDetails,
 		plan,
 		section = null,
 		onselect,
@@ -40,6 +42,9 @@
 	}: {
 		host: PlanBrowserHost<S, G, P, E, D, Pg>;
 		panes?: Partial<Record<G, Snippet<[PlanSectionCount<NoInfer<Section>>[]]>>>;
+		/** Live status for visible rows only, independent of the plan's shared notes. */
+		rowSummary?: (row: PlanRow) => string;
+		rowDetails?: Snippet<[PlanRow]>;
 		plan: P;
 		section?: string | null;
 		onselect: (key: G | typeof CANT_RUN) => void;
@@ -250,7 +255,7 @@
 		if (!group) return;
 		shownOf[group.key] = shown + PAGE;
 	}
-	const diffKey = (r: PlanRow) => `${group?.key}:${r.name}`;
+	const diffKey = (r: PlanRow) => `${group?.key}:${r.action}:${r.name}`;
 	function toggleDiff(r: PlanRow) {
 		const key = diffKey(r);
 		if (openDiff[key]) delete openDiff[key];
@@ -374,15 +379,17 @@
 				</label>
 
 				<div class="rows">
-					{#each visible as r (r.name + r.action)}
+					{#each visible as r (diffKey(r))}
 						{@const link = host.rowLink(r)}
+						{@const summary = rowSummary?.(r) ?? r.detail}
 						{@const open = openDiff[diffKey(r)]}
 						<div class="plan-row">
 							<div class="row">
 								{#if link}<a class="name" href={link} title={r.name}>{r.name}</a>{:else}<span class="name" title={r.name}>{r.name}</span>{/if}
 								<span class="action" title={r.action}>{r.action}</span>
-								<span class="detail">{r.detail}{#if r.diff || r.fetch}{r.detail ? ' · ' : ''}<Button variant="link" size="inline" class="text-[11.5px]" onclick={() => toggleDiff(r)}>{open ? 'hide diff' : 'diff'}</Button>{/if}</span>
+								<span class="detail">{summary}{#if r.diff || r.fetch || rowDetails}{summary ? ' · ' : ''}<Button variant="link" size="inline" class="text-[11.5px]" aria-expanded={!!open} onclick={() => toggleDiff(r)}>{open ? 'hide ' : ''}{rowDetails ? 'details' : 'diff'}</Button>{/if}</span>
 							</div>
+							{#if open && rowDetails}{@render rowDetails(r)}{/if}
 							{#each r.notes as note, i (i)}<div class="note">{note}</div>{/each}
 							{#each r.warnings as w, i (i)}<p class="row-warning" class:err={w.severity === 'error'} class:note={w.severity === 'info'}>{warningText(w)}</p>{/each}
 							{#if open && r.diff}

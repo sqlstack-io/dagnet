@@ -2,7 +2,7 @@
 // selectors (`dgn build --select job:<name>,<selector>`), its dry run and plan, which are the server's answer to
 // that run request, its launch, and what the command line suggests.
 import { ApiError } from '@sqlstack/dagnet-ui/api-errors';
-import { commandGrammar, commandJob, shellQuote, type CommandParts, type VerbSpec } from '@sqlstack/dagnet-ui/command';
+import { commandGrammar, commandJob as namedCommand, shellQuote, type CommandParts, type VerbSpec } from '@sqlstack/dagnet-ui/command';
 import { commandAssist, type AssistData } from '@sqlstack/dagnet-ui/command-assist';
 import type { PageJob, PagePlan, PlanAnswer, PlanCheck, PlanPageClient } from '@sqlstack/dagnet-ui/plan-page/host';
 import { refusalReader } from '@sqlstack/dagnet-ui/refusal';
@@ -22,7 +22,7 @@ export type Action = Wire['Action'];
 export type PlanList = 'tags' | 'kinds';
 
 /** What the server would run: the nodes, the generation of the snapshot it starts on, and the waiting run it would join. */
-export type DagPlan = PagePlan & { job: string; selection: string[]; snapshotId: string; generation: number | null; joins: string | null; resources: Record<string, string> };
+export type DagPlan = PagePlan & Pick<Wire['JobPlanResponse'], 'inputs' | 'reuse'> & { job: string; selection: string[]; snapshotId: string; generation: number | null; joins: string | null; resources: Record<string, string> };
 
 function requestLabel(request: unknown): string {
 	const labels: Record<string, string> = { cpu: 'CPU', memory: 'Memory', gpu: 'GPU', gpu_memory: 'GPU memory' };
@@ -45,12 +45,20 @@ export const VERBS: VerbSpec<Verb, Action>[] = [
 	{
 		name: 'build',
 		description: 'Run a published job, or part of it',
-		flags: [selector('--select', 'select', ['-s'], 'The job to run, job:<name>, and what to build within it after a comma'), selector('--exclude', 'exclude', [], 'Nodes to leave out')],
+		flags: [selector('--select', 'select', ['-s'], 'The job to run, job:<name>, and what to build within it after a comma'), selector('--exclude', 'exclude', [], 'Nodes to leave out'),
+			{ flag: '--reuse', dest: 'reuse', aliases: [], type: 'bool', choices: null, repeatable: false, requires: null, description: 'Reuse matching results for assets that allow it' }],
 		refused: []
 	}
 ];
 
 export const grammar = commandGrammar<Verb, Action>(BINARY, VERBS);
+
+export function commandJob(parts: CommandParts<Verb>) {
+	const { '--reuse': reuse, ...flags } = parts.flags;
+	if (reuse !== true) return namedCommand(parts);
+	const job = namedCommand({ ...parts, flags });
+	return job && { ...job, narrowing: { ...job.narrowing, flags: parts.flags } };
+}
 
 /** The selector types the command line suggests: the selection bar's, with the published jobs as `job:` values. */
 const SELECTORS = selectorSuggestions<PlanList | 'jobs'>([
@@ -98,14 +106,15 @@ export function planHref(selection: { select: string; exclude: string }): string
 const targetOf = (scope: Scope) => (place.scope?.locationId === scope.locationId ? place.scope.target : '');
 
 /** The command's run request, or why the command isn't one. */
-function requestOf(command: string[]): { job: string; select: string[]; exclude: string[] } | { problem: string; parts: CommandParts<Verb> } {
+type PlannedJob = { job: string; select: string[]; exclude: string[]; reuse?: boolean };
+function requestOf(command: string[]): PlannedJob | { problem: string; parts: CommandParts<Verb> } {
 	const parts = grammar.parseCommand([BINARY, ...command].map(shellQuote).join(' '));
-	const flag = Object.keys(parts.flags)[0];
-	if (flag) return { problem: `${BINARY} build takes --select and --exclude here; ${flag} is not one`, parts };
+	const flag = Object.keys(parts.flags).find((name) => name !== '--reuse' || parts.flags[name] !== true);
+	if (flag) return { problem: `${BINARY} build takes --select, --exclude and --reuse here. Check ${flag}.`, parts };
 	if (parts.vars?.length) return { problem: `${BINARY} build takes no --vars here`, parts };
 	const named = commandJob(parts);
 	if (!named) return { problem: '', parts };
-	return { job: named.job, select: named.narrowing.select, exclude: named.narrowing.exclude };
+	return { job: named.job, select: named.narrowing.select, exclude: named.narrowing.exclude, reuse: parts.flags['--reuse'] === true || undefined };
 }
 
 /** A published job as the page names it: its key, whether it is a group, and the nodes it selects. */
@@ -125,8 +134,8 @@ function noJobProblem(selection: string[], jobs: PlanJob[] | null): string {
 }
 
 /** A waiting run can leave the queue even while the snapshot stays the same. */
-function planned(scope: Scope, run: { job: string; select: string[]; exclude: string[] }): Promise<Wire['JobPlanResponse']> {
-	const body = { run_id: crypto.randomUUID(), location_id: scope.locationId, target: targetOf(scope), snapshot: place.snapshot?.name, job_key: run.job, reason: 'Plan page', priority: 0, select: run.select, exclude: run.exclude };
+function planned(scope: Scope, run: PlannedJob): Promise<Wire['JobPlanResponse']> {
+	const body = { run_id: crypto.randomUUID(), location_id: scope.locationId, target: targetOf(scope), snapshot: place.snapshot?.name, job_key: run.job, reason: 'Plan page', priority: 0, select: run.select, exclude: run.exclude, reuse: run.reuse };
 	return post<Wire['JobPlanResponse']>('/runs/plan', body);
 }
 
@@ -182,7 +191,7 @@ export function planClient(jobs: () => PlanJob[] | null): PlanPageClient<Verb, A
 				const unsupported = Object.entries(answer.resources ?? {}).some(([key, request]) => unplaceable.has(key) && (Object.hasOwn(request as object, 'gpu') || Object.hasOwn(request as object, 'extra')));
 				const conflict = Object.entries(answer.unplaceable_reasons ?? {}).find(([key]) => key.startsWith('job:'));
 				const blockedReason = conflict?.[1] ?? (unsupported ? 'No worker can meet the device request. Check sandbox worker capacity or exclude the affected steps.' : undefined);
-				return { plan: { job: run.job, selection: answer.selection, snapshotId: answer.snapshot_id, generation: answer.generation ?? null, joins: answer.joins ?? null, resources, blockedReason }, error: null };
+				return { plan: { job: run.job, selection: answer.selection, snapshotId: answer.snapshot_id, generation: answer.generation ?? null, joins: answer.joins ?? null, resources, inputs: answer.inputs ?? {}, reuse: answer.reuse ?? {}, blockedReason }, error: null };
 			} catch (error) {
 				return { plan: null, error: errorText(error) };
 			}
@@ -204,6 +213,7 @@ export function planClient(jobs: () => PlanJob[] | null): PlanPageClient<Verb, A
 				job_key: key,
 				reason: 'Started from the Plan page',
 				priority: 0,
+				reuse: options.reuse,
 				select: options.select ?? [],
 				exclude: options.exclude ?? []
 			});

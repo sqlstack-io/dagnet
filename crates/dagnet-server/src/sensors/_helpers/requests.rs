@@ -43,6 +43,7 @@ pub(crate) async fn queue_sensor_run(
                     tick_id: None,
                     resource_overrides: Vec::new(),
                     no_job_settings: false,
+                    reuse: false,
                     resolved_resources: Default::default(),
                     trigger_id: Some(evaluation.trigger_id),
                     requested_by: None,

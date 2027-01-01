@@ -1,4 +1,5 @@
 pub(crate) const DGN: &str = "dgn";
+pub(super) const OUTSIDE_INPUT: &str = "outside";
 pub(super) const STANDALONE_PROJECT: &str = "dagnet_project.toml";
 pub(crate) const SECRET_BYTES: usize = 32;
 pub(crate) const POLL_SECONDS: u64 = 1;

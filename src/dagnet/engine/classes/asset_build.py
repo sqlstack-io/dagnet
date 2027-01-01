@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Iterable, Set
 from copy import deepcopy
-from functools import partial
+from pathlib import Path
 from queue import Empty, Queue
 from time import monotonic
 from uuid import UUID
@@ -10,13 +10,17 @@ from uuid import UUID
 from dagnet._native import BuildVerdicts, redact_diagnostic_text
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.constants import DEFAULT_SNAPSHOT
-from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.artifacts.exceptions import ArtifactError, MissingRebuiltInput
+from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion, Manifest
+from dagnet.engine.classes.asset_identities import AssetIdentities
 from dagnet.engine.classes.asset_plan import AssetPlan
+from dagnet.engine.classes.result_history import ResultHistory
 from dagnet.engine.classes.dag_engine import DagEngine
 from dagnet.engine.constants import CANCEL_GRACE_SECONDS
 from dagnet.engine.classes.node_output import NodeOutput
 from dagnet.engine.main.prepare_asset import prepare_asset
+from dagnet.engine.main._outside_input import outside_input
 from dagnet.engine.main._result_history import result_history
 from dagnet.engine.main.stops_build import stops_build
 from dagnet.engine.models import (
@@ -43,26 +47,29 @@ class AssetBuild:
         self,
         *,
         store: BlobStore,
+        project: tuple[Path, str],
+        history: ResultHistory | None,
         run_id: UUID,
         vars: dict[str, object],
-        config_fingerprint: str,
-        reuse: bool,
         snapshot: str = DEFAULT_SNAPSHOT,
         upstream: dict[str, str],
-        pinned_inputs: dict[str, str] | None = None,
+        group_inputs: tuple[dict, Callable[..., dict]],
         on_node: Callable[..., None] = lambda *, key, status, error=None: None,
         isolated: Callable[..., ArtifactVersion | PythonNodeSkipResult] | None = None,
     ) -> None:
         self.on_node = on_node
         self.isolated = isolated
         self.store = store
+        self.root, self.config_fingerprint = project
+        self.history = history
         self.upstream = upstream
-        self.pinned_inputs = pinned_inputs
+        claim, self.exchange_inputs = group_inputs
+        self.member_versions: dict[str, str | None] = claim.get("member_versions", {})
+        self.rebuild_inputs: bool = claim.get("rebuild_inputs", False)
+        self.outside: list[str] | dict = claim.get("group_inputs", {})
         self.run_id = run_id
         self.snapshot = snapshot
         self.vars = vars
-        self.config_fingerprint = config_fingerprint
-        self.reuse = reuse
         self.pending: dict[
             str, Callable[[], ArtifactVersion | PythonNodeSkipResult]
         ] = {}
@@ -81,6 +88,8 @@ class AssetBuild:
             self.verdicts.record(key, verdict)
         self.plan = plan
         order: list[str] = plan.order
+        self.selected = frozenset(order)
+        self._bind_outside_inputs()
         slots: Queue[BlobStore] = Queue()
         concurrency = min(concurrency, max(1, len(order)))
         for _ in range(concurrency):
@@ -90,7 +99,7 @@ class AssetBuild:
             runners=({"asset": self.execute}, lambda key: "asset"),
             slots=slots,
             recovery=self,
-            graph=EngineGraph(frozenset(order), plan.successors.__getitem__),
+            graph=EngineGraph(self.selected, plan.successors.__getitem__),
             limits=EngineLimits(concurrency, {}, {}),
             claims=(None, str),
             failure=ArtifactError,
@@ -104,6 +113,18 @@ class AssetBuild:
             pass_through=frozenset(),
         )
         with identity_pass():
+            recorded: dict[str, str] = {}
+            if self.history is not None:
+                outside: dict[str, ArtifactVersion] = {name: value for name, value in self.kept.items() if value}
+                for child in order:
+                    sources: dict[str, ArtifactVersion] = {
+                        name: outside.pop(name) for name in plan.parents[child] if name in outside
+                    }
+                    if sources:
+                        recorded.update(self.history.producers(child=child, sources=sources))
+            self.identities = AssetIdentities(
+                plan=plan, root=self.root, config=self.config_fingerprint, recorded=recorded
+            )
             self.engine.seed(order)
             self.engine.run_concurrent()
         for key in order:
@@ -145,34 +166,67 @@ class AssetBuild:
                 continue
         return False
 
-    def unread_upstream(self, key: str) -> str | None:
-        """Why `key` can't read an upstream asset this build doesn't run: the first that has no committed result yet."""
-        inputs: dict[str, ArtifactVersion] = self.inputs(key)
-        built: set[str] = set(self.plan.order)
-        missing: str | None = next(
-            (
-                parent
-                for parent in self.plan.parents[key]
-                if parent not in built and parent not in inputs
-            ),
-            None,
-        )
-        if missing is not None and self.pinned_inputs is not None:
-            return (
-                f"The group retry cannot read its rebuilt result for '{missing}'. "
-                "Start a new group run to rebuild the missing input."
-            )
-        both: str = f"{missing} {key}" if key in self.plan.checks else f"+{key}"
-        return (
-            None
-            if missing is None
-            else f"Upstream asset '{missing}' has no successful result to read. Build it first with 'dgn build {missing}', or build both with 'dgn build {both}'."
-        )
+    def _bind_group(self) -> None:
+        if isinstance(self.outside, list):
+            proposal: dict[str, str | None] = {}
+            for key in self.outside:
+                try:
+                    bound: ArtifactVersion | None = self._bound_version(key.partition(":")[2])
+                except (ArtifactError, OSError):
+                    bound = None
+                proposal[key] = version_prefix(bound) if bound else None
+            first: str = f"asset:{self.plan.order[0]}" if self.plan.order else f"check:{self.plan.check_order[0]}"
+            self.outside = self.exchange_inputs(key=first, proposal=proposal)
+        for key, path in self.outside.items():
+            if not path:
+                raise ArtifactError(f"No readable publication for group input '{key}'. Build it first.")
+            self.member_versions[key] = path
+
+    def _bind_outside_inputs(self) -> None:
+        if self.outside:
+            self._bind_group()
+        for key in (*self.plan.order, *self.plan.check_order):
+            if self.holds(key):
+                continue
+            for name in self.plan.parents[key]:
+                if name in self.selected or name in self.kept:
+                    continue
+                version: ArtifactVersion | None = self._bound_version(name)
+                if version is not None:
+                    self.kept[name] = version
+                    continue
+                if self.rebuild_inputs:
+                    error: MissingRebuiltInput = MissingRebuiltInput(
+                        f"The group retry cannot read its rebuilt result for '{name}'. "
+                        "Start a new group run to rebuild the missing input."
+                    )
+                    kind: str = "check" if key in self.plan.checks else "asset"
+                    self.on_node(key=f"{kind}:{key}", status="failed", error=error)
+                    raise error
+                both: str = f"{name} {key}" if key in self.plan.checks else f"+{key}"
+                raise ArtifactError(f"Upstream asset '{name}' has no successful result to read. Build it first with 'dgn build {name}', or build both with 'dgn build {both}'.")
+
+    def _bound_version(self, name: str) -> ArtifactVersion | None:
+        key: str = f"asset:{name}"
+        if key in self.member_versions or self.rebuild_inputs:
+            path: str | None = self.member_versions.get(key)
+            if not path:
+                return None
+            try:
+                source: ArtifactVersion = self.store.manifest(path).version
+            except FileNotFoundError:
+                return None
+            if source.asset != name or source.snapshot not in (self.snapshot, DEFAULT_SNAPSHOT):
+                raise ArtifactError(f"Invalid upstream version for '{name}'")
+            return outside_input(store=self.store, source=source, exact=True)
+        return outside_input(store=self.store, source=ArtifactVersion(
+            asset=name, run_id=self.run_id, retention=self.plan.assets[name].retention, snapshot=self.snapshot,
+        ), exact=False)
 
     def pre_dispatch(self, key: str) -> bool:
-        if unread := self.unread_upstream(key):
-            self.pending[key] = partial(_refuse, unread)
-            return True
+        graph: str | None = self.identities.bind(name=key, parents=self.plan.parents[key])
+        if graph is not None:
+            self.identities.complete.add(key)
         task: ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult] = (
             prepare_asset(
                 store=self.store,
@@ -181,15 +235,14 @@ class AssetBuild:
                 version=ArtifactVersion(asset=key, run_id=self.run_id, retention=self.plan.assets[key].retention, snapshot=self.snapshot),
                 inputs=self.inputs(key),
                 config=(deepcopy(self.vars), self.config_fingerprint),
-                reuse=self.reuse,
-                pinned=self.pinned_inputs is not None,
+                evidence=(self.history, {**self.identities.definitions[key], "version_hash": graph}, self.identities.expected[key]),
+                pinned=self.rebuild_inputs,
                 isolated=self.isolated if key in self.plan.resources else None,
             )
         )
         if isinstance(task, ArtifactVersion):
             self.results[key] = task
             self.verdicts.record(key, "success")
-            self.on_node(key=f"asset:{key}", status=None)
             self.on_node(key=f"asset:{key}", status="success")
             return False
         self.pending[key] = task
@@ -202,15 +255,11 @@ class AssetBuild:
                 inputs[name] = self.results[name]
                 continue
             if name not in self.kept:
-                version_id: UUID = self.run_id
-                if self.pinned_inputs is not None:
-                    pinned: str | None = self.pinned_inputs.get(f"asset:{name}")
-                    if pinned is None:
-                        continue
-                    version_id = UUID(pinned)
+                if self.rebuild_inputs:
+                    continue
                 source: ArtifactVersion = ArtifactVersion(
                     asset=name,
-                    run_id=version_id,
+                    run_id=self.run_id,
                     retention=self.plan.assets[name].retention,
                     snapshot=self.snapshot,
                 )
@@ -218,10 +267,14 @@ class AssetBuild:
                     store=self.store,
                     source=source,
                     limit=1,
-                    exact=self.pinned_inputs is not None,
+                    exact=False,
                 )
                 self.kept[name] = history[0].version if history else None
             if version := self.kept[name]:
+                if name not in self.selected and outside_input(
+                    store=self.store, source=version, exact=True
+                ) != version:
+                    raise ArtifactError(f"Unavailable upstream asset '{name}'")
                 inputs[name] = version
         return inputs
 
@@ -248,6 +301,7 @@ class AssetBuild:
                 self.engine.stop = True
                 self.engine.failure_stopped = True
         elif isinstance(result, PythonNodeSkipResult):
+            self.identities.complete.discard(key)
             self.skipped[key] = result
             self.verdicts.record(key, result.mode)
         else:
@@ -286,7 +340,3 @@ class AssetBuild:
         self, *, step: str, error: Exception, key: str | None = None
     ) -> ArtifactError:
         return ArtifactError(f"{step}: {error}")
-
-
-def _refuse(message: str) -> ArtifactVersion:
-    raise ArtifactError(message)

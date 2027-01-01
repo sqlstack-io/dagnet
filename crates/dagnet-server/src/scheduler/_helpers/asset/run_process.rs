@@ -1,7 +1,7 @@
 //! Launch one project interpreter per claim. The location publisher has no claim authority.
 use crate::run_process::models::{RunObservation, RunProcessSignal};
 use crate::runs::main::execution::advance_groups::advance_groups;
-use crate::runs::main::groups::upstream_outcomes::upstream_outcomes;
+use crate::runs::main::groups::member_inputs::member_inputs;
 use crate::runs::models::RunDispatch;
 use crate::runs::models::RunOutcome;
 use crate::sandbox_workers::{
@@ -33,7 +33,7 @@ impl AssetClaim {
         placement: bool,
     ) -> Result<Option<Value>, ControlError> {
         let run = &self.request;
-        let rows:Vec<Value>=read_records(session.0,"SELECT p.source FROM {prefix}publications p JOIN {prefix}snapshots s ON s.snapshot_id=p.snapshot_id WHERE p.snapshot_id=$1 AND p.location_id=$2 AND p.target=$3 AND s.{prefix}version=$4",vec![Parameter::Id(run.snapshot_id),Parameter::Id(scope.0),Parameter::Text(scope.1.to_owned()),Parameter::Text(env!("CARGO_PKG_VERSION").into())]).await?;
+        let rows:Vec<Value>=read_records(session.0,"SELECT p.source,r.claimed_at FROM {prefix}publications p JOIN {prefix}snapshots s ON s.snapshot_id=p.snapshot_id JOIN {prefix}runs r ON r.snapshot_id=s.snapshot_id WHERE p.snapshot_id=$1 AND p.location_id=$2 AND p.target=$3 AND s.{prefix}version=$4 AND r.run_id=$5 AND r.worker_instance=$6",vec![Parameter::Id(run.snapshot_id),Parameter::Id(scope.0),Parameter::Text(scope.1.to_owned()),Parameter::Text(env!("CARGO_PKG_VERSION").into()),Parameter::Id(run.run_id),Parameter::Id(self.claim_id)]).await?;
         let Some(source) = rows.first() else {
             self.progress(
                 session,
@@ -45,7 +45,7 @@ impl AssetClaim {
             return Ok(None);
         };
         let read = begin(session.0, TransactionMode::Read).await?;
-        let upstream = match upstream_outcomes::<AssetRunHost>(read, run).await {
+        let (upstream, attempts) = match member_inputs::<AssetRunHost>(read, run).await {
             Ok((transaction, upstream)) => {
                 commit(transaction).await?;
                 upstream
@@ -70,40 +70,56 @@ impl AssetClaim {
             false
         };
         let mut request = json!(run);
+        request["artifact_run_id"] = json!(Self::artifact_version(
+            self.claim_id,
+            &source["claimed_at"]
+        )?);
         if placement {
             request["placement"] = json!(true);
         }
-        if let Some(parent) = run.parent_run_id.filter(|_| rebuild) {
-            let mut claims = read_records::<crate::scheduler::models::RetryArtifactClaim>(session.0,
-                "SELECT r.request_json, e.event_id, e.occurred_at FROM {prefix}runs r JOIN {events} e \
-                 ON e.invocation_id='scheduler/' || CAST(r.run_id AS TEXT) AND e.event_type=$3 \
-                 WHERE r.parent_run_id=$1 AND r.snapshot_id=$2",
-                vec![Parameter::Id(parent), Parameter::Id(run.snapshot_id),
-                     Parameter::Text(crate::runs::constants::RUN_CLAIMED_EVENT.into())]).await?;
-            claims.sort_by_key(|claim| claim.request_json.member_attempt.unwrap_or(1));
-            let mut inputs: std::collections::BTreeMap<String, Uuid> = Default::default();
-            for claim in claims {
-                let mut entropy = [0; 10];
-                entropy[..6].copy_from_slice(&claim.event_id.as_bytes()[..6]);
-                entropy[6..].copy_from_slice(&claim.event_id.as_bytes()[12..]);
-                let version = uuid::Builder::from_unix_timestamp_millis(
-                    claim.occurred_at.timestamp_millis() as u64,
-                    &entropy,
-                )
-                .into_uuid();
-                if claim.request_json.run_id == run.run_id {
-                    request["artifact_run_id"] = json!(version);
-                } else {
-                    for key in claim.request_json.write_set {
-                        inputs.insert(key, version);
-                    }
+        if let Some(parent) = run.parent_run_id {
+            if !rebuild {
+                let read = begin(session.0, TransactionMode::Read).await?;
+                let (read, outside) = self.group_inputs(read, None).await?;
+                commit(read).await?;
+                request["group_inputs"] = outside;
+            }
+            let mut inputs = json!({});
+            for key in attempts.keys() {
+                inputs[key] = Value::Null;
+            }
+            let results=read_records::<Value>(session.0,
+                "SELECT n.run_id,n.node_name,n.source_version,n.snapshot_id FROM {prefix}node_results n \
+                 JOIN {prefix}runs r ON r.run_id=n.run_id WHERE r.parent_run_id=$1 AND n.location_id=$2 AND n.target=$3",
+                vec![Parameter::Id(parent),Parameter::Id(run.location_id),Parameter::Text(run.target.clone())]).await?;
+            for row in results {
+                let key = format!("asset:{}", row["node_name"].as_str().unwrap_or_default());
+                if attempts
+                    .get(&key)
+                    .is_some_and(|id| row["run_id"] == id.to_string())
+                    && (!rebuild || row["snapshot_id"] == run.snapshot_id.to_string())
+                {
+                    inputs[key] = row["source_version"].clone();
                 }
             }
-            request["pinned_inputs"] = json!(inputs);
+            request["member_versions"] = inputs;
+            request["rebuild_inputs"] = json!(rebuild);
         }
         Ok(Some(
             json!({"run":request,"source":source["source"],"upstream":upstream}),
         ))
+    }
+
+    pub(super) fn artifact_version(id: Uuid, time: &Value) -> Result<Uuid, ControlError> {
+        let at: chrono::DateTime<chrono::Utc> = serde_json::from_value(time.clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        let mut entropy = [0; 10];
+        entropy[..6].copy_from_slice(&id.as_bytes()[..6]);
+        entropy[6..].copy_from_slice(&id.as_bytes()[12..]);
+        Ok(
+            uuid::Builder::from_unix_timestamp_millis(at.timestamp_millis() as u64, &entropy)
+                .into_uuid(),
+        )
     }
 
     pub fn build_command(
@@ -121,11 +137,6 @@ impl AssetClaim {
                 "--select",
                 &format!("job:{}", job),
             ])
-            .args(
-                payload["run"]["pinned_inputs"]
-                    .is_object()
-                    .then_some("--no-cache"),
-            )
             .env("DAGNET_RUN_PROCESS_REQUEST", payload.to_string());
         for name in [
             "DAGNET_CONTROL_DATABASE_URL",
@@ -244,6 +255,7 @@ impl SupervisedRunProcess for AssetRunProcess {
         else {
             return Ok(LaunchResult::Rejected);
         };
+        self.told.bind_launch(&payload);
         let mut command = AssetClaim::build_command(
             (&local.executable, &local.project_dir),
             (&local.target, &run.job_key),
@@ -259,11 +271,7 @@ impl SupervisedRunProcess for AssetRunProcess {
         )
         .and_then(|spawn| {
             spawn
-                .with_output(
-                    report.try_clone()?,
-                    self.output.is_some(),
-                    self.placement.is_some(),
-                )
+                .with_output(report.try_clone()?, self.output.is_some(), true)
                 .spawn()
         });
         match child {

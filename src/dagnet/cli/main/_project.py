@@ -22,6 +22,7 @@ def configure_project(args: SimpleNamespace) -> SimpleNamespace:
     args.job_nodes = ({}, {})
     args.job_retries = {}
     args.job_resources = {}
+    args.reuse_jobs = set()
     if not janitor:
         args.job = None
     elif args.job is not None:
@@ -67,6 +68,9 @@ def _select_jobs(args: SimpleNamespace) -> SimpleNamespace:
     args.select = [select]
     args.exclude = [exclude]
     if selected and args.job_settings:
+        args.reuse_jobs = {
+            name for name in selected if active[name].get("settings", {}).get("reuse")
+        }
         args.job_resources = {
             name: active[name].get("settings", {}).get("resources", [])
             for name in sorted(selected)
@@ -99,6 +103,7 @@ def _select_jobs(args: SimpleNamespace) -> SimpleNamespace:
         def shared_settings(name: str) -> dict:
             settings: dict = requested[name].get("settings", {}).copy()
             settings.pop("resources", None)
+            settings.pop("reuse", None)
             return settings
 
         for name in sorted(selected - {first}):

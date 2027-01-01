@@ -1241,6 +1241,17 @@ fn asset_event(mut row: Row) -> Result<AssetRunEvent, ControlError> {
         return dagnet_store::store::main::decode_row::decode_row(row);
     }
     let change = &payload["change"]["change"];
+    if matches!(row["event_type"].as_str(), Some("node_result")) {
+        for field in [
+            "source_run_id",
+            "version",
+            "committed_at",
+            "reuse_reason",
+            "inputs",
+        ] {
+            row.insert(field.into(), change[field].clone());
+        }
+    }
     let text = |value: &serde_json::Value| value.as_str().map(str::to_owned);
     if change["reason"] == crate::scheduler::constants::MEMORY_LIMIT_EXCEEDED {
         for field in ["reason", "used_bytes", "leased_bytes"] {

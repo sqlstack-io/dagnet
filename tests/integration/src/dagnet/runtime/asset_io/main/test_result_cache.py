@@ -2,6 +2,7 @@
 
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 from dataclasses import replace
@@ -20,7 +21,6 @@ from dagnet.assets import asset
 from dagnet.engine.classes.asset_context import AssetContext
 from dagnet.engine.main._run_asset import run_asset
 from dagnet.runtime.asset_io.main.load_input import load_input
-from dagnet.runtime.asset_io.main.save_output import save_output
 from tests.integration.src.dagnet.runtime.asset_io.main._test_types import (
     PayloadCase,
     ReachedEditCase,
@@ -73,13 +73,14 @@ def summary(ctx):
         "--vars",
         '{"quantity": 7}',
     ]
-    for removed in (["--params", "{}"], ["--reuse"]):
+    for removed in (["--params", "{}"], ["--no-cache"]):
         rejected: subprocess.CompletedProcess[bytes] = subprocess.run(
             [*command, *removed], capture_output=True, check=False
         )
         assert rejected.returncode == 2 and removed[0].encode() in rejected.stderr
         assert b"executing orders" not in rejected.stderr
     first: dict = json.loads(subprocess.check_output(command))["assets"]
+    command.insert(2, "--reuse")
     warm: subprocess.CompletedProcess = subprocess.run(
         command, capture_output=True, check=True
     )
@@ -87,7 +88,7 @@ def summary(ctx):
     assert b"executing orders" not in warm.stderr and b"read 7" in warm.stderr
     assert second["orders"] == {"uri": first["orders"]["uri"], "cached": True}
     assert second["summary"]["uri"] != first["summary"]["uri"]
-    bypass: dict = json.loads(subprocess.check_output([*command, "--no-cache"]))[
+    bypass: dict = json.loads(subprocess.check_output(command[:2] + command[3:]))[
         "assets"
     ]
     assert (
@@ -128,9 +129,9 @@ def summary(ctx):
             "cached": True,
         }
     lock.unlink()
-    for flags in ([], ["--no-cache"]):
+    for flags in ([], ["--reuse"]):
         missing: subprocess.CompletedProcess[bytes] = subprocess.run(
-            [*command, *flags], capture_output=True
+            [*command[:2], *flags, *command[3:]], capture_output=True
         )
         assert missing.returncode == 1 and not missing.stdout
         assert b"uv.lock" in missing.stderr and b"executing orders" not in missing.stderr
@@ -146,7 +147,7 @@ def test_given_equal_input_content_when_reusing_then_only_changed_nodes_execute(
 
     @asset()
     def orders(ctx: AssetContext) -> int:
-        return 2
+        return int(str(ctx.vars["value"]))
 
     @asset(depends_on=orders, cache=True)
     def total(ctx: AssetContext) -> int:
@@ -180,7 +181,10 @@ def test_given_equal_input_content_when_reusing_then_only_changed_nodes_execute(
         source: ArtifactVersion = replace(
             first, run_id=UUID(int=first.run_id.int + index)
         )
-        save_output(store=store, version=source, value=value)
+        assert run_asset(
+            store=store, function=orders, run_id=source.run_id, inputs={},
+            vars={"value": value}, config_fingerprint=config,
+        ) == source
         outputs.append(
             run_asset(
                 store=store,
@@ -206,10 +210,22 @@ def test_given_equal_input_content_when_reusing_then_only_changed_nodes_execute(
         6,
         5,
     ]
+    # A worker without the producer's index must see the same history, even
+    # when newer versions have been published since the selected input.
+    @asset(depends_on=orders)
+    def recent(ctx: AssetContext) -> list[int]:
+        return [item.payload for item in ctx.results_of(orders, limit=2)]
+
+    fresh: BlobStore = BlobStore(uri=uri, database=tmp_path / "fresh.db", cache=tmp_path / "c")
+    history: ArtifactVersion = run_asset(
+        store=fresh, function=recent, run_id=source.run_id,
+        inputs={"orders": replace(first, run_id=UUID(int=first.run_id.int + 4))},
+    )
+    assert load_input(store=fresh, version=history) == [4, 2]
     with reader.index.transaction() as db:
         assert [
             row[0]
-            for row in db.execute("SELECT source FROM dgn_asset_results WHERE cached=1")
+            for row in db.execute("SELECT source_version FROM dgn_node_results WHERE status='reused'")
         ] == [version_prefix(outputs[0])]
 
 
@@ -380,6 +396,7 @@ class Unused(Provider):
         "--target",
         "dev",
         "--json",
+        "--reuse",
     ]
     environment: dict[str, str] = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     subprocess.run(command, capture_output=True, check=True, env=environment)
@@ -398,3 +415,78 @@ class Unused(Provider):
         json.loads(edited.stdout)["assets"]["orders"]["cached"],
         test_case.expected_line in edited.stderr,
     ) == (True, False, True), test_case.description
+
+
+@pytest.mark.parametrize(
+    "test_case", [PayloadCase("same payload, changed definition", 7)], ids=lambda case: case.description
+)
+def test_given_equal_outputs_when_the_decorator_changes_then_descendants_rebuild(
+    tmp_path: Path, test_case: PayloadCase
+) -> None:
+    nodes: Path = tmp_path / "python/nodes"
+    nodes.mkdir(parents=True)
+    (tmp_path / "pyproject.toml").touch()
+    (tmp_path / "uv.lock").write_text("version = 1\n")
+    (tmp_path / "dagnet_project.toml").write_text(
+        'default_target="dev"\n[targets.dev]\nartifact_store="file://outputs"\n'
+    )
+    (nodes / "orders.py").write_text(f"""
+import os
+from dataclasses import asdict
+from dagnet.assets import asset
+
+@asset(tags=[os.environ['ORDERS_TAG']])
+def orders(ctx):
+    return {test_case.expected_size}
+
+@asset(depends_on=orders, cache=True)
+def total(ctx):
+    return ctx.result_of(orders).payload
+
+@asset(depends_on=total, cache=True)
+def summary(ctx):
+    return ctx.result_of(total).payload
+
+@asset(depends_on=orders, cache=True)
+def receipt(ctx):
+    return asdict(ctx.result_of(orders))['run_id']
+
+@asset(depends_on=orders, cache=True)
+def recent(ctx):
+    return len(ctx.results_of(orders, limit=2))
+""")
+    command: list[str] = [str(Path(sys.executable).with_name("dgn")), "build", "--json"]
+    for tag, flags, hits in (
+        ("daily", [], set()),
+        ("daily", ["--reuse"], {"total", "summary"}),
+        ("weekly", ["--reuse", "total+"], set()),
+        ("weekly", ["--reuse"], set()),
+        ("weekly", ["--reuse"], {"total", "summary"}),
+    ):
+        output: bytes = subprocess.check_output(
+            [*command, *flags], cwd=tmp_path, env={**os.environ, "ORDERS_TAG": tag}
+        )
+        assets: dict = json.loads(output)["assets"]
+        assert hits.issubset(assets)
+        assert all(item["cached"] == (name in hits) for name, item in assets.items())
+    with sqlite3.connect(tmp_path / ".dagnet/control.db") as db:
+        hashes: list[tuple[str]] = db.execute(
+            """SELECT version_hash FROM dgn_node_results JOIN dgn_fingerprints USING(execution_id)
+               WHERE node_name='total' ORDER BY requested_version"""
+        ).fetchall()
+        assert len(hashes) == 3 and hashes[0] == hashes[1] != hashes[2]
+        assert dict(db.execute(
+            """SELECT node_name,read_mode FROM dgn_node_results JOIN dgn_consumption USING(execution_id)
+               WHERE input_name='orders'"""
+        )) == {"total": "payload", "receipt": "version", "recent": "history"}
+        assert all(
+            run and version.endswith(f"/v={run}")
+            for version, run in db.execute(
+                "SELECT input_version,source_run_id FROM dgn_consumption WHERE input_count>0"
+            )
+        )
+        db.execute("UPDATE dgn_consumption SET evidence_json='{' WHERE read_mode='payload'")
+    repaired: bytes = subprocess.check_output(
+        [*command, "--reuse", "total"], cwd=tmp_path, env={**os.environ, "ORDERS_TAG": "weekly"}
+    )
+    assert not json.loads(repaired)["assets"]["total"]["cached"]

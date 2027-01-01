@@ -597,7 +597,7 @@ export function planState<V extends string, C extends string, P extends PagePlan
 		if (launching || !scope || !(canLaunch || runsUnplanned)) return;
 		launching = true;
 		const runId = host.newRunId();
-		const narrowing = jobRun && { select: jobRun.narrowing.select, exclude: jobRun.narrowing.exclude, window: runWindow ?? undefined, runId };
+		const narrowing = jobRun && { select: jobRun.narrowing.select, exclude: jobRun.narrowing.exclude, window: runWindow ?? undefined, runId, ...(jobRun.narrowing.flags['--reuse'] === true && { reuse: true }) };
 		const start = jobRun && narrowing
 			? fullRefresh ? app.client.launchJobFromScratch(scope, jobRun.job, narrowing) : app.client.launchJob(scope, jobRun.job, narrowing)
 			: app.client.launchAdhocRun(scope, request, runId);

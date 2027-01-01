@@ -8,11 +8,14 @@
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import SquareTerminalIcon from '@lucide/svelte/icons/square-terminal';
 	import WorkflowIcon from '@lucide/svelte/icons/workflow';
-	import { commandJob } from '@sqlstack/dagnet-ui/command';
 	import { trackLaunch } from '@sqlstack/dagnet-ui/launches.svelte';
 	import GraphBoundary from '@sqlstack/dagnet-ui/lineage/graph-boundary.svelte';
 	import ScopeGraph from '@sqlstack/dagnet-ui/lineage/scope-graph.svelte';
 	import { noOwnPlan, type PageJob } from '@sqlstack/dagnet-ui/plan-page/host';
+	import PlanBrowser from '@sqlstack/dagnet-ui/plan-browser.svelte';
+	import type { BrowsedPlan, PlanBrowserHost } from '@sqlstack/dagnet-ui/plan-browser';
+	import { planIndex, type PlanRow } from '@sqlstack/dagnet-ui/plan-index';
+	import { keyName, type PlanEntry } from '@sqlstack/dagnet-ui/plan';
 	import PlanEmpty from '@sqlstack/dagnet-ui/plan-page/plan-empty.svelte';
 	import PlanView from '@sqlstack/dagnet-ui/plan-page/plan-view.svelte';
 	import { planState } from '@sqlstack/dagnet-ui/plan-page/state.svelte';
@@ -21,13 +24,13 @@
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { plural } from '@sqlstack/ui-kit/counts';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
-	import { WINDOW_ABOVE, type TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { appPath, PRODUCT, to } from '$lib/app';
 	import { useCatalog } from '$lib/catalog';
 	import { useNow } from '$lib/now.svelte';
 	import { place } from '$lib/place.svelte';
-	import { assist, BINARY, grammar, listPlanJobs, planClient, refusalOf, refusedRange, VALUES_OF, VERBS, type Action, type DagPlan, type Verb } from '$lib/plan';
+	import { assist, BINARY, commandJob, grammar, listPlanJobs, planClient, refusalOf, refusedRange, VALUES_OF, VERBS, type Action, type DagPlan, type Verb } from '$lib/plan';
 	import { createResource } from '$lib/resource.svelte';
 	import { vocabularyOf } from '$lib/snapshots';
 
@@ -122,8 +125,41 @@
 		{ id: 'kind', label: 'Kind', width: '30%' },
 		{ id: 'built', label: 'Last built', width: '150px' }
 	];
-	let expanded = $state.raw<{ keys: string[]; count: number } | null>(null);
+	type Group = 'build' | 'reuse' | 'unknown_until_run';
+	type Document = BrowsedPlan<Group> & { entries: Record<Group, PlanEntry[]> };
+	const groups: [Group, string][] = [['build', 'Build'], ['reuse', 'Reuse'], ['unknown_until_run', 'Unknown until run']];
+	const rowKey = (row: PlanRow) => `${row.action}:${row.name}`;
+	const browserHost: PlanBrowserHost<Group, Group, Document, PlanEntry, never, never> = {
+		binary: BINARY,
+		to,
+		index: planIndex<Group, Group, Document>({
+			groups,
+			sections: groups.map(([section]) => ({ section, group: section, counts: 'run', linked: true })),
+			parts: groups.map(([key, label]) => ({ key, group: key, label, sections: [key] })),
+			planSections: (doc) => groups.map(([section, title]) => ({ section, title, entries: doc.entries[section], changed: false }))
+		}),
+		// DagNet receives the whole selection and filters it locally.
+		withoutRows: (doc) => doc,
+		mergePage: (doc) => doc,
+		rowLink: (row) => to(`/catalog/${encodeURIComponent(rowKey(row))}`)
+	};
+	function documentOf(plan: DagPlan): Document {
+		const entries: Document['entries'] = { build: [], reuse: [], unknown_until_run: [] };
+		for (const key of plan.selection) {
+			const outcome = plan.reuse[key]?.outcome;
+			const group = outcome === 'likely_reuse' ? 'reuse' : outcome === 'unknown_until_run' ? outcome : 'build';
+			entries[group].push({ name: keyName(key), value: key.split(':')[0], detail: [] });
+		}
+		return { entries, changed: null, warnings: [] };
+	}
+
 	const byKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
+	function rowSummary(row: PlanRow) {
+		const node = byKey.get(rowKey(row));
+		if (!node?.statusAt) return '';
+		const label = node.lastOutcome === 'failed' || node.lastOutcome === 'skipped' ? node.lastOutcome : 'built';
+		return `${label} ${formatAgo(node.statusAt, now.value)}`;
+	}
 	const starters = $derived([
 		{ label: 'Run a job', about: jobs.data ? `One of ${plural(jobs.data.length, 'job')}, whole or narrowed.` : 'A job, whole or narrowed.', command: 'dgn build --select job:', open: true, icon: WorkflowIcon },
 		{ label: 'Build a selection', about: 'Nodes by name, tag or kind, within the job that holds them.', command: 'dgn build --select ', open: true, icon: ListFilterIcon }
@@ -153,11 +189,27 @@
 		{/if}
 	{/snippet}
 	{#snippet browser(plan)}
-		<p class="facts" data-testid="plan-facts">
-			Runs <a class="link mono" href={to(`/jobs/${encodeURIComponent(plan.job)}`)}>{plan.job}</a>{plan.generation !== null ? ` on generation ${plan.generation} of snapshot ${place.snapshot?.name ?? 'default'}` : ''}: {plural(plan.selection.length, 'node')}.
-			{#if plan.joins}Joins run <a class="link mono" href={to(`/runs/${plan.joins}`)}>{shortRunId(plan.joins)}</a>, already waiting on the same snapshot, instead of queuing its own.{/if}
-		</p>
-		{@render nodeTable(plan.selection, plan.resources)}
+		{#key plan}
+			<PlanBrowser host={browserHost} plan={documentOf(plan)} {rowSummary} section={core.section} onselect={(key) => (core.section = key)}>
+				{#snippet rowDetails(row)}
+					{@const key = rowKey(row)}
+					{@const hash = byKey.get(key)?.definitionHash}
+					{@const source = plan.reuse[key]?.source_run_id}
+					<div class="request">
+						<div>Snapshot: {place.snapshot?.name ?? 'default'}{plan.generation !== null ? ` · generation ${plan.generation}` : ''}</div>
+						{#if hash}<div>Definition: <code>{hash}</code></div>{/if}
+						{#if source}<div>Compared with <a class="link mono" href={to(`/runs/${source}`)}>{shortRunId(source)}</a></div>{/if}
+						{#if plan.resources[key]}<div>{plan.resources[key]}</div>{/if}
+						{#each Object.entries(plan.inputs[key] ?? {}) as [input, scope]}
+							<div>{scope === 'outside' ? 'Outside selection' : 'Selected input'}: <a class="link mono" href={to(`/catalog/${encodeURIComponent(input)}`)}>{input}</a></div>
+						{/each}
+					</div>
+				{/snippet}
+			</PlanBrowser>
+		{/key}
+		{#if plan.joins}
+			<p class="facts">Joins waiting run <a class="link mono" href={to(`/runs/${plan.joins}`)}>{shortRunId(plan.joins)}</a>.</p>
+		{/if}
 	{/snippet}
 	{#snippet nodes()}{@render nodeTable(core.picked)}{/snippet}
 	{#snippet run(button)}
@@ -165,27 +217,17 @@
 	{/snippet}
 </PlanView>
 
-{#snippet nodeTable(keys: string[], resources: DagPlan['resources'] = {})}
-	<!-- Requests wrap to different heights. Grow these tables in batches so paging never skips a row. -->
-	{@const sized = Object.keys(resources).length > 0}
-	{@const count = expanded?.keys === keys ? expanded.count : WINDOW_ABOVE}
-	<DataTable class="static compact" embedded columns={nodeColumns} rows={sized ? keys.slice(0, count) : keys} key={(key) => key} rowHeight={32} windowAbove={sized ? keys.length : WINDOW_ABOVE} empty="No nodes selected.">
+{#snippet nodeTable(keys: string[])}
+	<DataTable class="static compact" embedded columns={nodeColumns} rows={keys} key={(key) => key} rowHeight={32} empty="No nodes selected.">
 		{#snippet row(key)}
 			{@const node = byKey.get(key)}
 			<tr>
-				<td><a href={to(`/catalog/${encodeURIComponent(key)}`)} class="mono">{key.slice(key.indexOf(':') + 1)}</a>
-					{#if resources[key]}
-						<div class="request">{resources[key]}</div>
-					{/if}
-				</td>
+				<td><a href={to(`/catalog/${encodeURIComponent(key)}`)} class="mono">{key.slice(key.indexOf(':') + 1)}</a></td>
 				<td class="faint">{node?.kindLine ?? key.slice(0, key.indexOf(':'))}</td>
 				<td class="faint">{node?.statusAt ? `built ${formatAgo(node.statusAt, now.value)}` : ''}</td>
 			</tr>
 		{/snippet}
 	</DataTable>
-	{#if sized && keys.length > count}
-		<Button variant="outline" size="sm" onclick={() => (expanded = { keys, count: count + WINDOW_ABOVE })}>Show more · {plural(keys.length - count, 'node')} not shown</Button>
-	{/if}
 {/snippet}
 
 <style>
