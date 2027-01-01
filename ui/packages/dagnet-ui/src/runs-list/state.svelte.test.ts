@@ -147,6 +147,15 @@ it.each([true, false])('buffers group changes across expansion (children first: 
 		(childrenFirst ? parent : child).resolve();
 		await vi.waitFor(() => expect(list.display.map(d => d.row.run.status)).toEqual(['success', 'success']));
 		expect(read).toHaveBeenCalledTimes(3);
+
+		// A later snapshot can include a new run absent from the buffered order.
+		read.mockImplementation(async (_, query) => ({ ...page, counts: { active: 2, queued: 1 },
+			rows: query.parentRunId ? [row('child', 'success')] : [row('new', 'queued'), row('group', 'success')] }));
+		list.refresh();
+		signal('run:child', { ...page, order: ['group'], rows: [row('child', 'success')], members: { group: ['child'] } });
+		await vi.waitFor(() => expect(list.loading).toBe(false));
+		expect(list.rows.map(r => r.run.id)).toEqual(['new', 'group']);
+		expect(list.counts?.active).toBe(2);
 	} finally {
 		teardown();
 		vi.unstubAllGlobals();

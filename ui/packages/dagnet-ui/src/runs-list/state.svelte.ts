@@ -68,9 +68,13 @@ export function createRunsState(host: RunsHost) {
 			return true;
 		}
 		if (error || unreadable.length) return false;
-		// A status change can remove a row entirely, leaving no event ID to compare.
-		if (recovering && (params.tab !== 'all' || toQuery(params, 0).filter?.statuses?.length) &&
+		// Missing rows have no event ID to compare. Reconcile conflicting snapshots.
+		if (recovering && (expanded.size || params.tab !== 'all' || toQuery(params, 0).filter?.statuses?.length) &&
 			(delta.order.length !== rows.length || rows.some((row, i) => row.run.id !== delta.order[i]))) return false;
+		if (recovering) for (const [parent, ids] of Object.entries(delta.members ?? {})) {
+			const group = new Set(children[parent]?.map(row => row.run.id));
+			if (group.size !== ids.length || ids.some(id => !group.has(id))) return false;
+		}
 		const byId = new Map(rows.map((row) => [row.run.id, row]));
 		for (const parent of expanded) for (const child of children[parent] ?? []) byId.set(child.run.id, child);
 		// SSE sequence orders messages, not the REST snapshot. Never roll its rows or counts back.
