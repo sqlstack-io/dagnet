@@ -7,6 +7,9 @@ from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.constants import DEFAULT_SNAPSHOT
 from dagnet.artifacts.models import ArtifactVersion
 from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.engine.classes.asset_identities import AssetIdentities
+from dagnet.engine.classes.asset_plan import AssetPlan
+from dagnet.engine.classes.result_history import ResultHistory
 from dagnet.engine.main.prepare_asset import prepare_asset
 from dagnet.engine.models import PythonNodeSkipResult
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
@@ -28,6 +31,16 @@ def run_asset(
     definition: AssetDefinition | None = read_asset_definition(function)
     if definition is None:
         raise ArtifactError("Expected an @asset function")
+    plan: AssetPlan = AssetPlan(
+        [*(parent for parent in definition.depends_on if callable(parent)), function],
+        select=definition.name, exclude="", no_audits=True, target="local", targets={"local"},
+    )
+    history: ResultHistory = ResultHistory(store=store, target="local", reuse=reuse)
+    identities: AssetIdentities = AssetIdentities(
+        plan=plan, root=store.index.database.parent, config=config_fingerprint,
+        recorded={name: value for name, source in inputs.items() if (value := history.producer(source))},
+    )
+    graph: str | None = identities.bind(name=definition.name, parents=plan.parents[definition.name])
     task: ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult] = (
         prepare_asset(
             store=store,
@@ -41,7 +54,7 @@ def run_asset(
             ),
             inputs=inputs,
             config=(vars or {}, config_fingerprint),
-            reuse=reuse,
+            evidence=(history, {**identities.definitions[definition.name], "version_hash": graph}, identities.expected[definition.name]),
         )
     )
     return task if isinstance(task, ArtifactVersion) else task()

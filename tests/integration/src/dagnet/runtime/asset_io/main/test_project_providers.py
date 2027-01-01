@@ -130,7 +130,7 @@ def orders(ctx, catalog):
         secret: str = f"synthetic-value-{index}"
         (tmp_path / "catalog.env").write_text(f"CATALOG_TOKEN={secret}\n")
         result: subprocess.CompletedProcess[str] = subprocess.run(
-            [str(Path(sys.executable).with_name("dgn")), "build", "--target", "dev", "--json"],
+            [str(Path(sys.executable).with_name("dgn")), "build", "--target", "dev", "--json", "--reuse"],
             cwd=tmp_path, capture_output=True, text=True, check=True,
         )
         assert secret not in result.stderr + result.stdout
@@ -176,7 +176,7 @@ def products(ctx):
     ):
         (tmp_path / "catalog.env").write_text(setting)
         result: subprocess.CompletedProcess[str] = subprocess.run(
-            [str(Path(sys.executable).with_name("dgn")), "build", "--target", "dev"],
+            [str(Path(sys.executable).with_name("dgn")), "build", "--target", "dev", "--reuse"],
             cwd=tmp_path, capture_output=True, text=True,
         )
         assert result.returncode == int(expected == "orders failed")
@@ -219,9 +219,9 @@ def summary(ctx):
     reordered: dict[str, int] = dict(reversed(columns.items()))
     for settings, flags, cached, expected in (
         (columns, [], False, "columns: a b"),
+        (reordered, ["--reuse"], False, "columns: b a"),
+        (reordered, ["--reuse"], True, "columns: b a"),
         (reordered, [], False, "columns: b a"),
-        (reordered, [], True, "columns: b a"),
-        (reordered, ["--no-cache"], False, "columns: b a"),
     ):
         result: subprocess.CompletedProcess[str] = subprocess.run(
             [*command, *flags], cwd=tmp_path, capture_output=True, text=True, check=True,

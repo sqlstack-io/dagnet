@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Iterable, Set
 from copy import deepcopy
+from pathlib import Path
 from queue import Empty, Queue
 from time import monotonic
 from uuid import UUID
@@ -11,7 +12,9 @@ from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.constants import DEFAULT_SNAPSHOT
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.models import ArtifactVersion, Manifest
+from dagnet.engine.classes.asset_identities import AssetIdentities
 from dagnet.engine.classes.asset_plan import AssetPlan
+from dagnet.engine.classes.result_history import ResultHistory
 from dagnet.engine.classes.dag_engine import DagEngine
 from dagnet.engine.constants import CANCEL_GRACE_SECONDS
 from dagnet.engine.classes.node_output import NodeOutput
@@ -43,10 +46,10 @@ class AssetBuild:
         self,
         *,
         store: BlobStore,
+        project: tuple[Path, str],
+        history: ResultHistory | None,
         run_id: UUID,
         vars: dict[str, object],
-        config_fingerprint: str,
-        reuse: bool,
         snapshot: str = DEFAULT_SNAPSHOT,
         upstream: dict[str, str],
         pinned_inputs: dict[str, str] | None = None,
@@ -56,13 +59,13 @@ class AssetBuild:
         self.on_node = on_node
         self.isolated = isolated
         self.store = store
+        self.root, self.config_fingerprint = project
+        self.history = history
         self.upstream = upstream
         self.pinned_inputs = pinned_inputs
         self.run_id = run_id
         self.snapshot = snapshot
         self.vars = vars
-        self.config_fingerprint = config_fingerprint
-        self.reuse = reuse
         self.pending: dict[
             str, Callable[[], ArtifactVersion | PythonNodeSkipResult]
         ] = {}
@@ -106,6 +109,14 @@ class AssetBuild:
             pass_through=frozenset(),
         )
         with identity_pass():
+            recorded: dict[str, str] = {}
+            if self.history is not None:
+                for name, version in self.kept.items():
+                    if version and (graph := self.history.producer(version)):
+                        recorded[name] = graph
+            self.identities = AssetIdentities(
+                plan=plan, root=self.root, config=self.config_fingerprint, recorded=recorded
+            )
             self.engine.seed(order)
             self.engine.run_concurrent()
         for key in order:
@@ -176,6 +187,9 @@ class AssetBuild:
                 raise ArtifactError(f"Upstream asset '{name}' has no successful result to read. Build it first with 'dgn build {name}', or build both with 'dgn build {both}'.")
 
     def pre_dispatch(self, key: str) -> bool:
+        graph: str | None = self.identities.bind(name=key, parents=self.plan.parents[key])
+        if graph is not None:
+            self.identities.complete.add(key)
         task: ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult] = (
             prepare_asset(
                 store=self.store,
@@ -184,7 +198,7 @@ class AssetBuild:
                 version=ArtifactVersion(asset=key, run_id=self.run_id, retention=self.plan.assets[key].retention, snapshot=self.snapshot),
                 inputs=self.inputs(key),
                 config=(deepcopy(self.vars), self.config_fingerprint),
-                reuse=self.reuse,
+                evidence=(self.history, {**self.identities.definitions[key], "version_hash": graph}, self.identities.expected[key]),
                 pinned=self.pinned_inputs is not None,
                 isolated=self.isolated if key in self.plan.resources else None,
             )
@@ -255,6 +269,7 @@ class AssetBuild:
                 self.engine.stop = True
                 self.engine.failure_stopped = True
         elif isinstance(result, PythonNodeSkipResult):
+            self.identities.complete.discard(key)
             self.skipped[key] = result
             self.verdicts.record(key, result.mode)
         else:

@@ -121,11 +121,6 @@ impl AssetClaim {
                 "--select",
                 &format!("job:{}", job),
             ])
-            .args(
-                payload["run"]["pinned_inputs"]
-                    .is_object()
-                    .then_some("--no-cache"),
-            )
             .env("DAGNET_RUN_PROCESS_REQUEST", payload.to_string());
         for name in [
             "DAGNET_CONTROL_DATABASE_URL",

@@ -8,10 +8,11 @@ from tempfile import TemporaryDirectory
 
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
-from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion
 from dagnet.engine.classes.asset_context import AssetContext
+from dagnet.engine.classes.input_reads import InputReads
 from dagnet.engine.classes.node_output import NodeOutput
+from dagnet.engine.classes.result_history import ResultHistory
 from dagnet.engine.main._invoke_asset import invoke_asset
 from dagnet.engine.main._result_key import result_key
 from dagnet.engine.main._reuse_result import reuse_result
@@ -37,30 +38,32 @@ def prepare_asset(
     version: ArtifactVersion,
     inputs: Mapping[str, ArtifactVersion],
     config: tuple[dict[str, object], str],
-    reuse: bool,
+    evidence: tuple[ResultHistory | None, dict | None, str | None] = (None, None, None),
     job_retry: tuple[int, int] | None = None,
     pinned: bool = False,
     resources: LeasedResources = LeasedResources(),
     isolated: Callable[..., ArtifactVersion | PythonNodeSkipResult] | None = None,
 ) -> ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult]:
     vars, config_fingerprint = config
+    history, identity, expected = evidence
     definition: AssetDefinition | None = read_asset_definition(function)
     if definition is None:
         raise ArtifactError("Expected an @asset function")
-    prefix: str = version_prefix(version)
+    graph: str | None = identity and identity["version_hash"]
     key: str | None = None
-    if definition.cache:
+    if definition.cache and graph is not None:
         key = result_key(
             store=store,
             function=function,
             version=version,
             inputs=inputs,
             vars=vars,
-            config_fingerprint=config_fingerprint,
+            graph=graph,
         )
-    if reuse and key is not None:
+    if history is not None and history.reuse and graph is not None and graph == expected and key is not None:
         reused: ArtifactVersion | None = reuse_result(
-            store=store, requested=prefix, cache_key=key, snapshot=version.snapshot
+            history=history, version=version, cache_key=key, graph=graph,
+            inputs=inputs, pinned=pinned,
         )
         if reused is not None:
             return reused
@@ -69,7 +72,6 @@ def prepare_asset(
             isolated,
             store=store,
             job_retry=job_retry,
-            cache_key=key,
             version=version,
             inputs=inputs,
             pinned=pinned,
@@ -85,7 +87,7 @@ def prepare_asset(
         pinned=pinned,
         version=version,
         vars=vars,
-        key=key,
+        evidence=(history, identity, key),
         retry=definition.retry or job_retry,
         grace=definition.cancel_grace_seconds or NodeOutput.grace.get(),
     )
@@ -100,7 +102,7 @@ def _execute(
     pinned: bool,
     version: ArtifactVersion,
     vars: dict[str, object],
-    key: str | None,
+    evidence: tuple[ResultHistory | None, dict | None, str | None],
     retry: RetryPolicy | tuple[int, int] | None,
     grace: float,
 ) -> ArtifactVersion | PythonNodeSkipResult:
@@ -112,11 +114,12 @@ def _execute(
     ) as lifecycle:
         with TemporaryDirectory() as root, ExitStack() as downloads:
             scope: CancelScope = CancelScope(node=version.asset, grace_seconds=grace)
+            reads: InputReads = InputReads()
 
             def new_context(attempt: int) -> AssetContext:
                 directory: Path = Path(root) / str(attempt)
                 directory.mkdir()
-                return AssetContext(
+                context: AssetContext = AssetContext(
                     root=directory,
                     resources=resources,
                     cancel_scope=scope,
@@ -126,6 +129,9 @@ def _execute(
                     pinned=pinned,
                     downloads=downloads,
                 )
+                reads.attempt(attempt)
+                context.reads = reads
+                return context
 
             with running_step_scope(scope=scope):
                 try:
@@ -153,6 +159,11 @@ def _execute(
                 metadata=result.metadata,
                 materialized=result.materialized,
             )
-        if store.upload_owner is None:
-            store.index.record_result(version=version, key=key)
+        history, identity, key = evidence
+        if history is not None and identity is not None:
+            history.record(
+                version=version,
+                key=key if reads.reusable else None, inputs=reads.requests,
+                outcome={"status": "built", **identity}, reason="build",
+            )
         return version

@@ -75,7 +75,6 @@ class NodeReporter:
         self,
         *,
         store: BlobStore,
-        cache_key: str | None,
         job_retry: tuple[int, int] | None,
         version: ArtifactVersion,
         inputs: Mapping[str, ArtifactVersion],
@@ -132,5 +131,4 @@ class NodeReporter:
                 raise ArtifactError(
                     "Published manifest does not match the asset output"
                 )
-            store.index.record_result(version=version, key=cache_key)
             return version

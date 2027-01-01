@@ -26,6 +26,7 @@ from dagnet.cli.constants import CHECK, DAG, PLACEMENT, PLAN
 from dagnet.cli.main._dag import render_dag
 from dagnet.engine.classes.asset_build import AssetBuild
 from dagnet.engine.classes.asset_plan import AssetPlan
+from dagnet.engine.classes.result_history import ResultHistory
 from dagnet.engine.constants import CHECK_FAILURE
 from dagnet.engine.main.run_checks import run_checks
 from dagnet.provider.classes.session import ProviderSession
@@ -115,17 +116,19 @@ def _execute(
     )
     build: AssetBuild = AssetBuild(
         store=store,
+        project=(args.project.parent, args.config_fingerprint),
+        history=None if claim or not plan.order else ResultHistory(
+            store=store, target=args.target, reuse=args.reuse
+        ),
         run_id=UUID(claim["artifact_run_id"])
         if pinned is not None
         else args.artifact_run_id,
         vars=args.vars,
-        reuse=not args.no_cache,
         snapshot=args.artifact_snapshot,
         upstream=args.upstream,
         pinned_inputs=pinned,
         on_node=reporter.report_node,
         isolated=reporter.execute,
-        config_fingerprint=args.config_fingerprint,
     )
     session: ProviderSession = build_provider_session(
         discovered_providers=providers,

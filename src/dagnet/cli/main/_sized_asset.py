@@ -98,7 +98,6 @@ def _execute_child(data: bytes) -> None:
                 inputs=request.inputs,
                 pinned=request.pinned,
                 config=(request.vars, request.config_fingerprint),
-                reuse=False,
                 resources=request.resources,
             )
             result: ArtifactVersion | PythonNodeSkipResult = (

@@ -25,7 +25,7 @@ def result_key(
     version: ArtifactVersion,
     inputs: Mapping[str, ArtifactVersion],
     vars: dict[str, object],
-    config_fingerprint: str,
+    graph: str,
 ) -> str | None:
     digests: dict[str, str] = {}
     for name, source in inputs.items():
@@ -33,7 +33,6 @@ def result_key(
         if manifest.version != source or store.archive_marker(manifest) is not None:
             raise ArtifactError(f"Unavailable input: {name}")
         digests[name] = manifest.digest
-    code: str = function_identity(function)
     providers: dict[str, object] = {}
     session: ProviderSession | None = shared_session.get()
     if session is not None:
@@ -66,10 +65,9 @@ def result_key(
             version.partition,
             version.item,
             version.retention,
-            code,
+            graph,
             digests,
             vars,
-            config_fingerprint,
         ],
         sort_keys=True,
         allow_nan=False,
