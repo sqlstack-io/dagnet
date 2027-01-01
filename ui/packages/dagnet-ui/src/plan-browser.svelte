@@ -535,7 +535,6 @@
 	}
 	.filter {
 		display: flex;
-		max-width: 320px;
 		height: 28px;
 		align-items: center;
 		gap: 7px;
