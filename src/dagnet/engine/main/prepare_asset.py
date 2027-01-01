@@ -41,7 +41,7 @@ def prepare_asset(
     evidence: tuple[ResultHistory | None, dict | None, str | None] = (None, None, None),
     job_retry: tuple[int, int] | None = None,
     pinned: bool = False,
-    resources: LeasedResources = LeasedResources(),
+    child: tuple[LeasedResources, InputReads] | None = None,
     isolated: Callable[..., ArtifactVersion | PythonNodeSkipResult] | None = None,
 ) -> ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult]:
     vars, config_fingerprint = config
@@ -67,9 +67,12 @@ def prepare_asset(
         )
         if reused is not None:
             return reused
+    resources, observations = child or (LeasedResources(), InputReads())
+    operation: Callable[[], ArtifactVersion | PythonNodeSkipResult]
     if isolated is not None:
-        return partial(
+        operation = partial(
             isolated,
+            reads=observations,
             store=store,
             job_retry=job_retry,
             version=version,
@@ -78,19 +81,32 @@ def prepare_asset(
             vars=vars,
             config_fingerprint=config_fingerprint,
         )
-    return partial(
-        _execute,
-        resources=resources,
-        store=store,
-        function=function,
-        inputs=inputs,
-        pinned=pinned,
-        version=version,
-        vars=vars,
-        evidence=(history, identity, key),
-        retry=definition.retry or job_retry,
-        grace=definition.cancel_grace_seconds or NodeOutput.grace.get(),
-    )
+    else:
+        operation = partial(
+            _execute,
+            resources=resources,
+            store=store,
+            function=function,
+            inputs=inputs,
+            pinned=pinned,
+            version=version,
+            vars=vars,
+            reads=observations,
+            retry=definition.retry or job_retry,
+            grace=definition.cancel_grace_seconds or NodeOutput.grace.get(),
+        )
+
+    def publish() -> ArtifactVersion | PythonNodeSkipResult:
+        result: ArtifactVersion | PythonNodeSkipResult = operation()
+        if isinstance(result, ArtifactVersion) and history is not None and identity is not None:
+            history.record(
+                version=version,
+                key=key if observations.reusable else None, inputs=observations.requests,
+                outcome={"status": "built", **identity}, reason="build",
+            )
+        return result
+
+    return publish
 
 
 def _execute(
@@ -102,7 +118,7 @@ def _execute(
     pinned: bool,
     version: ArtifactVersion,
     vars: dict[str, object],
-    evidence: tuple[ResultHistory | None, dict | None, str | None],
+    reads: InputReads,
     retry: RetryPolicy | tuple[int, int] | None,
     grace: float,
 ) -> ArtifactVersion | PythonNodeSkipResult:
@@ -114,7 +130,6 @@ def _execute(
     ) as lifecycle:
         with TemporaryDirectory() as root, ExitStack() as downloads:
             scope: CancelScope = CancelScope(node=version.asset, grace_seconds=grace)
-            reads: InputReads = InputReads()
 
             def new_context(attempt: int) -> AssetContext:
                 directory: Path = Path(root) / str(attempt)
@@ -158,12 +173,5 @@ def _execute(
                 value=result.payload,
                 metadata=result.metadata,
                 materialized=result.materialized,
-            )
-        history, identity, key = evidence
-        if history is not None and identity is not None:
-            history.record(
-                version=version,
-                key=key if reads.reusable else None, inputs=reads.requests,
-                outcome={"status": "built", **identity}, reason="build",
             )
         return version

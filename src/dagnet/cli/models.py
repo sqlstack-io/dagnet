@@ -4,10 +4,16 @@ from pathlib import Path
 from types import MappingProxyType
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
-from dagnet.artifacts.models import ArtifactVersion
+from dagnet.artifacts.models import ArtifactVersion, Manifest
 from dagnet.resources.models import LeasedResources
+
+
+class NodePublication(BaseModel, extra="forbid"):
+    manifest: Manifest
+    reusable: StrictBool
+    requests: dict[str, dict]
 
 
 class NodeRequest(BaseModel, extra="forbid"):

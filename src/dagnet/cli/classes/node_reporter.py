@@ -11,9 +11,10 @@ from typing import TextIO
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
-from dagnet.artifacts.models import ArtifactVersion, Manifest
+from dagnet.artifacts.models import ArtifactVersion
 from dagnet.cli.main._sized_asset import sized_asset
-from dagnet.cli.models import NodeRequest
+from dagnet.cli.models import NodePublication, NodeRequest
+from dagnet.engine.classes.input_reads import InputReads
 from dagnet.engine.classes.node_output import NodeOutput
 from dagnet.engine.models import PythonNodeSkipResult
 from dagnet.resources.classes.node_process import NodeProcess
@@ -75,6 +76,7 @@ class NodeReporter:
         self,
         *,
         store: BlobStore,
+        reads: InputReads,
         job_retry: tuple[int, int] | None,
         version: ArtifactVersion,
         inputs: Mapping[str, ArtifactVersion],
@@ -110,7 +112,7 @@ class NodeReporter:
         )
         self.report_node(key=key, status=None)
         with store.index.upload_lock(request.owner):
-            result: Manifest | PythonNodeSkipResult = sized_asset(
+            result: NodePublication | PythonNodeSkipResult = sized_asset(
                 request=request, process=process
             )
             reply: dict = self._exchange(
@@ -126,8 +128,9 @@ class NodeReporter:
                 )
             if isinstance(result, PythonNodeSkipResult):
                 return result
-            store.commit_manifest(result)
-            if store.manifest(version_prefix(version)) != result:
+            reads.accept(requests=result.requests, reusable=result.reusable, inputs=inputs)
+            store.commit_manifest(result.manifest)
+            if store.manifest(version_prefix(version)) != result.manifest:
                 raise ArtifactError(
                     "Published manifest does not match the asset output"
                 )
