@@ -436,8 +436,9 @@ pub struct ReportProgress {
 /// The nodes a run process's report started and finished, and its preparation steps started and done.
 #[derive(Clone, Debug, Default)]
 pub struct ToldSoFar {
+    pub(crate) evidence: std::collections::BTreeSet<(String, String)>,
     pub(crate) requested: std::collections::BTreeSet<String>,
-    pub(crate) released: std::collections::BTreeSet<String>,
+    pub(crate) released: std::collections::BTreeMap<String, crate::runs::models::RunOutcome>,
     pub(crate) started: std::collections::BTreeSet<String>,
     pub(crate) finished: std::collections::BTreeMap<String, crate::runs::models::RunOutcome>,
     pub(crate) steps_started: std::collections::BTreeSet<String>,
@@ -888,6 +889,16 @@ pub struct AssetRunEvent {
     pub leased_bytes: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_run_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub committed_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reuse_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inputs: Option<BTreeMap<String, serde_json::Value>>,
 }
 
 /// What an asset run recorded about how it ended; its nodes' printed output is in the run's output index.

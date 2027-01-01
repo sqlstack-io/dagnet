@@ -48,8 +48,14 @@ class NodeReporter:
             line.update(used_bytes=error.used_bytes, leased_bytes=error.leased_bytes)
         self._write(line)
 
-    def _exchange(self, *, key: str, action: str) -> dict:
-        self._write({action: key})
+    def evidence(self, *, name: str, operation: str, body: dict) -> object:
+        reply: dict = self._exchange(key=f"asset:{name}", action="evidence", operation=operation, body=body)
+        if reply.get("answer") is None:
+            raise ArtifactError("The supervisor rejected the result evidence")
+        return reply["answer"]
+
+    def _exchange(self, *, key: str, action: str, **fields: object) -> dict:
+        self._write({action: key, **fields})
         while True:
             with self.ready:
                 if key in self.replies:

@@ -33,7 +33,7 @@ impl AssetClaim {
         placement: bool,
     ) -> Result<Option<Value>, ControlError> {
         let run = &self.request;
-        let rows:Vec<Value>=read_records(session.0,"SELECT p.source FROM {prefix}publications p JOIN {prefix}snapshots s ON s.snapshot_id=p.snapshot_id WHERE p.snapshot_id=$1 AND p.location_id=$2 AND p.target=$3 AND s.{prefix}version=$4",vec![Parameter::Id(run.snapshot_id),Parameter::Id(scope.0),Parameter::Text(scope.1.to_owned()),Parameter::Text(env!("CARGO_PKG_VERSION").into())]).await?;
+        let rows:Vec<Value>=read_records(session.0,"SELECT p.source,r.claimed_at FROM {prefix}publications p JOIN {prefix}snapshots s ON s.snapshot_id=p.snapshot_id JOIN {prefix}runs r ON r.snapshot_id=s.snapshot_id WHERE p.snapshot_id=$1 AND p.location_id=$2 AND p.target=$3 AND s.{prefix}version=$4 AND r.run_id=$5 AND r.worker_instance=$6",vec![Parameter::Id(run.snapshot_id),Parameter::Id(scope.0),Parameter::Text(scope.1.to_owned()),Parameter::Text(env!("CARGO_PKG_VERSION").into()),Parameter::Id(run.run_id),Parameter::Id(self.claim_id)]).await?;
         let Some(source) = rows.first() else {
             self.progress(
                 session,
@@ -70,6 +70,10 @@ impl AssetClaim {
             false
         };
         let mut request = json!(run);
+        request["artifact_run_id"] = json!(Self::artifact_version(
+            self.claim_id,
+            &source["claimed_at"]
+        )?);
         if placement {
             request["placement"] = json!(true);
         }
@@ -83,17 +87,9 @@ impl AssetClaim {
             claims.sort_by_key(|claim| claim.request_json.member_attempt.unwrap_or(1));
             let mut inputs: std::collections::BTreeMap<String, Uuid> = Default::default();
             for claim in claims {
-                let mut entropy = [0; 10];
-                entropy[..6].copy_from_slice(&claim.event_id.as_bytes()[..6]);
-                entropy[6..].copy_from_slice(&claim.event_id.as_bytes()[12..]);
-                let version = uuid::Builder::from_unix_timestamp_millis(
-                    claim.occurred_at.timestamp_millis() as u64,
-                    &entropy,
-                )
-                .into_uuid();
-                if claim.request_json.run_id == run.run_id {
-                    request["artifact_run_id"] = json!(version);
-                } else {
+                if claim.request_json.run_id != run.run_id {
+                    let version =
+                        Self::artifact_version(claim.event_id, &json!(claim.occurred_at))?;
                     for key in claim.request_json.write_set {
                         inputs.insert(key, version);
                     }
@@ -104,6 +100,18 @@ impl AssetClaim {
         Ok(Some(
             json!({"run":request,"source":source["source"],"upstream":upstream}),
         ))
+    }
+
+    pub(super) fn artifact_version(id: Uuid, time: &Value) -> Result<Uuid, ControlError> {
+        let at: chrono::DateTime<chrono::Utc> = serde_json::from_value(time.clone())
+            .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        let mut entropy = [0; 10];
+        entropy[..6].copy_from_slice(&id.as_bytes()[..6]);
+        entropy[6..].copy_from_slice(&id.as_bytes()[12..]);
+        Ok(
+            uuid::Builder::from_unix_timestamp_millis(at.timestamp_millis() as u64, &entropy)
+                .into_uuid(),
+        )
     }
 
     pub fn build_command(
@@ -254,11 +262,7 @@ impl SupervisedRunProcess for AssetRunProcess {
         )
         .and_then(|spawn| {
             spawn
-                .with_output(
-                    report.try_clone()?,
-                    self.output.is_some(),
-                    self.placement.is_some(),
-                )
+                .with_output(report.try_clone()?, self.output.is_some(), true)
                 .spawn()
         });
         match child {

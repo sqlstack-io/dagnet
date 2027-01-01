@@ -656,7 +656,7 @@ host_id = "{uuid4()}"
 from pathlib import Path
 from dagnet.assets import Resources, asset
 
-@asset(tags=["daily"], resources=Resources(cpu=1))
+@asset(tags=["daily"], cache=True, resources=Resources(cpu=1))
 def items(ctx):
     """Count items on the remote host."""
     assert not {{{API_KEY_ENV!r}, "DAGNET_CONTROL_DATABASE_URL"}}.intersection(os.environ)
@@ -664,6 +664,10 @@ def items(ctx):
     print("counted remote items")
     Path({str(root / "remote-result")!r}).touch()
     return 17
+
+@asset(tags=["daily"], cache=True, depends_on=items)
+def total(ctx):
+    return ctx.result_of(items).payload + 1
 
 @asset(tags=["daily"], resources=Resources(cpu=1))
 def pending(ctx):
@@ -678,10 +682,11 @@ def pending(ctx):
         time.sleep(.1)
     return 1
 ''')
+                scheduled.write_text(scheduled.read_text() + "\n[settings]\nreuse = true\n")
                 publish_default()
                 run_id = str(uuid4())
                 post(sessions, account("orders-capacity", "admin"), {**registration, "host_id": str(uuid4()), "devices": [{**device, "unit_id": "cpu", "kind": "cpu"}]})
-                assert launch({**manual, "run_id": run_id, "select": ["asset:items"], "exclude": []})[1]["applied"]
+                assert launch({**manual, "run_id": run_id, "select": ["asset:items", "asset:total"], "exclude": []})[1]["applied"]
                 assert "run_id" not in post(f"{sessions}/{replacement['session_id']}/poll", replacement["session_token"], update)
                 env[API_KEY_ENV] = account("orders-execute", "admin")
                 worker_dir = root / "worker"
@@ -698,6 +703,18 @@ def pending(ctx):
                 assert {"node_resource_leased", "node_resource_released"} <= {event["event_type"] for event in events}, events
                 assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
                 print("PASS installed sandbox worker, frozen inputs, CPU placement and release")
+                for selection in (["asset:items", "asset:total"], ["asset:total"]):
+                    again = str(uuid4())
+                    assert launch({**manual, "run_id": again, "select": selection, "exclude": []})[1]["applied"]
+                    row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", again).fetchone(), supervisor, 60)
+                    events = read(f"/runs/{again}/events")
+                    assert row == ("success",), (row, events)
+                    assert not {"node_started", "node_resource_leased"}.intersection(e["event_type"] for e in events), events
+                    results = [e for e in events if e["event_type"] == "node_result"]
+                    assert [e["node_key"] for e in results] == selection, events
+                    assert all(e["outcome"] == "reused" and e["source_run_id"] == run_id and e["reuse_reason"] == "job" for e in results), results
+                    assert results[-1]["inputs"]["items"]["source_run_id"] == run_id
+                print("PASS remote reuse and outside input identify the original run without another lease")
                 assert launch(nightly)[1]["applied"]
                 group = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", nightly["run_id"]).fetchone(), supervisor, 60)
                 assert group == ("success",), (group, log.read_text())

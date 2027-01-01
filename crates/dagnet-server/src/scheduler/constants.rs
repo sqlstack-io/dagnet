@@ -1,6 +1,13 @@
 //! How the scheduler cycle retries, backs off, prunes ticks and words a skipped trigger.
 
 pub(crate) const OUTPUT_RETRIES: u64 = 3;
+pub(crate) const RECORD_RESULT: &str = "record";
+pub(crate) const RESULT_CANDIDATES: &str = "candidates";
+pub(crate) const RESULT_PARENTS: &str = "parents";
+pub(crate) const RESULT_HASH_LEN: usize = 64;
+pub(crate) const RUNTIME_PART_LIMIT: usize = 64;
+pub(crate) const HISTORY_FIELDS: usize = 4;
+pub(crate) const RESULT_LINE_LIMIT: usize = 128 * 1024;
 pub(crate) const CPU: &str = "cpu";
 pub(crate) const GPU: &str = "gpu";
 pub(crate) const MEMORY_LIMIT_EXCEEDED: &str = "memory_limit_exceeded";

@@ -111,9 +111,13 @@ class AssetBuild:
         with identity_pass():
             recorded: dict[str, str] = {}
             if self.history is not None:
-                for name, version in self.kept.items():
-                    if version and (graph := self.history.producer(version)):
-                        recorded[name] = graph
+                outside: dict[str, ArtifactVersion] = {name: value for name, value in self.kept.items() if value}
+                for child in order:
+                    sources: dict[str, ArtifactVersion] = {
+                        name: outside.pop(name) for name in plan.parents[child] if name in outside
+                    }
+                    if sources:
+                        recorded.update(self.history.producers(child=child, sources=sources))
             self.identities = AssetIdentities(
                 plan=plan, root=self.root, config=self.config_fingerprint, recorded=recorded
             )
@@ -206,7 +210,6 @@ class AssetBuild:
         if isinstance(task, ArtifactVersion):
             self.results[key] = task
             self.verdicts.record(key, "success")
-            self.on_node(key=f"asset:{key}", status=None)
             self.on_node(key=f"asset:{key}", status="success")
             return False
         self.pending[key] = task

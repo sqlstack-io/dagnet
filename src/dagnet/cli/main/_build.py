@@ -77,12 +77,12 @@ def build_assets(args: SimpleNamespace) -> int:
                 raise SnapshotError(
                     "Run process selection does not match the pinned run"
                 )
-        args.artifact_run_id = uuid7()
+        args.artifact_run_id = uuid7() if claim is None else UUID(claim["artifact_run_id"])
         args.artifact_snapshot = (
             DEFAULT_SNAPSHOT if claim is None else claim["snapshot"] or DEFAULT_SNAPSHOT
         )
         identity_id: str = (
-            str(args.artifact_run_id) if claim is None else claim["run_id"]
+            f"{args.artifact_run_id}" if claim is None else claim["run_id"]
         )
         with (
             RunProcessOutput.scope(
@@ -117,12 +117,12 @@ def _execute(
     build: AssetBuild = AssetBuild(
         store=store,
         project=(args.project.parent, args.config_fingerprint),
-        history=None if claim or not plan.order else ResultHistory(
-            store=store, target=args.target, reuse=args.reuse
+        history=None if not plan.order else ResultHistory(
+            store=store, target=args.target,
+            reuse=claim.get("settings", {}).get("reuse", False) if claim else args.reuse,
+            exchange=reporter.evidence if claim else None,
         ),
-        run_id=UUID(claim["artifact_run_id"])
-        if pinned is not None
-        else args.artifact_run_id,
+        run_id=args.artifact_run_id,
         vars=args.vars,
         snapshot=args.artifact_snapshot,
         upstream=args.upstream,

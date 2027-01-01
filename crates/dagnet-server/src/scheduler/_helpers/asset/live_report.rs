@@ -1,6 +1,9 @@
 //! While a run process runs, its report says each preparation step and each node's start and finish, one JSON line each, before the final outcomes. Its contents are untrusted: a line that breaks the rules stops the reading and fails the run.
 use crate::runs::models::RunOutcome;
 use crate::scheduler::_helpers::asset::events::append;
+use crate::scheduler::constants::{
+    RECORD_RESULT, RESULT_CANDIDATES, RESULT_LINE_LIMIT, RESULT_PARENTS,
+};
 use crate::scheduler::models::{AssetClaim, AssetRunProcess, LeaseUpdate, ToldSoFar};
 use dagnet_control::inventory::models::NodeAttempt;
 use dagnet_control::scheduler::{main::check_lease::check_lease, models::SchedulerLease};
@@ -24,6 +27,7 @@ const LONGEST_STEP_MS: u64 = 86_400_000;
 /// A preparation step's start or end, or a node's start or finish with how it ended, as the report told it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Told {
+    Evidence(String, String, serde_json::Value),
     StepStarted(String),
     Step(String, u64),
     Requested(String),
@@ -35,6 +39,9 @@ pub(crate) enum Told {
 impl ToldSoFar {
     pub(super) fn record(&mut self, told: &Told) {
         match told {
+            Told::Evidence(key, operation, _) => {
+                self.evidence.insert((key.clone(), operation.clone()));
+            }
             Told::StepStarted(step) => {
                 self.steps_started.insert(step.clone());
             }
@@ -44,8 +51,8 @@ impl ToldSoFar {
             Told::Requested(key) => {
                 self.requested.insert(key.clone());
             }
-            Told::Release(key, _) => {
-                self.released.insert(key.clone());
+            Told::Release(key, status) => {
+                self.released.insert(key.clone(), *status);
             }
             Told::Started(key) => {
                 self.started.insert(key.clone());
@@ -81,7 +88,7 @@ pub(super) fn told_line(
     selection: &std::collections::BTreeSet<String>,
     seen: &ToldSoFar,
 ) -> Result<Told, &'static str> {
-    if line.len() > longest_line(selection) {
+    if line.len() > RESULT_LINE_LIMIT {
         return Err("Run process report line too long");
     }
     let value: serde_json::Map<String, serde_json::Value> =
@@ -105,7 +112,35 @@ pub(super) fn told_line(
     let only = |fields: &[&str]| {
         value.len() == fields.len() && fields.iter().all(|field| value.contains_key(*field))
     };
-    let told = if only(&["started"]) {
+    let told = if only(&["evidence", "operation", "body"]) {
+        let key = key("evidence")?;
+        let operation = value["operation"].as_str().unwrap_or_default();
+        if !key.starts_with("asset:")
+            || seen.finished.contains_key(&key)
+            || seen.evidence.contains(&(key.clone(), operation.to_owned()))
+            || !matches!(
+                operation,
+                RESULT_PARENTS | RESULT_CANDIDATES | RECORD_RESULT
+            )
+            || (operation != RECORD_RESULT && seen.started.contains(&key))
+            || (operation == RECORD_RESULT
+                && match value["body"]["outcome"]["status"].as_str() {
+                    Some("built") => !seen.started.contains(&key),
+                    Some("reused") => {
+                        seen.started.contains(&key)
+                            || !seen
+                                .evidence
+                                .contains(&(key.clone(), RESULT_CANDIDATES.into()))
+                    }
+                    _ => true,
+                })
+        {
+            return Err("Invalid result evidence request");
+        }
+        Told::Evidence(key, operation.to_owned(), value["body"].clone())
+    } else if line.len() > longest_line(selection) {
+        return Err("Run process report line too long");
+    } else if only(&["started"]) {
         Told::Started(key("started")?)
     } else if only(&["requested"]) {
         let key = key("requested")?;
@@ -126,7 +161,7 @@ pub(super) fn told_line(
         if !seen.requested.contains(&key)
             || !seen.started.contains(&key)
             || seen.finished.contains_key(&key)
-            || seen.released.contains(&key)
+            || seen.released.contains_key(&key)
         {
             return Err("Invalid run process lease release");
         }
@@ -195,12 +230,25 @@ impl AssetRunProcess {
             .iter()
             .rposition(|b| *b == b'\n')
             .map_or(0, |at| at + 1);
+        if whole == 0 && bytes.len() > RESULT_LINE_LIMIT && bytes.starts_with(b"{\"evidence\"") {
+            self.told.broken = Some("Run process report line too long");
+        }
         for line in bytes[..whole].split_inclusive(|b| *b == b'\n') {
             match told_line(&line[..line.len() - 1], selection, &seen) {
                 Ok(line_told) => {
+                    if let Told::Evidence(key, operation, _) = &line_told
+                        && operation == RECORD_RESULT
+                        && seen.requested.contains(key)
+                        && (self.told.seen.released.get(key) != Some(&RunOutcome::Success)
+                            || self.cleanup_failed.contains(key)
+                            || self.binding_failed.contains(key))
+                    {
+                        self.told.broken = Some("Result requires a successful lease release");
+                        break;
+                    }
                     if let Told::Finished(key, RunOutcome::Success, _) = &line_told
                         && seen.requested.contains(key)
-                        && !self.told.seen.released.contains(key)
+                        && self.told.seen.released.get(key) != Some(&RunOutcome::Success)
                     {
                         self.told.broken =
                             Some("Run process reported success before lease release");
@@ -210,7 +258,7 @@ impl AssetRunProcess {
                         &line_told
                         && seen.requested.contains(key)
                         && !self.held.contains_key(key)
-                        && !self.told.seen.released.contains(key)
+                        && !self.told.seen.released.contains_key(key)
                         && !matches!(&line_told, Told::Finished(_, RunOutcome::Failed, None) if !self.waiting.contains(key) && self.told.seen.requested.contains(key))
                     {
                         self.told.broken = Some("Run process reported a node without a lease");
@@ -242,6 +290,9 @@ impl AssetRunProcess {
         session: (&ControlStore, &SchedulerLease),
     ) -> Result<(), ControlError> {
         let (told, end) = self.unread();
+        if self.told.broken.is_some() {
+            self.replies = None;
+        }
         if told.is_empty() {
             return Ok(());
         }
@@ -251,6 +302,22 @@ impl AssetRunProcess {
             }
         }
         let mut tx = self.claim.project_told(session, &told).await?;
+        let mut answers: Vec<serde_json::Value> = Vec::new();
+        for line in &told {
+            if let Told::Evidence(key, operation, body) = line {
+                let answer;
+                (tx, answer) = match self.claim.evidence(tx, key, operation, body).await {
+                    Ok(result) => result,
+                    Err(ControlError::Invalid(_)) => {
+                        self.told.broken = Some("Invalid asset result evidence");
+                        self.replies = None;
+                        return Ok(());
+                    }
+                    Err(error) => return Err(error),
+                };
+                answers.push(json!({"node_key":key,"answer":answer}));
+            }
+        }
         if let Some((session_id, _)) = &self.placement {
             for line in &told {
                 let (key, update) = match line {
@@ -284,6 +351,11 @@ impl AssetRunProcess {
             }
         }
         commit(tx).await?;
+        if let Some(sender) = &self.replies {
+            for answer in answers {
+                let _ = sender.send(format!("{answer}\n").into_bytes());
+            }
+        }
         for line in &told {
             if let Told::Requested(key) = line {
                 self.waiting.insert(key.clone());
@@ -327,7 +399,7 @@ impl AssetClaim {
         let mut tx = self.live_claim(tx).await?;
         for line in told {
             match line {
-                Told::Requested(_) | Told::Release(_, _) => continue,
+                Told::Requested(_) | Told::Release(_, _) | Told::Evidence(..) => continue,
                 Told::StepStarted(step) | Told::Step(step, _) => {
                     let (kind, change) = match line {
                         Told::Step(_, ms) => (

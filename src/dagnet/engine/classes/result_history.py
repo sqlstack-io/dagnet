@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import datetime
 from sqlite3 import Row
 from uuid import UUID, uuid5
@@ -10,18 +10,36 @@ from uuid import UUID, uuid5
 from dagnet._native import LocalResults
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.constants import DEFAULT_SNAPSHOT
+from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion, Manifest
 
 
 class ResultHistory:
-    def __init__(self, *, store: BlobStore, target: str, reuse: bool) -> None:
+    def __init__(self, *, store: BlobStore, target: str, reuse: bool,
+                 exchange: Callable[..., object] | None = None) -> None:
         self.store = store
         self.reuse = reuse
         self.target = target
         self.store_hash = hashlib.sha256(store.uri.encode()).hexdigest()
-        with store.index.connection_lock:
-            LocalResults(store.index.database.resolve())
+        self.exchange = exchange
+        if exchange is None:
+            with store.index.connection_lock:
+                LocalResults(store.index.database.resolve())
+
+    def producers(self, *, child: str, sources: dict[str, ArtifactVersion]) -> dict[str, str]:
+        if self.exchange is None:
+            return {name: value for name, source in sources.items() if (value := self.producer(source))}
+        paths: dict[str, str] = {name: version_prefix(source) for name, source in sources.items()}
+        manifests: dict[str, Manifest] = {name: self.store.manifest(path) for name, path in paths.items()}
+        rows: object = self.exchange(name=child, operation="parents", body={
+            "store_hash": self.store_hash,
+            "parents": {name: {"version": path, "digest": manifests[name].digest} for name, path in paths.items()},
+        })
+        if not isinstance(rows, dict):
+            raise ArtifactError("Invalid producer response")
+        return {name: row["version_hash"] for name, row in rows.items()
+                if row["version_hash"] and datetime.fromisoformat(row["committed_at"]) == manifests[name].committed_at}
 
     def producer(self, source: ArtifactVersion) -> str | None:
         prefix: str = version_prefix(source)
@@ -39,6 +57,15 @@ class ResultHistory:
         return row["version_hash"]
 
     def candidates(self, *, version: ArtifactVersion, key: str, graph: str) -> Iterator[dict]:
+        if self.exchange is not None:
+            response: object = self.exchange(name=version.asset, operation="candidates", body={
+                "store_hash": self.store_hash, "cache_key": key, "graph": graph,
+            })
+            if not isinstance(response, list):
+                raise ArtifactError("Invalid candidate response")
+            for candidate in response:
+                yield from self._validated(row=candidate, reads=candidate.pop("reads"))
+            return
         for snapshot in dict.fromkeys((version.snapshot, DEFAULT_SNAPSHOT)):
             with self.store.index.transaction() as db:
                 rows: list[Row] = db.execute(
@@ -59,20 +86,24 @@ class ResultHistory:
                            WHERE execution_id=? AND phase='committed' AND version_hash=?""",
                         (row["execution_id"], graph),
                     ).fetchall()
-                if not reads or any(item["input_count"] != len(reads) - int(not item["request_key"]) for item in reads):
-                    continue
-                inputs: dict = {}
-                for item in reads:
-                    if item["request_key"]:
-                        data: dict = dict(item)
-                        del data["input_count"]
-                        try:
-                            data["evidence_json"] = json.loads(data["evidence_json"])
-                        except (TypeError, ValueError):
-                            break
-                        inputs[data.pop("request_key")] = data
-                else:
-                    yield {**dict(row), "inputs": inputs}
+                yield from self._validated(row=dict(row), reads=[dict(item) for item in reads])
+
+    def _validated(self, *, row: dict, reads: list[dict]) -> Iterator[dict]:
+        if not reads or any(item["input_count"] != len(reads) - int(not item["request_key"]) for item in reads):
+            return
+        inputs: dict = {}
+        for data in reads:
+            if data["request_key"]:
+                del data["input_count"]
+                try:
+                    if isinstance(data["evidence_json"], str):
+                        data["evidence_json"] = json.loads(data["evidence_json"])
+                    if self.exchange is not None:
+                        data["source_run_id"] = str(UUID(data["input_version"].rsplit("/v=", 1)[1]))
+                except (TypeError, ValueError, IndexError, AttributeError):
+                    return
+                inputs[data.pop("request_key")] = data
+        yield {**row, "inputs": inputs}
 
     def record(
         self, *, version: ArtifactVersion, key: str | None, manifest: Manifest | None = None,
@@ -82,7 +113,7 @@ class ResultHistory:
         if manifest is None:
             manifest = self.store.manifest(prefix)
         execution: UUID = uuid5(version.run_id, json.dumps([self.target, self.store_hash, prefix]))
-        receipt: str = json.dumps({
+        receipt: dict = {
             "execution_id": str(execution), "run_id": str(version.run_id),
             "target": self.target, "store_hash": self.store_hash,
             "snapshot_name": version.snapshot, "node_type": "asset", "node_name": version.asset,
@@ -90,6 +121,10 @@ class ResultHistory:
             "requested_version": prefix, "materialized": manifest.materialized is not False,
             "committed_at": manifest.committed_at.isoformat(), "digest": manifest.digest,
             "cache_key": key, "reason": reason, "outcome": outcome, "inputs": inputs,
-        })
+        }
+        if self.exchange is not None:
+            if self.exchange(name=version.asset, operation="record", body=receipt) is not True:
+                raise ArtifactError("Result was not recorded")
+            return
         with self.store.index.connection_lock:
-            LocalResults(self.store.index.database.resolve()).append(receipt)
+            LocalResults(self.store.index.database.resolve()).append(json.dumps(receipt))
