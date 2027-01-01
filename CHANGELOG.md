@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.5](https://github.com/sqlstack-io/dagnet/compare/v0.45.4...v0.45.5) (2027-01-01)
+
+
+### Bug Fixes
+
+* skip repeated group reads for a superseded child update ([#220](https://github.com/sqlstack-io/dagnet/issues/220)) ([e1c629e](https://github.com/sqlstack-io/dagnet/commit/e1c629edb60b49761f4fd7095bee022290e0df7b))
+
 ## [0.45.4](https://github.com/sqlstack-io/dagnet/compare/v0.45.3...v0.45.4) (2027-01-01)
 
 
