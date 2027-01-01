@@ -20,6 +20,9 @@ impl AssetRunProcess {
         if let Some(broken) = self.told.broken {
             return Err(broken);
         }
+        if !self.told.partial.is_empty() {
+            return Err("Incomplete result evidence");
+        }
         if !self.held.is_empty() || !self.waiting.is_empty() {
             return Err("Run process exited before reporting a leased node's outcome");
         }

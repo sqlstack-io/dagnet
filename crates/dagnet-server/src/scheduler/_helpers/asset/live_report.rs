@@ -2,7 +2,8 @@
 use crate::runs::models::RunOutcome;
 use crate::scheduler::_helpers::asset::events::append;
 use crate::scheduler::constants::{
-    GROUP_INPUTS, RECORD_RESULT, RESULT_CANDIDATES, RESULT_LINE_LIMIT, RESULT_PARENTS,
+    GROUP_INPUTS, RECORD_RESULT, RESULT_CANDIDATES, RESULT_LINE_LIMIT, RESULT_MESSAGE_LIMIT,
+    RESULT_PARENTS,
 };
 use crate::scheduler::models::{AssetClaim, AssetRunProcess, LeaseUpdate, ToldSoFar};
 use dagnet_control::inventory::models::NodeAttempt;
@@ -88,7 +89,7 @@ pub(super) fn told_line(
     selection: &std::collections::BTreeSet<String>,
     seen: &ToldSoFar,
 ) -> Result<Told, &'static str> {
-    if line.len() > RESULT_LINE_LIMIT {
+    if line.len() > RESULT_MESSAGE_LIMIT {
         return Err("Run process report line too long");
     }
     let value: serde_json::Map<String, serde_json::Value> =
@@ -213,15 +214,15 @@ pub(super) fn told_line(
 
 impl AssetRunProcess {
     /// The report's whole lines past what was read, and where they end; the outcomes come last with no line end, so they are never told here, and a broken line ends the reading for good.
-    fn unread(&mut self) -> (Vec<Told>, u64) {
+    fn unread(&mut self) -> (Vec<Told>, u64, Vec<u8>) {
         let (Some(report), None) = (self.report.as_mut(), self.told.broken) else {
-            return (Vec::new(), self.told.read);
+            return (Vec::new(), self.told.read, Vec::new());
         };
         let mut bytes: Vec<u8> = Vec::new();
         if report.seek(SeekFrom::Start(self.told.read)).is_err()
             || report.take(READ_PER_POLL).read_to_end(&mut bytes).is_err()
         {
-            return (Vec::new(), self.told.read);
+            return (Vec::new(), self.told.read, Vec::new());
         }
         let selection = &self.claim.request.selection;
         let mut seen = self.told.seen.clone();
@@ -233,9 +234,39 @@ impl AssetRunProcess {
         if whole == 0 && bytes.len() > RESULT_LINE_LIMIT && bytes.starts_with(b"{\"evidence\"") {
             self.told.broken = Some("Run process report line too long");
         }
+        let mut partial: Vec<u8> = Vec::new();
+        if whole > 0 {
+            partial.clone_from(&self.told.partial);
+        }
         for line in bytes[..whole].split_inclusive(|b| *b == b'\n') {
-            match told_line(&line[..line.len() - 1], selection, &seen) {
+            let chunk = &line[..line.len() - 1];
+            if chunk.len() > RESULT_LINE_LIMIT || partial.len() + chunk.len() > RESULT_MESSAGE_LIMIT
+            {
+                self.told.broken = Some("Run process report line too long");
+                break;
+            }
+            let message = match chunk {
+                [b'+', rest @ ..]
+                    if !rest.is_empty()
+                        && (!partial.is_empty() || rest.starts_with(b"{\"evidence\"")) =>
+                {
+                    partial.extend_from_slice(rest);
+                    end += line.len() as u64;
+                    continue;
+                }
+                [b'=', rest @ ..] if !partial.is_empty() => {
+                    partial.extend_from_slice(rest);
+                    partial.as_slice()
+                }
+                _ if partial.is_empty() => chunk,
+                _ => {
+                    self.told.broken = Some("Incomplete result evidence");
+                    break;
+                }
+            };
+            match told_line(message, selection, &seen) {
                 Ok(line_told) => {
+                    partial.clear();
                     if let Told::Evidence(key, operation, _) = &line_told
                         && operation == RECORD_RESULT
                         && seen.requested.contains(key)
@@ -281,7 +312,7 @@ impl AssetRunProcess {
                 }
             }
         }
-        (told, end)
+        (told, end, partial)
     }
 
     /// Commit each report batch with its lease updates so a rejected lease rolls back a late result.
@@ -289,11 +320,15 @@ impl AssetRunProcess {
         &mut self,
         session: (&ControlStore, &SchedulerLease),
     ) -> Result<(), ControlError> {
-        let (told, end) = self.unread();
+        let (told, end, partial) = self.unread();
         if self.told.broken.is_some() {
             self.replies = None;
         }
         if told.is_empty() {
+            if end > self.told.read {
+                self.told.read = end;
+                self.told.partial = partial;
+            }
             return Ok(());
         }
         for line in &told {
@@ -306,7 +341,11 @@ impl AssetRunProcess {
         for line in &told {
             if let Told::Evidence(key, operation, body) = line {
                 let answer;
-                (tx, answer) = match self.claim.evidence(tx, key, operation, body).await {
+                (tx, answer) = match self
+                    .claim
+                    .evidence(tx, (key, operation), body, &self.told)
+                    .await
+                {
                     Ok(result) => result,
                     Err(ControlError::Invalid(_)) => {
                         self.told.broken = Some("Invalid asset result evidence");
@@ -315,7 +354,7 @@ impl AssetRunProcess {
                     }
                     Err(error) => return Err(error),
                 };
-                answers.push(json!({"node_key":key,"answer":answer}));
+                answers.push(answer);
             }
         }
         if let Some((session_id, _)) = &self.placement {
@@ -351,9 +390,27 @@ impl AssetRunProcess {
             }
         }
         commit(tx).await?;
-        if let Some(sender) = &self.replies {
-            for answer in answers {
-                let _ = sender.send(format!("{answer}\n").into_bytes());
+        let requests = told.iter().filter_map(|line| match line {
+            Told::Evidence(key, operation, _) => Some((key, operation)),
+            _ => None,
+        });
+        for ((key, operation), answer) in requests.zip(answers) {
+            if let Some(sender) = &self.replies {
+                let reply = json!({"node_key":key,"answer":answer});
+                let _ = sender.send(format!("{reply}\n").into_bytes());
+            }
+            match operation.as_str() {
+                RESULT_CANDIDATES => {
+                    self.told.offered.insert(key.clone(), answer);
+                }
+                GROUP_INPUTS => self.told.bind_pins(&answer),
+                RECORD_RESULT => {
+                    self.told.offered.remove(key);
+                    self.told
+                        .pins
+                        .insert(key.clone(), answer["source_version"].clone());
+                }
+                _ => {}
             }
         }
         for line in &told {
@@ -376,6 +433,7 @@ impl AssetRunProcess {
             self.told.seen.record(line);
         }
         self.told.read = end;
+        self.told.partial = partial;
         Ok(())
     }
 }

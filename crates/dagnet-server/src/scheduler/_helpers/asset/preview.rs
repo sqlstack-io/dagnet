@@ -1,4 +1,5 @@
 //! Estimate reuse from published graphs and successful attempts without consulting a worker.
+use crate::access::main::holds_target_in::holds_target_in;
 use crate::access::models::Action;
 use crate::api::models::DefaultRole;
 use crate::scheduler::_helpers::asset::manual::asset_nodes;
@@ -152,6 +153,16 @@ pub(crate) async fn preview(
         );
     }
     if eligible.is_empty() {
+        return Ok((tx, (inputs, reuse)));
+    }
+    let (tx, may_list) = holds_target_in(
+        tx,
+        principal,
+        (Action::View, request.location_id, &request.target),
+        role,
+    )
+    .await?;
+    if !may_list {
         return Ok((tx, (inputs, reuse)));
     }
     let snapshot = request.snapshot.as_deref().unwrap_or(DEFAULT);

@@ -5,6 +5,7 @@ from datetime import datetime
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion, Manifest
+from dagnet.engine.main._discover_versions import discover_versions
 
 
 def result_history(
@@ -17,6 +18,10 @@ def result_history(
     include_earlier_ties: bool = False,
 ) -> tuple[Manifest, ...]:
     prefix: str = version_prefix(source)
+    if not limit:
+        return ()
+    if not exact:
+        _ = discover_versions(store=store, prefix=prefix)
     head, _, tail = prefix.partition("/v=")
     pattern: str = prefix if exact else f"{head}/v={'?' * 36}{tail[36:]}"
     with store.index.transaction() as db:

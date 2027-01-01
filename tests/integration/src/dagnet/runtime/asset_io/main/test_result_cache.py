@@ -210,6 +210,18 @@ def test_given_equal_input_content_when_reusing_then_only_changed_nodes_execute(
         6,
         5,
     ]
+    # A worker without the producer's index must see the same history, even
+    # when newer versions have been published since the selected input.
+    @asset(depends_on=orders)
+    def recent(ctx: AssetContext) -> list[int]:
+        return [item.payload for item in ctx.results_of(orders, limit=2)]
+
+    fresh: BlobStore = BlobStore(uri=uri, database=tmp_path / "fresh.db", cache=tmp_path / "c")
+    history: ArtifactVersion = run_asset(
+        store=fresh, function=recent, run_id=source.run_id,
+        inputs={"orders": replace(first, run_id=UUID(int=first.run_id.int + 4))},
+    )
+    assert load_input(store=fresh, version=history) == [4, 2]
     with reader.index.transaction() as db:
         assert [
             row[0]

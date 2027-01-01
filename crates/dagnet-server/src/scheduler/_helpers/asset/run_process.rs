@@ -255,6 +255,7 @@ impl SupervisedRunProcess for AssetRunProcess {
         else {
             return Ok(LaunchResult::Rejected);
         };
+        self.told.bind_launch(&payload);
         let mut command = AssetClaim::build_command(
             (&local.executable, &local.project_dir),
             (&local.target, &run.job_key),

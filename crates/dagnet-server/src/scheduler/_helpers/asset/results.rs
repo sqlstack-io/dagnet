@@ -4,10 +4,10 @@ use crate::scheduler::_helpers::asset::{
     manual::{asset_nodes, bare_name, decode_asset_nodes},
 };
 use crate::scheduler::constants::{
-    ASSET_KIND, GROUP_INPUTS, HISTORY_FIELDS, RESULT_CANDIDATES, RESULT_HASH_LEN, RESULT_PARENTS,
-    RUNTIME_PART_LIMIT,
+    ASSET_KIND, GROUP_INPUTS, HISTORY_FIELDS, PAYLOAD_READ, RESULT_CANDIDATES, RESULT_HASH_LEN,
+    RESULT_PARENTS, RUNTIME_PART_LIMIT,
 };
-use crate::scheduler::models::AssetClaim;
+use crate::scheduler::models::{AssetClaim, ReportProgress};
 use dagnet_store::results::{
     main::append_result::append_result,
     models::{ResultOrigin, ResultReceipt},
@@ -56,6 +56,78 @@ fn version(path: &str, name: &str, snapshot: &str) -> Result<Uuid, ControlError>
         return Err(invalid());
     }
     Ok(id)
+}
+
+impl ReportProgress {
+    pub(crate) fn bind_launch(&mut self, payload: &Value) {
+        self.bind_pins(&payload["run"]["member_versions"]);
+        self.bind_pins(&payload["run"][GROUP_INPUTS]);
+    }
+
+    pub(super) fn bind_pins(&mut self, pins: &Value) {
+        if let Some(bound) = pins.as_object() {
+            self.pins.extend(bound.clone());
+        } else if let Some(pending) = pins.as_array() {
+            for key in pending.iter().filter_map(Value::as_str) {
+                self.pins.insert(key.to_owned(), Value::Null);
+            }
+        }
+    }
+
+    fn check_reads(&self, key: &str, receipt: &ResultReceipt) -> Result<(), ControlError> {
+        for read in receipt.inputs.values() {
+            if let Some(pin) = self.pins.get(&format!("asset:{}", read.input_name))
+                && (pin.is_null() || pin.as_str() != read.input_version.as_deref())
+            {
+                return Err(invalid());
+            }
+        }
+        let ResultOrigin::Reused {
+            source_execution_id,
+        } = &receipt.outcome
+        else {
+            return Ok(());
+        };
+        let reads = self
+            .offered
+            .get(key)
+            .and_then(Value::as_array)
+            .and_then(|offers| {
+                offers
+                    .iter()
+                    .find(|offer| offer["execution_id"] == source_execution_id.to_string())
+            })
+            .and_then(|offer| offer["reads"].as_array())
+            .ok_or_else(invalid)?;
+        let count = receipt.inputs.len();
+        if reads.len() != count.max(1) {
+            return Err(invalid());
+        }
+        for row in reads {
+            let request = row["request_key"].as_str().ok_or_else(invalid)?;
+            if row["input_count"] != count || request.is_empty() != (count == 0) {
+                return Err(invalid());
+            }
+            if count == 0 {
+                continue;
+            }
+            let input = receipt.inputs.get(request).ok_or_else(invalid)?;
+            if row["input_name"] != input.input_name
+                || row["input_kind"] != input.input_kind
+                || row["read_mode"] != input.read_mode
+                || row["digest"].as_str() != input.digest.as_deref()
+            {
+                return Err(invalid());
+            }
+            if input.read_mode != PAYLOAD_READ
+                && (row["input_version"].as_str() != input.input_version.as_deref()
+                    || row["evidence_json"] != input.evidence_json)
+            {
+                return Err(invalid());
+            }
+        }
+        Ok(())
+    }
 }
 
 impl AssetClaim {
@@ -119,9 +191,9 @@ impl AssetClaim {
     pub(super) async fn evidence(
         &self,
         tx: ControlTransaction,
-        key: &str,
-        operation: &str,
+        (key, operation): (&str, &str),
         body: &Value,
+        progress: &ReportProgress,
     ) -> Result<(ControlTransaction, Value), ControlError> {
         let run = &self.request;
         if operation == GROUP_INPUTS {
@@ -133,33 +205,37 @@ impl AssetClaim {
             .filter(|_| run.write_set.contains(key))
             .ok_or_else(invalid)?;
         let snapshot = run.snapshot.as_deref().unwrap_or("default");
-        if operation == RESULT_CANDIDATES {
-            if !run.reuse && run.settings.get("reuse") != Some(&Value::Bool(true)) {
-                return Err(invalid());
-            }
-            return self.candidates(tx, name, body).await;
-        }
         let column = tx.hex_column("d.body");
-        let (mut tx,rows)=query(tx,&format!("SELECT n.node_key,n.node_kind,n.node_hash,{column} AS body,r.claimed_at FROM {{prefix}}snapshot_nodes n JOIN {{prefix}}node_definitions d ON d.node_hash=n.node_hash JOIN {{prefix}}runs r ON r.snapshot_id=n.snapshot_id WHERE r.run_id=$1 AND n.node_key=$2 AND n.node_kind='asset' AND r.cancel_requested_at IS NULL"),vec![P::Id(run.run_id),P::Text(key.into())]).await?;
+        let (tx,rows)=query(tx,&format!("SELECT n.node_key,n.node_kind,n.node_hash,{column} AS body,r.claimed_at FROM {{prefix}}snapshot_nodes n JOIN {{prefix}}node_definitions d ON d.node_hash=n.node_hash JOIN {{prefix}}runs r ON r.snapshot_id=n.snapshot_id WHERE r.run_id=$1 AND n.node_key=$2 AND n.node_kind='asset' AND r.cancel_requested_at IS NULL"),vec![P::Id(run.run_id),P::Text(key.into())]).await?;
         let artifact = Self::artifact_version(
             self.claim_id,
             &rows.first().ok_or_else(invalid)?["claimed_at"],
         )?;
         let node = decode_asset_nodes(rows)?.pop().ok_or_else(invalid)?;
+        if operation == RESULT_CANDIDATES {
+            if !node.cache || (!run.reuse && run.settings.get("reuse") != Some(&Value::Bool(true)))
+            {
+                return Err(invalid());
+            }
+            return self.candidates(tx, name, body).await;
+        }
         let parents: BTreeSet<_> = node.depends_on.iter().map(|s| bare_name(s)).collect();
         if operation == RESULT_PARENTS {
-            let mut identities = json!({});
+            let mut requests: Vec<Value> = Vec::new();
             for (parent, input) in body["parents"].as_object().ok_or_else(invalid)? {
                 if !parents.contains(parent.as_str()) {
                     return Err(invalid());
                 }
                 let path = input["version"].as_str().ok_or_else(invalid)?;
                 version(path, parent, snapshot)?;
-                let rows;
-                (tx,rows)=query(tx,"SELECT f.version_hash,r.committed_at FROM {prefix}node_results r JOIN {prefix}fingerprints f USING(execution_id) WHERE r.location_id=$1 AND r.target=$2 AND r.store_hash=$3 AND r.requested_version=$4 AND r.digest=$5 AND r.status='built' AND r.node_name=$6 AND r.snapshot_name=$7",vec![P::Id(run.location_id),P::Text(run.target.clone()),P::Text(store.clone()),P::Text(path.into()),P::Text(hash(&input["digest"])?),P::Text(parent.clone()),P::Text(snapshot.into())]).await?;
-                if let Some(row) = rows.first() {
-                    identities[parent] = json!(row);
-                }
+                requests.push(json!({"request_key":parent,"name":parent,"path":path,"digest":hash(&input["digest"])? ,"scope":snapshot}));
+            }
+            let (tx, rows) = self.publications(tx, store, requests).await?;
+            let mut identities = json!({});
+            for row in rows {
+                let parent = row["request_key"].as_str().ok_or_else(invalid)?;
+                identities[parent] =
+                    json!({"version_hash":row["version_hash"],"committed_at":row["committed_at"]});
             }
             return Ok((tx, identities));
         }
@@ -174,8 +250,12 @@ impl AssetClaim {
         }
         hash(&body["digest"])?;
         if receipt.cache_key.is_some() {
+            if !node.cache {
+                return Err(invalid());
+            }
             hash(&body["cache_key"])?;
         }
+        progress.check_reads(key, &receipt)?;
         let (outcome, reason) = self.result_origin(&receipt, body)?;
         receipt.reason = reason.into();
         let (tx, receipt) = self.bind_reads(tx, receipt, &parents).await?;
@@ -192,7 +272,7 @@ impl AssetClaim {
             .iter()
             .map(|(key, read)| (key, read.source_run_id))
             .collect();
-        let answer = json!({"source_run_id": source["source_run_id"], "inputs": inputs});
+        let answer = json!({"source_run_id": source["source_run_id"], "source_version":source["source_version"], "inputs": inputs});
         if !created {
             return Ok((tx, answer));
         }
@@ -244,14 +324,52 @@ impl AssetClaim {
         Ok(outcome)
     }
 
+    async fn publications(
+        &self,
+        tx: ControlTransaction,
+        store: String,
+        requests: Vec<Value>,
+    ) -> Result<(ControlTransaction, Vec<dagnet_store::store::types::Row>), ControlError> {
+        if requests.is_empty() {
+            return Ok((tx, Vec::new()));
+        }
+        let run = &self.request;
+        let inputs = tx.json_rows(
+            "$4",
+            &[
+                ("request_key", "TEXT"),
+                ("name", "TEXT"),
+                ("path", "TEXT"),
+                ("digest", "TEXT"),
+                ("scope", "TEXT"),
+            ],
+        );
+        query(
+            tx,
+            &format!(
+                "SELECT j.request_key,r.run_id,f.version_hash,r.committed_at \
+            FROM {{prefix}}node_results r JOIN {inputs} ON j.path=r.requested_version \
+            AND j.digest=r.digest AND j.name=r.node_name AND j.scope=r.snapshot_name \
+            JOIN {{prefix}}fingerprints f ON f.execution_id=r.execution_id \
+            WHERE r.location_id=$1 AND r.target=$2 AND r.store_hash=$3 AND r.status='built'"
+            ),
+            vec![
+                P::Id(run.location_id),
+                P::Text(run.target.clone()),
+                P::Text(store),
+                P::Json(requests.into()),
+            ],
+        )
+        .await
+    }
+
     async fn bind_reads(
         &self,
-        mut tx: ControlTransaction,
+        tx: ControlTransaction,
         mut receipt: ResultReceipt,
         parents: &BTreeSet<String>,
     ) -> Result<(ControlTransaction, ResultReceipt), ControlError> {
-        let run = &self.request;
-        let store = &receipt.store_hash;
+        let mut requests: Vec<Value> = Vec::new();
         let snapshot = receipt.snapshot_name.as_str();
         for (request, input) in &mut receipt.inputs {
             let parent = &input.input_name;
@@ -259,11 +377,16 @@ impl AssetClaim {
                 return Err(invalid());
             }
             let path = input.input_version.as_deref().ok_or_else(invalid)?;
-            version(path, parent, snapshot).or_else(|_| version(path, parent, "default"))?;
+            let scope = if path.starts_with("snapshot=default/") {
+                DEFAULT
+            } else {
+                snapshot
+            };
+            version(path, parent, scope)?;
             let evidence = &input.evidence_json;
             let fields = evidence.as_object().ok_or_else(invalid)?.len();
             match input.read_mode.as_str() {
-                "payload" | "version" if request == parent && fields == 1 => {
+                PAYLOAD_READ | "version" if request == parent && fields == 1 => {
                     chrono::DateTime::parse_from_rfc3339(
                         evidence["committed_at"].as_str().ok_or_else(invalid)?,
                     )
@@ -286,13 +409,17 @@ impl AssetClaim {
                 }
                 _ => return Err(invalid()),
             }
-            let rows;
-            (tx,rows)=query(tx,"SELECT run_id FROM {prefix}node_results WHERE location_id=$1 AND target=$2 AND store_hash=$3 AND requested_version=$4 AND digest=$5 AND status='built' AND node_name=$6",vec![P::Id(run.location_id),P::Text(run.target.clone()),P::Text(store.clone()),P::Text(path.into()),P::Text(hash(&json!(input.digest))?),P::Text(parent.clone())]).await?;
-            input.source_run_id = rows
-                .first()
-                .map(|row| serde_json::from_value(row["run_id"].clone()))
-                .transpose()
-                .map_err(|_| invalid())?;
+            input.source_run_id = None;
+            requests.push(json!({"request_key":request,"name":parent,"path":path,"digest":hash(&json!(input.digest))?,"scope":scope}));
+        }
+        let (tx, rows) = self
+            .publications(tx, receipt.store_hash.clone(), requests)
+            .await?;
+        for row in rows {
+            let request = row["request_key"].as_str().ok_or_else(invalid)?;
+            let input = receipt.inputs.get_mut(request).ok_or_else(invalid)?;
+            input.source_run_id =
+                Some(serde_json::from_value(row["run_id"].clone()).map_err(|_| invalid())?);
         }
         Ok((tx, receipt))
     }

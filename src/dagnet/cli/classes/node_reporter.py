@@ -12,7 +12,7 @@ from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError, MissingRebuiltInput
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion
-from dagnet.cli.constants import CHECK
+from dagnet.cli.constants import CHECK, EVIDENCE, EVIDENCE_CHUNK
 from dagnet.cli.main._sized_asset import sized_asset
 from dagnet.cli.models import NodePublication, NodeRequest
 from dagnet.engine.classes.input_reads import InputReads
@@ -35,8 +35,14 @@ class NodeReporter:
 
     def _write(self, line: dict) -> None:
         if self.report is not None:
+            text: str = json.dumps(line, ensure_ascii=True, separators=(",", ":"))
             with self.lock:
-                self.report.write(json.dumps(line) + "\n")
+                if EVIDENCE in line and len(text) > EVIDENCE_CHUNK:
+                    for start in range(0, len(text), EVIDENCE_CHUNK):
+                        end: int = start + EVIDENCE_CHUNK
+                        self.report.write(("+" if end < len(text) else "=") + text[start:end] + "\n")
+                else:
+                    self.report.write(text + "\n")
                 self.report.flush()
 
     def report_node(
@@ -53,14 +59,14 @@ class NodeReporter:
         self._write(line)
 
     def group_inputs(self, *, key: str, proposal: dict) -> dict:
-        reply: dict = self._exchange(key=key, action="evidence", operation="group_inputs", body=proposal)
+        reply: dict = self._exchange(key=key, action=EVIDENCE, operation="group_inputs", body=proposal)
         pins: object = reply.get("answer")
         if not isinstance(pins, dict) or pins.keys() != proposal.keys():
             raise ArtifactError("The supervisor rejected the group's input bindings")
         return pins
 
     def evidence(self, *, name: str, operation: str, body: dict) -> object:
-        reply: dict = self._exchange(key=f"asset:{name}", action="evidence", operation=operation, body=body)
+        reply: dict = self._exchange(key=f"asset:{name}", action=EVIDENCE, operation=operation, body=body)
         if reply.get("answer") is None:
             raise ArtifactError("The supervisor rejected the result evidence")
         return reply["answer"]

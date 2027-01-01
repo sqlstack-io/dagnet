@@ -426,6 +426,9 @@ pub struct AssetRunProcess {
 /// How far the server has read a run process's report, and the node starts and finishes it projected from it.
 #[derive(Debug, Default)]
 pub struct ReportProgress {
+    pub(crate) partial: Vec<u8>,
+    pub(crate) offered: BTreeMap<String, serde_json::Value>,
+    pub(crate) pins: BTreeMap<String, serde_json::Value>,
     /// The bytes read, up to the end of the last whole line.
     pub(crate) read: u64,
     pub(crate) seen: ToldSoFar,

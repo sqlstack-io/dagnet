@@ -710,6 +710,9 @@ def items(ctx):
 
 @asset(tags=["daily"], cache=True, depends_on=items)
 def total(ctx):
+    # The read evidence must span multiple worker polls, including on reuse.
+    for size in range(1, 701):
+        assert len(ctx.results_of(items, limit=size)) == 1
     return ctx.result_of(items).payload + 1
 
 @asset(tags=["daily"], resources=Resources(cpu=1))
@@ -767,6 +770,8 @@ def pending(ctx):
                     assert [e["node_key"] for e in results] == selection, events
                     assert all(e["outcome"] == "reused" and e["source_run_id"] == run_id and e["reuse_reason"] == ("--reuse" if explicit else "job") for e in results), results
                     assert results[-1]["inputs"]["items"]["source_run_id"] == run_id
+                    assert len(results[-1]["inputs"]) == 701
+                    assert all(item["source_run_id"] == run_id for item in results[-1]["inputs"].values())
                 print("PASS remote reuse and outside input identify the original run without another lease")
                 assert launch(nightly)[1]["applied"]
                 group = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", nightly["run_id"]).fetchone(), supervisor, 60)
