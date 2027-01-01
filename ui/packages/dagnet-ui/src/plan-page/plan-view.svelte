@@ -11,7 +11,7 @@
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
 	import SpinnerCard from '@sqlstack/ui-kit/spinner-card.svelte';
-	import type { Snippet } from 'svelte';
+	import { setContext, type Snippet } from 'svelte';
 	import { sinkBlocks } from '../cant-run';
 	import AssistDates from '../command-assist/dates.svelte';
 	import AssistDetail from '../command-assist/detail.svelte';
@@ -20,7 +20,7 @@
 	import { createCopyState } from '../copy-state.svelte';
 	import GroupPlan from '../group-plan.svelte';
 	import type { OwnPlan, PageJob, PagePlan } from './host';
-	import type { PlanViewHost, RunButton } from './plan-view';
+	import { PLAN_NODE_NOUN, type PlanViewHost, type RunButton } from './plan-view';
 	import type { PlanState } from './state.svelte';
 
 	// The Plan page under its top bar: the command line and what it suggests, why a command is refused, the plan's
@@ -82,6 +82,7 @@
 	} = $props();
 
 	const nodeNoun = $derived(host.nodeNoun?.trim() || 'node');
+	setContext(PLAN_NODE_NOUN, () => nodeNoun);
 	let lineWidth = $state(0);
 	let lineEl = $state<HTMLElement>();
 	let footEl = $state<HTMLElement>();

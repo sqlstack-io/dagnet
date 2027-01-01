@@ -4,6 +4,9 @@ import type { GroupPlanMember } from '../group-plan';
 import type { SelectorIcons } from '../selector-suggest';
 import type { PlanCapability } from './host';
 
+/** A browser rendered by the app's snippet inherits the surrounding Plan page's noun. */
+export const PLAN_NODE_NOUN = Symbol('plan-node-noun');
+
 export type PlanViewHost<V extends string, C extends string, P> = {
 	/** The product's command, as a person types it. */
 	binary: string;

@@ -5,7 +5,8 @@
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
-	import type { Snippet } from 'svelte';
+	import { getContext, type Snippet } from 'svelte';
+	import { PLAN_NODE_NOUN } from './plan-page/plan-view';
 	import { plural } from '@sqlstack/ui-kit/counts';
 	import { warningText, type CommonPlanSection, type MessagePlanSection, type PlanEntry, type PlanSectionCount, type PlanWarning } from './plan';
 	import { MESSAGE_GROUPS, WARNINGS_SHOWN, diffPreview, selectedGroup, type PlanRow, type WarningGroup } from './plan-index';
@@ -14,6 +15,8 @@
 	import { cantRunKeys, sinkBlocks, willRunCount } from './cant-run';
 
 	type Section = S | CommonPlanSection;
+	const pageNoun = getContext<(() => string) | undefined>(PLAN_NODE_NOUN);
+	const nodeNoun = $derived(pageNoun?.() ?? 'node');
 
 	/**
 	 * `host` is the app's side: its plan index, its links and how it merges a page of rows. `panes` are the
@@ -324,7 +327,7 @@
 
 	{#if cantRunShown}
 		<section class="pane" data-section={CANT_RUN}>
-			<header><h3>Can’t run <span class="count">{sinkBlocks(cantRun) ? 'every node' : blocked.length === 1 ? '1 node' : `${blocked.length.toLocaleString()} nodes`}</span></h3></header>
+			<header><h3>Can’t run <span class="count">{sinkBlocks(cantRun) ? `every ${nodeNoun}` : plural(blocked.length, nodeNoun)}</span></h3></header>
 			<PlanCantRun entries={cantRun} binary={host.binary} to={host.to} {kindOf} {upstreamOf} />
 		</section>
 	{:else if group}
@@ -334,7 +337,7 @@
 			{:else}
 			{@const c = MESSAGE_GROUPS.has(group.key) ? null : paneCount(group)}
 			<header>
-				<h3>{group.title} <span class="count">{#if c}{#if c.nodes || !c.listed}{plural(c.nodes, 'node')}{/if}{#if c.listed}<span class="muted">{c.nodes ? ' · ' : ''}{plural(c.listed.count, c.listed.noun)}</span>{/if}{:else}{group.count.toLocaleString()}{/if}</span></h3>
+				<h3>{group.title} <span class="count">{#if c}{#if c.nodes || !c.listed}{plural(c.nodes, nodeNoun)}{/if}{#if c.listed}<span class="muted">{c.nodes ? ' · ' : ''}{plural(c.listed.count, c.listed.noun)}</span>{/if}{:else}{group.count.toLocaleString()}{/if}</span></h3>
 				{#if group.subtitle}<p class="subtitle">{group.subtitle}</p>{/if}
 			</header>
 
