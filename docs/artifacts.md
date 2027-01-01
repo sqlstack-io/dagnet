@@ -36,20 +36,23 @@ Use `directory.download()` for the full directory or `directory.uri` for a reade
 
 ## Reuse an asset result
 
-Run these commands from the directory containing `dagnet_project.toml`. On the second build, `assets.orders.cached` is `true` and the URI stays the same. `summary` runs every time because it sets `cache=False`.
+Set `cache=True` on an asset to allow reuse. Request it with `--reuse` or set `reuse = true` under `[settings]` in the job file. Without either request, DagNet builds the asset even when a matching result exists.
 
 ```sh
 dgn build --json
-dgn build --json
-dgn build --vars quantity=3 --json
-dgn build --no-cache --json
+dgn build --reuse --json
+dgn build --reuse --vars quantity=3 --json
 ```
 
-The third build changes `quantity` in `ctx.vars`, so `orders` writes a new directory. The fourth bypasses reuse for the whole run. DagNet skips archived, missing and expired results.
+On the second build, `assets.orders.cached` is `true` and the URI stays the same. The third build changes `quantity`, so `orders` writes a new directory. `summary` runs every time because it sets `cache=False`. Use `--no-job-settings` to ignore job defaults. An explicit `--reuse` still applies.
 
-Use `cache=True` only when the same inputs give the same output and skipping the work has no side effects. DagNet compares input content, variables, project configuration, Python implementation and version, DagNet version and the contents of `uv.lock`. Keep installed packages in sync with the lockfile. Even `--no-cache` requires a [locked project](projects.md#choose-a-target-and-supply-values).
+Run `dgn plan summary` to see that `orders` falls outside the selection. At run start DagNet checks the latest committed input on the requested snapshot before starting work. It never builds an excluded asset. If the input is missing, build `orders` first. A named snapshot may reuse a matching result from `default` on shared storage, but it cannot borrow an outside input from `default`.
 
-DagNet checks the asset and its project imports, including the code and resolved settings of providers injected by parameter name. Comments, docstrings and formatting don't count. If DagNet can't compare a provider setting, it runs the asset.
+Plan estimates reuse from visible published history without asking a worker. Unknowns such as the worker environment, actual reads and artifact availability stay open until execution. Check the run log for the actual outcome and source run. Archived, missing and expired results cannot be reused.
+
+Use `cache=True` only when the same inputs give the same output and skipping the work has no side effects. DagNet compares input content, variables, project configuration, Python implementation and version, DagNet version and the contents of `uv.lock`. Keep installed packages in sync with the [locked project](projects.md#choose-a-target-and-supply-values).
+
+DagNet checks the asset, its resolved decorator settings and its project imports, including the code and resolved settings of providers injected by parameter name. Changes to upstream logic invalidate downstream results even if the output bytes stay the same. Comments, docstrings and formatting don't count. If DagNet can't compare a provider setting, it runs the asset.
 
 Leave caching off if the result depends on:
 

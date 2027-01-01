@@ -79,7 +79,7 @@ export type PlanPageClient<V extends string, C extends string, P, S extends stri
 	launchJobFromScratch(scope: Scope, key: string, options?: JobLaunch): Promise<unknown>;
 };
 
-type JobLaunch = { window?: CursorWindow; select?: string[]; exclude?: string[]; runId?: string };
+type JobLaunch = { window?: CursorWindow; select?: string[]; exclude?: string[]; runId?: string; reuse?: boolean };
 
 /** What a job with a plan of its own, such as one that builds nothing, gives the page in place of a build's plan. */
 export type OwnPlan = {

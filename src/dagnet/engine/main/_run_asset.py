@@ -35,7 +35,7 @@ def run_asset(
         [*(parent for parent in definition.depends_on if callable(parent)), function],
         select=definition.name, exclude="", no_audits=True, target="local", targets={"local"},
     )
-    history: ResultHistory = ResultHistory(store=store, target="local", reuse=reuse)
+    history: ResultHistory = ResultHistory(store=store, target="local", reuse=dict.fromkeys(plan.order, "--reuse") if reuse else {})
     identities: AssetIdentities = AssetIdentities(
         plan=plan, root=store.index.database.parent, config=config_fingerprint,
         recorded={name: value for name, source in inputs.items() if (value := history.producer(source))},

@@ -396,6 +396,7 @@ pub(crate) async fn queue_own(
         run_id: request.run_id,
         resource_overrides: request.resource_overrides.clone(),
         no_job_settings: request.no_job_settings,
+        reuse: request.reuse,
         resolved_resources: requested.resources,
         location_id: request.location_id,
         target: request.target.clone(),

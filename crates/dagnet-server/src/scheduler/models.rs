@@ -467,6 +467,9 @@ pub struct AssetJobRunRequest {
     pub resource_overrides: Vec<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_job_settings: bool,
+    /// Explicit --reuse, independent of each selected job's settings.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reuse: bool,
     /// The published snapshot to run, at its newest generation; `default` when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snapshot: Option<String>,
@@ -645,6 +648,9 @@ pub struct AssetRun {
     pub resource_overrides: Vec<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_job_settings: bool,
+    /// Explicit --reuse, independent of each selected job's settings.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reuse: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub resolved_resources: BTreeMap<String, serde_json::Value>,
     /// The selectors a person narrowed the job with, which a run on a named snapshot resolves again on the generation it starts on.

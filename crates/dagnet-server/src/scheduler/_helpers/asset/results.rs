@@ -134,7 +134,7 @@ impl AssetClaim {
             .ok_or_else(invalid)?;
         let snapshot = run.snapshot.as_deref().unwrap_or("default");
         if operation == RESULT_CANDIDATES {
-            if run.settings.get("reuse") != Some(&Value::Bool(true)) {
+            if !run.reuse && run.settings.get("reuse") != Some(&Value::Bool(true)) {
                 return Err(invalid());
             }
             return self.candidates(tx, name, body).await;
@@ -180,9 +180,6 @@ impl AssetClaim {
         receipt.reason = reason.into();
         let (tx, receipt) = self.bind_reads(tx, receipt, &parents).await?;
         let (tx, created) = append_result(tx, &receipt).await?;
-        if !created {
-            return Ok((tx, json!(true)));
-        }
         let (tx, rows) = query(
             tx,
             "SELECT source_run_id,source_version FROM {prefix}node_results WHERE execution_id=$1",
@@ -190,10 +187,19 @@ impl AssetClaim {
         )
         .await?;
         let source = rows.first().ok_or_else(invalid)?;
+        let inputs: std::collections::BTreeMap<_, _> = receipt
+            .inputs
+            .iter()
+            .map(|(key, read)| (key, read.source_run_id))
+            .collect();
+        let answer = json!({"source_run_id": source["source_run_id"], "inputs": inputs});
+        if !created {
+            return Ok((tx, answer));
+        }
         let change = json!({"kind":"node_result","node_key":key,"outcome":outcome,"source_run_id":source["source_run_id"],"version":source["source_version"],"committed_at":receipt.committed_at,"reuse_reason":receipt.reason,"inputs":receipt.inputs});
         let event = json!({"change":{"run_id":run.run_id,"event_id":execution,"claim_id":self.claim_id,"change":change}});
         let (tx, _) = append(tx, vec![((run.run_id, execution), "node_result", event)]).await?;
-        Ok((tx, json!(true)))
+        Ok((tx, answer))
     }
 
     fn result_origin(
@@ -229,9 +235,9 @@ impl AssetClaim {
                 ("built", "build")
             }
             ResultOrigin::Reused { .. }
-                if run.settings.get("reuse") == Some(&Value::Bool(true)) =>
+                if run.reuse || run.settings.get("reuse") == Some(&Value::Bool(true)) =>
             {
-                ("reused", "job")
+                ("reused", if run.reuse { "--reuse" } else { "job" })
             }
             _ => return Err(invalid()),
         };

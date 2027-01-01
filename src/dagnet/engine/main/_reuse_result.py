@@ -33,7 +33,7 @@ def reuse_result(
         history.record(
             version=version, manifest=manifest, key=cache_key, inputs=reads.requests,
             outcome={"status": "reused", "source_execution_id": row["execution_id"]},
-            reason="--reuse",
+            reason=history.reuse[version.asset],
         )
         return manifest.version
     return None

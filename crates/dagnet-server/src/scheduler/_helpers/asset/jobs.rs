@@ -302,6 +302,7 @@ impl SchedulerHost for AssetScheduler {
             tick_id: Some(tick_id),
             resource_overrides: Vec::new(),
             no_job_settings: false,
+            reuse: false,
             resolved_resources: Default::default(),
             trigger_id: Some(trigger.trigger_id),
             requested_by: None,

@@ -10,7 +10,12 @@ from types import SimpleNamespace
 from typing import TextIO
 
 from dagnet.cli._helpers.discover_plan import discover_plan
-from dagnet.cli.constants import UPSTREAM_OUTCOMES, UPSTREAM_VERDICTS
+from dagnet.cli.constants import (
+    OUTSIDE_INPUT,
+    UNKNOWN_UNTIL_RUN,
+    UPSTREAM_OUTCOMES,
+    UPSTREAM_VERDICTS,
+)
 from dagnet.engine.classes.asset_build import AssetBuild
 from dagnet.engine.classes.asset_plan import AssetPlan
 from dagnet.provider.models import DiscoveredProvider
@@ -26,12 +31,40 @@ def print_plan(
     }
     for key, reason in skipped.items():
         print(f"{key}: {reason}", file=sys.stderr)
+    selected: set[str] = set(plan.order) - skipped.keys()
+    inputs: dict = {}
+    for key in keys:
+        if key not in skipped and plan.parents[key]:
+            inputs[key] = {
+                p: "selected" if p in selected else OUTSIDE_INPUT
+                for p in plan.parents[key]
+            }
+    reuse: dict = {}
+    for key in plan.order:
+        if key in skipped:
+            continue
+        allowed: bool = plan.assets[key].cache
+        requested: bool = allowed and key in plan.reuse
+        reuse[key] = {
+            "outcome": UNKNOWN_UNTIL_RUN if requested else "build",
+            "reason": "Check at run start"
+            if requested
+            else ("Reuse not requested" if allowed else "Asset does not allow reuse"),
+            "unknown_until_run": [
+                "actual_reads",
+                "worker_environment",
+                "artifact_availability",
+                "future_outputs",
+            ],
+        }
     if as_json:
         print(
             json.dumps(
                 {
                     "assets": plan.order,
                     "checks": plan.check_order,
+                    "inputs": inputs,
+                    "reuse": reuse,
                     **({"resources": requests} if requests else {}),
                     **(
                         {"resource_overrides": plan.resource_overrides}
@@ -45,6 +78,14 @@ def print_plan(
     else:
         for key in keys:
             print(f"{key}  {json.dumps(requests[key])}" if key in requests else key)
+            for parent, binding in inputs.get(key, {}).items():
+                if binding == OUTSIDE_INPUT:
+                    print(
+                        f"{key}: {parent} is outside the selection. Its version is checked at run start.",
+                        file=sys.stderr,
+                    )
+            if key in reuse and reuse[key]["outcome"] == UNKNOWN_UNTIL_RUN:
+                print(f"{key}: Reuse unknown until run.", file=sys.stderr)
             if change := plan.resource_overrides.get(key):
                 print(
                     f"  {json.dumps(change['before'])} -> {json.dumps(change['after'])}"
@@ -94,11 +135,15 @@ def reported_step(*, report: TextIO | None, step: str) -> Iterator[None]:
     report.flush()
     began: float = monotonic()
     yield
-    report.write(json.dumps({"step": step, "ms": round((monotonic() - began) * 1000)}) + "\n")
+    report.write(
+        json.dumps({"step": step, "ms": round((monotonic() - began) * 1000)}) + "\n"
+    )
     report.flush()
 
 
-def reported_plan(*, args: SimpleNamespace) -> tuple[AssetPlan, tuple[DiscoveredProvider, ...]]:
+def reported_plan(
+    *, args: SimpleNamespace
+) -> tuple[AssetPlan, tuple[DiscoveredProvider, ...]]:
     """`discover_plan(args)`, told as the `planned` step when the run reports."""
     with reported_step(report=getattr(args, "report", None), step="planned"):
         return discover_plan(args)

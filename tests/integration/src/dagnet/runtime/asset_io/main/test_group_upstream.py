@@ -91,9 +91,9 @@ def counted(ctx):
     }
     # The standalone input has no managed fingerprint. Held nodes never ask for a reply.
     replies: list[dict] = [
-        {"node_key": "asset:products", "answer": True},
+        {"node_key": "asset:products", "answer": {"source_run_id": claim["run_id"], "inputs": {}}},
         {"node_key": "asset:summary", "answer": {}},
-        {"node_key": "asset:summary", "answer": True},
+        {"node_key": "asset:summary", "answer": {"source_run_id": claim["run_id"], "inputs": {"orders": None}}},
     ]
     member: subprocess.CompletedProcess[str] = subprocess.run(
         [

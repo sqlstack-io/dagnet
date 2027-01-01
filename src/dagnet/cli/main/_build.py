@@ -118,7 +118,7 @@ def _execute(
         project=(args.project.parent, args.config_fingerprint),
         history=None if not plan.order else ResultHistory(
             store=store, target=args.target,
-            reuse=claim.get("settings", {}).get("reuse", False) if claim else args.reuse,
+            reuse=plan.reuse,
             exchange=reporter.evidence if claim else None,
         ),
         run_id=args.artifact_run_id,

@@ -9,6 +9,7 @@ import { preparing, type StepNames } from '@sqlstack/dagnet-ui/run-tree/preparin
 import type { LogTabHost } from '@sqlstack/dagnet-ui/run-pane/log-tab';
 import type { RunTreeViewHost } from '@sqlstack/dagnet-ui/run-tree/run-tree-view';
 import { nodeStatusLabel, nodeStatusTone } from '@sqlstack/dagnet-ui/node-status';
+import { shortRunId } from '@sqlstack/dagnet-ui/run-id';
 import type { Run, RunEventLevel, RunEventPhase, RunNode } from '@sqlstack/dagnet-ui/runs';
 import type { Resource } from '@sqlstack/ui-kit/list/resource';
 import { to } from '$lib/app';
@@ -133,7 +134,18 @@ function nodeLine(n: RunNode, evs: readonly DagEvent[], skip: string | null, at:
 	const allocation = evs.findLast((e) => e.lease);
 	const units = allocation && evs.filter((e) => e.type === allocation.type && e.lease).map((e) => e.lease).join('; ');
 	const action = allocation?.type === 'node_resource_expired' ? 'Expired' : allocation?.type === 'node_resource_released' ? 'Released' : 'Leased';
-	const outcome = outcomeWords(n, said, skip);
+	const result = n.status === 'success' ? evs.findLast((e) => e.result)?.result : undefined;
+	const reused = result?.outcome === 'reused' && result.source_run_id;
+	const outcome = reused ? `✓ reused from run ${shortRunId(reused)} · ${result.reuse_reason === 'job' ? 'job setting' : '--reuse'}` : outcomeWords(n, said, skip);
+	const details: [string, string][] = [];
+	if (n.status === 'failed' && n.errorMessage) details.push(['Cause', n.errorMessage]);
+	if (result?.source_run_id) {
+		details.push(['Source run', result.source_run_id], ['Version', [result.version, result.committed_at].filter(Boolean).join(' · ')]);
+		for (const [input, raw] of Object.entries(result.inputs ?? {})) {
+			const read = raw as { source_run_id?: string; input_version?: string; evidence_json?: { committed_at?: string } };
+			details.push([`Input ${input}`, [read.source_run_id ? `Run ${read.source_run_id}` : 'Unknown run', read.input_version, read.evidence_json?.committed_at].filter(Boolean).join(' · ')]);
+		}
+	}
 	return {
 		id: `node-${n.runId}-${n.nodeKey}`,
 		runId: n.runId,
@@ -148,7 +160,7 @@ function nodeLine(n: RunNode, evs: readonly DagEvent[], skip: string | null, at:
 		pinned: false,
 		tag: { text: nodeStatusLabel[n.status].toLowerCase(), tone: nodeStatusTone[n.status], repeats: true },
 		node: n,
-		details: n.status === 'failed' && n.errorMessage ? [['Cause', n.errorMessage]] : undefined,
+		details: details.length ? details : undefined,
 		long: n.errorDetail && n.errorDetail !== n.errorMessage ? n.errorDetail : undefined,
 		code: n.errorCode
 	};

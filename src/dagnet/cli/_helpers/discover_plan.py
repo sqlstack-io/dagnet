@@ -23,7 +23,11 @@ def discover_plan(
             node_functions(args.project.parent),
             select=" ".join(args.select if claimed is None else claimed),
             exclude="" if claimed is not None else " ".join(args.exclude),
-            job_nodes=(*args.job_nodes, args.job_retries),
+            job_nodes=(
+                *args.job_nodes,
+                args.job_retries,
+                args.reuse_jobs if claim is None else set(),
+            ),
             only=None if claimed is None else {key.split(":", 1)[1] for key in claimed},
             no_audits=args.no_audits,
             target=args.target,
@@ -35,4 +39,9 @@ def discover_plan(
             ),
             checks_only=args.command == CHECK,
         )
+    if claim is not None and claim.get("settings", {}).get("reuse"):
+        plan.reuse.update(dict.fromkeys(plan.order, "job"))
+    manual: bool = claim.get("reuse", False) if claim is not None else args.reuse
+    if manual:
+        plan.reuse.update(dict.fromkeys(plan.order, "--reuse"))
     return plan, providers

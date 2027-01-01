@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import sys
 from collections.abc import Callable, Iterator
 from datetime import datetime
 from sqlite3 import Row
@@ -16,7 +17,7 @@ from dagnet.artifacts.models import ArtifactVersion, Manifest
 
 
 class ResultHistory:
-    def __init__(self, *, store: BlobStore, target: str, reuse: bool,
+    def __init__(self, *, store: BlobStore, target: str, reuse: dict[str, str],
                  exchange: Callable[..., object] | None = None) -> None:
         self.store = store
         self.reuse = reuse
@@ -122,9 +123,20 @@ class ResultHistory:
             "committed_at": manifest.committed_at.isoformat(), "digest": manifest.digest,
             "cache_key": key, "reason": reason, "outcome": outcome, "inputs": inputs,
         }
+        source: str = str(manifest.version.run_id)
+        runs: dict = {k: v["source_run_id"] for k, v in inputs.items()}
         if self.exchange is not None:
-            if self.exchange(name=version.asset, operation="record", body=receipt) is not True:
+            answer: object = self.exchange(name=version.asset, operation="record", body=receipt)
+            if not isinstance(answer, dict) or not answer.get("source_run_id"):
                 raise ArtifactError("Result was not recorded")
-            return
-        with self.store.index.connection_lock:
-            LocalResults(self.store.index.database.resolve()).append(json.dumps(receipt))
+            source = answer["source_run_id"]
+            runs = answer["inputs"]
+        else:
+            with self.store.index.connection_lock:
+                LocalResults(self.store.index.database.resolve()).append(json.dumps(receipt))
+        if manifest.version != version:
+            print(f"{version.asset} reused from run {source} ({reason}), {version_prefix(manifest.version)} at {manifest.committed_at.isoformat()}", file=sys.stderr)
+        for name, read in inputs.items():
+            if runs[name] != source or manifest.version != version:
+                when: str = read["evidence_json"].get("committed_at", "")
+                print(f"{version.asset} read {name} from run {runs[name] or 'unknown'}, {read['input_version']} {when}".rstrip(), file=sys.stderr)

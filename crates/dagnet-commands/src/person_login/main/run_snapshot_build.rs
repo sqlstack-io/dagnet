@@ -2,7 +2,9 @@
 use crate::argv::main::{flag::flag, text::text};
 use crate::argv::models::{Namespace, Stream};
 use crate::person_login::_helpers::reads::arguments::run_scope;
-use crate::person_login::_helpers::requests::snapshot_build::{job_request, post_job};
+use crate::person_login::_helpers::requests::snapshot_build::{
+    job_request, planned_nodes, post_job,
+};
 use crate::person_login::_helpers::session::with_optional_session::with_optional_session;
 use crate::person_login::constants::{BUILD_COMMAND, PLAN_COMMAND, RUN_PATH, RUN_PLAN_PATH};
 use crate::person_login::models::LoginHost;
@@ -113,73 +115,7 @@ fn planned(
         Stream::Stderr,
         format!("Job {job} on snapshot {snapshot}{generation} would build:\n"),
     )];
-    let unplaceable: std::collections::HashSet<_> = answer["unplaceable"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect();
-    for node in answer["selection"].as_array().into_iter().flatten() {
-        let key = node.as_str().unwrap_or_default();
-        if let Some(inputs) = answer["inputs"][key].as_object() {
-            for (parent, binding) in inputs {
-                if binding == "outside" {
-                    lines.push((Stream::Stderr, format!("{key}: {parent} is outside the selection. Its version is checked at run start.\n")));
-                }
-            }
-        }
-        if let Some(reason) = answer["reuse"][key]["reason"].as_str() {
-            let estimate = &answer["reuse"][key];
-            let message = match (
-                estimate["outcome"].as_str(),
-                estimate["source_run_id"].as_str(),
-            ) {
-                (Some("likely_reuse"), Some(id)) => format!("Likely reuse from run {id}"),
-                (Some("likely_rebuild"), Some(id)) => {
-                    format!("Likely rebuild: {reason} since run {id}")
-                }
-                (Some("build"), _) => format!("Build: {reason}"),
-                _ => format!("Unknown until run: {reason}"),
-            };
-            lines.push((Stream::Stderr, format!("{key}: {message}\n")));
-        }
-        let request = answer["resources"]
-            .get(key)
-            .map_or_else(String::new, |value| format!("  {value}"));
-        lines.push((Stream::Stdout, format!("{key}{request}\n")));
-        if let Some(change) = answer["resource_overrides"].get(key) {
-            lines.push((
-                Stream::Stdout,
-                format!("  {} -> {}\n", change["before"], change["after"]),
-            ));
-            for outcome in ["applied", "skipped"] {
-                for item in change[outcome].as_array().into_iter().flatten() {
-                    lines.push((
-                        Stream::Stdout,
-                        format!("  {outcome} {}: {}\n", item["value"], item["reason"]),
-                    ));
-                }
-            }
-        }
-        if unplaceable.contains(key) {
-            if let Some(reason) = answer["unplaceable_reasons"][key].as_str() {
-                lines.push((Stream::Stderr, format!("{key}: {reason}\n")));
-                continue;
-            }
-            let hint = if answer["resources"][key]["gpu"]
-                .as_f64()
-                .is_some_and(|gpu| gpu != gpu.trunc())
-            {
-                " Fractional GPUs require sharing. If a worker has a GPU that cannot be shared, request gpu=1."
-            } else {
-                ""
-            };
-            lines.push((
-                Stream::Stderr,
-                format!("{key}: No single worker can meet this request.{hint}\n"),
-            ));
-        }
-    }
+    lines.extend(planned_nodes(answer));
     if let Some(reasons) = answer["unplaceable_reasons"].as_object() {
         for (key, reason) in reasons {
             if key.starts_with("job:")

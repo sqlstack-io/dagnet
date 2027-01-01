@@ -40,7 +40,7 @@ def build_settings(args: SimpleNamespace) -> SimpleNamespace:
         args.reuse = False
     else:
         require_dependencies(args.project.parent)
-        args.reuse = getattr(args, "reuse", False) or settings.get("reuse", False)
+        args.reuse = getattr(args, "reuse", False)
         args.config_fingerprint = config_fingerprint(
             config=args.config, target=args.target, root=args.project.parent
         )

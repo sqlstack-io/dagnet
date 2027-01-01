@@ -727,6 +727,13 @@ def pending(ctx):
 ''')
                 scheduled.write_text(scheduled.read_text() + "\n[settings]\nreuse = true\n")
                 publish_default()
+                route = "/api/control/runs/plan"
+                preview = {**manual, "select": ["asset:total"], "exclude": []}
+                before = launch(preview, route)[1]
+                assert before["inputs"]["asset:total"] == {"asset:items": "outside"}
+                assert before["reuse"]["asset:total"]["outcome"] == "unknown_until_run"
+                suppressed = {**preview, "no_job_settings": True}
+                assert launch(suppressed, route)[1]["reuse"]["asset:total"]["outcome"] == "build"
                 run_id = str(uuid4())
                 post(sessions, account("orders-capacity", "admin"), {**registration, "host_id": str(uuid4()), "devices": [{**device, "unit_id": "cpu", "kind": "cpu"}]})
                 assert launch({**manual, "run_id": run_id, "select": ["asset:items", "asset:total"], "exclude": []})[1]["applied"]
@@ -746,16 +753,19 @@ def pending(ctx):
                 assert {"node_resource_leased", "node_resource_released"} <= {event["event_type"] for event in events}, events
                 assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
                 print("PASS installed sandbox worker, frozen inputs, CPU placement and release")
+                estimate = launch({**suppressed, "reuse": True}, route)[1]["reuse"]["asset:total"]
+                assert estimate["outcome"] == "likely_reuse" and estimate["source_run_id"] == run_id, estimate
                 for selection in (["asset:items", "asset:total"], ["asset:total"]):
                     again = str(uuid4())
-                    assert launch({**manual, "run_id": again, "select": selection, "exclude": []})[1]["applied"]
+                    explicit = len(selection) == 1
+                    assert launch({**manual, "run_id": again, "select": selection, "exclude": [], "reuse": explicit, "no_job_settings": explicit})[1]["applied"]
                     row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", again).fetchone(), supervisor, 60)
                     events = read(f"/runs/{again}/events")
                     assert row == ("success",), (row, events)
                     assert not {"node_started", "node_resource_leased"}.intersection(e["event_type"] for e in events), events
                     results = [e for e in events if e["event_type"] == "node_result"]
                     assert [e["node_key"] for e in results] == selection, events
-                    assert all(e["outcome"] == "reused" and e["source_run_id"] == run_id and e["reuse_reason"] == "job" for e in results), results
+                    assert all(e["outcome"] == "reused" and e["source_run_id"] == run_id and e["reuse_reason"] == ("--reuse" if explicit else "job") for e in results), results
                     assert results[-1]["inputs"]["items"]["source_run_id"] == run_id
                 print("PASS remote reuse and outside input identify the original run without another lease")
                 assert launch(nightly)[1]["applied"]

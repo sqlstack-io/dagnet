@@ -75,6 +75,31 @@ pub(crate) async fn preview(
     if !visible(nodes.iter().map(|n| n.key.clone()).collect()) {
         return Ok((tx, Default::default()));
     }
+    let (tx, requested) = if request.reuse {
+        (tx, job.selection.clone())
+    } else if request.no_job_settings {
+        (tx, BTreeSet::new())
+    } else if job.kind == crate::runs::models::RunKind::JobGroup {
+        use crate::runs::types::RunHost;
+        let (tx, defs) =
+            crate::scheduler::models::AssetRunHost::definitions(tx, job.snapshot_id).await?;
+        let group = defs
+            .job_groups
+            .get(&request.job_key)
+            .ok_or(ControlError::GroupChanged)?;
+        let mut requested: BTreeSet<String> = BTreeSet::new();
+        for name in group.jobs.keys() {
+            let member = defs.jobs.get(name).ok_or(ControlError::GroupChanged)?;
+            if member.settings.get("reuse") == Some(&serde_json::Value::Bool(true)) {
+                requested.extend(member.selection.iter().cloned());
+            }
+        }
+        (tx, requested)
+    } else if job.job.settings.get("reuse") == Some(&serde_json::Value::Bool(true)) {
+        (tx, job.selection.clone())
+    } else {
+        (tx, BTreeSet::new())
+    };
     let (mut inputs, mut reuse): Preview = Default::default();
     let mut eligible: BTreeSet<String> = BTreeSet::new();
     for node in nodes
@@ -103,13 +128,7 @@ pub(crate) async fn preview(
         }
         let (outcome, reason) = if !node.cache {
             ("build", "Asset does not allow reuse")
-        } else if !job
-            .job
-            .settings
-            .get("reuse")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false)
-        {
+        } else if !requested.contains(&node.key) {
             ("build", "Reuse not requested")
         } else {
             eligible.insert(node.key.clone());

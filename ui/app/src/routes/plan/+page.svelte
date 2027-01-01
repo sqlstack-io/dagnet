@@ -8,7 +8,6 @@
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import SquareTerminalIcon from '@lucide/svelte/icons/square-terminal';
 	import WorkflowIcon from '@lucide/svelte/icons/workflow';
-	import { commandJob } from '@sqlstack/dagnet-ui/command';
 	import { trackLaunch } from '@sqlstack/dagnet-ui/launches.svelte';
 	import GraphBoundary from '@sqlstack/dagnet-ui/lineage/graph-boundary.svelte';
 	import ScopeGraph from '@sqlstack/dagnet-ui/lineage/scope-graph.svelte';
@@ -27,7 +26,7 @@
 	import { useCatalog } from '$lib/catalog';
 	import { useNow } from '$lib/now.svelte';
 	import { place } from '$lib/place.svelte';
-	import { assist, BINARY, grammar, listPlanJobs, planClient, refusalOf, refusedRange, VALUES_OF, VERBS, type Action, type DagPlan, type Verb } from '$lib/plan';
+	import { assist, BINARY, commandJob, grammar, listPlanJobs, planClient, refusalOf, refusedRange, VALUES_OF, VERBS, type Action, type DagPlan, type Verb } from '$lib/plan';
 	import { createResource } from '$lib/resource.svelte';
 	import { vocabularyOf } from '$lib/snapshots';
 
@@ -157,7 +156,10 @@
 			Runs <a class="link mono" href={to(`/jobs/${encodeURIComponent(plan.job)}`)}>{plan.job}</a>{plan.generation !== null ? ` on generation ${plan.generation} of snapshot ${place.snapshot?.name ?? 'default'}` : ''}: {plural(plan.selection.length, 'node')}.
 			{#if plan.joins}Joins run <a class="link mono" href={to(`/runs/${plan.joins}`)}>{shortRunId(plan.joins)}</a>, already waiting on the same snapshot, instead of queuing its own.{/if}
 		</p>
-		{@render nodeTable(plan.selection, plan.resources)}
+		{#if Object.values(plan.reuse).some((estimate) => estimate.outcome !== 'build')}
+			<p class="facts">Estimates use published history. The worker checks actual inputs, environment and artifact availability at run time.</p>
+		{/if}
+		{@render nodeTable(plan.selection, plan)}
 	{/snippet}
 	{#snippet nodes()}{@render nodeTable(core.picked)}{/snippet}
 	{#snippet run(button)}
@@ -165,18 +167,25 @@
 	{/snippet}
 </PlanView>
 
-{#snippet nodeTable(keys: string[], resources: DagPlan['resources'] = {})}
+{#snippet nodeTable(keys: string[], plan?: DagPlan)}
 	<!-- Requests wrap to different heights. Grow these tables in batches so paging never skips a row. -->
-	{@const sized = Object.keys(resources).length > 0}
+	{@const sized = plan && [plan.resources, plan.inputs, plan.reuse].some((values) => Object.keys(values).length > 0)}
 	{@const count = expanded?.keys === keys ? expanded.count : WINDOW_ABOVE}
 	<DataTable class="static compact" embedded columns={nodeColumns} rows={sized ? keys.slice(0, count) : keys} key={(key) => key} rowHeight={32} windowAbove={sized ? keys.length : WINDOW_ABOVE} empty="No nodes selected.">
 		{#snippet row(key)}
 			{@const node = byKey.get(key)}
+			{@const estimate = plan?.reuse[key]}
 			<tr>
 				<td><a href={to(`/catalog/${encodeURIComponent(key)}`)} class="mono">{key.slice(key.indexOf(':') + 1)}</a>
-					{#if resources[key]}
-						<div class="request">{resources[key]}</div>
+					{#if plan?.resources[key]}
+						<div class="request">{plan.resources[key]}</div>
 					{/if}
+					{#if estimate}
+						<div class="request"><strong>{estimate.outcome === 'likely_reuse' ? 'Likely reuse' : estimate.outcome === 'likely_rebuild' ? 'Likely rebuild' : estimate.outcome === 'build' ? 'Build' : 'Unknown until run'}</strong> · {estimate.reason}{#if estimate.source_run_id} · <a class="link mono" href={to(`/runs/${estimate.source_run_id}`)}>{shortRunId(estimate.source_run_id)}</a>{/if}</div>
+					{/if}
+					{#each Object.entries(plan?.inputs[key] ?? {}) as [input, scope]}
+						<div class="request">{scope === 'outside' ? 'Outside selection' : 'Selected input'}: <a class="link mono" href={to(`/catalog/${encodeURIComponent(input)}`)}>{input}</a></div>
+					{/each}
 				</td>
 				<td class="faint">{node?.kindLine ?? key.slice(0, key.indexOf(':'))}</td>
 				<td class="faint">{node?.statusAt ? `built ${formatAgo(node.statusAt, now.value)}` : ''}</td>

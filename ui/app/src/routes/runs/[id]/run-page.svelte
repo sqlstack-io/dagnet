@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import RunHeader from '@sqlstack/dagnet-ui/run-head/run-header.svelte';
 	import RunCounts from '@sqlstack/dagnet-ui/run-head/run-counts.svelte';
+	import { COLOUR } from '@sqlstack/dagnet-ui/run-head/figures';
 	import { nodeCounts } from '@sqlstack/dagnet-ui/run-head/node-counts';
 	import { narrowingFact, runFacts } from '@sqlstack/dagnet-ui/run-head/facts';
 	import NodeDrawer from '@sqlstack/dagnet-ui/run-drawers/node-drawer.svelte';
@@ -96,7 +97,7 @@
 			}
 		},
 		keys: { groupSplit: 'dagnet.run.groupSplit', jobSplit: 'dagnet.run.jobSplit', treeColumn: 'dagnet.run.treeColumn' },
-		doneWord: () => 'built',
+		doneWord: () => 'done',
 		preparation: PREPARATION.preparation,
 		preparations: PREPARATION.preparations
 	};
@@ -210,7 +211,8 @@
 	}
 	const cancelRequested = $derived(!!view.run?.cancelRequestedAt);
 	/** What a rerun of this ended run can build again: what didn't succeed, or everything it selected. */
-	const unfinished = $derived(view.countedNodes.filter((n) => !['success', 'warn'].includes(n.status)).length);
+	const counts = $derived(nodeCounts(view.countedNodes, view.active));
+	const unfinished = $derived(view.countedNodes.length - counts.built);
 	function rerunRows() {
 		const all = { key: 'all', label: 'Rerun all', description: 'Runs every node this run selected again', count: String(view.countedNodes.length) };
 		return unfinished ? [{ key: 'failed', label: 'Rerun failed', description: "Runs the nodes that didn't succeed again", count: String(unfinished) }, all] : [all];
@@ -297,7 +299,7 @@
 					/>
 				{/if}
 			{/snippet}
-			<RunCounts {view} counts={nodeCounts(view.countedNodes, view.active)} />
+			<RunCounts {view} {counts} done={(fig) => [fig('built', counts.built - counts.warned, 'succeeded', { text: 'outcome:success', label: 'succeeded' }, undefined, COLOUR.ok)]} />
 		</RunHeader>
 	{/snippet}
 	{#snippet failure()}{/snippet}

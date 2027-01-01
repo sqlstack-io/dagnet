@@ -34,14 +34,7 @@ pub const SYNC_INTERVAL_HELP: &str =
     "must be a duration of at least '1m' such as '30m', or '0' or 'off' to turn safety syncs off";
 pub const SYNC_RETRY_HELP: &str = "must be a duration of at least '1s' such as '30s'";
 pub const SETTINGS_KEYS: &[&str] = &["concurrency", "cancel_grace"];
-pub const JOB_SETTINGS_KEYS: &[&str] = &[
-    "vars",
-    "concurrency",
-    "fail_fast",
-    "no_cache",
-    "resources",
-    "reuse",
-];
+pub const JOB_SETTINGS_KEYS: &[&str] = &["vars", "concurrency", "fail_fast", "resources", "reuse"];
 pub const JOB_KEYS: [&str; 14] = [
     "name",
     "description",

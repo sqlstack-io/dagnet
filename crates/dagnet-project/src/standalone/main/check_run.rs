@@ -58,7 +58,7 @@ fn job(value: &ConfigValue) -> Result<(), Problem> {
                     .at("settings.resources"),
             );
         }
-        for key in ["fail_fast", "no_cache", "reuse"] {
+        for key in ["fail_fast", "reuse"] {
             if let Some(item) = settings.get(key)
                 && !matches!(item, ConfigValue::Bool(_))
             {

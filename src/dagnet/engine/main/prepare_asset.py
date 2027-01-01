@@ -60,7 +60,7 @@ def prepare_asset(
             vars=vars,
             graph=graph,
         )
-    if history is not None and history.reuse and graph is not None and graph == expected and key is not None:
+    if history is not None and version.asset in history.reuse and graph is not None and graph == expected and key is not None:
         reused: ArtifactVersion | None = reuse_result(
             history=history, version=version, cache_key=key, graph=graph,
             inputs=inputs, pinned=pinned,

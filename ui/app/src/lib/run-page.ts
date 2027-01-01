@@ -23,6 +23,7 @@ type Scope = { locationId: string };
 /** One of a run's events, as the page's log reads it. */
 export type DagEvent = LogEvent & {
 	message: string | null;
+	result?: Wire['AssetRunFollow']['events'][number];
 	lease?: string;
 	outcome: string | null;
 	producer: string | null;
@@ -175,7 +176,7 @@ async function readOn(scope: Scope, id: string, ended: boolean, h: Held): Promis
 				e.amount_microunits && (e.unit_id === 'cpu' ? plural(e.amount_microunits / 1_000_000, 'CPU') : `${e.amount_microunits / 1_000_000} × ${e.unit_id}`),
 				e.memory_bytes && `${formatBytes(e.memory_bytes)} memory`
 			].filter(Boolean).join(', ') : undefined;
-			h.events.push({ id: e.event_id, runId: id, type: STEP_EVENTS[e.event_type] ?? e.event_type, occurredAt: e.occurred_at, nodeKey: e.node_key ?? null, message, lease, outcome: e.outcome ?? null, producer: e.producer ?? null, phase });
+			h.events.push({ id: e.event_id, runId: id, type: STEP_EVENTS[e.event_type] ?? e.event_type, occurredAt: e.occurred_at, nodeKey: e.node_key ?? null, message, lease, outcome: e.outcome ?? null, producer: e.producer ?? null, phase, result: e.event_type === 'node_result' ? e : undefined });
 			h.eventsAfter = Math.max(h.eventsAfter, e.storage_id);
 		}
 		more = page.events.length >= EVENTS_LIMIT && h.eventsAfter > eventsBefore;
