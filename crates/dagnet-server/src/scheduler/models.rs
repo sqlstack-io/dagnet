@@ -462,6 +462,11 @@ pub struct AssetJobRunRequest {
     /// Leave nodes out of the job with `dgn build` selectors.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exclude: Vec<String>,
+    /// Command line values in application order. Only the server resolves amounts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resource_overrides: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_job_settings: bool,
     /// The published snapshot to run, at its newest generation; `default` when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snapshot: Option<String>,
@@ -483,6 +488,7 @@ pub(crate) struct RequestedJob {
     pub kind: crate::runs::models::RunKind,
     pub job: crate::declarations::models::JobDefinition<serde_json::Value>,
     pub selection: std::collections::BTreeSet<String>,
+    pub changes: BTreeMap<String, serde_json::Value>,
     pub resources: BTreeMap<String, serde_json::Value>,
 }
 
@@ -502,6 +508,9 @@ pub struct JobPlanResponse {
     /// Requests declared by selected assets, keyed by node.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub resources: BTreeMap<String, serde_json::Value>,
+    /// Before and after requests and the reasons for applying or skipping each value.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub resource_overrides: BTreeMap<String, serde_json::Value>,
     /// Selected nodes whose requests cannot fit on any one compatible host.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unplaceable: Vec<String>,
@@ -631,6 +640,13 @@ pub struct AssetRun {
     /// The named snapshot whose outputs the run writes and reads; null for `default`.
     #[serde(default)]
     pub snapshot: Option<String>,
+    /// Command line values in application order. Only the server resolves amounts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub resource_overrides: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_job_settings: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub resolved_resources: BTreeMap<String, serde_json::Value>,
     /// The selectors a person narrowed the job with, which a run on a named snapshot resolves again on the generation it starts on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub select: Vec<String>,

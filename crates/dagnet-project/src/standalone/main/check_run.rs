@@ -50,7 +50,15 @@ fn job(value: &ConfigValue) -> Result<(), Problem> {
             "settings",
         )?;
         check_settings(settings, "settings")?;
-        for key in ["fail_fast", "reuse"] {
+        if let Some(values) = settings.get("resources")
+            && !matches!(values, ConfigValue::List(items) if items.iter().all(|item| matches!(item, ConfigValue::String(s) if !s.trim().is_empty())))
+        {
+            return Err(
+                Problem::plain("settings.resources must be a list of non-empty strings")
+                    .at("settings.resources"),
+            );
+        }
+        for key in ["fail_fast", "no_cache", "reuse"] {
             if let Some(item) = settings.get(key)
                 && !matches!(item, ConfigValue::Bool(_))
             {
@@ -72,13 +80,13 @@ fn job(value: &ConfigValue) -> Result<(), Problem> {
 fn read_job(text: &str) -> Result<Option<toml::Value>, Problem> {
     let value = load_toml(text).map_err(|e| Problem::plain(e.message))?;
     job(&value)?;
-    if value.get("resources").is_none() {
+    if value.get("container_limits").is_none() {
         return Ok(None);
     }
     let mut root = text
         .parse::<toml::Table>()
         .map_err(|e| Problem::plain(e.message()))?;
-    Ok(root.remove("resources"))
+    Ok(root.remove("container_limits"))
 }
 
 pub fn check_run(

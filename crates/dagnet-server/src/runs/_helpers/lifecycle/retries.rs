@@ -89,7 +89,7 @@ pub(crate) fn queue_retry<'a, H: RunHost>(
             H::failure_policy(transaction, source.snapshot_id(), &job_key, !member).await?;
         let Ok(policy) = policy else {
             return Ok((
-                not_retried::<H>(transaction, run_id).await?,
+                not_retried(transaction, run_id, H::UNREADABLE_SNAPSHOT).await?,
                 QueuedRetry::None,
             ));
         };
@@ -179,7 +179,14 @@ async fn queue_group_retry<H: RunHost>(
         attempt,
         not_before: transaction.now + TimeDelta::seconds(i64::from(policy.retry_delay_seconds)),
     }));
-    Ok((H::queue_run(transaction, &frozen).await?, QueuedRetry::Run))
+    let (transaction, refusal) = H::queue_group_retry(transaction, &frozen).await?;
+    if let Some(reason) = refusal {
+        return Ok((
+            not_retried(transaction, source.run_id(), &reason).await?,
+            QueuedRetry::None,
+        ));
+    }
+    Ok((transaction, QueuedRetry::Run))
 }
 
 /// Retry a node of a top-level job run that failed while the run goes on, with the nodes its failure blocks, once the policy's delay passes; they join the run's automatic retry while it is still queued. A snapshot whose declarations can't be read retries nothing here; the run's end records it as not retried.
@@ -420,10 +427,11 @@ fn retry_reason(attempt: u8, policy: OnFailure) -> String {
     format!("retry {attempt} of {}", policy.retries)
 }
 
-/// The failed run's status reason also says it was not retried because its snapshot can't be read, unless that is already why it failed.
-async fn not_retried<H: RunHost>(
+/// Preserve the original failure and explain why the scheduler declined the retry.
+async fn not_retried(
     transaction: ControlTransaction,
     run_id: Uuid,
+    reason: &str,
 ) -> Result<ControlTransaction, ControlError> {
     let (transaction, _) = query(
         transaction,
@@ -432,7 +440,7 @@ async fn not_retried<H: RunHost>(
          WHERE run_id=$1 AND (status_reason IS NULL OR status_reason<>$2)",
         vec![
             Parameter::Id(run_id),
-            Parameter::Text(H::UNREADABLE_SNAPSHOT.into()),
+            Parameter::Text(reason.into()),
         ],
     )
     .await?;

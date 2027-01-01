@@ -73,6 +73,7 @@ pub(crate) async fn requested_job(
             job,
             selection,
             resources,
+            changes: Default::default(),
         }),
     ))
 }
@@ -199,7 +200,7 @@ pub(crate) async fn unsupported(
     tx: ControlTransaction,
     scope: (Uuid, &str),
     job: (Uuid, RunKind, &str),
-    mut resources: BTreeMap<String, serde_json::Value>,
+    (mut resources, strict): (BTreeMap<String, serde_json::Value>, bool),
 ) -> Result<(ControlTransaction, Option<String>), ControlError> {
     if resources.is_empty() {
         return Ok((tx, None));
@@ -209,7 +210,9 @@ pub(crate) async fn unsupported(
     if let Some(reason) = conflicts.into_values().next() {
         return Ok((tx, Some(reason)));
     }
-    resources.retain(|_, request| request.get("gpu").is_some() || request.get("extra").is_some());
+    resources.retain(|_, request| {
+        strict || request.get("gpu").is_some() || request.get("extra").is_some()
+    });
     Ok((tx, unplaceable(&resources, &readings).into_iter().next().map(|key| format!("{key} requests resources that no available worker can provide. Check sandbox worker capacity or exclude the node."))))
 }
 
@@ -391,6 +394,9 @@ pub(crate) async fn queue_own(
     } = requested;
     let run = AssetRun {
         run_id: request.run_id,
+        resource_overrides: request.resource_overrides.clone(),
+        no_job_settings: request.no_job_settings,
+        resolved_resources: requested.resources,
         location_id: request.location_id,
         target: request.target.clone(),
         snapshot_id,
@@ -474,7 +480,10 @@ pub(crate) async fn authorize_launch(
         default_role,
     )
     .await?;
-    if request.select.is_empty() && request.exclude.is_empty() {
+    if request.select.is_empty()
+        && request.exclude.is_empty()
+        && !request.resource_overrides.iter().any(|v| v.contains('@'))
+    {
         return Ok((transaction, context));
     }
     let (transaction, _) =
@@ -508,5 +517,18 @@ pub(crate) async fn authorized_job(
         default_role,
     )
     .await?;
+    let mut job = job;
+    if request.no_job_settings {
+        job.job.settings.clear();
+    }
+    let (transaction, changes) = super::resources::resolve(
+        transaction,
+        (job.snapshot_id, job.kind, &request.job_key),
+        (&job.selection, &job.job.settings),
+        (&request.resource_overrides, request.no_job_settings),
+    )
+    .await?;
+    job.changes = changes.map_err(ControlError::Invalid)?;
+    job.resources = super::resources::apply(job.resources, &job.changes);
     Ok((transaction, (context, job)))
 }

@@ -4,7 +4,7 @@ import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
-from dagnet._native import effective_config_vars, project_limits
+from dagnet._native import effective_config_vars, named_jobs, project_limits
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.config_fingerprint import config_fingerprint
 from dagnet.cli.constants import CHECK, DAG, PLAN
@@ -15,6 +15,17 @@ def require_dependencies(root: Path) -> None:
         raise ArtifactError("Missing pyproject.toml. Run `uv init --bare`, then `uv lock`.")
     if not (root / "uv.lock").is_file():
         raise ArtifactError("Missing uv.lock. Run `uv lock` in the project directory.")
+
+
+def override_jobs(*, args: SimpleNamespace, active: dict, members: dict) -> set[str]:
+    """Load jobs named by a scope without selecting them or inheriting their settings."""
+    scoped: set[str] = set()
+    for values in [*args.job_resources.values(), getattr(args, "resources", [])]:
+        for value in values:
+            if selector := value.partition("@")[2]:
+                _, names = named_jobs(selector, set(active), members)
+                scoped.update(names)
+    return scoped
 
 
 def build_settings(args: SimpleNamespace) -> SimpleNamespace:

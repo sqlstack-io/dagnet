@@ -382,6 +382,15 @@ pub trait RunHost: Send + Sync + 'static {
         transaction: ControlTransaction,
         request: &Self::Request,
     ) -> impl Future<Output = Result<ControlTransaction, ControlError>> + Send;
+    /// A refused automatic retry must not roll back the group's terminal verdict.
+    fn queue_group_retry(
+        transaction: ControlTransaction,
+        request: &Self::Request,
+    ) -> impl Future<Output = Result<(ControlTransaction, Option<String>), ControlError>> + Send
+    {
+        let queued = Self::queue_run(transaction, request);
+        async move { Ok((queued.await?, None)) }
+    }
     /// The nodes of `source` downstream of its failed node `failed`, and the other selected nodes they read.
     fn retry_reads(
         store: &dagnet_store::store::models::ControlStore,

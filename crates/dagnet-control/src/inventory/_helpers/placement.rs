@@ -143,7 +143,7 @@ fn matches_selector(unit: &Unit, selector: &Value) -> bool {
     true
 }
 
-fn bytes(size: Option<&Value>) -> Option<i64> {
+pub(super) fn bytes(size: Option<&Value>) -> Option<i64> {
     let Some(size) = size else { return Some(0) };
     let text = size.as_str()?;
     let (count, suffix) = text.split_at_checked(text.len().checked_sub(2)?)?;
@@ -159,7 +159,7 @@ fn bytes(size: Option<&Value>) -> Option<i64> {
     count.checked_mul(factor)
 }
 
-fn micros(amount: &Value) -> Option<i64> {
+pub(super) fn micros(amount: &Value) -> Option<i64> {
     let number = amount.as_number()?.to_string();
     let (digits, power) = match number.split_once('e') {
         Some((digits, exponent)) => {

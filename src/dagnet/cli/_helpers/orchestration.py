@@ -26,6 +26,8 @@ def target_jobs(
             raise SnapshotError(f"Missing select in {name}")
         declaration, schedule = _split_schedule(name=name, declaration=job)
         declaration.pop("retry", None)
+        if (limits := declaration.pop("container_limits", None)) is not None:
+            declaration["resources"] = limits
         kept[name] = {**declaration, "selection": select(job)}
         schedules = _with_schedule(schedules=schedules, name=name, schedule=schedule)
     return kept, schedules

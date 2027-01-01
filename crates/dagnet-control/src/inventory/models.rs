@@ -65,6 +65,7 @@ pub enum Admission {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct Waiter {
+    pub request_json: serde_json::Value,
     pub run_id: Uuid,
     pub node_key: String,
     pub requested_at: DateTime<Utc>,
