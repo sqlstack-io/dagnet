@@ -25,11 +25,11 @@ describe('the command line', () => {
 		expect(commandTokens('  dgn build customers+ --exclude tag:finance   --concurrency 4 ')).toEqual(['build', 'customers+', '--exclude', 'tag:finance', '--concurrency', '4']);
 	});
 	it('keeps each --vars value exactly as typed and in order, so a rebuilt command passes the CLI the same words', () => {
-		const typed = `dgn build orders --vars '{"id": 12345678901234567890}' --vars f=1.10 --vars 'note=late run' --vars=f=2`;
+		const typed = `dgn build --select orders --vars '{"id": 12345678901234567890}' --vars f=1.10 --vars 'note=late run' --vars=f=2`;
 		expect(parseCommand(typed).vars).toEqual(['{"id": 12345678901234567890}', 'f=1.10', 'note=late run', 'f=2']);
 		const rebuilt = buildCommand(parseCommand(typed));
 		expect(commandTokens(rebuilt)).toEqual(['build', '--select', 'orders', '--vars', '{"id": 12345678901234567890}', '--vars', 'f=1.10', '--vars', 'note=late run', '--vars', 'f=2']);
-		expect(commandJob(parseCommand('dgn build job:nightly --vars day=7')), 'a job run takes no variables').toBeNull();
+		expect(commandJob(parseCommand('dgn build --select job:nightly --vars day=7')), 'a job run takes no variables').toBeNull();
 		for (const word of ['', 'plain', 'a b', `it's`, '"q"', 'back\\slash']) expect(tokenize(shellQuote(word)), word).toEqual([word]);
 		expect(tokenize('build --vars "abc\\'), 'a backslash still being typed in double quotes').toEqual(['build', '--vars', 'abc\\']);
 	});
@@ -39,7 +39,7 @@ describe('the command line', () => {
 		expect(mergeVars(['{day: 1}'])).toEqual({ error: expect.stringContaining('--vars must be valid JSON') });
 	});
 	it('reads --changed as the CLI does: its counts only after =, never the next token', () => {
-		expect(parseCommand('dgn build --changed customers').select).toEqual(['customers']);
+		expect(parseCommand('dgn build --changed customers').select).toEqual([]);
 		expect(parseCommand('dgn build --changed customers').flags).toEqual({ '--changed': true });
 		expect(parseCommand('dgn build --changed=definition,source_data --reach all').flags).toEqual({ '--changed': 'definition,source_data', '--reach': 'all' });
 		expect(withVerb('dgn build --select customers --changed=source_data --reach all', 'build')).toBe('dgn build --select customers --changed=source_data --reach all ');
@@ -47,10 +47,17 @@ describe('the command line', () => {
 	it('keeps the selection and only the flags the new verb accepts when switching verbs', () => {
 		expect(withVerb('dgn build --select customers --full-refresh --verbose --concurrency 4', 'test')).toBe('dgn test --select customers --verbose ');
 	});
+	it('refuses bare selectors without turning a mixed command into a whole job', () => {
+		const parts = parseCommand("dgn build orders --vars 'region=eu west' customers -s job:daily");
+		expect(parts.selectionError?.text).toBe("dgn build: error: selectors need --select. Run: dgn build --select orders customers --vars 'region=eu west' -s job:daily");
+		expect(commandJob(parseCommand('dgn build orders -s job:daily'))).toBeNull();
+		expect(parseCommand('dgn build --select=job:daily orders').selectionError).toBeDefined();
+		expect(parseCommand('dgn build -s orders customers --exclude archived').selectionError).toBeUndefined();
+	});
 	it('narrows a job run by intersecting every selector with the job, as dgn build would select it', () => {
 		expect(jobBuildTokens('nightly', parseCommand('dgn build --exclude customers'))).toEqual(['build', '--select', 'job:nightly', '--exclude', 'customers']);
-		expect(jobBuildTokens('nightly', parseCommand('dgn build orders +tag:finance --full-refresh'))).toEqual(['build', '--select', 'job:nightly,orders', 'job:nightly,+tag:finance', '--full-refresh']);
-		expect(jobBuildTokens('daily', parseCommand('dgn build orders'), true)).toEqual(['build', '--select', 'job_group:daily,orders']);
+		expect(jobBuildTokens('nightly', parseCommand('dgn build --select orders +tag:finance --full-refresh'))).toEqual(['build', '--select', 'job:nightly,orders', 'job:nightly,+tag:finance', '--full-refresh']);
+		expect(jobBuildTokens('daily', parseCommand('dgn build --select orders'), true)).toEqual(['build', '--select', 'job_group:daily,orders']);
 	});
 	it("reads the job a command runs from the command alone, and only a build within one job with a job run's options", () => {
 		const job = (text: string) => commandJob(parseCommand(text));

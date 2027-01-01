@@ -186,7 +186,7 @@
 				readonly={host.demo}
 			></textarea>
 			{#if !host.demo}<Button variant="ghost" size="sm" onclick={() => core.insertFlag('--')} title="Add an option to the command"><PlusIcon />Option</Button>{/if}
-			<Button variant="ghost" size="sm" onclick={copy} title="Copy the command, to run it with {host.binary} yourself"><CopyIcon />{copied ? 'Copied' : 'Copy'}</Button>
+			<Button variant="ghost" size="sm" disabled={core.invalidSelection} onclick={copy} title="Copy the command, to run it with {host.binary} yourself"><CopyIcon />{copied ? 'Copied' : 'Copy'}</Button>
 			{#if core.refusalShown?.word}
 				<!-- The refused word, underlined over the command with the command's own metrics; why, in a note on it. -->
 				<div class="squiggle" bind:this={squiggleEl} style:left="{textBox.left}px" style:top="{textBox.top}px" style:width="{textBox.width}px"><div style:translate="{-cmdScroll}px 0"><span aria-hidden="true">{core.cmd.slice(0, core.refusalShown.word.start)}</span><u><span aria-hidden="true">{core.cmd.slice(core.refusalShown.word.start, core.refusalShown.word.end)}</span></u></div></div>

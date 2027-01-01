@@ -85,7 +85,7 @@ def check(program):
             groups.write_text(group.replace('"orders_job"', '"absent"') if members == 'absent' else group + members)
             override = ["--target", "dev"] if key == "default_target" else []
             for command in ("plan", "build"):
-                result = subprocess.run([program, command, "job:orders_job", *override], cwd=directory,
+                result = subprocess.run([program, command, "--select", "job:orders_job", *override], cwd=directory,
                                         env={**os.environ, "NO_COLOR": "1"}, capture_output=True, text=True, timeout=30)
                 output = result.stdout + result.stderr
                 valid = result.returncode == 0 if not code else (
@@ -104,7 +104,7 @@ def check(program):
         def verify_attempts(enabled, disabled):
             for flags, expected in (([], enabled), (["--no-job-settings"], disabled)):
                 attempts.unlink(missing_ok=True)
-                result = subprocess.run([program, "build", "job:orders_job", *flags], cwd=directory,
+                result = subprocess.run([program, "build", "--select", "job:orders_job", *flags], cwd=directory,
                                         capture_output=True, text=True, timeout=30)
                 assert (result.returncode == 0) == (expected == "xx") and attempts.read_text() == expected, (program, flags, expected, result)
 
@@ -155,7 +155,7 @@ def orders(ctx):
         other.write_text(job.replace("orders_job", "second_job") + "[retry]\nattempts=2\n")
         for policy in ("", "retry=RetryPolicy(max_attempts=1)"):
             node.write_text(source.replace("POLICY", policy))
-            result = subprocess.run([program, "plan", "job:orders_job", "job:second_job"], cwd=directory,
+            result = subprocess.run([program, "plan", "--select", "job:orders_job", "job:second_job"], cwd=directory,
                                     capture_output=True, text=True, timeout=30)
             assert (result.returncode == 0) == bool(policy), result
             if not policy:
@@ -183,9 +183,9 @@ def valid_orders(ctx):
             jobs.write_text(job + 'exclude="check:valid_orders"\n')
             for selector in ("job:orders_job", "orders_job", "orders_job_group"):
                 attempts.unlink(missing_ok=True)
-                result = subprocess.run([program, "build", selector], cwd=directory, capture_output=True, text=True, timeout=30)
+                result = subprocess.run([program, "build", "--select", selector], cwd=directory, capture_output=True, text=True, timeout=30)
                 assert result.returncode == 0 and not attempts.exists(), result
-            result = subprocess.run([program, "build", "orders_job", "check:valid_orders"], cwd=directory, capture_output=True, text=True, timeout=30)
+            result = subprocess.run([program, "build", "--select", "orders_job", "check:valid_orders"], cwd=directory, capture_output=True, text=True, timeout=30)
             assert result.returncode != 0 and attempts.read_text() == "x", result
     print(f"{program}: {len(CASES)} project cases passed for plan and build", flush=True)
 

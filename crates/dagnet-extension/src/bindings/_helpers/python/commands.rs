@@ -1,9 +1,8 @@
 //! Bind the shared command table and variable precedence to the installed interpreter.
-use dagnet_commands::argv::main::{
-    normalize_selection::normalize_selection, parse_arguments::parse_arguments,
-    read_table::read_table,
+use dagnet_commands::argv::main::{parse_arguments::parse_arguments, read_table::read_table};
+use dagnet_commands::argv::models::{
+    ArgvSettings, Exit, ParserSpec, Run, Stream, TypeFailure, Value,
 };
-use dagnet_commands::argv::models::{ArgvSettings, ParserSpec, Run, Stream, TypeFailure, Value};
 use dagnet_commands::argv::types::ArgvHost;
 use dagnet_commands::person_login::main::run_login_invocation::run_login_invocation;
 use dagnet_commands::person_login::models::LoginHost;
@@ -76,14 +75,7 @@ fn command_table() -> Result<ParserSpec, serde_json::Error> {
                 json!({"kind":"store","options":["--job"],"dest":"job","default":null,"group":1}),
             );
         } else if !matches!(command, INIT | DEBUG) {
-            for name in [
-                "select",
-                "select_file",
-                "exclude",
-                "positional_select",
-                "job_settings",
-                "vars",
-            ] {
+            for name in ["select", "select_file", "exclude", "job_settings", "vars"] {
                 actions.push(json!({"shared":name}));
             }
             if command == BUILD {
@@ -148,10 +140,7 @@ pub(crate) fn dispatch_cli_arguments<'py>(
         Run::new(&settings, &mut Host(py)),
         (parser, Vec::new()),
         &argv,
-        |run, parser, (mut args, mut unknown)| {
-            if args.has("positional_select") {
-                (args, unknown) = normalize_selection(args, unknown);
-            }
+        |run, parser, (args, unknown)| {
             if argv
                 .iter()
                 .take_while(|arg| *arg != TERMINATOR)
@@ -160,6 +149,17 @@ pub(crate) fn dispatch_cli_arguments<'py>(
                 return Err(run.error(parser, "unrecognized arguments: --project"));
             }
             if !unknown.is_empty() {
+                if args.has("select")
+                    && let Some(command) = run.selection_error(&parser.prog, &argv, &unknown)
+                {
+                    let prog = run.command_prog.as_deref().unwrap_or(&parser.prog);
+                    let status = run.host.usage_exit(prog);
+                    run.write(
+                        Stream::Stderr,
+                        format!("{prog}: error: selectors need --select. Run: {command}\n"),
+                    );
+                    return Err(Exit(status));
+                }
                 return Err(run.error(
                     parser,
                     &format!("unrecognized arguments: {}", unknown.join(" ")),

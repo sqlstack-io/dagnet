@@ -33,6 +33,8 @@ impl<'a> Run<'a> {
             host,
             writes: Vec::new(),
             command_prog: None,
+            command_tail: 0,
+            bare_offsets: Vec::new(),
             usage_failure: None,
             given: std::collections::BTreeSet::new(),
         }
@@ -184,14 +186,13 @@ impl<'p, 'r, 'h> Level<'p, 'r, 'h> {
                 start = end;
             }
             if !self.option_indices.contains_key(&start) {
-                self.extras
-                    .extend(self.arg_strings[start..next].iter().cloned());
+                self.extra_words(start, next);
                 start = next;
             }
             start = self.consume_optional(start)?;
         }
         let stop: usize = self.consume_positionals(start)?;
-        self.extras.extend(self.arg_strings[stop..].iter().cloned());
+        self.extra_words(stop, self.arg_strings.len());
         let required: Vec<String> = parser
             .actions
             .iter()
@@ -227,6 +228,14 @@ impl<'p, 'r, 'h> Level<'p, 'r, 'h> {
             }
         }
         Ok((self.namespace, self.extras))
+    }
+
+    fn extra_words(&mut self, start: usize, end: usize) {
+        self.run
+            .bare_offsets
+            .extend((start..end).map(|i| self.arg_strings.len() - i));
+        self.extras
+            .extend(self.arg_strings[start..end].iter().cloned());
     }
 
     fn ignored_explicit(&self, action: &ActionSpec, explicit: &str) -> Failure {
@@ -440,6 +449,7 @@ impl<'p, 'r, 'h> Level<'p, 'r, 'h> {
             return Ok(());
         };
         self.run.command_prog = Some(subparser.prog.clone());
+        self.run.command_tail = rest.len();
         let (subnamespace, leftover) =
             self.run
                 .parse_known_args(subparser, rest.to_vec(), Namespace::default())?;

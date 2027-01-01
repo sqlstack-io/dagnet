@@ -79,7 +79,7 @@ def counted(ctx):
     return ctx.result_of(orders).payload == 7
 """)
     dgn: list[str] = [str(Path(sys.executable).with_name("dgn")), "--project-dir", str(tmp_path)]
-    subprocess.run([*dgn, "build", "orders", "--json"], capture_output=True, check=True)
+    subprocess.run([*dgn, "build", "--select", "orders", "--json"], capture_output=True, check=True)
     claim: dict = {
         "run_id": str(uuid4()),
         "artifact_run_id": str(uuid7()),
