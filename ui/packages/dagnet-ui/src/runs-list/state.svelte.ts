@@ -60,16 +60,21 @@ export function createRunsState(host: RunsHost) {
 			params.tab !== 'all' || params.q || params.range !== 'any' || params.children)) return false;
 		if (pagesShown > 1 && delta.nextCursor && delta.order.length < rows.length) return false;
 		if (loading) {
-			if (expanded.size) return false;
 			// A gap read can overlap the next event. Keep only the newest row per visible ID.
 			const latest = new Map([...(duringRead?.rows ?? []), ...delta.rows].map((row) => [row.run.id, row]));
-			duringRead = { ...delta, rows: delta.order.flatMap((id) => latest.get(id) ?? []) };
+			const members = { ...duringRead?.members, ...delta.members };
+			const visible = new Set([...delta.order, ...Object.values(members).flat()]);
+			duringRead = { ...delta, members, rows: [...visible].flatMap((id) => latest.get(id) ?? []) };
 			return true;
 		}
 		if (error || unreadable.length) return false;
-		// A status change can remove a row entirely, leaving no event ID to compare.
-		if (recovering && (params.tab !== 'all' || toQuery(params, 0).filter?.statuses?.length) &&
+		// Missing rows have no event ID to compare. Reconcile conflicting snapshots.
+		if (recovering && (expanded.size || params.tab !== 'all' || toQuery(params, 0).filter?.statuses?.length) &&
 			(delta.order.length !== rows.length || rows.some((row, i) => row.run.id !== delta.order[i]))) return false;
+		if (recovering) for (const [parent, ids] of Object.entries(delta.members ?? {})) {
+			const group = new Set(children[parent]?.map(row => row.run.id));
+			if (group.size !== ids.length || ids.some(id => !group.has(id))) return false;
+		}
 		const byId = new Map(rows.map((row) => [row.run.id, row]));
 		for (const parent of expanded) for (const child of children[parent] ?? []) byId.set(child.run.id, child);
 		// SSE sequence orders messages, not the REST snapshot. Never roll its rows or counts back.
@@ -126,11 +131,15 @@ export function createRunsState(host: RunsHost) {
 		duringRead = undefined;
 		try {
 			const wanted = mode === 'refresh' ? Math.max(PAGE, rows.length) : PAGE;
-			const result = await host.client.listRunRows(scope, {
+			const page = host.client.listRunRows(scope, {
 				...query,
 				cursor: mode === 'more' ? nextCursor : null,
 				limit: wanted
 			});
+			// A child delta may name siblings only available in the group snapshot.
+			const result = mode !== 'more' && expanded.size
+				? (await Promise.all([page, ...[...expanded].map(loadChildren)] as const))[0]
+				: await page;
 			if (id !== request) return;
 			// A sparse filter or a long list can span several server windows. Never
 			// follow more cursors on a refresh than the reader already loaded.
@@ -224,7 +233,6 @@ export function createRunsState(host: RunsHost) {
 		}
 		missed = false;
 		void loadRows(resetting ? 'reset' : 'refresh');
-		for (const id of expanded) void loadChildren(id);
 	}
 
 	// Reload from the start whenever the scope or the filters change.

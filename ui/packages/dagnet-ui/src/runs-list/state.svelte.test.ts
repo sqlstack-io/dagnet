@@ -117,6 +117,51 @@ it('does not restore a completed run to Active during recovery', async () => {
 	}
 });
 
+it.each([true, false])('buffers group changes across expansion (children first: %s)', async (childrenFirst) => {
+	vi.stubGlobal('document', new EventTarget());
+	let signal!: Parameters<RunsHost['onChange']>[0];
+	const parent = Promise.withResolvers<void>();
+	const child = Promise.withResolvers<void>();
+	const row = (id: string, status: string) => ({ run: { id, status } } as RunRow);
+	const page = { unreadable: [], nextCursor: null, counts: { active: 1, queued: 0 } };
+	const read = vi.fn(async (_: unknown, query: { parentRunId?: string }) => {
+		if (query.parentRunId) await child.promise;
+		else await parent.promise;
+		return { ...page, rows: [row(query.parentRunId ? 'child' : 'group', 'queued')] };
+	});
+	let list!: ReturnType<typeof createRunsState>;
+	const teardown = $effect.root(() => {
+		list = createRunsState({ url: new URL('https://example.com/runs'), scope: { locationId: 'orders' }, queryAware: true,
+			onChange: (handler: typeof signal) => { signal = handler; return () => {}; }, client: { listRunRows: read } } as unknown as RunsHost);
+	});
+	try {
+		flushSync();
+		list.toggleExpanded('group');
+		flushSync();
+		signal('all');
+		(childrenFirst ? child : parent).resolve();
+		const first = read.mock.calls.findLastIndex(([, query]) => Boolean(query.parentRunId) === childrenFirst);
+		await read.mock.results[first].value;
+		signal('run:child', { ...page, order: ['group'], rows: [row('child', 'success')], members: { group: ['child'] } });
+		signal('run:group', { ...page, order: ['group'], rows: [row('group', 'success')], members: {} });
+		(childrenFirst ? parent : child).resolve();
+		await vi.waitFor(() => expect(list.display.map(d => d.row.run.status)).toEqual(['success', 'success']));
+		expect(read).toHaveBeenCalledTimes(3);
+
+		// A later snapshot can include a new run absent from the buffered order.
+		read.mockImplementation(async (_, query) => ({ ...page, counts: { active: 2, queued: 1 },
+			rows: query.parentRunId ? [row('child', 'success')] : [row('new', 'queued'), row('group', 'success')] }));
+		list.refresh();
+		signal('run:child', { ...page, order: ['group'], rows: [row('child', 'success')], members: { group: ['child'] } });
+		await vi.waitFor(() => expect(list.loading).toBe(false));
+		expect(list.rows.map(r => r.run.id)).toEqual(['new', 'group']);
+		expect(list.counts?.active).toBe(2);
+	} finally {
+		teardown();
+		vi.unstubAllGlobals();
+	}
+});
+
 it('keeps the latest group recovery when the earlier read returns first', async () => {
 	vi.stubGlobal('document', new EventTarget());
 	const pending: ((status: string) => void)[] = [];
