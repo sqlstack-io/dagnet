@@ -7,6 +7,7 @@ use crate::scheduler::_helpers::asset::manual::{
     authorize_launch, authorized_job, job_conflicts, validate_launch,
 };
 use crate::scheduler::_helpers::asset::named::{generation_of, waiting_twin};
+use crate::scheduler::_helpers::asset::preview::preview;
 use crate::scheduler::models::{AssetJobRunRequest, JobPlanResponse};
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_control::inventory::main::{
@@ -29,6 +30,8 @@ pub async fn plan_person_job_run(
         let (transaction, (_, job)) =
             authorized_job(transaction, (&context, principal), (request, default_role)).await?;
         let (transaction, generation) = generation_of(transaction, job.snapshot_id).await?;
+        let (transaction, (inputs, reuse)) =
+            preview(transaction, (request, &job), (principal, default_role)).await?;
         let (transaction, joins, unplaceable_reasons) = if job.resources.is_empty() {
             let (transaction, joins) = waiting_twin(transaction, request).await?;
             (transaction, joins, Default::default())
@@ -51,6 +54,8 @@ pub async fn plan_person_job_run(
         Ok((
             transaction,
             JobPlanResponse {
+                inputs,
+                reuse,
                 snapshot_id: job.snapshot_id,
                 generation,
                 selection: job.selection.into_iter().collect(),

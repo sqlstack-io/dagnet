@@ -20,7 +20,7 @@ class AssetIdentities:
         nodes: list[tuple[str, list[str], str]] = []
         for name, definition in plan.assets.items():
             parents: list[str] = plan.parents[name]
-            settings: dict = self._settings(definition=definition, parents=parents)
+            settings: dict = self.settings(definition=definition, parents=parents)
             identity: PythonNodeIdentity = python_identity(
                 node_type="asset", node_name=name, function=plan.functions[name],
                 project_dir=root, decorator_config=settings,
@@ -49,7 +49,7 @@ class AssetIdentities:
         return self.written[name]
 
     @staticmethod
-    def _settings(*, definition: AssetDefinition, parents: list[str]) -> dict:
+    def settings(*, definition: AssetDefinition, parents: list[str]) -> dict:
         settings: dict = asdict(replace(definition, depends_on=(), resources=None))
         settings["depends_on"] = parents
         if definition.retry is not None:

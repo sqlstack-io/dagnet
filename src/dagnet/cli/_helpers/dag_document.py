@@ -5,6 +5,7 @@ from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
 
+from dagnet.engine.classes.asset_identities import AssetIdentities
 from dagnet.engine.classes.asset_plan import AssetPlan
 from dagnet.python_nodes.main.identity_pass import identity_pass
 from dagnet.python_nodes.main.python_identity import python_identity
@@ -86,12 +87,18 @@ def node_sources(*, plan: AssetPlan, nodes: list[dict], root: Path) -> dict:
             if path not in files:
                 data: bytes = (root / path).read_bytes()
                 files[path] = data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+            name: str = node["name"]
+            settings: dict = {}
+            if name in plan.assets:
+                asset: AssetDefinition = plan.assets[name]
+                settings = AssetIdentities.settings(definition=asset, parents=plan.parents[name])
+                node["cache"] = asset.cache
             node["source_hash"] = python_identity(
                 node_type=node["kind"],
-                node_name=node["name"],
-                function=plan.functions[node["name"]],
+                node_name=name,
+                function=plan.functions[name],
                 project_dir=root,
-                decorator_config={},
+                decorator_config=settings,
             ).version_hash
     return {
         "files": files,

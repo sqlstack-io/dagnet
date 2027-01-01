@@ -489,6 +489,10 @@ pub(crate) struct RequestedJob {
 /// What a job run request would run if it were sent now, without queuing anything.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct JobPlanResponse {
+    /// Each selected node's declared inputs and whether this run selects them.
+    pub inputs: BTreeMap<String, BTreeMap<String, String>>,
+    /// Estimates from published definitions and visible history, never a promise of a cache hit.
+    pub reuse: BTreeMap<String, ReuseEstimate>,
     /// The snapshot the run would start on: the newest generation of the requested name.
     pub snapshot_id: Uuid,
     /// That snapshot's generation of its name.
@@ -508,6 +512,15 @@ pub struct JobPlanResponse {
     pub joins: Option<Uuid>,
 }
 
+/// The evidence available without starting a worker.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ReuseEstimate {
+    pub outcome: String,
+    pub reason: String,
+    pub source_run_id: Option<Uuid>,
+    pub unknown_until_run: Vec<String>,
+}
+
 /// One completed publication of a named snapshot, with its manifest.
 #[derive(Debug)]
 pub(crate) struct NamedPublication {
@@ -521,6 +534,8 @@ pub(crate) struct NamedPublication {
 pub struct AssetNode {
     pub key: String,
     pub check: bool,
+    #[serde(skip)]
+    pub(crate) cache: bool,
     #[serde(skip)]
     pub(crate) resources: Option<serde_json::Value>,
     /// Its upstream node keys.

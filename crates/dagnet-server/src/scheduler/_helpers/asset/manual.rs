@@ -348,6 +348,7 @@ pub(crate) fn decode_asset_nodes(rows: Vec<Row>) -> Result<Vec<AssetNode>, Contr
         let text = |field: &str| definition[field].as_str().map(str::to_owned);
         nodes.push(AssetNode {
             check: row["node_kind"] == CHECK_KIND,
+            cache: definition["cache"].as_bool().unwrap_or(false),
             resources: definition.get("resources").cloned(),
             depends_on: strings("depends_on"),
             tags: strings("tags"),

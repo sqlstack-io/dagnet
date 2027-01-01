@@ -120,6 +120,28 @@ fn planned(
         .collect();
     for node in answer["selection"].as_array().into_iter().flatten() {
         let key = node.as_str().unwrap_or_default();
+        if let Some(inputs) = answer["inputs"][key].as_object() {
+            for (parent, binding) in inputs {
+                if binding == "outside" {
+                    lines.push((Stream::Stderr, format!("{key}: {parent} is outside the selection. Its version is checked at run start.\n")));
+                }
+            }
+        }
+        if let Some(reason) = answer["reuse"][key]["reason"].as_str() {
+            let estimate = &answer["reuse"][key];
+            let message = match (
+                estimate["outcome"].as_str(),
+                estimate["source_run_id"].as_str(),
+            ) {
+                (Some("likely_reuse"), Some(id)) => format!("Likely reuse from run {id}"),
+                (Some("likely_rebuild"), Some(id)) => {
+                    format!("Likely rebuild: {reason} since run {id}")
+                }
+                (Some("build"), _) => format!("Build: {reason}"),
+                _ => format!("Unknown until run: {reason}"),
+            };
+            lines.push((Stream::Stderr, format!("{key}: {message}\n")));
+        }
         let request = answer["resources"]
             .get(key)
             .map_or_else(String::new, |value| format!("  {value}"));

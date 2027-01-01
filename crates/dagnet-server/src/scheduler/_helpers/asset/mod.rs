@@ -11,6 +11,7 @@ pub(crate) mod node_host;
 pub(crate) mod outcomes;
 pub(crate) mod output;
 mod placement;
+pub(crate) mod preview;
 pub(crate) mod problem_host;
 pub(crate) mod progress;
 pub(crate) mod read_host;
