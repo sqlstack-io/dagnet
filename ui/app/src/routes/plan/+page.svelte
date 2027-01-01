@@ -12,6 +12,7 @@
 	import GraphBoundary from '@sqlstack/dagnet-ui/lineage/graph-boundary.svelte';
 	import ScopeGraph from '@sqlstack/dagnet-ui/lineage/scope-graph.svelte';
 	import { noOwnPlan, type PageJob } from '@sqlstack/dagnet-ui/plan-page/host';
+	import PlanBrowser from '@sqlstack/dagnet-ui/plan-page/plan-browser.svelte';
 	import PlanEmpty from '@sqlstack/dagnet-ui/plan-page/plan-empty.svelte';
 	import PlanView from '@sqlstack/dagnet-ui/plan-page/plan-view.svelte';
 	import { planState } from '@sqlstack/dagnet-ui/plan-page/state.svelte';
@@ -20,7 +21,7 @@
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { plural } from '@sqlstack/ui-kit/counts';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
-	import { WINDOW_ABOVE, type TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { formatAgo } from '@sqlstack/ui-kit/time';
 	import { appPath, PRODUCT, to } from '$lib/app';
 	import { useCatalog } from '$lib/catalog';
@@ -121,7 +122,15 @@
 		{ id: 'kind', label: 'Kind', width: '30%' },
 		{ id: 'built', label: 'Last built', width: '150px' }
 	];
-	let expanded = $state.raw<{ keys: string[]; count: number } | null>(null);
+	function planGroups(plan: DagPlan) {
+		const groups: Record<string, string[]> = { Build: [], Reuse: [], 'Unknown until run': [] };
+		for (const key of plan.selection) {
+			const outcome = plan.reuse[key]?.outcome;
+			groups[outcome === 'likely_reuse' ? 'Reuse' : outcome === 'unknown_until_run' ? 'Unknown until run' : 'Build'].push(key);
+		}
+		return Object.entries(groups).filter(([, keys]) => keys.length).map(([title, keys]) => ({ title, keys }));
+	}
+
 	const byKey = $derived(new Map((catalog.data ?? []).map((n) => [n.key, n])));
 	const starters = $derived([
 		{ label: 'Run a job', about: jobs.data ? `One of ${plural(jobs.data.length, 'job')}, whole or narrowed.` : 'A job, whole or narrowed.', command: 'dgn build --select job:', open: true, icon: WorkflowIcon },
@@ -152,14 +161,35 @@
 		{/if}
 	{/snippet}
 	{#snippet browser(plan)}
-		<p class="facts" data-testid="plan-facts">
-			Runs <a class="link mono" href={to(`/jobs/${encodeURIComponent(plan.job)}`)}>{plan.job}</a>{plan.generation !== null ? ` on generation ${plan.generation} of snapshot ${place.snapshot?.name ?? 'default'}` : ''}: {plural(plan.selection.length, 'node')}.
-			{#if plan.joins}Joins run <a class="link mono" href={to(`/runs/${plan.joins}`)}>{shortRunId(plan.joins)}</a>, already waiting on the same snapshot, instead of queuing its own.{/if}
-		</p>
-		{#if Object.values(plan.reuse).some((estimate) => estimate.outcome !== 'build')}
-			<p class="facts">Estimates use published history. The worker checks actual inputs, environment and artifact availability at run time.</p>
+		{#key plan}
+			<PlanBrowser
+				groups={planGroups(plan)}
+				name={(key) => key.slice(key.indexOf(':') + 1)}
+				href={(key) => to(`/catalog/${encodeURIComponent(key)}`)}
+				action={(key) => byKey.get(key)?.kindLine ?? key.split(':')[0]}
+				detail={(key) => {
+					const node = byKey.get(key);
+					return node?.statusAt ? `${node.lastOutcome === 'failed' ? 'failed' : 'built'} ${formatAgo(node.statusAt, now.value)}` : '';
+				}}
+			>
+				{#snippet details(key)}
+					{@const hash = byKey.get(key)?.definitionHash}
+					{@const source = plan.reuse[key]?.source_run_id}
+					<div class="request">
+						<div>Snapshot: {place.snapshot?.name ?? 'default'}{plan.generation !== null ? ` · generation ${plan.generation}` : ''}</div>
+						{#if hash}<div>Definition: <code>{hash}</code></div>{/if}
+						{#if source}<div>Compared with <a class="link mono" href={to(`/runs/${source}`)}>{shortRunId(source)}</a></div>{/if}
+						{#if plan.resources[key]}<div>{plan.resources[key]}</div>{/if}
+						{#each Object.entries(plan.inputs[key] ?? {}) as [input, scope]}
+							<div>{scope === 'outside' ? 'Outside selection' : 'Selected input'}: <a class="link mono" href={to(`/catalog/${encodeURIComponent(input)}`)}>{input}</a></div>
+						{/each}
+					</div>
+				{/snippet}
+			</PlanBrowser>
+		{/key}
+		{#if plan.joins}
+			<p class="facts">Joins waiting run <a class="link mono" href={to(`/runs/${plan.joins}`)}>{shortRunId(plan.joins)}</a>.</p>
 		{/if}
-		{@render nodeTable(plan.selection, plan)}
 	{/snippet}
 	{#snippet nodes()}{@render nodeTable(core.picked)}{/snippet}
 	{#snippet run(button)}
@@ -167,34 +197,17 @@
 	{/snippet}
 </PlanView>
 
-{#snippet nodeTable(keys: string[], plan?: DagPlan)}
-	<!-- Requests wrap to different heights. Grow these tables in batches so paging never skips a row. -->
-	{@const sized = plan && [plan.resources, plan.inputs, plan.reuse].some((values) => Object.keys(values).length > 0)}
-	{@const count = expanded?.keys === keys ? expanded.count : WINDOW_ABOVE}
-	<DataTable class="static compact" embedded columns={nodeColumns} rows={sized ? keys.slice(0, count) : keys} key={(key) => key} rowHeight={32} windowAbove={sized ? keys.length : WINDOW_ABOVE} empty="No nodes selected.">
+{#snippet nodeTable(keys: string[])}
+	<DataTable class="static compact" embedded columns={nodeColumns} rows={keys} key={(key) => key} rowHeight={32} empty="No nodes selected.">
 		{#snippet row(key)}
 			{@const node = byKey.get(key)}
-			{@const estimate = plan?.reuse[key]}
 			<tr>
-				<td><a href={to(`/catalog/${encodeURIComponent(key)}`)} class="mono">{key.slice(key.indexOf(':') + 1)}</a>
-					{#if plan?.resources[key]}
-						<div class="request">{plan.resources[key]}</div>
-					{/if}
-					{#if estimate}
-						<div class="request"><strong>{estimate.outcome === 'likely_reuse' ? 'Likely reuse' : estimate.outcome === 'likely_rebuild' ? 'Likely rebuild' : estimate.outcome === 'build' ? 'Build' : 'Unknown until run'}</strong> · {estimate.reason}{#if estimate.source_run_id} · <a class="link mono" href={to(`/runs/${estimate.source_run_id}`)}>{shortRunId(estimate.source_run_id)}</a>{/if}</div>
-					{/if}
-					{#each Object.entries(plan?.inputs[key] ?? {}) as [input, scope]}
-						<div class="request">{scope === 'outside' ? 'Outside selection' : 'Selected input'}: <a class="link mono" href={to(`/catalog/${encodeURIComponent(input)}`)}>{input}</a></div>
-					{/each}
-				</td>
+				<td><a href={to(`/catalog/${encodeURIComponent(key)}`)} class="mono">{key.slice(key.indexOf(':') + 1)}</a></td>
 				<td class="faint">{node?.kindLine ?? key.slice(0, key.indexOf(':'))}</td>
 				<td class="faint">{node?.statusAt ? `built ${formatAgo(node.statusAt, now.value)}` : ''}</td>
 			</tr>
 		{/snippet}
 	</DataTable>
-	{#if sized && keys.length > count}
-		<Button variant="outline" size="sm" onclick={() => (expanded = { keys, count: count + WINDOW_ABOVE })}>Show more · {plural(keys.length - count, 'node')} not shown</Button>
-	{/if}
 {/snippet}
 
 <style>
