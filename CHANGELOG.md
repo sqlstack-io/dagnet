@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.46.0](https://github.com/sqlstack-io/dagnet/compare/v0.45.5...v0.46.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* scope asset resource overrides and rename job container limits ([#222](https://github.com/sqlstack-io/dagnet/issues/222))
+
+### Features
+
+* scope asset resource overrides and rename job container limits ([#222](https://github.com/sqlstack-io/dagnet/issues/222)) ([6d5eaa4](https://github.com/sqlstack-io/dagnet/commit/6d5eaa44d25fb7bd350c58609abc0c44e7aabdfc))
+
 ## [0.45.5](https://github.com/sqlstack-io/dagnet/compare/v0.45.4...v0.45.5) (2027-01-01)
 
 
