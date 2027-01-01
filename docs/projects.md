@@ -144,7 +144,38 @@ is 17,179,869,184 bytes. Unrequested amounts (`cpu`, `memory`, `gpu` and
 devices are leased. The worker sets `OMP_NUM_THREADS` and `POLARS_MAX_THREADS`
 to the requested CPU count before importing the asset in its own process.
 
-Plan checks that one host can run every selected node in a job. It checks
+### Change a request for one run
+
+Use `--resources` on `dgn plan` or `dgn build` to override a profile or
+individual amounts. A selector after `@` narrows the override to assets
+already in the plan. It never adds assets.
+
+```sh
+dgn plan orders --resources memory=24Gi --resources cpu=6@orders --json
+```
+
+To give the job a default, put this in its TOML file:
+
+```toml
+[settings]
+resources = ["memory=20Gi@orders"]
+```
+
+DagNet starts with the asset request, applies job settings, then applies
+flags in order. The last value for each field wins. `--no-job-settings`
+skips the job defaults. The job's `[container_limits]` table limits a
+container where supported. It does not change asset requests.
+
+Only assets that already request resources can receive overrides. A single
+`--resources gpu=1,memory=12Gi` skips CPU-only assets entirely. Use
+`--resources gpu=1 --resources memory=12Gi` to give them the memory too.
+Each flag must apply to at least one selected asset. Plan shows the original
+and final requests and why each value applied or was skipped. In JSON, see
+`resource_overrides`.
+
+### Check worker capacity
+
+When planning a published snapshot, DagNet checks that one host can run every selected node in a job. It checks
 total capacity, so a busy worker still counts. If one host has a GPU and
 another has a custom board, put the GPU and board nodes in separate
 [member jobs of a group](#run-jobs-in-order). Plan explains the conflict

@@ -33,17 +33,25 @@ def print_plan(
                     "assets": plan.order,
                     "checks": plan.check_order,
                     **({"resources": requests} if requests else {}),
+                    **(
+                        {"resource_overrides": plan.resource_overrides}
+                        if plan.resource_overrides
+                        else {}
+                    ),
                     "skipped": skipped,
                 }
             )
         )
     else:
-        print(
-            "\n".join(
-                f"{key}  {json.dumps(requests[key])}" if key in requests else key
-                for key in keys
-            )
-        )
+        for key in keys:
+            print(f"{key}  {json.dumps(requests[key])}" if key in requests else key)
+            if change := plan.resource_overrides.get(key):
+                print(
+                    f"  {json.dumps(change['before'])} -> {json.dumps(change['after'])}"
+                )
+                for outcome in ("applied", "skipped"):
+                    for item in change[outcome]:
+                        print(f"  {outcome} {item['value']}: {item['reason']}")
 
 
 def record_outcomes(

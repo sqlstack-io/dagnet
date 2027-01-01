@@ -453,6 +453,8 @@ class BoardBinder(LeaseBinder):
                 ) as reply:
                     return 200, json.loads(reply.read())
             except HTTPError as error:
+                if error.code == 422 and error.headers.get_content_type() == "text/plain":
+                    return error.code, error.read().decode()
                 return error.code, json.loads(error.read())
 
         manual = {
@@ -560,6 +562,29 @@ def items(ctx):
                     assert not query("SELECT 1 FROM dgn_runs WHERE rerun_of_run_id=?", run_id).fetchone()
                 assert marker.read_text() == "xxxx"
                 print("PASS job retries stay within one server run")
+                if not postgres:
+                    # Drop capacity at the parent verdict, before the retry checks placement.
+                    (nodes / "items.py").write_text('''from dagnet.assets import Resources, asset
+
+@asset(resources=Resources(memory="192Mi"))
+def items(ctx):
+    """Fail with a pinned memory override."""
+    raise ValueError("items unavailable")
+''')
+                    (jobs / "items_job.toml").write_text('name="items_job"\ndescription="Count items"\nselect="items"\n')
+                    publish_default()
+                    with closing(sqlite3.connect(database)) as writer:
+                        writer.execute("""CREATE TRIGGER reduce_capacity AFTER UPDATE OF status ON dgn_runs
+                            WHEN NEW.job_key='nightly_job_group' AND NEW.status='failed' BEGIN
+                            UPDATE dgn_sandbox_worker_units SET memory_bytes=251658240, live_free_bytes=251658240 WHERE kind='cpu';
+                            END""")
+                        writer.commit()
+                    run_id = str(uuid4())
+                    assert launch({**nightly, "run_id": run_id, "resource_overrides": ["memory=256Mi@items"]})[1]["applied"]
+                    reason, = wait_for(lambda: query("SELECT status_reason FROM dgn_runs WHERE run_id=? AND status='failed'", run_id).fetchone(), server, 60)
+                    assert "no available worker" in reason, reason
+                    assert not query("SELECT 1 FROM dgn_runs WHERE rerun_of_run_id=?", run_id).fetchone()
+                    assert not query("SELECT 1 FROM dgn_concurrency_slots WHERE run_id=?", run_id).fetchone()
                 return
             if group_case == "job_concurrency_limits":
                 with (project / "dagnet_project.toml").open("a") as settings:
@@ -939,7 +964,7 @@ from pathlib import Path
 from dagnet.assets import Resources, asset
 threads = os.getenv("OMP_NUM_THREADS")
 
-@asset(tags=["daily"], resources=Resources(cpu=1, memory="256Mi"))
+@asset(tags=["daily"], resources=Resources(cpu=1, memory="192Mi"))
 def items(ctx):
     """Count items with one CPU."""
     assert threads == os.getenv("POLARS_MAX_THREADS") == "1"
@@ -981,10 +1006,30 @@ def delayed(ctx):
     raise TimeoutError
 ''')
                 (jobs / "inventory_job.toml").write_text(scheduled.read_text().replace("orders_job", "inventory_job"))
+                with scheduled.open("a") as job:
+                    job.write('\n[settings]\nresources = ["memory=224Mi@items"]\n')
+                with (project / "dagnet_project.toml").open("a") as config_file:
+                    config_file.write('\n[resource_profiles.batch]\nmemory = "256Mi"\n')
                 publish_default()
                 request = {**manual, "select": ["asset:items"], "exclude": []}
+                route = "/api/control/runs/plan"
+                assert launch(request, route)[1]["resources"]["asset:items"]["memory"] == "224Mi"
+                assert launch({**request, "no_job_settings": True}, route)[1]["resources"]["asset:items"]["memory"] == "192Mi"
+                code, rejection = launch({**request, "resolved_resources": {"asset:items": {"cpu": 1}}})
+                assert code == 422 and "resolved_resources" in rejection, rejection
+                for value in ("unknown", "cpu=999999", "memory=256Mi@delayed", "gpu=1,memory=256Mi"):
+                    assert launch({**request, "resource_overrides": [value]})[0] >= 400, value
+                assert not query("SELECT 1 FROM dgn_runs WHERE run_id=?", request["run_id"]).fetchone()
+                request["resource_overrides"] = ["batch@tag:daily"]
+                change = launch(request, route)[1]["resource_overrides"]["asset:items"]
+                assert change["before"]["memory"] == "192Mi" and change["after"]["memory"] == "256Mi", change
+                assert [v["value"] for v in change["applied"]] == ["memory=224Mi@items", "batch@tag:daily"]
                 assert launch(request) == (200, {"applied": True, "run_id": manual["run_id"]})
                 wait_for((root / "placed").exists, server, 60)
+                pinned = query("SELECT request_json FROM dgn_runs WHERE run_id=?", request["run_id"]).fetchone()[0]
+                if isinstance(pinned, str):
+                    pinned = json.loads(pinned)
+                assert pinned["resolved_resources"] == {"asset:items": change["after"]}
                 large = {**manual, "job_key": "inventory_job", "run_id": str(uuid4()), "select": ["asset:oversized"], "exclude": []}
                 assert launch(large)[0] == 200
                 row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", large["run_id"]).fetchone(), server, 60)
@@ -1008,6 +1053,7 @@ def delayed(ctx):
                 assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
                 assert not db.execute("SELECT 1 FROM dgn_node_resource_waits").fetchone()
                 assert {"node_resource_leased", "node_resource_released"} <= {event["event_type"] for event in events}, events
+                manual["no_job_settings"] = True
                 late = {**manual, "run_id": str(uuid4()), "select": ["asset:delayed"], "exclude": []}
                 assert launch(late)[0] == 200
                 wait_for((root / "started").exists, server, 60)
@@ -2117,12 +2163,18 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         stop(server)
         server, _ = start("server", "--config", str(config))
         wait_for(lambda: serving(origin), server)
+        narrowed = {
+            "run_id": str(uuid4()), "source_run_id": queued["run_id"], "from_failure": False,
+            "reason": "orders only", "priority": 0, "nodes": ["asset:orders"],
+        }
+        assert change("rerun", narrowed) == (200, {"applied": True})
         waiting = json.loads(
             invoke(
                 "build", "job:orders_job", "--exclude", "check:counted",
                 "--snapshot", "my_branch", "--json", *scope,
             )
         )
+        assert not waiting["joined"] and waiting["run_id"] != narrowed["run_id"], waiting
         joined = json.loads(
             invoke(
                 "build", "job:orders_job", "--exclude", "check:counted",
@@ -2139,11 +2191,6 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         assert not separate["joined"] and separate["run_id"] != waiting["run_id"], separate
         urgent = launch({**manual, "run_id": str(uuid4()), "snapshot": "my_branch", "priority": 5})
         assert urgent[0] == 200 and urgent[1]["run_id"] != waiting["run_id"], urgent
-        narrowed = {
-            "run_id": str(uuid4()), "source_run_id": queued["run_id"], "from_failure": False,
-            "reason": "orders only", "priority": 0, "nodes": ["asset:orders"],
-        }
-        assert change("rerun", narrowed) == (200, {"applied": True})
         (project / "python/nodes/returns.py").write_text(
             "from dagnet.assets import asset\n\n\n"
             '@asset(tags=["daily"])\ndef returns(ctx):\n    """Count returns."""\n    return 3\n'
@@ -2235,6 +2282,9 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         needs = json.loads(invoke("plan", *sized))
         assert needs["resources"] == {"asset:returns": {"gpu": 0.5, "gpu_memory": "8Gi"}}, needs
         assert needs["unplaceable"] == ["asset:returns"], needs
+        scoped = json.loads(invoke("plan", *sized, "--resources", "gpu=1@orders_job", "--resources", "gpu_memory=4Gi@returns"))
+        assert scoped["resources"]["asset:returns"] == {"gpu": 1, "gpu_memory": "4Gi"}, scoped
+        assert scoped["resource_overrides"]["asset:orders"]["skipped"], scoped
         refused = run("build", *sized)
         assert refused.returncode and "requests resources" in refused.stderr, refused
         assert not db.execute("SELECT 1 FROM dgn_runs WHERE snapshot_id=?", (needs["snapshot_id"],)).fetchone()

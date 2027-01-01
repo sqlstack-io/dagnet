@@ -50,7 +50,7 @@ def dgn(*, claim: dict | None = None) -> int:
         args.upstream = upstream_verdicts(claim)
         if claim is not None:
             args.claim = claim
-            args.job_settings = True
+            args.job_settings = not claim.get("no_job_settings", False)
         args = configure_project(args)
         target: dict = args.config["targets"][args.target]
         if args.command == DEBUG:

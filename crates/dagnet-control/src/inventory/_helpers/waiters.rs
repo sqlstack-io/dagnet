@@ -17,7 +17,7 @@ pub(crate) async fn ordered(
 ) -> Result<(ControlTransaction, Vec<Waiter>), ControlError> {
     let body = tx.hex_column("d.body");
     let (tx, mut waiters) = query_records::<Waiter>(tx, &format!(
-        "SELECT w.run_id,w.node_key,w.requested_at,{body} AS body FROM {{prefix}}node_resource_waits w \
+        "SELECT w.run_id,w.node_key,w.requested_at,r.request_json,{body} AS body FROM {{prefix}}node_resource_waits w \
          JOIN {{prefix}}runs r ON r.run_id=w.run_id \
          JOIN {{prefix}}snapshot_nodes n ON n.snapshot_id=r.snapshot_id AND n.node_key=w.node_key \
          JOIN {{prefix}}node_definitions d ON d.node_hash=n.node_hash \
@@ -38,6 +38,9 @@ pub(crate) async fn ordered(
 }
 
 pub(crate) fn resources(waiter: &Waiter) -> Result<Value, ControlError> {
+    if let Some(request) = waiter.request_json["resolved_resources"].get(&waiter.node_key) {
+        return Ok(request.clone());
+    }
     let mut node: Value = serde_json::from_slice(&decompress(&waiter.body)?)
         .map_err(|error| ControlError::Schema(error.to_string()))?;
     node.get_mut("definition")

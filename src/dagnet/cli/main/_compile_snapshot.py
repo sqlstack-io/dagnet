@@ -31,6 +31,8 @@ def compile_snapshot(*, name: str, target: str) -> dict:
         )
         plan, providers = discover_plan(args)
         result: dict = dag_document(args=args, plan=plan)
+        if plan.profiles:
+            result["resource_profiles"] = plan.profiles
         result[SOURCES] = node_sources(
             plan=plan, nodes=result["nodes"], root=args.project.parent
         )
@@ -71,7 +73,7 @@ def _selection(
         no_audits=False,
         target=args.target,
         targets=set(args.config["targets"]),
-        resource_profiles=args.config.get("resource_profiles"),
+        resources=(args.config.get("resource_profiles"), [], {}),
     )
     return [f"asset:{key}" for key in selected.order] + [
         f"check:{key}" for key in selected.check_order

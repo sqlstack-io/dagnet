@@ -59,18 +59,63 @@ impl AssetRun {
         &self,
         tx: ControlTransaction,
     ) -> Result<ControlTransaction, ControlError> {
+        let (tx, refusal) = self.try_enqueue(tx).await?;
+        if let Some(reason) = refusal {
+            return Err(ControlError::ResourcesUnsupported(reason));
+        }
+        Ok(tx)
+    }
+
+    pub(super) async fn try_enqueue(
+        &self,
+        tx: ControlTransaction,
+    ) -> Result<(ControlTransaction, Option<String>), ControlError> {
         let (tx, nodes) = asset_nodes(tx, self.snapshot_id).await?;
-        let (tx, missing) = super::manual::unsupported(
+        let requests = selected_resources(nodes, &self.selection);
+        if self.rerun_of_run_id.is_some() {
+            let pinned = super::resources::subset(&self.resolved_resources, &self.selection);
+            let strict = !self.resource_overrides.is_empty()
+                || self
+                    .settings
+                    .get("resources")
+                    .and_then(Value::as_array)
+                    .is_some_and(|values| !values.is_empty())
+                || (!pinned.is_empty() && pinned != requests);
+            let (tx, missing) = super::manual::unsupported(
+                tx,
+                (self.location_id, &self.target),
+                (self.snapshot_id, self.kind, &self.job_key),
+                (
+                    if self.resolved_resources.is_empty() {
+                        requests
+                    } else {
+                        pinned
+                    },
+                    strict,
+                ),
+            )
+            .await?;
+            if missing.is_some() {
+                return Ok((tx, missing));
+            }
+            return Ok((self.enqueue_checked(tx).await?, None));
+        }
+        let (tx, resolved) = super::resources::fit(
             tx,
-            (self.location_id, &self.target),
-            (self.snapshot_id, self.kind, &self.job_key),
-            selected_resources(nodes, &self.selection),
+            self,
+            (self.snapshot_id, &self.settings),
+            (&self.selection, requests),
         )
         .await?;
-        if let Some(key) = missing {
-            return Err(ControlError::ResourcesUnsupported(key));
-        }
-        self.enqueue_checked(tx).await
+        let resolved_resources = match resolved {
+            Ok(resources) => resources,
+            Err(reason) => return Ok((tx, Some(reason))),
+        };
+        let run = Self {
+            resolved_resources,
+            ..self.clone()
+        };
+        Ok((run.enqueue_checked(tx).await?, None))
     }
 
     /// Manual requests already checked the same pinned selection before looking for a waiting twin.
@@ -153,8 +198,13 @@ impl AssetRun {
                     .filter(|key| key.starts_with("asset:"))
                     .cloned()
                     .collect(),
+                resolved_resources: super::resources::subset(&self.resolved_resources, &selection),
                 selection,
-                settings: job.settings.clone(),
+                settings: if self.no_job_settings {
+                    Default::default()
+                } else {
+                    job.settings.clone()
+                },
                 job_concurrency_limits: job.job_concurrency_limits.clone(),
                 select: Vec::new(),
                 exclude: Vec::new(),
@@ -250,6 +300,9 @@ impl SchedulerHost for AssetScheduler {
         let request = AssetRun {
             run_id,
             tick_id: Some(tick_id),
+            resource_overrides: Vec::new(),
+            no_job_settings: false,
+            resolved_resources: Default::default(),
             trigger_id: Some(trigger.trigger_id),
             requested_by: None,
             priority: 0,

@@ -1,5 +1,6 @@
 pub mod asset_order;
 pub mod asset_selection;
+pub mod canonical_jobs;
 pub mod changed_fingerprints;
 pub mod core_plan;
 pub mod finalize_waves;

@@ -135,10 +135,10 @@ fn validate_run(
     if let Some(written) = resources {
         let limits: dagnet_server::sandbox_workers::models::RunResources = written
             .try_into()
-            .map_err(|e| Problem::plain(format!("resources: {e}")).at("resources"))?;
+            .map_err(|e| Problem::plain(format!("container_limits: {e}")).at("container_limits"))?;
         limits
             .validate()
-            .map_err(|e| Problem::plain(format!("resources: {e}")).at("resources"))?;
+            .map_err(|e| Problem::plain(format!("container_limits: {e}")).at("container_limits"))?;
     }
     Ok(())
 }

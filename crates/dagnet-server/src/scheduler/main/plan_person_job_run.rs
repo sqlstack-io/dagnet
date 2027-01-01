@@ -29,9 +29,8 @@ pub async fn plan_person_job_run(
         let (transaction, (_, job)) =
             authorized_job(transaction, (&context, principal), (request, default_role)).await?;
         let (transaction, generation) = generation_of(transaction, job.snapshot_id).await?;
-        let (transaction, joins, unplaceable_reasons) = if job.resources.is_empty() {
-            let (transaction, joins) = waiting_twin(transaction, request).await?;
-            (transaction, joins, Default::default())
+        let (transaction, unplaceable_reasons) = if job.resources.is_empty() {
+            (transaction, Default::default())
         } else {
             let (transaction, readings) =
                 capacity(transaction, (request.location_id, &request.target)).await?;
@@ -46,7 +45,12 @@ pub async fn plan_person_job_run(
                 let explanation = reason(&job.resources[&key]);
                 reasons.insert(key, explanation.to_owned());
             }
-            (transaction, None, reasons)
+            (transaction, reasons)
+        };
+        let (transaction, joins) = if unplaceable_reasons.is_empty() {
+            waiting_twin(transaction, request).await?
+        } else {
+            (transaction, None)
         };
         Ok((
             transaction,
@@ -57,6 +61,7 @@ pub async fn plan_person_job_run(
                 unplaceable: unplaceable_reasons.keys().cloned().collect(),
                 unplaceable_reasons,
                 resources: job.resources,
+                resource_overrides: job.changes,
                 joins,
             },
         ))
