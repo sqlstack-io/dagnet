@@ -14,6 +14,7 @@ def result_history(
     limit: int,
     exact: bool = False,
     before: datetime | None = None,
+    include_earlier_ties: bool = False,
 ) -> tuple[Manifest, ...]:
     prefix: str = version_prefix(source)
     head, _, tail = prefix.partition("/v=")
@@ -22,9 +23,10 @@ def result_history(
         rows: list[tuple[str]] = db.execute(
             """SELECT prefix FROM dgn_artifacts
                WHERE base=? AND status='committed' AND prefix GLOB ?
-                 AND (?3 IS NULL OR committed_at < ?3)
+                 AND (?3 IS NULL OR committed_at < ?3 OR (committed_at = ?3 AND prefix < ?4))
                ORDER BY committed_at DESC, prefix DESC LIMIT ?""",
-            (store.uri, pattern, before.isoformat() if before else None, limit),
+            (store.uri, pattern, before.isoformat() if before else None,
+             prefix if include_earlier_ties else None, limit),
         ).fetchall()
     try:
         return tuple(store.manifest(key) for (key,) in rows)

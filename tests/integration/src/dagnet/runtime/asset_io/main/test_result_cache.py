@@ -467,3 +467,14 @@ def recent(ctx):
             """SELECT node_name,read_mode FROM dgn_node_results JOIN dgn_consumption USING(execution_id)
                WHERE input_name='orders'"""
         )) == {"total": "payload", "receipt": "version", "recent": "history"}
+        assert all(
+            run and version.endswith(f"/v={run}")
+            for version, run in db.execute(
+                "SELECT input_version,source_run_id FROM dgn_consumption WHERE input_count>0"
+            )
+        )
+        db.execute("UPDATE dgn_consumption SET evidence_json='{' WHERE read_mode='payload'")
+    repaired: bytes = subprocess.check_output(
+        [*command, "--reuse", "total"], cwd=tmp_path, env={**os.environ, "ORDERS_TAG": "weekly"}
+    )
+    assert not json.loads(repaired)["assets"]["total"]["cached"]

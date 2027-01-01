@@ -3,11 +3,16 @@
 import hashlib
 import json
 from collections.abc import Mapping
+from datetime import datetime
+from uuid import UUID
 
 from dagnet.artifacts.classes.blob_store import BlobStore
+from dagnet.artifacts.constants import UUID_VERSION
+from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion, Manifest
 from dagnet.engine.constants import HISTORY_READ, PAYLOAD_READ, VERSION_READ
+from dagnet.engine.main._available import available
 from dagnet.engine.main._result_history import result_history
 from dagnet.runtime.asset_io.constants import HANDLE
 
@@ -20,6 +25,14 @@ class InputReads:
     def attempt(self, number: int) -> None:
         if number > 1:
             self.reusable = False
+
+    def accept(self, *, requests: dict[str, dict], reusable: bool, inputs: Mapping[str, ArtifactVersion]) -> None:
+        for row in requests.values():
+            source: ArtifactVersion | None = inputs.get(row["input_name"])
+            if source is None or row["input_version"] != version_prefix(source):
+                raise ArtifactError("Asset reported an unbound input version")
+        self.requests = requests
+        self.reusable = reusable
 
     def observe(self, manifest: Manifest) -> dict:
         name: str = manifest.version.asset
@@ -35,6 +48,7 @@ class InputReads:
             "input_kind": "asset",
             "input_name": manifest.version.asset,
             "input_version": version_prefix(manifest.version),
+            "source_run_id": str(manifest.version.run_id),
             "digest": manifest.digest,
             "read_mode": VERSION_READ if manifest.codec == HANDLE else PAYLOAD_READ,
             "evidence_json": {"committed_at": manifest.committed_at.isoformat()},
@@ -44,9 +58,9 @@ class InputReads:
         self, *, store: BlobStore, source: ArtifactVersion, limit: int, pinned: bool
     ) -> tuple[Manifest, ...]:
         first: Manifest = store.manifest(version_prefix(source))
-        versions: tuple[Manifest, ...] = ((first,) if pinned else ()) + result_history(
-            store=store, source=source, limit=limit - int(pinned),
-            before=first.committed_at if pinned else None,
+        versions: tuple[Manifest, ...] = (first,) + result_history(
+            store=store, source=source, limit=limit - 1,
+            before=first.committed_at, include_earlier_ties=not pinned,
         )
         row: dict = self._binding(first)
         row["read_mode"] = HISTORY_READ
@@ -77,8 +91,8 @@ class InputReads:
                 limit: int = row["evidence_json"]["limit"]
                 if type(limit) is not int or limit < 1:
                     return False
-                self.history(store=store, source=source, limit=limit, pinned=pinned)
-                if self.requests.get(key) != row:
+                versions: tuple[Manifest, ...] = self.history(store=store, source=source, limit=limit, pinned=pinned)
+                if self.requests.get(key) != row or not all(available(store=store, manifest=item) for item in versions):
                     return False
             elif mode in (PAYLOAD_READ, VERSION_READ) and name == key:
                 actual: dict = self.observe(store.manifest(version_prefix(source)))
@@ -86,8 +100,21 @@ class InputReads:
                     actual["read_mode"] = mode
                     if actual != row:
                         return False
-                elif actual["read_mode"] != mode or actual["digest"] != row["digest"]:
+                elif not self._payload_matches(row=row, actual=actual):
                     return False
             else:
                 return False
         return self.reusable
+
+    @staticmethod
+    def _payload_matches(*, row: dict, actual: dict) -> bool:
+        if row["input_kind"] != actual["input_kind"] or not isinstance(row["input_version"], str):
+            return False
+        evidence: dict = row["evidence_json"]
+        if not isinstance(evidence, dict) or datetime.fromisoformat(evidence["committed_at"]).tzinfo is None:
+            return False
+        run: UUID = UUID(row["source_run_id"])
+        return (
+            run.version == UUID_VERSION and f"v={run}" in row["input_version"].split("/")
+            and actual["read_mode"] == PAYLOAD_READ and actual["digest"] == row["digest"]
+        )

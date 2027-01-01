@@ -54,7 +54,7 @@ class ResultHistory:
             for row in rows:
                 with self.store.index.transaction() as db:
                     reads: list[Row] = db.execute(
-                        """SELECT input_count,request_key,input_kind,input_name,input_version,
+                        """SELECT input_count,request_key,input_kind,input_name,input_version,source_run_id,
                                   read_mode,digest,evidence_json FROM dgn_consumption
                            WHERE execution_id=? AND phase='committed' AND version_hash=?""",
                         (row["execution_id"], graph),
@@ -66,9 +66,13 @@ class ResultHistory:
                     if item["request_key"]:
                         data: dict = dict(item)
                         del data["input_count"]
-                        data["evidence_json"] = json.loads(data["evidence_json"])
+                        try:
+                            data["evidence_json"] = json.loads(data["evidence_json"])
+                        except (TypeError, ValueError):
+                            break
                         inputs[data.pop("request_key")] = data
-                yield {**dict(row), "inputs": inputs}
+                else:
+                    yield {**dict(row), "inputs": inputs}
 
     def record(
         self, *, version: ArtifactVersion, key: str | None, manifest: Manifest | None = None,

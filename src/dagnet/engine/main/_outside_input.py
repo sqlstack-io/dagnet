@@ -1,14 +1,14 @@
 """Bind a publication before dispatch, even on a worker with an empty index."""
 
-from datetime import UTC, datetime
+from datetime import datetime
 from fnmatch import fnmatchcase
 
 import obstore
 
 from dagnet.artifacts.classes.blob_store import BlobStore
-from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion, Manifest
+from dagnet.engine.main._available import available
 
 
 def outside_input(
@@ -41,13 +41,8 @@ def outside_input(
         prefix = max(known, key=lambda key: (datetime.fromisoformat(known[key]), key))
     try:
         bound: Manifest = store.manifest(prefix)
-        if store.archive_marker(bound) is not None or (
-            bound.expires_at is not None and bound.expires_at <= datetime.now(UTC)
-        ):
+        if not available(store=store, manifest=bound):
             return None
-        for file in bound.files:
-            if obstore.head(store.backend, f"{prefix}/{file.name}")["size"] != file.size:
-                raise ArtifactError(f"Incomplete upstream asset '{source.asset}'")
     except FileNotFoundError:
         return None
     return bound.version
