@@ -25,6 +25,7 @@ class ArtifactIndex:
         self.base = base
         database.parent.mkdir(parents=True, exist_ok=True)
         with self.transaction() as db:
+            db.execute("DROP TABLE IF EXISTS dgn_asset_results")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS dgn_artifacts (
                     base TEXT NOT NULL, prefix TEXT NOT NULL, status TEXT NOT NULL,

@@ -3,11 +3,12 @@
 import hashlib
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import datetime
 from uuid import UUID
 
 from dagnet.artifacts.classes.blob_store import BlobStore
-from dagnet.artifacts.constants import UUID_VERSION
+from dagnet.artifacts.constants import DEFAULT_SNAPSHOT
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion, Manifest
@@ -100,21 +101,23 @@ class InputReads:
                     actual["read_mode"] = mode
                     if actual != row:
                         return False
-                elif not self._payload_matches(row=row, actual=actual):
+                elif not self._payload_matches(row=row, actual=actual, source=source):
                     return False
             else:
                 return False
         return self.reusable
 
     @staticmethod
-    def _payload_matches(*, row: dict, actual: dict) -> bool:
+    def _payload_matches(*, row: dict, actual: dict, source: ArtifactVersion) -> bool:
         if row["input_kind"] != actual["input_kind"] or not isinstance(row["input_version"], str):
             return False
         evidence: dict = row["evidence_json"]
         if not isinstance(evidence, dict) or datetime.fromisoformat(evidence["committed_at"]).tzinfo is None:
             return False
+        if actual["read_mode"] != PAYLOAD_READ or actual["digest"] != row["digest"]:
+            return False
         run: UUID = UUID(row["source_run_id"])
-        return (
-            run.version == UUID_VERSION and f"v={run}" in row["input_version"].split("/")
-            and actual["read_mode"] == PAYLOAD_READ and actual["digest"] == row["digest"]
+        return any(
+            row["input_version"] == version_prefix(replace(source, run_id=run, snapshot=snapshot))
+            for snapshot in (source.snapshot, DEFAULT_SNAPSHOT)
         )
