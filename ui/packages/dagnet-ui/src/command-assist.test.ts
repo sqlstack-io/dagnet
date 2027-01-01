@@ -74,7 +74,8 @@ describe('the Plan command’s suggestions', () => {
 		expect(loose.unsure, 'the top row only holds the text').toBe(true);
 		expect(at('dgn build --select zzz')!.miss).toBe('Nothing matches `zzz`');
 		expect(at('dgn build --select tag:orders_team,cust')!.from, 'the plan keeps the parts before the comma').toBe('dgn build --select tag:orders_team'.length);
-		expect(at('dgn build ord')!.from, 'a whole word stays in the plan, so it never plans the whole project').toBe('dgn build ord'.length);
+		expect(at('dgn build ord')).toBeNull();
+		expect(at('dgn build --select ord')!.from).toBe('dgn build --select ord'.length);
 		expect(at('dgn build --select job:core_build,orders'), 'a part naming a node whole is planned').toMatchObject({ from: 'dgn build --select job:core_build,orders'.length, finished: true });
 		expect(at('dgn build --select orders')!.finished, 'as is a whole word').toBe(true);
 		expect(at('dgn build --select order')!.finished, 'but not one still being typed').toBe(false);

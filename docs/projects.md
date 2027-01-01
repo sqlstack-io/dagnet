@@ -87,8 +87,8 @@ Use `0 6 * * *` for a daily run at 06:00 UTC. Publish `default` again to apply a
 changed schedule. Set `ORDER_COUNT` in the sandbox too. The snapshot carries
 the code, not the value from your shell.
 
-Use `dgn plan orders_job` or `dgn plan job:orders_job` to preview the job.
-Combine selections with spaces, for example `dgn plan orders_job check:counted`.
+Use `dgn plan --select orders_job` or `dgn plan --select job:orders_job` to preview the job.
+Combine selections with spaces, for example `dgn plan --select orders_job check:counted`.
 Each job applies its own `exclude` before the selections combine. Use
 `--exclude` to remove nodes from the combined plan.
 
@@ -99,7 +99,7 @@ to opt out. An asset's own policy always wins, even with `--no-job-settings`,
 which ignores job settings and job retry defaults. The job retries a check
 that raises an exception. A check that returns `ctx.fail(...)` runs once.
 
-A selection can leave out a node's upstream assets. `dgn build check:counted`
+A selection can leave out a node's upstream assets. `dgn build --select check:counted`
 runs only the check, which reads the latest successful result of `orders`. If
 `orders` has never succeeded, the check fails and says to build it first.
 
@@ -125,7 +125,7 @@ one build, use `dgn build --concurrency 2`.
 
 ## Plan an asset's resource request
 
-Use `dgn plan orders` to see the capacity an asset needs. Run jobs that
+Use `dgn plan --select orders` to see the capacity an asset needs. Run jobs that
 request resources through the server. A direct `dgn build` refuses
 resource requests before starting any step.
 
@@ -151,7 +151,7 @@ individual amounts. A selector after `@` narrows the override to assets
 already in the plan. It never adds assets.
 
 ```sh
-dgn plan orders --resources memory=24Gi --resources cpu=6@orders --json
+dgn plan --select orders --resources memory=24Gi --resources cpu=6@orders --json
 ```
 
 To give the job a default, put this in its TOML file:

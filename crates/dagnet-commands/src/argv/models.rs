@@ -183,6 +183,9 @@ pub struct Run<'a> {
     pub writes: Vec<(Stream, String)>,
     /// The `prog` of the deepest sub-command parser entered so far.
     pub command_prog: Option<String>,
+    /// Subcommands consume a suffix of argv. Count from the end to preserve root options.
+    pub(crate) command_tail: usize,
+    pub(crate) bare_offsets: Vec<usize>,
     pub usage_failure: Option<UsageFailure>,
     /// The destination of every option the arguments wrote or excluded, at any parser level.
     pub given: BTreeSet<String>,

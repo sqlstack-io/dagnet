@@ -1,4 +1,3 @@
-pub mod normalize_selection;
 pub mod parse_arguments;
 pub mod read_table;
 

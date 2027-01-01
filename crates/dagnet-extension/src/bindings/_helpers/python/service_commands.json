@@ -1277,9 +1277,6 @@
           "shared": "exclude"
         },
         {
-          "shared": "positional_select"
-        },
-        {
           "shared": "vars"
         },
         {

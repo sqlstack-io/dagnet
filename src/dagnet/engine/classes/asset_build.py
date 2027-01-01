@@ -204,7 +204,7 @@ class AssetBuild:
                     self.on_node(key=f"{kind}:{key}", status="failed", error=error)
                     raise error
                 both: str = f"{name} {key}" if key in self.plan.checks else f"+{key}"
-                raise ArtifactError(f"Upstream asset '{name}' has no successful result to read. Build it first with 'dgn build {name}', or build both with 'dgn build {both}'.")
+                raise ArtifactError(f"Upstream asset '{name}' has no successful result to read. Build it first with 'dgn build --select {name}', or build both with 'dgn build --select {both}'.")
 
     def _bound_version(self, name: str) -> ArtifactVersion | None:
         key: str = f"asset:{name}"

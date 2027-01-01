@@ -652,7 +652,6 @@ paths = [
     "crates/dagnet-cli/src/run_processes/main/exited.rs",
     "crates/dagnet-cli/src/run_processes/main/unreported_exit.rs",
     "crates/dagnet-commands/src/admin/main/name_or_id.rs",
-    "crates/dagnet-commands/src/argv/main/normalize_selection.rs",
     "crates/dagnet-commands/src/argv/main/parse_arguments.rs",
     "crates/dagnet-commands/src/argv/main/read_table.rs",
     "crates/dagnet-commands/src/argv/main/texts.rs",

@@ -42,7 +42,7 @@ def orders(ctx):
     return 42
 """)
     stopped: subprocess.CompletedProcess[str] = subprocess.run(
-        [str(Path(sys.executable).with_name("dgn")), "build", test_case.description],
+        [str(Path(sys.executable).with_name("dgn")), "build", "--select", test_case.description],
         cwd=tmp_path,
         capture_output=True,
         text=True,

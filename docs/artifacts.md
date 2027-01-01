@@ -46,7 +46,7 @@ dgn build --reuse --vars quantity=3 --json
 
 On the second build, `assets.orders.cached` is `true` and the URI stays the same. The third build changes `quantity`, so `orders` writes a new directory. `summary` runs every time because it sets `cache=False`. Use `--no-job-settings` to ignore job defaults. An explicit `--reuse` still applies.
 
-Run `dgn plan summary` to see that `orders` falls outside the selection. At run start DagNet checks the latest committed input on the requested snapshot before starting work. It never builds an excluded asset. If the input is missing, build `orders` first. A named snapshot may reuse a matching result from `default` on shared storage, but it cannot borrow an outside input from `default`.
+Run `dgn plan --select summary` to see that `orders` falls outside the selection. At run start DagNet checks the latest committed input on the requested snapshot before starting work. It never builds an excluded asset. If the input is missing, build `orders` first. A named snapshot may reuse a matching result from `default` on shared storage, but it cannot borrow an outside input from `default`.
 
 Plan estimates reuse from visible published history without asking a worker. Unknowns such as the worker environment, actual reads and artifact availability stay open until execution. Check the run log for the actual outcome and source run. Archived, missing and expired results cannot be reused.
 
