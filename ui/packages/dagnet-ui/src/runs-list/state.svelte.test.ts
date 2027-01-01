@@ -122,7 +122,7 @@ it.each([true, false])('buffers group changes across expansion (children first: 
 	let signal!: Parameters<RunsHost['onChange']>[0];
 	const parent = Promise.withResolvers<void>();
 	const child = Promise.withResolvers<void>();
-	const row = (id: string, status: string) => ({ run: { id, status } } as RunRow);
+	const row = (id: string, status: string) => ({ run: { id, status, queuedAt: '2026-01-01' } } as RunRow);
 	const page = { unreadable: [], nextCursor: null, counts: { active: 1, queued: 0 } };
 	const read = vi.fn(async (_: unknown, query: { parentRunId?: string }) => {
 		if (query.parentRunId) await child.promise;
@@ -147,6 +147,44 @@ it.each([true, false])('buffers group changes across expansion (children first: 
 		(childrenFirst ? parent : child).resolve();
 		await vi.waitFor(() => expect(list.display.map(d => d.row.run.status)).toEqual(['success', 'success']));
 		expect(read).toHaveBeenCalledTimes(3);
+
+		// The feed includes the parent even when only the child changes.
+		const group = { ...row('group', 'running'), eventId: 26 };
+		const queued = { ...row('child', 'queued'), eventId: 27 };
+		const running = { ...row('child', 'running'), eventId: 28 };
+		const update = { ...page, order: ['group'], members: { group: ['child'] } };
+		read.mockClear();
+		read.mockImplementation(async (_, query) => ({ ...page,
+			rows: [query.parentRunId ? running : group] }));
+		list.refresh();
+		signal('run:child', { ...update, rows: [group, queued] });
+		await vi.waitFor(() => expect(list.loading).toBe(false));
+		expect(list.display.map(d => d.row.eventId)).toEqual([26, 28]);
+		expect(read).toHaveBeenCalledTimes(2);
+
+		// Same parent, but this time the feed has the newer child.
+		read.mockImplementation(async (_, query) => ({ ...page, rows: [query.parentRunId ? queued : group] }));
+		list.refresh();
+		signal('run:child', { ...update, rows: [group, running] });
+		await vi.waitFor(() => expect(list.loading).toBe(false));
+		expect(list.display.map(d => d.row.run.status)).toEqual(['running', 'running']);
+		expect(list.display.map(d => d.row.eventId)).toEqual([26, 28]);
+
+		// The snapshot is ahead for one sibling and behind for the other. Reconcile both.
+		const sibling = (status: string, eventId: number) => ({ ...row('sibling', status), eventId });
+		read.mockClear();
+		let recovered = false;
+		read.mockImplementation(async (_, query) => {
+			if (!query.parentRunId) return { ...page, rows: [group] };
+			const other = recovered ? sibling('running', 30) : sibling('queued', 29);
+			recovered = true;
+			return { ...page, rows: [running, other] };
+		});
+		list.refresh();
+		signal('run:sibling', { ...update, members: { group: ['child', 'sibling'] }, rows: [group, queued, sibling('running', 30)] });
+		await vi.waitFor(() => expect(list.loading).toBe(false));
+		expect(read).toHaveBeenCalledTimes(4);
+		expect(list.display.map(d => d.row.eventId)).toEqual([26, 28, 30]);
 
 		// A later snapshot can include a new run absent from the buffered order.
 		read.mockImplementation(async (_, query) => ({ ...page, counts: { active: 2, queued: 1 },

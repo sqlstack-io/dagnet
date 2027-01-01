@@ -77,6 +77,16 @@ export function createRunsState(host: RunsHost) {
 		}
 		const byId = new Map(rows.map((row) => [row.run.id, row]));
 		for (const parent of expanded) for (const child of children[parent] ?? []) byId.set(child.run.id, child);
+		// A child update also carries its parent. If the snapshots already cover both,
+		// keep their newer child without treating the unchanged parent as a mixed batch.
+		if (recovering && delta.rows.length === 2 && counts?.active === delta.counts.active &&
+			counts.queued === delta.counts.queued && counts.queue === delta.counts.queue && nextCursor === delta.nextCursor) {
+			const parent = delta.rows.find(row => expanded.has(row.run.id));
+			const child = delta.rows.find(row => row !== parent);
+			if (parent?.eventId && child?.eventId && delta.members?.[parent.run.id]?.includes(child.run.id) &&
+				byId.get(parent.run.id)?.eventId === parent.eventId && byId.get(parent.run.id)?.run.status === parent.run.status &&
+				(byId.get(child.run.id)?.eventId ?? 0) > child.eventId) return true;
+		}
 		// SSE sequence orders messages, not the REST snapshot. Never roll its rows or counts back.
 		for (const row of delta.rows) {
 			const held = byId.get(row.run.id);
