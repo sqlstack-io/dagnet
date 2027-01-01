@@ -17,6 +17,8 @@
 	/** `room` is the command line's width: narrower than the list, the list hangs from its right edge instead. `icons` are the app's own selector types'; `noun` is what the app calls a node. */
 	let { result, index, target, room, icons, noun = 'node', onpick, onhover }: { result: Assist; index: number; target: string; room: number; icons?: SelectorIcons; noun?: string; onpick: (item: Item) => void; onhover: (index: number) => void } = $props();
 
+	/** The heading of the names a command selects, and the hover title of a count: `Nodes`, or the app's own word. */
+	const nouns = $derived(`${noun[0].toUpperCase()}${noun.slice(1)}s`);
 	let rowsEl = $state<HTMLElement>();
 	// The arrows' row stays in view, at either end of a wrap-round too; a new list starts at its top.
 	$effect(() => {
@@ -34,7 +36,7 @@
 		<Head {result} />
 		<div class="rows" bind:this={rowsEl}>
 			{#each result.items as item, i (item.key)}
-				{#if item.group && item.group !== result.items[i - 1]?.group}<div class="group" role="presentation">{item.group}</div>{/if}
+				{#if item.group && item.group !== result.items[i - 1]?.group}<div class="group" role="presentation">{item.group === 'Nodes' ? nouns : item.group}</div>{/if}
 				<!-- raw-button: an option in the command's autocomplete list -->
 				<button role="option" aria-selected={i === index} class:on={i === index} onpointermove={() => i !== index && onhover(i)} onclick={() => onpick(item)}>
 					{#if item.selector}
@@ -49,7 +51,7 @@
 						<FittingItems items={item.tags} item={tagChip} label="tags" title={item.tags.map((tag) => tag.text).join('\n')} />
 					{/if}
 					{#if item.now}<Chip now />{/if}
-					{#if item.count !== undefined}<small title="{noun[0].toUpperCase()}{noun.slice(1)}s it selects">{groupedCount(item.count)}</small>{/if}
+					{#if item.count !== undefined}<small title="{nouns} it selects">{groupedCount(item.count)}</small>{/if}
 				</button>
 			{/each}
 		</div>
