@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import PlayIcon from '@lucide/svelte/icons/play';
@@ -52,7 +53,7 @@
 	const checked = $derived([...new Set(all.flatMap((c) => c.reads))].sort());
 	const byNode = $derived(countBy(all.flatMap((c) => c.reads), (k) => k));
 	const columns: TableColumn[] = [
-		{ id: 'checks', label: 'Checks', width: '30%' },
+		{ id: 'checks', label: 'Checks', width: '30%', truncate: false },
 		{ id: 'severity', label: 'Severity', width: '90px' }
 	];
 	const refusal = $derived(place.can('job.run') ? null : 'Requires job.run');
@@ -82,18 +83,20 @@
 
 <CheckList {checks} {filtered} now={now.value} opensCheck={() => true} {openRow} {to} detailColumns={columns} results={false}>
 	{#snippet details(c: AssetCheck)}
-		<td><span class="assets">{#each c.reads as key (key)}<a class="link" href={to(`/catalog/${encodeURIComponent(key)}`)}>{shortName(key)}</a>{/each}</span></td>
+		<td><span class="assets">{#each c.reads as key (key)}<a class="link" href={to(`/catalog/${encodeURIComponent(key)}`)}><BreakableName text={shortName(key)} /></a>{/each}</span></td>
 		<td class="muted capitalize">{c.severity}</td>
 	{/snippet}
 </CheckList>
 
 <style>
 	.assets {
-		display: inline-flex;
+		display: flex;
+		flex-wrap: wrap;
 		gap: 8px;
 		font: 12px var(--font-mono);
 	}
 	.link {
+		min-width: 0;
 		color: var(--primary);
 	}
 </style>

@@ -1,7 +1,7 @@
 // Windowed rendering for long lists with fixed-height rows: only the rows in view, plus a
 // few either side, are in the DOM. Spacer rows above and below keep the scrollbar honest.
 
-import { windowRange } from './window-range';
+import { windowRange, type RowHeights } from './window-range';
 
 export interface VirtualRows {
 	readonly first: number;
@@ -25,11 +25,15 @@ function scrollParent(el: HTMLElement): HTMLElement {
 	return document.scrollingElement as HTMLElement;
 }
 
-/** `rowHeight` is fixed, or read each time for lists whose rows vary, from an average measured as they draw. */
-export function createVirtualRows(rowHeight: number | (() => number), count: () => number, overscan = 8): VirtualRows {
+/** Lists can use a fixed height, a running average or the measured heights of individual rows. */
+export function createVirtualRows(rowHeight: number | (() => number | RowHeights), count: () => number, overscan = 8): VirtualRows {
 	let scrollTop = $state(0);
 	let viewHeight = $state(600);
 	const height = () => (typeof rowHeight === 'number' ? rowHeight : rowHeight());
+	const offset = (end: number) => {
+		const h = height();
+		return typeof h === 'number' ? end * h : h.offset(end);
+	};
 	const range = $derived(windowRange(scrollTop, viewHeight, height(), overscan, count()));
 
 	function attach(el: HTMLElement) {
@@ -85,10 +89,10 @@ export function createVirtualRows(rowHeight: number | (() => number), count: () 
 			return range.last;
 		},
 		get before() {
-			return range.first * height();
+			return offset(range.first);
 		},
 		get after() {
-			return (count() - range.last) * height();
+			return offset(count()) - offset(range.last);
 		},
 		attach,
 		attachWithin
