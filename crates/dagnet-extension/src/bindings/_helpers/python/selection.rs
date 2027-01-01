@@ -8,13 +8,38 @@ use dagnet_selector_syntax::selector::constants::{JOB_GROUP_KIND, JOB_KIND, NAME
 use dagnet_selector_syntax::selector::main::selection_tokens::selection_tokens;
 use dagnet_selector_syntax::selector::models::ParsedSelector;
 use pyo3::exceptions::PyValueError;
-use pyo3::prelude::{PyResult, pyfunction};
+use pyo3::prelude::{Bound, PyAny, PyAnyMethods, PyResult, pyfunction};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 type Groups = HashMap<String, Vec<String>>;
 type Jobs = HashMap<String, (String, String, bool)>;
 type Retries = BTreeMap<String, (u8, u32)>;
 type SelectionInputs = (HashSet<String>, (Jobs, Groups, Retries), HashSet<String>);
+
+#[pyfunction]
+pub(crate) fn resource_overrides(
+    data: &str,
+    values: Vec<(String, Option<BTreeSet<String>>)>,
+    scope: &Bound<'_, PyAny>,
+) -> PyResult<String> {
+    let (assets, profiles) =
+        serde_json::from_str(data).map_err(|e| PyValueError::new_err(format!("{e}")))?;
+    let changes =
+        dagnet_control::inventory::main::resolve_resource_overrides::resolve_resource_overrides(
+            assets,
+            &profiles,
+            values.iter().map(|(v, keys)| (v.as_str(), keys.as_ref())),
+            |selector| {
+                scope
+                    .call1((selector,))
+                    .and_then(|result| result.extract::<Vec<String>>())
+                    .map(|names| names.into_iter().collect())
+                    .map_err(|e| e.to_string())
+            },
+        )
+        .map_err(PyValueError::new_err)?;
+    Ok(serde_json::json!(changes).to_string())
+}
 
 /// Resolve the jobs whose settings apply before importing any project code.
 #[pyfunction]

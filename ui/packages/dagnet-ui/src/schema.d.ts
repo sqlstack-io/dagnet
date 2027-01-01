@@ -1703,9 +1703,12 @@ export interface components {
             job_key: string;
             /** Format: uuid */
             location_id: string;
+            no_job_settings?: boolean;
             /** Format: int64 */
             priority: number;
             reason: string;
+            /** @description Command line values in application order. Only the server resolves amounts. */
+            resource_overrides?: string[];
             /**
              * Format: uuid
              * @description A new random (UUID v4) or time-ordered (UUID v7) ID; resending it with the same request changes nothing.
@@ -2630,6 +2633,10 @@ export interface components {
              * @description The run still waiting on the same named snapshot that the same build request would join instead of queuing its own.
              */
             joins?: string | null;
+            /** @description Before and after requests and the reasons for applying or skipping each value. */
+            resource_overrides?: {
+                [key: string]: unknown;
+            };
             /** @description Requests declared by selected assets, keyed by node. */
             resources?: {
                 [key: string]: unknown;

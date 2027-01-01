@@ -40,6 +40,10 @@ pub(crate) fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
         module
     )?)?;
     module.add_function(wrap_pyfunction!(
+        crate::bindings::_helpers::python::selection::resource_overrides,
+        module
+    )?)?;
+    module.add_function(wrap_pyfunction!(
         crate::bindings::_helpers::python::snapshot::save_snapshot,
         module
     )?)?;

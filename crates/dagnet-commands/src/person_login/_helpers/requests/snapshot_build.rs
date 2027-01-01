@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 /// The request for the one job `namespace` selects with `job:<key>`, narrowed by its other selectors, on its snapshot.
 pub(crate) fn job_request(
+    program: &str,
     namespace: &Namespace,
     (scope, run_id): (&RunScope, Uuid),
 ) -> Result<Value, String> {
@@ -33,7 +34,7 @@ pub(crate) fn job_request(
             "--snapshot runs one published job; select it with {JOB_SELECTOR}<name>"
         ));
     };
-    Ok(json!({
+    let mut request = json!({
         "run_id": run_id,
         "location_id": scope.location,
         "target": scope.target,
@@ -46,7 +47,18 @@ pub(crate) fn job_request(
         "select": select,
         "exclude": texts(namespace, "exclude").unwrap_or_default(),
         "snapshot": snapshot,
-    }))
+    });
+    if program == crate::person_login::constants::DGN {
+        if let Some(values) = crate::argv::main::texts::texts(namespace, "resources")
+            && !values.is_empty()
+        {
+            request["resource_overrides"] = serde_json::json!(values);
+        }
+        if namespace.get("job_settings") == Some(&crate::argv::models::Value::Bool(false)) {
+            request["no_job_settings"] = true.into();
+        }
+    }
+    Ok(request)
 }
 
 /// Post `request` to the server's run route `path`, which queues the run or plans it as `label` says, and return the server's answer.

@@ -60,17 +60,40 @@ impl AssetRun {
         tx: ControlTransaction,
     ) -> Result<ControlTransaction, ControlError> {
         let (tx, nodes) = asset_nodes(tx, self.snapshot_id).await?;
-        let (tx, missing) = super::manual::unsupported(
+        let requests = selected_resources(nodes, &self.selection);
+        if self.rerun_of_run_id.is_some() {
+            let pinned = super::resources::subset(&self.resolved_resources, &self.selection);
+            let (tx, missing) = super::manual::unsupported(
+                tx,
+                (self.location_id, &self.target),
+                (self.snapshot_id, self.kind, &self.job_key),
+                (
+                    if self.resolved_resources.is_empty() {
+                        requests
+                    } else {
+                        pinned
+                    },
+                    false,
+                ),
+            )
+            .await?;
+            if let Some(reason) = missing {
+                return Err(ControlError::ResourcesUnsupported(reason));
+            }
+            return self.enqueue_checked(tx).await;
+        }
+        let (tx, resolved) = super::resources::fit(
             tx,
-            (self.location_id, &self.target),
-            (self.snapshot_id, self.kind, &self.job_key),
-            selected_resources(nodes, &self.selection),
+            self,
+            (self.snapshot_id, &self.settings),
+            (&self.selection, requests),
         )
         .await?;
-        if let Some(key) = missing {
-            return Err(ControlError::ResourcesUnsupported(key));
-        }
-        self.enqueue_checked(tx).await
+        let run = Self {
+            resolved_resources: resolved.map_err(ControlError::ResourcesUnsupported)?,
+            ..self.clone()
+        };
+        run.enqueue_checked(tx).await
     }
 
     /// Manual requests already checked the same pinned selection before looking for a waiting twin.
@@ -153,8 +176,13 @@ impl AssetRun {
                     .filter(|key| key.starts_with("asset:"))
                     .cloned()
                     .collect(),
+                resolved_resources: super::resources::subset(&self.resolved_resources, &selection),
                 selection,
-                settings: job.settings.clone(),
+                settings: if self.no_job_settings {
+                    Default::default()
+                } else {
+                    job.settings.clone()
+                },
                 job_concurrency_limits: job.job_concurrency_limits.clone(),
                 select: Vec::new(),
                 exclude: Vec::new(),
@@ -250,6 +278,9 @@ impl SchedulerHost for AssetScheduler {
         let request = AssetRun {
             run_id,
             tick_id: Some(tick_id),
+            resource_overrides: Vec::new(),
+            no_job_settings: false,
+            resolved_resources: Default::default(),
             trigger_id: Some(trigger.trigger_id),
             requested_by: None,
             priority: 0,

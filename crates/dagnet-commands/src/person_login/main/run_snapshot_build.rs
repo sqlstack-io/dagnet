@@ -21,8 +21,9 @@ pub fn run_snapshot_build(host: LoginHost, namespace: &Namespace) -> Option<i32>
     let snapshot = text(namespace, "snapshot")?;
     let program = host.program;
     let run_id = Uuid::now_v7();
-    let request = run_scope(namespace)
-        .and_then(|scope| job_request(namespace, (&scope, run_id)).map(|request| (scope, request)));
+    let request = run_scope(namespace).and_then(|scope| {
+        job_request(program, namespace, (&scope, run_id)).map(|request| (scope, request))
+    });
     let (scope, request) = match request {
         Ok(found) => found,
         Err(message) => {
@@ -124,6 +125,20 @@ fn planned(
             .get(key)
             .map_or_else(String::new, |value| format!("  {value}"));
         lines.push((Stream::Stdout, format!("{key}{request}\n")));
+        if let Some(change) = answer["resource_overrides"].get(key) {
+            lines.push((
+                Stream::Stdout,
+                format!("  {} -> {}\n", change["before"], change["after"]),
+            ));
+            for outcome in ["applied", "skipped"] {
+                for item in change[outcome].as_array().into_iter().flatten() {
+                    lines.push((
+                        Stream::Stdout,
+                        format!("  {outcome} {}: {}\n", item["value"], item["reason"]),
+                    ));
+                }
+            }
+        }
         if unplaceable.contains(key) {
             if let Some(reason) = answer["unplaceable_reasons"][key].as_str() {
                 lines.push((Stream::Stderr, format!("{key}: {reason}\n")));

@@ -50,7 +50,12 @@ impl AssetClaim {
     ) -> Result<(ControlTransaction, Placement), ControlError> {
         let run = &self.request;
         let (tx, nodes) = asset_nodes(tx, run.snapshot_id).await?;
-        let requests = selected_resources(nodes, &run.selection);
+        let mut requests = selected_resources(nodes, &run.selection);
+        for (key, request) in &mut requests {
+            if let Some(resolved) = run.resolved_resources.get(key) {
+                request.clone_from(resolved);
+            }
+        }
         if requests.is_empty() {
             return Ok((tx, Placement::Here));
         }

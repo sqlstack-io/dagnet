@@ -54,7 +54,7 @@ async fn queue(
         transaction,
         (request.location_id, &request.target),
         (job.snapshot_id, job.kind, &request.job_key),
-        job.resources.clone(),
+        (job.resources.clone(), !job.changes.is_empty()),
     )
     .await?;
     if let Some(key) = missing {

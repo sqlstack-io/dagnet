@@ -19,9 +19,15 @@ use uuid::Uuid;
 /// Read the candidate graph only for a retry, never on ordinary member claims.
 async fn required_inputs(
     tx: ControlTransaction,
-    (snapshot, parent): (Uuid, &AssetRun),
+    (snapshot, parent, settings): (Uuid, &AssetRun, &BTreeMap<String, serde_json::Value>),
     selected: &BTreeSet<String>,
-) -> Result<(ControlTransaction, Option<BTreeSet<String>>), ControlError> {
+) -> Result<
+    (
+        ControlTransaction,
+        Option<(BTreeSet<String>, BTreeMap<String, serde_json::Value>)>,
+    ),
+    ControlError,
+> {
     let (tx, nodes) = super::manual::asset_nodes(tx, snapshot).await?;
     let parents: BTreeMap<_, _> = nodes.iter().map(|n| (&n.key, &n.depends_on)).collect();
     let mut visit: Vec<_> = selected.iter().collect();
@@ -36,16 +42,22 @@ async fn required_inputs(
             }
         }
     }
-    let resources =
+    if !inputs.is_subset(&parent.selection) {
+        return Ok((tx, None));
+    }
+    let requests =
         super::manual::selected_resources(nodes, &inputs.union(selected).cloned().collect());
-    let (tx, missing) = super::manual::unsupported(
+    let (tx, resolved) = super::resources::fit(
         tx,
-        (parent.location_id, &parent.target),
-        (snapshot, parent.kind, &parent.job_key),
-        resources,
+        parent,
+        (snapshot, settings),
+        (&parent.selection, requests),
     )
     .await?;
-    Ok((tx, missing.is_none().then_some(inputs)))
+    match resolved {
+        Ok(resources) => Ok((tx, Some((inputs, resources)))),
+        Err(_) => Ok((tx, None)),
+    }
 }
 
 pub(crate) async fn candidate(
@@ -111,14 +123,12 @@ pub(crate) async fn candidate(
         .values()
         .flat_map(|r| r.selection.iter().cloned())
         .collect();
-    let (tx, inputs) = required_inputs(tx, (snapshot, parent), &selected).await?;
-    let Some(inputs) = inputs else {
+    let (tx, inputs) =
+        required_inputs(tx, (snapshot, parent, &new.job.settings), &selected).await?;
+    let Some((inputs, resolved)) = inputs else {
         return Ok((tx, None));
     };
     let rebuild: BTreeSet<_> = inputs.difference(&selected).cloned().collect();
-    if !inputs.is_subset(&parent.selection) {
-        return Ok((tx, None));
-    }
     let (tx, Some(rows)) = person_role_rows(tx, principal, Some(parent.target.clone())).await?
     else {
         return Err(ControlError::GroupChanged);
@@ -190,7 +200,10 @@ pub(crate) async fn candidate(
             .collect();
         run.selection = selection;
         run.snapshot_id = snapshot;
-        run.settings.clone_from(&after.settings);
+        run.resolved_resources = super::resources::subset(&resolved, &run.selection);
+        if !run.no_job_settings {
+            run.settings.clone_from(&after.settings);
+        }
         run.job_concurrency_limits
             .clone_from(&after.job_concurrency_limits);
         runs.push(run);

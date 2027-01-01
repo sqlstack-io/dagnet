@@ -453,6 +453,8 @@ class BoardBinder(LeaseBinder):
                 ) as reply:
                     return 200, json.loads(reply.read())
             except HTTPError as error:
+                if error.code == 422 and error.headers.get_content_type() == "text/plain":
+                    return error.code, error.read().decode()
                 return error.code, json.loads(error.read())
 
         manual = {
@@ -939,7 +941,7 @@ from pathlib import Path
 from dagnet.assets import Resources, asset
 threads = os.getenv("OMP_NUM_THREADS")
 
-@asset(tags=["daily"], resources=Resources(cpu=1, memory="256Mi"))
+@asset(tags=["daily"], resources=Resources(cpu=1, memory="192Mi"))
 def items(ctx):
     """Count items with one CPU."""
     assert threads == os.getenv("POLARS_MAX_THREADS") == "1"
@@ -981,10 +983,30 @@ def delayed(ctx):
     raise TimeoutError
 ''')
                 (jobs / "inventory_job.toml").write_text(scheduled.read_text().replace("orders_job", "inventory_job"))
+                with scheduled.open("a") as job:
+                    job.write('\n[settings]\nresources = ["memory=224Mi@items"]\n')
+                with (project / "dagnet_project.toml").open("a") as config_file:
+                    config_file.write('\n[resource_profiles.batch]\nmemory = "256Mi"\n')
                 publish_default()
                 request = {**manual, "select": ["asset:items"], "exclude": []}
+                route = "/api/control/runs/plan"
+                assert launch(request, route)[1]["resources"]["asset:items"]["memory"] == "224Mi"
+                assert launch({**request, "no_job_settings": True}, route)[1]["resources"]["asset:items"]["memory"] == "192Mi"
+                code, rejection = launch({**request, "resolved_resources": {"asset:items": {"cpu": 1}}})
+                assert code == 422 and "resolved_resources" in rejection, rejection
+                for value in ("unknown", "cpu=999999", "memory=256Mi@delayed", "gpu=1,memory=256Mi"):
+                    assert launch({**request, "resource_overrides": [value]})[0] >= 400, value
+                assert not query("SELECT 1 FROM dgn_runs WHERE run_id=?", request["run_id"]).fetchone()
+                request["resource_overrides"] = ["batch@tag:daily"]
+                change = launch(request, route)[1]["resource_overrides"]["asset:items"]
+                assert change["before"]["memory"] == "192Mi" and change["after"]["memory"] == "256Mi", change
+                assert [v["value"] for v in change["applied"]] == ["memory=224Mi@items", "batch@tag:daily"]
                 assert launch(request) == (200, {"applied": True, "run_id": manual["run_id"]})
                 wait_for((root / "placed").exists, server, 60)
+                pinned = query("SELECT request_json FROM dgn_runs WHERE run_id=?", request["run_id"]).fetchone()[0]
+                if isinstance(pinned, str):
+                    pinned = json.loads(pinned)
+                assert pinned["resolved_resources"] == {"asset:items": change["after"]}
                 large = {**manual, "job_key": "inventory_job", "run_id": str(uuid4()), "select": ["asset:oversized"], "exclude": []}
                 assert launch(large)[0] == 200
                 row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", large["run_id"]).fetchone(), server, 60)
@@ -1008,6 +1030,7 @@ def delayed(ctx):
                 assert not db.execute("SELECT 1 FROM dgn_node_resource_leases").fetchone()
                 assert not db.execute("SELECT 1 FROM dgn_node_resource_waits").fetchone()
                 assert {"node_resource_leased", "node_resource_released"} <= {event["event_type"] for event in events}, events
+                manual["no_job_settings"] = True
                 late = {**manual, "run_id": str(uuid4()), "select": ["asset:delayed"], "exclude": []}
                 assert launch(late)[0] == 200
                 wait_for((root / "started").exists, server, 60)

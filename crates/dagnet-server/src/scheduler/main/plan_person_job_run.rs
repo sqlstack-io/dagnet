@@ -57,6 +57,7 @@ pub async fn plan_person_job_run(
                 unplaceable: unplaceable_reasons.keys().cloned().collect(),
                 unplaceable_reasons,
                 resources: job.resources,
+                resource_overrides: job.changes,
                 joins,
             },
         ))

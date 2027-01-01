@@ -1,8 +1,9 @@
 """Resolve asset selection without running nodes or opening a store."""
 
+import json
 from collections.abc import Callable, Iterable
 
-from dagnet._native import asset_order
+from dagnet._native import asset_order, resource_overrides
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.engine.constants import UNKNOWN_TARGET_CODE
 from dagnet.engine.main._asset_declarations import asset_declarations
@@ -24,10 +25,15 @@ class AssetPlan:
         targets: set[str],
         checks_only: bool = False,
         only: set[str] | None = None,
-        resource_profiles: object = None,
+        resources: tuple[object, list[str], dict[str, list[str]]] | None = None,
         job_nodes: tuple[dict, dict, dict] | None = None,
     ) -> None:
+        resource_profiles, overrides, defaults = resources or (None, [], {})
         profiles: dict[str, Resources] = read_resource_profiles(resource_profiles)
+        self.profiles = {
+            k: v.model_dump(exclude_defaults=True) for k, v in profiles.items()
+        }
+        self.resource_overrides: dict[str, dict] = {}
         self.resources: dict[str, dict[str, object]] = {}
         self.off_target: dict[str, str] = {}
         self.assets: dict[str, AssetDefinition] = {}
@@ -98,3 +104,38 @@ class AssetPlan:
         self.check_order: list[str] = (
             [] if no_audits else [key for key in order if key in self.checks]
         )
+        if overrides or any(defaults.values()):
+
+            def scope(selector: str) -> list[str]:
+                jobs, groups, _ = job_nodes or ({}, {}, {})
+                return asset_order(
+                    list(self.parents.items()),
+                    tags,
+                    (
+                        set(self.checks),
+                        (
+                            {k: (s, e, False) for k, (s, e, _) in jobs.items()},
+                            groups,
+                            {},
+                        ),
+                        set(),
+                    ),
+                    (selector, "", False),
+                )[0]
+
+            assets: dict = {
+                k: self.resources.get(k) for k in self.order if k not in self.off_target
+            }
+            values: list[tuple[str, set[str] | None]] = []
+            for job, entries in defaults.items():
+                if entries:
+                    keys: set[str] = set(scope(f"job:{job}"))
+                    if not keys.isdisjoint(assets):
+                        values.extend((entry, keys) for entry in entries)
+            values.extend((entry, None) for entry in overrides)
+            self.resource_overrides = json.loads(
+                resource_overrides(json.dumps([assets, self.profiles]), values, scope)
+            )
+            for name, change in self.resource_overrides.items():
+                if change["after"] is not None:
+                    self.resources[name] = change["after"]
