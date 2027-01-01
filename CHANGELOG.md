@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.47.0](https://github.com/sqlstack-io/dagnet/compare/v0.46.0...v0.47.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* make asset result reuse explicit and verify upstream reads ([#224](https://github.com/sqlstack-io/dagnet/issues/224))
+
+### Features
+
+* make asset result reuse explicit and verify upstream reads ([#224](https://github.com/sqlstack-io/dagnet/issues/224)) ([65df17b](https://github.com/sqlstack-io/dagnet/commit/65df17b82d956d810bd2f1e3b0fc7db6de743e4c))
+* **ui:** an app names its own nodes and planning message on the Plan page ([#225](https://github.com/sqlstack-io/dagnet/issues/225)) ([38dc08e](https://github.com/sqlstack-io/dagnet/commit/38dc08e5a410c961ef5a9c6a596b202e256de694))
+
 ## [0.46.0](https://github.com/sqlstack-io/dagnet/compare/v0.45.5...v0.46.0) (2027-01-01)
 
 
