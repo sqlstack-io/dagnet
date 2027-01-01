@@ -539,7 +539,7 @@ export function commandAssist<Verb extends string, Capability extends string, Li
 			const items = choiceItems(spec, ctx.text);
 			return items.length ? { kind: 'other', from: ctx.start, start: ctx.start, end: ctx.end, title: 'Values', typed: ctx.text, miss: null, notes: [], items } : null;
 		}
-		return selectorAssist(text, caret, parts, data);
+		return spec?.type === 'selector' ? selectorAssist(text, caret, parts, data) : null;
 	}
 
 	/**

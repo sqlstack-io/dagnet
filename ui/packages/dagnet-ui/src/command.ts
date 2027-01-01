@@ -32,6 +32,7 @@ export type CommandParts<Verb extends string = string> = {
 	verb: Verb;
 	select: string[];
 	exclude: string[];
+	selectionError?: { text: string; index: number };
 	/** Other flags exactly as typed, e.g. `{ '--full-refresh': true, '--max-microbatches': '4' }`. */
 	flags: Record<string, string | true>;
 	/** Each `--vars` value exactly as typed and in order, a JSON object or `KEY=VALUE`, which the CLI merges with `mergeVars`'s rule. */
@@ -168,7 +169,8 @@ export function commandGrammar<Verb extends string, Capability extends string = 
 		const exclude: string[] = [];
 		const flags: Record<string, string | true> = {};
 		const vars: string[] = [];
-		let mode: 'select' | 'exclude' = 'select';
+		const bare = new Set<number>();
+		let mode: 'select' | 'exclude' | null = null;
 		for (let i = 0; i < tokens.length; i++) {
 			const token = tokens[i];
 			if (token.startsWith('-')) {
@@ -178,10 +180,13 @@ export function commandGrammar<Verb extends string, Capability extends string = 
 				// `--select` and `--exclude`, as the CLI's table types them: the words after one, or its `=` value, are selectors.
 				if (spec?.type === 'selector') {
 					mode = spec.dest === 'exclude' ? 'exclude' : 'select';
-					if (equals > 0) (mode === 'exclude' ? exclude : select).push(token.slice(equals + 1));
+					if (equals > 0) {
+						(mode === 'exclude' ? exclude : select).push(token.slice(equals + 1));
+						mode = null;
+					}
 					continue;
 				}
-				mode = 'select';
+				mode = null;
 				let value: string | true = true;
 				if (equals > 0) value = token.slice(equals + 1);
 				else if (spec && spec.type !== 'bool' && spec.type !== 'attached' && tokens[i + 1] !== undefined && !tokens[i + 1].startsWith('-')) value = tokens[++i];
@@ -190,9 +195,16 @@ export function commandGrammar<Verb extends string, Capability extends string = 
 				continue;
 			}
 			if (mode === 'exclude') exclude.push(token);
-			else select.push(token);
+			else if (mode === 'select') select.push(token);
+			else bare.add(i);
 		}
-		return { verb, select, exclude, flags, ...(vars.length ? { vars } : {}) };
+		const parts: CommandParts<Verb> = { verb, select, exclude, flags, ...(vars.length ? { vars } : {}) };
+		if (bare.size) {
+			const corrected = [binary, verb, '--select', ...[...bare].map((i) => tokens[i]), ...tokens.filter((_, i) => !bare.has(i))];
+			const command = corrected.map((word) => /^[\w@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`).join(' ');
+			parts.selectionError = { text: `${binary} ${verb}: error: selectors need --select. Run: ${command}`, index: [...bare][0] + 1 };
+		}
+		return parts;
 	}
 
 	function buildCommand(parts: CommandParts<Verb>): string {
@@ -210,6 +222,7 @@ export function commandGrammar<Verb extends string, Capability extends string = 
 	/** Switches the verb, keeping the selection and the flags the new verb accepts. */
 	function withVerb(text: string, verb: Verb): string {
 		const parts = parseCommand(text);
+		if (parts.selectionError) return [binary, verb, ...commandTokens(text).slice(1)].map(shellQuote).join(' ') + ' ';
 		const flags = Object.fromEntries(Object.entries(parts.flags).filter(([flag]) => flagSpec(verb, flag)));
 		const vars = flagSpec(verb, '--vars') ? parts.vars : undefined;
 		return buildCommand({ ...parts, verb, flags, vars }) + ' ';
@@ -314,7 +327,7 @@ export function jobBuildTokens(job: string, parts: CommandParts, jobGroup = fals
  * Any other command is an ad-hoc build.
  */
 export function commandJob<Verb extends string>(parts: CommandParts<Verb>): { job: string; jobGroup: boolean; narrowing: CommandParts<Verb> } | null {
-	if (parts.verb !== 'build' || !parts.select.length || parts.vars?.length || Object.keys(parts.flags).some((f) => !JOB_RUN_FLAGS.includes(f))) return null;
+	if (parts.selectionError || parts.verb !== 'build' || !parts.select.length || parts.vars?.length || Object.keys(parts.flags).some((f) => !JOB_RUN_FLAGS.includes(f))) return null;
 	const [, kind, job] = /^(job|job_group):([^,+]+)(,|$)/.exec(parts.select[0]) ?? [];
 	if (!job) return null;
 	const whole = `${kind}:${job}`;

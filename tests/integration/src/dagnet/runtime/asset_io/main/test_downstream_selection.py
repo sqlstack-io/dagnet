@@ -17,7 +17,7 @@ from tests.integration.src.dagnet.runtime.asset_io.main._test_types import (
     [
         DownstreamCase(
             description="summary alone",
-            expected_first_error="Upstream asset 'orders' has no successful result to read. Build it first with 'dgn build orders', or build both with 'dgn build +summary'.",
+            expected_first_error="Upstream asset 'orders' has no successful result to read. Build it first with 'dgn build --select orders', or build both with 'dgn build --select +summary'.",
             expected_summary=8,
             expected_orders_runs=1,
         )
@@ -61,6 +61,7 @@ def counted(ctx):
         "--project-dir",
         str(tmp_path),
         "build",
+        "--select",
     ]
     first: subprocess.CompletedProcess[str] = subprocess.run(
         [*command, "summary", "--json"], capture_output=True, text=True

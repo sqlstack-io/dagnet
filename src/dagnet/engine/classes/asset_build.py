@@ -166,7 +166,7 @@ class AssetBuild:
         return (
             None
             if missing is None
-            else f"Upstream asset '{missing}' has no successful result to read. Build it first with 'dgn build {missing}', or build both with 'dgn build {both}'."
+            else f"Upstream asset '{missing}' has no successful result to read. Build it first with 'dgn build --select {missing}', or build both with 'dgn build --select {both}'."
         )
 
     def pre_dispatch(self, key: str) -> bool:

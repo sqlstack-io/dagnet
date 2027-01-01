@@ -74,15 +74,6 @@
     "default": [],
     "group": 1
   },
-  "positional_select": {
-    "kind": "store",
-    "dest": "positional_select",
-    "nargs": "*",
-    "default": [],
-    "help": "selectors to include, the same as --select; combined with any --select values",
-    "metavar": "SELECTOR",
-    "group": 0
-  },
   "root_no_color": {
     "kind": "store_true",
     "options": [

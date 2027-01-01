@@ -54,7 +54,7 @@ export function planState<V extends string, C extends string, P extends PagePlan
 	/** A command that is only its verb, which plans the whole project and so waits to be asked. */
 	const bareVerb = $derived.by(() => {
 		const parts = parseCommand(pickedText);
-		return !host.demo && host.verbs.some((v) => v.name === planWords[0]) && !parts.select.length && !parts.exclude.length && !Object.keys(parts.flags).length && !parts.vars?.length ? planWords[0] : null;
+		return !host.demo && !parts.selectionError && host.verbs.some((v) => v.name === planWords[0]) && !parts.select.length && !parts.exclude.length && !Object.keys(parts.flags).length && !parts.vars?.length ? planWords[0] : null;
 	});
 	/** The whole project was asked for: by a link that carries the command, or by Enter. */
 	let wholeOk = $state(host.url.searchParams.get('cmd') !== null);
@@ -85,7 +85,7 @@ export function planState<V extends string, C extends string, P extends PagePlan
 	/** For a job run, an option still being typed is left out until it is finished. */
 	const settled = $derived(settledJobCommand(typed));
 	/** The job the command names, whose kind decides whether a clone naming it is its run. */
-	const namedJob = $derived(host.commandJob(settled.parts));
+	const namedJob = $derived(typed.selectionError ? null : host.commandJob(settled.parts));
 	const jobDetail = createResource((client, scope) => (namedJob ? client.getJob(scope, namedJob.job) : Promise.resolve(null)), ['jobs', 'snapshot']);
 	const namedDetail = $derived(namedJob && jobDetail.data?.key === namedJob.job ? jobDetail.data : null);
 	/** The job the command runs, and what it selects within it; null for an ad-hoc command, which one that names a job can still be. */
@@ -100,7 +100,7 @@ export function planState<V extends string, C extends string, P extends PagePlan
 	const plainWindow = $derived(PLAIN_WINDOW_FLAGS.some((f) => f in parts.flags));
 	/** A range that builds nothing, as `sqb` refuses it: refused here, on its end flag, before anything is checked or planned. */
 	const rangeRefused = $derived(rangeProblem(parts));
-	const jobProblem = $derived((jobRun ? (namedDetail ? jobRunProblem(parts, cursorType) : jobDetail.error ? (plainWindow ? jobDetail.error : jobRunProblem(parts)) : null) : null) ?? rangeRefused?.text ?? null);
+	const jobProblem = $derived(typed.selectionError?.text ?? (jobRun ? (namedDetail ? jobRunProblem(parts, cursorType) : jobDetail.error ? (plainWindow ? jobDetail.error : jobRunProblem(parts)) : null) : null) ?? rangeRefused?.text ?? null);
 	/** The server refuses to narrow a job group, so Run stays off and says why; picking one of its jobs offers that job's own command. */
 	const request = $derived<PlanRequest>({ command: jobRun ? jobBuildTokens(jobRun.job, jobRun.narrowing, jobRun.jobGroup) : commandTokens(planText), priority: 0 });
 	/** The command and the version it is planned against: a new publication checks and plans the command again, as it does a job. */
@@ -159,7 +159,7 @@ export function planState<V extends string, C extends string, P extends PagePlan
 		if (!scope || jobWork || kindPending || blank) return;
 		const mine = ++seq;
 		// The page already says why this range builds nothing, and the server would only say it again; with no check, no plan is asked for.
-		if (rangeRefused) return void (checking = false);
+		if (typed.selectionError || rangeRefused) return void (checking = false);
 		checking = true;
 		const timer = setTimeout(async () => {
 			try {
@@ -517,6 +517,11 @@ export function planState<V extends string, C extends string, P extends PagePlan
 	const refusal = $derived.by((): Refusal | null => {
 		if (!problem) return null;
 		if (strayVerb && !jobRun) return { text: `No command \`${host.binary} ${strayVerb.value}\` here`, code: null, word: { start: strayVerb.start, end: strayVerb.end }, full: null };
+		if (typed.selectionError) {
+			const words = spans(cmd);
+			const word = words[typed.selectionError.index + (words[0]?.value === host.binary ? 1 : 0)];
+			return { text: problem, code: null, word: word ? { start: word.start, end: word.end } : null, full: null };
+		}
 		if (rangeRefused && problem === rangeRefused.text) {
 			const flag = spans(cmd).findLast((s) => s.value === rangeRefused.flag);
 			return { text: rangeRefused.text, code: null, word: flag ? { start: flag.start, end: flag.end } : null, full: null };

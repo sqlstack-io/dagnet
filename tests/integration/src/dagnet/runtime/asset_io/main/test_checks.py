@@ -46,7 +46,7 @@ def counted(ctx: CheckContext):
 ''')
     command: list[str] = [str(Path(sys.executable).with_name("dgn")), "build", "--json"]
     result: subprocess.CompletedProcess[str] = subprocess.run(
-        [*command, "asset:orders"], cwd=tmp_path, capture_output=True, text=True
+        [*command, "-s", "asset:orders"], cwd=tmp_path, capture_output=True, text=True
     )
     assert result.returncode == int(test_case.expected_status == "fail"), result.stderr
     assert (
@@ -59,7 +59,7 @@ def counted(ctx: CheckContext):
         )
         assert not report["checks"] and "orders" in report["assets"]
     alone: subprocess.CompletedProcess[str] = subprocess.run(
-        [*command, "check:counted"], cwd=tmp_path, capture_output=True, text=True
+        [*command, "-s", "check:counted"], cwd=tmp_path, capture_output=True, text=True
     )
     report: dict = json.loads(alone.stdout)
     assert (
@@ -122,6 +122,7 @@ def other(ctx):
         [
             cli,
             "check",
+            "--select",
             test_case.description,
             "--json",
             "--json-output",
@@ -139,6 +140,6 @@ def other(ctx):
     assert list(report) == ["counted"]
     assert report["counted"]["status"] == test_case.expected_status
     rejected: subprocess.CompletedProcess[str] = subprocess.run(
-        [cli, "check", "+counted"], cwd=tmp_path, capture_output=True, text=True
+        [cli, "check", "--select", "+counted"], cwd=tmp_path, capture_output=True, text=True
     )
     assert rejected.returncode == 1 and "C681" in rejected.stderr

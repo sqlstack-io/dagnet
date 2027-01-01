@@ -534,7 +534,7 @@ def items(ctx):
                 (jobs / "items_job.toml").write_text('name="items_job"\ndescription="Count items"\nselect="items"\n')
                 group = project / "orchestration/job_groups/nightly_job_group.toml"
                 group.write_text(group.read_text().replace('"counted_job"', '"items_job"') + '\n[retry]\nattempts=2\ndelay_seconds=2\n')
-                local = run("build", "job_group:nightly_job_group")
+                local = run("build", "--select", "job_group:nightly_job_group")
                 assert local.returncode and marker.read_text() == "x", local
                 marker.unlink()
                 publish_default()
@@ -2134,7 +2134,7 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         queued = json.loads(
             invoke(
                 "build",
-                "job:orders_job",
+                "--select", "job:orders_job",
                 "--exclude",
                 "check:counted",
                 "--snapshot",
@@ -2170,21 +2170,21 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         assert change("rerun", narrowed) == (200, {"applied": True})
         waiting = json.loads(
             invoke(
-                "build", "job:orders_job", "--exclude", "check:counted",
+                "build", "--select", "job:orders_job", "--exclude", "check:counted",
                 "--snapshot", "my_branch", "--json", *scope,
             )
         )
         assert not waiting["joined"] and waiting["run_id"] != narrowed["run_id"], waiting
         joined = json.loads(
             invoke(
-                "build", "job:orders_job", "--exclude", "check:counted",
+                "build", "--select", "job:orders_job", "--exclude", "check:counted",
                 "--snapshot", "my_branch", "--json", *scope,
             )
         )
         assert joined["joined"] and joined["run_id"] == waiting["run_id"], joined
         separate = json.loads(
             invoke(
-                "build", "job:orders_job", "asset:orders",
+                "build", "--select", "job:orders_job", "asset:orders",
                 "--snapshot", "my_branch", "--json", *scope,
             )
         )
@@ -2251,7 +2251,7 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         stop(server)
         server, _ = start("server", "--config", str(config))
         wait_for(lambda: serving(origin), server)
-        same = ("build", "job:orders_job", "--exclude", "check:counted", "--snapshot", "my_branch", "--json", *scope)
+        same = ("build", "--select", "job:orders_job", "--exclude", "check:counted", "--snapshot", "my_branch", "--json", *scope)
         pinned = json.loads(invoke(*same))
         (project / "python/nodes/returns.py").write_text(
             "from dagnet.assets import asset\n\n\n"
@@ -2278,7 +2278,7 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         (project / "orchestration/job_groups/nightly_job_group.toml").unlink()
         publish_default()
         stop(location_process)
-        sized = ("job:orders_job", "--snapshot", "sized", "--json", *scope)
+        sized = ("--select", "job:orders_job", "--snapshot", "sized", "--json", *scope)
         needs = json.loads(invoke("plan", *sized))
         assert needs["resources"] == {"asset:returns": {"gpu": 0.5, "gpu_memory": "8Gi"}}, needs
         assert needs["unplaceable"] == ["asset:returns"], needs
