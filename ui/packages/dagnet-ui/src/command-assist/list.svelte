@@ -14,8 +14,8 @@
 	import Foot from './foot.svelte';
 	import Head from './head.svelte';
 
-	/** `room` is the command line's width: narrower than the list, the list hangs from its right edge instead. `icons` are the app's own selector types'. */
-	let { result, index, target, room, icons, onpick, onhover }: { result: Assist; index: number; target: string; room: number; icons?: SelectorIcons; onpick: (item: Item) => void; onhover: (index: number) => void } = $props();
+	/** `room` is the command line's width: narrower than the list, the list hangs from its right edge instead. `icons` are the app's own selector types'; `noun` is what the app calls a node. */
+	let { result, index, target, room, icons, noun = 'node', onpick, onhover }: { result: Assist; index: number; target: string; room: number; icons?: SelectorIcons; noun?: string; onpick: (item: Item) => void; onhover: (index: number) => void } = $props();
 
 	let rowsEl = $state<HTMLElement>();
 	// The arrows' row stays in view, at either end of a wrap-round too; a new list starts at its top.
@@ -49,7 +49,7 @@
 						<FittingItems items={item.tags} item={tagChip} label="tags" title={item.tags.map((tag) => tag.text).join('\n')} />
 					{/if}
 					{#if item.now}<Chip now />{/if}
-					{#if item.count !== undefined}<small title="Nodes it selects">{groupedCount(item.count)}</small>{/if}
+					{#if item.count !== undefined}<small title="{noun[0].toUpperCase()}{noun.slice(1)}s it selects">{groupedCount(item.count)}</small>{/if}
 				</button>
 			{/each}
 		</div>
