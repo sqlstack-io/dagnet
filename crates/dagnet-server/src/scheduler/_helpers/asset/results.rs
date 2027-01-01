@@ -1,10 +1,10 @@
 //! Result requests run under the live claim. The worker supplies observations, never scope.
 use crate::scheduler::_helpers::asset::{
     events::append,
-    manual::{bare_name, decode_asset_nodes},
+    manual::{asset_nodes, bare_name, decode_asset_nodes},
 };
 use crate::scheduler::constants::{
-    ASSET_KIND, HISTORY_FIELDS, RESULT_CANDIDATES, RESULT_HASH_LEN, RESULT_PARENTS,
+    ASSET_KIND, GROUP_INPUTS, HISTORY_FIELDS, RESULT_CANDIDATES, RESULT_HASH_LEN, RESULT_PARENTS,
     RUNTIME_PART_LIMIT,
 };
 use crate::scheduler::models::AssetClaim;
@@ -59,6 +59,63 @@ fn version(path: &str, name: &str, snapshot: &str) -> Result<Uuid, ControlError>
 }
 
 impl AssetClaim {
+    /// Concurrent members adopt the first live member's bindings for the entire group.
+    pub(super) async fn group_inputs(
+        &self,
+        tx: ControlTransaction,
+        proposal: Option<&Value>,
+    ) -> Result<(ControlTransaction, Value), ControlError> {
+        let run = &self.request;
+        let parent = run.parent_run_id.ok_or_else(invalid)?;
+        let lock = if tx.is_postgres() && proposal.is_some() {
+            " FOR UPDATE"
+        } else {
+            ""
+        };
+        let (tx, rows) = query(tx, &format!(
+            "SELECT request_json FROM {{prefix}}runs WHERE run_id=$1 AND location_id=$2 AND target=$3 AND kind='group'{lock}"),
+            vec![P::Id(parent), P::Id(run.location_id), P::Text(run.target.clone())]).await?;
+        let mut request = rows.first().ok_or_else(invalid)?["request_json"].clone();
+        let generation = run.snapshot_id.to_string();
+        if let Some(pins) = request[GROUP_INPUTS].get(&generation) {
+            return Ok((tx, pins.clone()));
+        }
+        let selected: BTreeSet<String> =
+            serde_json::from_value(request["selection"].clone()).map_err(|_| invalid())?;
+        let (tx, nodes) = asset_nodes(tx, run.snapshot_id).await?;
+        let outside: BTreeSet<String> = nodes
+            .into_iter()
+            .filter(|node| selected.contains(&node.key))
+            .flat_map(|node| node.depends_on)
+            .filter(|key| !selected.contains(key))
+            .collect();
+        let Some(pins) = proposal else {
+            return Ok((tx, json!(outside)));
+        };
+        let inputs = pins.as_object().ok_or_else(invalid)?;
+        if outside.is_empty() || inputs.len() != outside.len() {
+            return Err(invalid());
+        }
+        for key in outside {
+            let path = inputs.get(&key).ok_or_else(invalid)?;
+            if !path.is_null() {
+                version(
+                    path.as_str().ok_or_else(invalid)?,
+                    &bare_name(&key),
+                    DEFAULT,
+                )?;
+            }
+        }
+        request[GROUP_INPUTS][generation] = pins.clone();
+        let (tx, _) = query(
+            tx,
+            "UPDATE {prefix}runs SET request_json=$2 WHERE run_id=$1",
+            vec![P::Id(parent), P::Json(request)],
+        )
+        .await?;
+        Ok((tx, pins.clone()))
+    }
+
     pub(super) async fn evidence(
         &self,
         tx: ControlTransaction,
@@ -67,6 +124,9 @@ impl AssetClaim {
         body: &Value,
     ) -> Result<(ControlTransaction, Value), ControlError> {
         let run = &self.request;
+        if operation == GROUP_INPUTS {
+            return self.group_inputs(tx, Some(body)).await;
+        }
         let store = hash(&body["store_hash"])?;
         let name = key
             .strip_prefix("asset:")

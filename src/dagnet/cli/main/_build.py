@@ -125,7 +125,7 @@ def _execute(
         vars=args.vars,
         snapshot=args.artifact_snapshot,
         upstream=args.upstream,
-        group_inputs=(claim.get("member_versions", {}), claim.get("rebuild_inputs", False)),
+        group_inputs=(claim, reporter.group_inputs),
         on_node=reporter.report_node,
         isolated=reporter.execute,
     )

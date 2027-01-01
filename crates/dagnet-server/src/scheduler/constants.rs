@@ -4,6 +4,7 @@ pub(crate) const OUTPUT_RETRIES: u64 = 3;
 pub(crate) const RECORD_RESULT: &str = "record";
 pub(crate) const RESULT_CANDIDATES: &str = "candidates";
 pub(crate) const RESULT_PARENTS: &str = "parents";
+pub(crate) const GROUP_INPUTS: &str = "group_inputs";
 pub(crate) const RESULT_HASH_LEN: usize = 64;
 pub(crate) const RUNTIME_PART_LIMIT: usize = 64;
 pub(crate) const HISTORY_FIELDS: usize = 4;

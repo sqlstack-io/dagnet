@@ -52,6 +52,13 @@ class NodeReporter:
             print(f"{name} fail {error}" if kind == CHECK else f"{name} failed: {error}", flush=True)
         self._write(line)
 
+    def group_inputs(self, *, key: str, proposal: dict) -> dict:
+        reply: dict = self._exchange(key=key, action="evidence", operation="group_inputs", body=proposal)
+        pins: object = reply.get("answer")
+        if not isinstance(pins, dict) or pins.keys() != proposal.keys():
+            raise ArtifactError("The supervisor rejected the group's input bindings")
+        return pins
+
     def evidence(self, *, name: str, operation: str, body: dict) -> object:
         reply: dict = self._exchange(key=f"asset:{name}", action="evidence", operation=operation, body=body)
         if reply.get("answer") is None:

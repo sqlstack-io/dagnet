@@ -78,6 +78,12 @@ impl AssetClaim {
             request["placement"] = json!(true);
         }
         if let Some(parent) = run.parent_run_id {
+            if !rebuild {
+                let read = begin(session.0, TransactionMode::Read).await?;
+                let (read, outside) = self.group_inputs(read, None).await?;
+                commit(read).await?;
+                request["group_inputs"] = outside;
+            }
             let mut inputs = json!({});
             for key in attempts.keys() {
                 inputs[key] = Value::Null;

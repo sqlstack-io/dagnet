@@ -2,7 +2,7 @@
 use crate::runs::models::RunOutcome;
 use crate::scheduler::_helpers::asset::events::append;
 use crate::scheduler::constants::{
-    RECORD_RESULT, RESULT_CANDIDATES, RESULT_LINE_LIMIT, RESULT_PARENTS,
+    GROUP_INPUTS, RECORD_RESULT, RESULT_CANDIDATES, RESULT_LINE_LIMIT, RESULT_PARENTS,
 };
 use crate::scheduler::models::{AssetClaim, AssetRunProcess, LeaseUpdate, ToldSoFar};
 use dagnet_control::inventory::models::NodeAttempt;
@@ -115,12 +115,12 @@ pub(super) fn told_line(
     let told = if only(&["evidence", "operation", "body"]) {
         let key = key("evidence")?;
         let operation = value["operation"].as_str().unwrap_or_default();
-        if !key.starts_with("asset:")
+        if (operation != GROUP_INPUTS && !key.starts_with("asset:"))
             || seen.finished.contains_key(&key)
             || seen.evidence.contains(&(key.clone(), operation.to_owned()))
             || !matches!(
                 operation,
-                RESULT_PARENTS | RESULT_CANDIDATES | RECORD_RESULT
+                GROUP_INPUTS | RESULT_PARENTS | RESULT_CANDIDATES | RECORD_RESULT
             )
             || (operation != RECORD_RESULT && seen.started.contains(&key))
             || (operation == RECORD_RESULT

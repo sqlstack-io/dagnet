@@ -560,6 +560,20 @@ def items(ctx):
                     assert not query("SELECT 1 FROM dgn_runs WHERE rerun_of_run_id=?", run_id).fetchone()
                 assert marker.read_text() == "xxxx"
                 print("PASS job retries stay within one server run")
+                # A missing input in the check job must stop even the independent items job.
+                marker.unlink()
+                group.write_text(group.read_text().split("[retry]")[0].replace('"orders_only_job"', '"counted_job"'))
+                check = nodes / "verify.py"
+                check.write_text(check.read_text().replace("python.nodes.orders import orders", "python.nodes.stock import stock")
+                                 .replace("depends_on=orders", "depends_on=stock").replace("result_of(orders)", "result_of(stock)"))
+                (nodes / "stock.py").write_text('from dagnet.assets import asset\n@asset()\ndef stock(ctx):\n    """Count inventory."""\n    return {"rows": 17}\n')
+                publish_default()
+                run_id = str(uuid4())
+                assert launch({**nightly, "run_id": run_id})[1]["applied"]
+                wait_for(lambda: query("SELECT 1 FROM dgn_runs WHERE run_id=? AND status='failed'", run_id).fetchone(), server, 90)
+                assert not marker.exists()
+                assert not query("SELECT 1 FROM dgn_node_results n JOIN dgn_runs r ON n.run_id=r.run_id WHERE r.parent_run_id=?", run_id).fetchone()
+                print("PASS missing outside input prevents all group work")
                 return
             if group_case == "job_concurrency_limits":
                 with (project / "dagnet_project.toml").open("a") as settings:

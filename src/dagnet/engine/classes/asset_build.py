@@ -11,6 +11,7 @@ from dagnet._native import BuildVerdicts, redact_diagnostic_text
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.constants import DEFAULT_SNAPSHOT
 from dagnet.artifacts.exceptions import ArtifactError, MissingRebuiltInput
+from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion, Manifest
 from dagnet.engine.classes.asset_identities import AssetIdentities
 from dagnet.engine.classes.asset_plan import AssetPlan
@@ -52,7 +53,7 @@ class AssetBuild:
         vars: dict[str, object],
         snapshot: str = DEFAULT_SNAPSHOT,
         upstream: dict[str, str],
-        group_inputs: tuple[dict[str, str | None], bool],
+        group_inputs: tuple[dict, Callable[..., dict]],
         on_node: Callable[..., None] = lambda *, key, status, error=None: None,
         isolated: Callable[..., ArtifactVersion | PythonNodeSkipResult] | None = None,
     ) -> None:
@@ -62,7 +63,10 @@ class AssetBuild:
         self.root, self.config_fingerprint = project
         self.history = history
         self.upstream = upstream
-        self.member_versions, self.rebuild_inputs = group_inputs
+        claim, self.exchange_inputs = group_inputs
+        self.member_versions: dict[str, str | None] = claim.get("member_versions", {})
+        self.rebuild_inputs: bool = claim.get("rebuild_inputs", False)
+        self.outside: list[str] | dict = claim.get("group_inputs", {})
         self.run_id = run_id
         self.snapshot = snapshot
         self.vars = vars
@@ -162,7 +166,25 @@ class AssetBuild:
                 continue
         return False
 
+    def _bind_group(self) -> None:
+        if isinstance(self.outside, list):
+            proposal: dict[str, str | None] = {}
+            for key in self.outside:
+                try:
+                    bound: ArtifactVersion | None = self._bound_version(key.partition(":")[2])
+                except (ArtifactError, OSError):
+                    bound = None
+                proposal[key] = version_prefix(bound) if bound else None
+            first: str = f"asset:{self.plan.order[0]}" if self.plan.order else f"check:{self.plan.check_order[0]}"
+            self.outside = self.exchange_inputs(key=first, proposal=proposal)
+        for key, path in self.outside.items():
+            if not path:
+                raise ArtifactError(f"No readable publication for group input '{key}'. Build it first.")
+            self.member_versions[key] = path
+
     def _bind_outside_inputs(self) -> None:
+        if self.outside:
+            self._bind_group()
         for key in (*self.plan.order, *self.plan.check_order):
             if self.holds(key):
                 continue
