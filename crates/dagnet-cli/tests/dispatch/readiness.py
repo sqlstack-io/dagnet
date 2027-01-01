@@ -2140,12 +2140,18 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         stop(server)
         server, _ = start("server", "--config", str(config))
         wait_for(lambda: serving(origin), server)
+        narrowed = {
+            "run_id": str(uuid4()), "source_run_id": queued["run_id"], "from_failure": False,
+            "reason": "orders only", "priority": 0, "nodes": ["asset:orders"],
+        }
+        assert change("rerun", narrowed) == (200, {"applied": True})
         waiting = json.loads(
             invoke(
                 "build", "job:orders_job", "--exclude", "check:counted",
                 "--snapshot", "my_branch", "--json", *scope,
             )
         )
+        assert not waiting["joined"] and waiting["run_id"] != narrowed["run_id"], waiting
         joined = json.loads(
             invoke(
                 "build", "job:orders_job", "--exclude", "check:counted",
@@ -2162,11 +2168,6 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         assert not separate["joined"] and separate["run_id"] != waiting["run_id"], separate
         urgent = launch({**manual, "run_id": str(uuid4()), "snapshot": "my_branch", "priority": 5})
         assert urgent[0] == 200 and urgent[1]["run_id"] != waiting["run_id"], urgent
-        narrowed = {
-            "run_id": str(uuid4()), "source_run_id": queued["run_id"], "from_failure": False,
-            "reason": "orders only", "priority": 0, "nodes": ["asset:orders"],
-        }
-        assert change("rerun", narrowed) == (200, {"applied": True})
         (project / "python/nodes/returns.py").write_text(
             "from dagnet.assets import asset\n\n\n"
             '@asset(tags=["daily"])\ndef returns(ctx):\n    """Count returns."""\n    return 3\n'
@@ -2258,6 +2259,9 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         needs = json.loads(invoke("plan", *sized))
         assert needs["resources"] == {"asset:returns": {"gpu": 0.5, "gpu_memory": "8Gi"}}, needs
         assert needs["unplaceable"] == ["asset:returns"], needs
+        scoped = json.loads(invoke("plan", *sized, "--resources", "gpu=1@orders_job", "--resources", "gpu_memory=4Gi@returns"))
+        assert scoped["resources"]["asset:returns"] == {"gpu": 1, "gpu_memory": "4Gi"}, scoped
+        assert scoped["resource_overrides"]["asset:orders"]["skipped"], scoped
         refused = run("build", *sized)
         assert refused.returncode and "requests resources" in refused.stderr, refused
         assert not db.execute("SELECT 1 FROM dgn_runs WHERE snapshot_id=?", (needs["snapshot_id"],)).fetchone()

@@ -63,6 +63,13 @@ impl AssetRun {
         let requests = selected_resources(nodes, &self.selection);
         if self.rerun_of_run_id.is_some() {
             let pinned = super::resources::subset(&self.resolved_resources, &self.selection);
+            let strict = !self.resource_overrides.is_empty()
+                || self
+                    .settings
+                    .get("resources")
+                    .and_then(Value::as_array)
+                    .is_some_and(|values| !values.is_empty())
+                || (!pinned.is_empty() && pinned != requests);
             let (tx, missing) = super::manual::unsupported(
                 tx,
                 (self.location_id, &self.target),
@@ -73,7 +80,7 @@ impl AssetRun {
                     } else {
                         pinned
                     },
-                    false,
+                    strict,
                 ),
             )
             .await?;

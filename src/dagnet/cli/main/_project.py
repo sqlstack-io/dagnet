@@ -66,7 +66,7 @@ def _select_jobs(args: SimpleNamespace) -> SimpleNamespace:
     exclude, excluded = named_jobs(" ".join(args.exclude), set(active), members)
     args.select = [select]
     args.exclude = [exclude]
-    if args.job_settings:
+    if selected and args.job_settings:
         args.job_resources = {
             name: active[name].get("settings", {}).get("resources", [])
             for name in sorted(selected)

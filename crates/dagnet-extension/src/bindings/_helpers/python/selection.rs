@@ -4,7 +4,7 @@ use dagnet_core::text::main::glob_match::glob_match;
 use dagnet_planner::plan::main::asset_selection::asset_selection;
 use dagnet_planner::plan::models::JobNodes;
 use dagnet_project::orchestration_files::main::resolve_retry::resolve_retry;
-use dagnet_selector_syntax::selector::constants::{JOB_GROUP_KIND, JOB_KIND, NAME_KIND};
+use dagnet_selector_syntax::selector::constants::{JOB_GROUP_KIND, JOB_KIND};
 use dagnet_selector_syntax::selector::main::selection_tokens::selection_tokens;
 use dagnet_selector_syntax::selector::models::ParsedSelector;
 use pyo3::exceptions::PyValueError;
@@ -49,30 +49,23 @@ pub(crate) fn named_jobs(
     groups: Groups,
 ) -> PyResult<(String, BTreeSet<String>)> {
     let mut named: BTreeSet<String> = BTreeSet::new();
-    let mut canonical = text.to_owned();
-    for part in selection_tokens(text)
+    let canonical = dagnet_planner::plan::main::canonical_jobs::canonical_jobs(
+        text,
+        |key| jobs.contains(key),
+        |key| groups.contains_key(key),
+    );
+    for part in selection_tokens(&canonical)
         .into_iter()
         .flat_map(|token| token.parts)
         .rev()
     {
-        let Ok(ParsedSelector::Kind {
-            kind,
-            value,
-            upstream,
-            ..
-        }) = part.parsed
-        else {
+        let Ok(ParsedSelector::Kind { kind, value, .. }) = part.parsed else {
             continue;
         };
         let prefix = match kind.as_str() {
-            NAME_KIND if jobs.contains(&value) => JOB_KIND,
-            NAME_KIND if groups.contains_key(&value) => JOB_GROUP_KIND,
             JOB_KIND | JOB_GROUP_KIND => &kind,
             _ => continue,
         };
-        if kind == NAME_KIND {
-            canonical.insert_str(part.start + usize::from(upstream), &format!("{prefix}:"));
-        }
         let matches: Vec<String> = if prefix == JOB_KIND {
             jobs.iter()
                 .filter(|name| glob_match(name, &value))

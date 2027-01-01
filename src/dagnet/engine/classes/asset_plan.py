@@ -3,7 +3,7 @@
 import json
 from collections.abc import Callable, Iterable
 
-from dagnet._native import asset_order, resource_overrides
+from dagnet._native import asset_order, named_jobs, resource_overrides
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.engine.constants import UNKNOWN_TARGET_CODE
 from dagnet.engine.main._asset_declarations import asset_declarations
@@ -108,6 +108,7 @@ class AssetPlan:
 
             def scope(selector: str) -> list[str]:
                 jobs, groups, _ = job_nodes or ({}, {}, {})
+                selector, _ = named_jobs(selector, set(jobs), groups)
                 return asset_order(
                     list(self.parents.items()),
                     tags,

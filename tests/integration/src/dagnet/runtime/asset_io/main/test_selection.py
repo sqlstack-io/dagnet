@@ -76,6 +76,11 @@ def customers(ctx):
     assert mixed["resources"]["items"] == {"cpu": 3, "memory": "4Gi"}
     assert mixed["resource_overrides"]["items"]["skipped"][0]["reason"] == "asset does not request gpu"
     assert mixed["resource_overrides"]["customers"]["after"] is None
+    (jobs / "items.toml").write_text('name="items"\ndescription="Orders only"\nselect="orders"\n')
+    scoped: dict = json.loads(subprocess.check_output([*command, "plan", "--json", "--resources", "cpu=6@items"]))
+    assert scoped["resources"]["orders"]["cpu"] == 6
+    assert scoped["resources"]["items"]["cpu"] == 2
+    (jobs / "items.toml").unlink()
     separate: dict = json.loads(subprocess.check_output([*selected, "--resources", "cpu=5,memory=8Gi@items"]))
     assert separate["resources"]["items"] == {"cpu": 5, "memory": "8Gi"}
     assert json.loads(subprocess.check_output([*selected, "--no-job-settings"]))["resources"]["items"] == plan["resources"]["items"]

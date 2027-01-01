@@ -90,6 +90,7 @@ pub(crate) async fn waiting_twin(
         let queued_at = time_of(&row, "queued_at")?;
         let held = pinned_at.is_some_and(|pinned_at| pinned_at > queued_at);
         if run.snapshot.as_deref() == Some(name)
+            && run.rerun_of_run_id.is_none()
             && selectors(&run.select, &run.exclude) == asked
             && run.priority == request.priority
             && run.resource_overrides == request.resource_overrides

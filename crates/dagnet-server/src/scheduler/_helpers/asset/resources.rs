@@ -108,7 +108,12 @@ pub(crate) async fn resolve(
         .map(|n| (n.key.clone(), n.resources.clone().unwrap_or_default()))
         .collect();
     let changes = resolve_resource_overrides(assets, &profiles, values, |selector| {
-        Ok(selected_nodes((&nodes, &jobs), (selector, ""))?
+        let canonical = dagnet_planner::plan::main::canonical_jobs::canonical_jobs(
+            selector,
+            |key| jobs.jobs.contains_key(key),
+            |key| jobs.job_groups.contains_key(key),
+        );
+        Ok(selected_nodes((&nodes, &jobs), (&canonical, ""))?
             .into_iter()
             .map(|n| n.key.clone())
             .collect())
