@@ -1,11 +1,13 @@
 //! PostgreSQL holds every server session to a statement and an idle-in-transaction limit, and a session it cuts off is reported.
 
 use crate::session_limits::helpers::{cut_off_session, session_limits};
-use crate::session_limits::test_types::PoolTestCase;
+use crate::session_limits::test_types::{CancelledBeginTestCase, PoolTestCase};
 use crate::session_limits::test_types::{CutOffReport, CutOffTestCase, SessionLimitTestCase};
 use crate::store_helpers::HOST;
 use crate::store_helpers::run;
 use dagnet_store::causes::models::ControlCauseCase;
+use dagnet_store::store::main::begin::begin;
+use dagnet_store::store::models::PostgresStore;
 use dagnet_store::store::models::TransactionMode;
 use dagnet_store::store::{
     main::{
@@ -13,6 +15,65 @@ use dagnet_store::store::{
     },
     models::ControlStore,
 };
+use futures_util::FutureExt;
+
+#[test]
+fn given_a_cancelled_begin_when_the_session_is_reused_then_the_next_read_has_its_own_snapshot() {
+    let test_cases = [CancelledBeginTestCase {
+        description: "a direct heartbeat between cancellation and a read",
+        expected_snapshot: ("repeatable read", "on"),
+    }];
+    for test_case in test_cases {
+        run(async {
+            let Ok(url) = std::env::var("DAGNET_TEST_CONTROL_POSTGRES_URL") else {
+                return;
+            };
+            let pool = sqlx_postgres::PgPoolOptions::new()
+                .max_connections(1)
+                .test_before_acquire(false)
+                .connect(&url)
+                .await
+                .expect("open");
+            let store = ControlStore::Postgres(PostgresStore {
+                pool: pool.clone(),
+                host: HOST,
+            });
+            // Skip the checkout ping so the first poll sends BEGIN and waits for its reply.
+            assert!(
+                begin(&store, TransactionMode::Read)
+                    .now_or_never()
+                    .is_none()
+            );
+            // A heartbeat runs directly on the pool before opening a read snapshot.
+            sqlx_core::query::query("SELECT statement_timestamp()")
+                .execute(&pool)
+                .await
+                .expect("heartbeat");
+            let read = begin(&store, TransactionMode::Read)
+                .await
+                .expect("fresh snapshot");
+            let (read, rows) = dagnet_store::store::main::query::query(
+                read,
+                "SELECT current_setting('transaction_isolation') AS isolation, \
+                 current_setting('transaction_read_only') AS read_only",
+                Vec::new(),
+            )
+            .await
+            .expect("snapshot settings");
+            assert_eq!(
+                (
+                    rows[0]["isolation"].as_str().expect("isolation"),
+                    rows[0]["read_only"].as_str().expect("read-only mode")
+                ),
+                test_case.expected_snapshot,
+                "{}",
+                test_case.description
+            );
+            drop(read);
+            pool.close().await;
+        });
+    }
+}
 
 #[test]
 fn given_a_pool_size_when_postgres_opens_then_the_pool_honors_the_limit_and_reports_reserved_slots()
