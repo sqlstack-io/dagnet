@@ -43,9 +43,6 @@ def run_checks(build: AssetBuild) -> dict[str, dict[str, object]]:
         if build.engine.failure_stopped:
             results[key] = {"status": "skipped", "message": "stopped after failure"}
             continue
-        if unread := build.unread_upstream(key):
-            results[key] = {"status": CHECK_FAILURE, "message": unread}
-            continue
         definition: CheckDefinition = build.plan.checks[key]
         build.on_node(key=f"check:{key}", status=None)
         try:

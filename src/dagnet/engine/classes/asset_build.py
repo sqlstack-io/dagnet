@@ -2,7 +2,6 @@
 
 from collections.abc import Callable, Iterable, Set
 from copy import deepcopy
-from functools import partial
 from queue import Empty, Queue
 from time import monotonic
 from uuid import UUID
@@ -17,6 +16,7 @@ from dagnet.engine.classes.dag_engine import DagEngine
 from dagnet.engine.constants import CANCEL_GRACE_SECONDS
 from dagnet.engine.classes.node_output import NodeOutput
 from dagnet.engine.main.prepare_asset import prepare_asset
+from dagnet.engine.main._outside_input import outside_input
 from dagnet.engine.main._result_history import result_history
 from dagnet.engine.main.stops_build import stops_build
 from dagnet.engine.models import (
@@ -81,6 +81,8 @@ class AssetBuild:
             self.verdicts.record(key, verdict)
         self.plan = plan
         order: list[str] = plan.order
+        self.selected = frozenset(order)
+        self._bind_outside_inputs()
         slots: Queue[BlobStore] = Queue()
         concurrency = min(concurrency, max(1, len(order)))
         for _ in range(concurrency):
@@ -90,7 +92,7 @@ class AssetBuild:
             runners=({"asset": self.execute}, lambda key: "asset"),
             slots=slots,
             recovery=self,
-            graph=EngineGraph(frozenset(order), plan.successors.__getitem__),
+            graph=EngineGraph(self.selected, plan.successors.__getitem__),
             limits=EngineLimits(concurrency, {}, {}),
             claims=(None, str),
             failure=ArtifactError,
@@ -145,34 +147,35 @@ class AssetBuild:
                 continue
         return False
 
-    def unread_upstream(self, key: str) -> str | None:
-        """Why `key` can't read an upstream asset this build doesn't run: the first that has no committed result yet."""
-        inputs: dict[str, ArtifactVersion] = self.inputs(key)
-        built: set[str] = set(self.plan.order)
-        missing: str | None = next(
-            (
-                parent
-                for parent in self.plan.parents[key]
-                if parent not in built and parent not in inputs
-            ),
-            None,
-        )
-        if missing is not None and self.pinned_inputs is not None:
-            return (
-                f"The group retry cannot read its rebuilt result for '{missing}'. "
-                "Start a new group run to rebuild the missing input."
-            )
-        both: str = f"{missing} {key}" if key in self.plan.checks else f"+{key}"
-        return (
-            None
-            if missing is None
-            else f"Upstream asset '{missing}' has no successful result to read. Build it first with 'dgn build {missing}', or build both with 'dgn build {both}'."
-        )
+    def _bind_outside_inputs(self) -> None:
+        for key in (*self.plan.order, *self.plan.check_order):
+            if self.holds(key):
+                continue
+            for name in self.plan.parents[key]:
+                if name in self.selected or name in self.kept:
+                    continue
+                pinned: dict[str, str] | None = self.pinned_inputs
+                run: str | None = str(self.run_id) if pinned is None else pinned.get(f"asset:{name}")
+                if run:
+                    source: ArtifactVersion = ArtifactVersion(
+                        asset=name, run_id=UUID(run),
+                        retention=self.plan.assets[name].retention, snapshot=self.snapshot,
+                    )
+                    version: ArtifactVersion | None = outside_input(
+                        store=self.store, source=source, exact=pinned is not None
+                    )
+                    if version is not None:
+                        self.kept[name] = version
+                        continue
+                if pinned is not None:
+                    raise ArtifactError(
+                        f"The group retry cannot read its rebuilt result for '{name}'. "
+                        "Start a new group run to rebuild the missing input."
+                    )
+                both: str = f"{name} {key}" if key in self.plan.checks else f"+{key}"
+                raise ArtifactError(f"Upstream asset '{name}' has no successful result to read. Build it first with 'dgn build {name}', or build both with 'dgn build {both}'.")
 
     def pre_dispatch(self, key: str) -> bool:
-        if unread := self.unread_upstream(key):
-            self.pending[key] = partial(_refuse, unread)
-            return True
         task: ArtifactVersion | Callable[[], ArtifactVersion | PythonNodeSkipResult] = (
             prepare_asset(
                 store=self.store,
@@ -222,6 +225,10 @@ class AssetBuild:
                 )
                 self.kept[name] = history[0].version if history else None
             if version := self.kept[name]:
+                if name not in self.selected and outside_input(
+                    store=self.store, source=version, exact=True
+                ) != version:
+                    raise ArtifactError(f"Unavailable upstream asset '{name}'")
                 inputs[name] = version
         return inputs
 
@@ -286,7 +293,3 @@ class AssetBuild:
         self, *, step: str, error: Exception, key: str | None = None
     ) -> ArtifactError:
         return ArtifactError(f"{step}: {error}")
-
-
-def _refuse(message: str) -> ArtifactVersion:
-    raise ArtifactError(message)
