@@ -809,6 +809,12 @@ impl RunHost for AssetRunHost {
     ) -> Result<ControlTransaction, ControlError> {
         request.enqueue(transaction).await
     }
+    async fn queue_group_retry(
+        transaction: ControlTransaction,
+        request: &AssetRun,
+    ) -> Result<(ControlTransaction, Option<String>), ControlError> {
+        request.try_enqueue(transaction).await
+    }
     async fn retry_reads(
         _: &ControlStore,
         _: &AssetRun,

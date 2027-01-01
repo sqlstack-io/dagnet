@@ -562,6 +562,29 @@ def items(ctx):
                     assert not query("SELECT 1 FROM dgn_runs WHERE rerun_of_run_id=?", run_id).fetchone()
                 assert marker.read_text() == "xxxx"
                 print("PASS job retries stay within one server run")
+                if not postgres:
+                    # Drop capacity at the parent verdict, before the retry checks placement.
+                    (nodes / "items.py").write_text('''from dagnet.assets import Resources, asset
+
+@asset(resources=Resources(memory="192Mi"))
+def items(ctx):
+    """Fail with a pinned memory override."""
+    raise ValueError("items unavailable")
+''')
+                    (jobs / "items_job.toml").write_text('name="items_job"\ndescription="Count items"\nselect="items"\n')
+                    publish_default()
+                    with closing(sqlite3.connect(database)) as writer:
+                        writer.execute("""CREATE TRIGGER reduce_capacity AFTER UPDATE OF status ON dgn_runs
+                            WHEN NEW.job_key='nightly_job_group' AND NEW.status='failed' BEGIN
+                            UPDATE dgn_sandbox_worker_units SET memory_bytes=251658240, live_free_bytes=251658240 WHERE kind='cpu';
+                            END""")
+                        writer.commit()
+                    run_id = str(uuid4())
+                    assert launch({**nightly, "run_id": run_id, "resource_overrides": ["memory=256Mi@items"]})[1]["applied"]
+                    reason, = wait_for(lambda: query("SELECT status_reason FROM dgn_runs WHERE run_id=? AND status='failed'", run_id).fetchone(), server, 60)
+                    assert "no available worker" in reason, reason
+                    assert not query("SELECT 1 FROM dgn_runs WHERE rerun_of_run_id=?", run_id).fetchone()
+                    assert not query("SELECT 1 FROM dgn_concurrency_slots WHERE run_id=?", run_id).fetchone()
                 return
             if group_case == "job_concurrency_limits":
                 with (project / "dagnet_project.toml").open("a") as settings:

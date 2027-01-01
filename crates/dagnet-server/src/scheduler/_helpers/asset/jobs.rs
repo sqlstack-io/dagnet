@@ -59,6 +59,17 @@ impl AssetRun {
         &self,
         tx: ControlTransaction,
     ) -> Result<ControlTransaction, ControlError> {
+        let (tx, refusal) = self.try_enqueue(tx).await?;
+        if let Some(reason) = refusal {
+            return Err(ControlError::ResourcesUnsupported(reason));
+        }
+        Ok(tx)
+    }
+
+    pub(super) async fn try_enqueue(
+        &self,
+        tx: ControlTransaction,
+    ) -> Result<(ControlTransaction, Option<String>), ControlError> {
         let (tx, nodes) = asset_nodes(tx, self.snapshot_id).await?;
         let requests = selected_resources(nodes, &self.selection);
         if self.rerun_of_run_id.is_some() {
@@ -84,10 +95,10 @@ impl AssetRun {
                 ),
             )
             .await?;
-            if let Some(reason) = missing {
-                return Err(ControlError::ResourcesUnsupported(reason));
+            if missing.is_some() {
+                return Ok((tx, missing));
             }
-            return self.enqueue_checked(tx).await;
+            return Ok((self.enqueue_checked(tx).await?, None));
         }
         let (tx, resolved) = super::resources::fit(
             tx,
@@ -96,11 +107,15 @@ impl AssetRun {
             (&self.selection, requests),
         )
         .await?;
+        let resolved_resources = match resolved {
+            Ok(resources) => resources,
+            Err(reason) => return Ok((tx, Some(reason))),
+        };
         let run = Self {
-            resolved_resources: resolved.map_err(ControlError::ResourcesUnsupported)?,
+            resolved_resources,
             ..self.clone()
         };
-        run.enqueue_checked(tx).await
+        Ok((run.enqueue_checked(tx).await?, None))
     }
 
     /// Manual requests already checked the same pinned selection before looking for a waiting twin.
