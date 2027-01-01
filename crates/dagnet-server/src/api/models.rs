@@ -642,11 +642,12 @@ pub enum ChangeSubscriber {
     Development,
     /// A location token.
     Location(axum::http::HeaderValue),
-    /// A person, by browser or CLI session or by trusted proxy; sees no run IDs.
+    /// A person, by browser or CLI session or by trusted proxy.
     Person {
         principal_id: uuid::Uuid,
         session: Option<axum::http::HeaderValue>,
         default_role: DefaultRole,
+        view: Box<crate::runs::models::RunView>,
     },
 }
 

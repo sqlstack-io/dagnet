@@ -68,6 +68,7 @@ async fn still_authorized<W: ChangeWatch>(state: &ChangeStream<W>) -> Result<boo
             principal_id,
             session,
             default_role,
+            ..
         } => {
             if let Some(session) = session {
                 let identity =
@@ -153,6 +154,7 @@ async fn next_event<W: ChangeWatch>(
         if let ChangeSubscriber::Person {
             principal_id,
             default_role,
+            view,
             ..
         } = &state.subscriber
             && let Some(id) = topic.as_deref().and_then(|name| name.strip_prefix("run:"))
@@ -163,7 +165,7 @@ async fn next_event<W: ChangeWatch>(
                     &state.store,
                     (*principal_id, *default_role),
                     (state.location_id, &state.target),
-                    (id, &state.receiver),
+                    (id, &state.receiver, view),
                 )
                 .await?
         {

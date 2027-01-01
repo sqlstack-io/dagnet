@@ -39,7 +39,7 @@ export function writeParams(url: URL, params: ListParams): URL {
 	return next;
 }
 
-const HOURS: Record<Exclude<RangePreset, 'any' | 'custom'>, number> = { '24h': 24, '7d': 168, '30d': 720 };
+export const HOURS: Record<Exclude<RangePreset, 'any' | 'custom'>, number> = { '24h': 24, '7d': 168, '30d': 720 };
 
 /** The server query for the current parameters (no cursor). */
 export function toQuery(params: ListParams, now: number, tab: RunTab = params.tab): RunRowQuery {

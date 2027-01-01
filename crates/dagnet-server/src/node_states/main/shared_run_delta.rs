@@ -13,7 +13,11 @@ use uuid::Uuid;
 /// The stream and watch must belong to the same target. Never cache a person's grant decision.
 pub async fn shared_run_delta<H: NodeStateHost>(
     watch: &NodeStatesWatch<H>,
-    (id, receiver): (Uuid, &Receiver<ChangeMessage>),
+    (id, receiver, view): (
+        Uuid,
+        &Receiver<ChangeMessage>,
+        &crate::runs::models::RunView,
+    ),
     read: impl Future<Output = Result<Value, ControlError>>,
 ) -> Result<Value, ControlError> {
     let value = {
@@ -43,11 +47,12 @@ pub async fn shared_run_delta<H: NodeStateHost>(
                 }
             }
         });
-        if let Some(row) = held.iter().find(|row| row.id == id) {
+        if let Some(row) = held.iter().find(|row| row.id == id && row.view == *view) {
             row.value.clone()
         } else {
             let row = HeldRunDelta {
                 id,
+                view: view.clone(),
                 changes: receiver.resubscribe(),
                 value: Default::default(),
             };

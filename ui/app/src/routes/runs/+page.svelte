@@ -62,15 +62,16 @@
 			cancelRun: (s, runId) => runsClient.cancelRun({ ...s, target: scope?.target ?? '' }, runId),
 			cancelMatchingRuns: (s, query) => runsClient.cancelMatchingRuns({ ...s, target: scope?.target ?? '' }, query)
 		},
-		onChange: (handler) => {
+		queryAware: true,
+		onChange: (handler, view) => {
 			const current = scope;
 			if (!current) return () => {};
 			return watchChanges(current, (channel, change) => {
 				// The target-wide notice also covers attention. Only run:<id> changes a list row.
 				if (channel === 'runs') return;
 				const delta = change?.delta;
-				handler(channel, delta && { order: delta.order, ...toRunPage(delta, current.locationId, toRun) });
-			});
+				handler(channel, delta && { order: delta.order, members: delta.members, ...toRunPage(delta, current.locationId, toRun) });
+			}, JSON.stringify(view));
 		},
 		selectionHref: () => to('/runs'),
 		cli: 'dgn',

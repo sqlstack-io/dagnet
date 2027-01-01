@@ -7,6 +7,7 @@ import { hidden, onVisibilityChange } from '../document-activity';
 import { withinRun, type RunRow, type RunTabCounts, type UnreadableRun } from '../runs';
 import type { RunDelta, RunsCapability, RunsHost } from './host';
 import { eligibleIds, readParams, toQuery, writeParams } from './index';
+import { HOURS } from './params';
 import type { BulkAction, DisplayRow, Freshness, ListParams } from './types';
 
 const PAGE = 50;
@@ -44,23 +45,33 @@ export function createRunsState(host: RunsHost) {
 	let countsError = $state(false);
 	let expanded = $state<Set<string>>(new Set());
 	let children = $state<Record<string, RunRow[]>>({});
+	const childReads = new Map<string, symbol>();
 	let request = 0;
 	let countsRequest = 0;
 	let pagesShown = 1;
+	let windowSize = $state(PAGE);
+	let previousFilter: string | undefined;
 	let missed = false;
 	let duringRead: RunDelta | undefined;
 
-	function mergeRows(delta: RunDelta): boolean {
-		if (hidden() || loadingMore || expanded.size || delta.unreadable.length || pagesShown !== 1 || rows.length > PAGE ||
-			params.tab !== 'all' || params.q || params.range !== 'any' || params.children) return false;
+	function mergeRows(delta: RunDelta, recovering = false): boolean {
+		if (hidden() || loadingMore || delta.unreadable.length || windowSize > 1000) return false;
+		if ((!host.queryAware || !delta.members) && (expanded.size || pagesShown !== 1 || rows.length > PAGE ||
+			params.tab !== 'all' || params.q || params.range !== 'any' || params.children)) return false;
+		if (pagesShown > 1 && delta.nextCursor && delta.order.length < rows.length) return false;
 		if (loading) {
+			if (expanded.size) return false;
 			// A gap read can overlap the next event. Keep only the newest row per visible ID.
 			const latest = new Map([...(duringRead?.rows ?? []), ...delta.rows].map((row) => [row.run.id, row]));
 			duringRead = { ...delta, rows: delta.order.flatMap((id) => latest.get(id) ?? []) };
 			return true;
 		}
 		if (error || unreadable.length) return false;
+		// A status change can remove a row entirely, leaving no event ID to compare.
+		if (recovering && (params.tab !== 'all' || toQuery(params, 0).filter?.statuses?.length) &&
+			(delta.order.length !== rows.length || rows.some((row, i) => row.run.id !== delta.order[i]))) return false;
 		const byId = new Map(rows.map((row) => [row.run.id, row]));
+		for (const parent of expanded) for (const child of children[parent] ?? []) byId.set(child.run.id, child);
 		// SSE sequence orders messages, not the REST snapshot. Never roll its rows or counts back.
 		for (const row of delta.rows) {
 			const held = byId.get(row.run.id);
@@ -70,6 +81,11 @@ export function createRunsState(host: RunsHost) {
 			byId.set(row.run.id, row);
 		}
 		if (!delta.order.every((id) => byId.has(id))) return false;
+		for (const [parent, ids] of Object.entries(delta.members ?? {})) {
+			if (!expanded.has(parent) || !ids.every((id) => byId.has(id))) return false;
+			childReads.delete(parent);
+			children[parent] = ids.map((id) => byId.get(id)!).reverse();
+		}
 		rows = delta.order.map((id) => byId.get(id)!);
 		counts = delta.counts;
 		nextCursor = delta.nextCursor;
@@ -132,6 +148,7 @@ export function createRunsState(host: RunsHost) {
 				pages++;
 			}
 			pagesShown = mode === 'more' ? pagesShown + 1 : pages;
+			if (mode === 'more') windowSize += PAGE;
 			rows = mode === 'more' ? [...rows, ...result.rows] : result.rows;
 			unreadable = mode === 'more' && result.counts ? [...unreadable, ...result.unreadable] : result.unreadable;
 			nextCursor = result.nextCursor;
@@ -159,7 +176,7 @@ export function createRunsState(host: RunsHost) {
 				loading = false;
 				resetting = false;
 				loadingMore = false;
-				if (duringRead && !error && !mergeRows(duringRead)) refresh();
+				if (duringRead && !error && !mergeRows(duringRead, true)) refresh();
 				duringRead = undefined;
 			}
 		}
@@ -187,11 +204,16 @@ export function createRunsState(host: RunsHost) {
 	async function loadChildren(parentId: string) {
 		const scope = host.scope;
 		if (!scope) return;
+		const token = Symbol();
+		childReads.set(parentId, token);
 		try {
 			const result = await host.client.listRunRows(scope, { parentRunId: parentId, includeChildren: true, limit: 200 });
+			if (childReads.get(parentId) !== token || !expanded.has(parentId)) return;
 			children = { ...children, [parentId]: [...result.rows].sort((a, b) => a.run.queuedAt.localeCompare(b.run.queuedAt) || a.run.id.localeCompare(b.run.id)) };
 		} catch {
-			children = { ...children, [parentId]: [] };
+			if (childReads.get(parentId) === token) children = { ...children, [parentId]: [] };
+		} finally {
+			if (childReads.get(parentId) === token) childReads.delete(parentId);
 		}
 	}
 
@@ -217,7 +239,20 @@ export function createRunsState(host: RunsHost) {
 			countsError = false;
 			selected = new Set();
 			armed = null;
-			void loadRows('reset');
+			windowSize = PAGE;
+			expanded = new Set();
+			childReads.clear();
+			children = {};
+			const filter = JSON.stringify(toQuery(params, 0));
+			const changed = previousFilter !== undefined && previousFilter !== filter;
+			previousFilter = filter;
+			if (host.queryAware && changed && !hidden()) {
+				// The new stream's initial all reads this filter after subscribing.
+				request++;
+				countsRequest++;
+				loadingMore = false;
+				loading = resetting = true;
+			} else void loadRows('reset');
 		});
 	});
 
@@ -245,12 +280,17 @@ export function createRunsState(host: RunsHost) {
 		};
 		// Runs change state under `runs`; a shown run under way also moves on under its own topic.
 		const shownActive = (id: string) => [...rows, ...[...expanded].flatMap((parent) => children[parent] ?? [])].some((r) => r.run.id === id && isActiveRun(r.run.status));
+		const hours = params.range === 'custom' || params.range === 'any' ? undefined : HOURS[params.range];
+		const view = host.queryAware ? {
+			query: { ...toQuery(hours ? { ...params, range: 'any' } : params, 0), limit: Math.min(1000, windowSize) },
+			expanded: [...expanded], hours
+		} : undefined;
 		const off = host.onChange((channel, delta) => {
 			if (delta) {
 				if (!mergeRows(delta)) onSignal(SIGNAL_GAP_MS);
 			} else if (channelMatches(channel, ['runs'])) onSignal(SIGNAL_GAP_MS);
 			else if (channel.startsWith('run:') && shownActive(channel.slice(4))) onSignal(PROGRESS_GAP_MS);
-		});
+		}, view);
 		const stop = onVisibilityChange((paused) => {
 			// A reopened feed sends `all` once it is listening, covering the hidden interval.
 			if (!paused && missed && host.connection !== 'connecting') fire();
@@ -269,7 +309,7 @@ export function createRunsState(host: RunsHost) {
 		if (next.has(id)) next.delete(id);
 		else {
 			next.add(id);
-			void loadChildren(id);
+			if (!host.queryAware) void loadChildren(id);
 		}
 		expanded = next;
 	}
