@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The nodes a plan can't run because a provider they use is missing secrets: one problem block per
 	// provider (what it needs, what it stops, how to fix it), then a row per node with why it can't run.
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { cantRunRows, keyName, type PlanCantRun } from './cant-run';
@@ -37,11 +38,11 @@
 
 <div class="cant-run" data-testid="plan-cant-run">
 	{#each entries as e (e.provider)}<CantRunProblem entry={e} {binary} {to} {then} />{/each}
-	<DataTable class="static compact" embedded {columns} {rows} key={(r) => r.key} empty="No {nodeNoun}s.">
+	<DataTable class="static compact" embedded wrapRows {columns} {rows} key={(r) => r.key} empty="No {nodeNoun}s.">
 		{#snippet row(r)}
 			<tr class:uses={r.uses}>
 				<td><span class="state" class:hollow={!r.uses} aria-label={r.uses ? 'uses the provider' : `reads a ${nodeNoun} that can’t run`}>{r.uses ? '✕' : '!'}</span></td>
-				<td><a href={href(r.key)} class="mono">{keyName(r.key)}</a></td>
+				<td><a href={href(r.key)} class="mono"><BreakableName text={keyName(r.key)} /></a></td>
 				<td class="faint">{kindOf(r.key)}</td>
 				<td>{r.why}</td>
 			</tr>

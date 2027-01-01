@@ -2,6 +2,7 @@
 	// The plan as an index and a pane: the plan's groups listed on the left with their counts, one shown
 	// on the right at a time, its rows a page at a time. Large sections' rows load from the server's
 	// plan as they are shown; none loads until its group is opened.
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
@@ -388,7 +389,7 @@
 						{@const open = openDiff[diffKey(r)]}
 						<div class="plan-row">
 							<div class="row">
-								{#if link}<a class="name" href={link} title={r.name}>{r.name}</a>{:else}<span class="name" title={r.name}>{r.name}</span>{/if}
+								{#if link}<a class="name" href={link} title={r.name}><BreakableName text={r.name} /></a>{:else}<span class="name" title={r.name}><BreakableName text={r.name} /></span>{/if}
 								<span class="action" title={r.action}>{r.action}</span>
 								<span class="detail">{summary}{#if r.diff || r.fetch || rowDetails}{summary ? ' · ' : ''}<Button variant="link" size="inline" class="text-[11.5px]" aria-expanded={!!open} onclick={() => toggleDiff(r)}>{open ? 'hide ' : ''}{rowDetails ? 'details' : 'diff'}</Button>{/if}</span>
 							</div>

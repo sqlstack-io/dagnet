@@ -3,6 +3,7 @@
 	import type { Resource } from './resource';
 	import LoadRow from './load-row.svelte';
 	import { createVirtualRows } from './virtual-rows.svelte';
+	import { RowHeights } from './window-range';
 	import { WINDOW_ABOVE, cellClasses, resizedWidth, tableMinWidth, type ColumnResize, type TableColumn } from './table-columns';
 
 	// The one list table. Every list uses it, so they all fit the page (scrolling sideways only below
@@ -21,6 +22,7 @@
 		error = null,
 		empty,
 		rowHeight,
+		wrapRows = false,
 		embedded = false,
 		class: className = '',
 		label,
@@ -45,6 +47,8 @@
 		 *  windows by the average height of the rows it has drawn, so rows may differ, e.g. a log line
 		 *  with its queries opened under it. */
 		rowHeight?: number;
+		/** Use rowHeight as a minimum and measure each wrapped row (one tr per item). */
+		wrapRows?: boolean;
 		embedded?: boolean;
 		class?: string;
 		label?: string;
@@ -169,7 +173,8 @@
 	let average = $state(44);
 	const measured = { rows: 0, height: 0 };
 	const fixed = untrack(() => rowHeight);
-	const win = createVirtualRows(fixed ?? (() => average), () => rows.length, untrack(() => overscan));
+	const heights = untrack(() => wrapRows ? new RowHeights(fixed ?? 44) : null);
+	const win = createVirtualRows(() => heights ?? fixed ?? average, () => rows.length, untrack(() => overscan));
 	const first = $derived(isWindowed ? win.first : 0);
 	const last = $derived(isWindowed ? win.last : rows.length);
 	const shown = $derived(rows.slice(first, last));
@@ -187,6 +192,15 @@
 	/** Gives each body cell its column's classes, as rows are drawn and redrawn, and measures the rows. */
 	function cells(tbody: HTMLTableSectionElement) {
 		const measure = () => {
+			if (heights) {
+				if (!isWindowed) return;
+				let index = first;
+				for (const tr of tbody.rows) {
+					if (index >= last) break;
+					if (!tr.classList.contains('spacer')) heights.measure(index++, tr.getBoundingClientRect().height);
+				}
+				return;
+			}
 			if (fixed !== undefined || !shown.length) return;
 			const spacers = [...tbody.rows].filter((r) => r.classList.contains('spacer') || r.classList.contains('load-row'));
 			const height = tbody.getBoundingClientRect().height - spacers.reduce((sum, r) => sum + r.getBoundingClientRect().height, 0);
@@ -196,7 +210,11 @@
 			const mean = Math.max(20, measured.height / measured.rows);
 			if (Math.abs(mean - average) >= 1) average = Math.round(mean);
 		};
-		const ro = new ResizeObserver(measure);
+		let frame = 0;
+		const schedule = () => {
+			if (!frame) frame = requestAnimationFrame(() => { frame = 0; measure(); });
+		};
+		const ro = new ResizeObserver(heights ? schedule : measure);
 		ro.observe(tbody);
 		// A row spanning columns, such as an opened statement's SQL, styles itself.
 		const own = (tr: HTMLTableRowElement) => !tr.classList.contains('load-row') && !tr.classList.contains('spacer') && ![...tr.cells].some((td) => td.colSpan > 1);
@@ -223,12 +241,14 @@
 				for (const added of r.addedNodes) if (added instanceof HTMLTableRowElement && added.parentElement === tbody) changed.add(added);
 			}
 			style(changed);
+			if (heights && changed.size) schedule();
 			// What styling just wrote is all these records hold: nothing else runs inside this callback.
 			observer.takeRecords();
 		});
 		observer.observe(tbody, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 		return () => {
 			observer.disconnect();
+			cancelAnimationFrame(frame);
 			ro.disconnect();
 		};
 	}

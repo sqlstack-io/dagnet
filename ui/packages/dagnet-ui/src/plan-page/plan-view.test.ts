@@ -32,7 +32,9 @@ it.each([
 	expect(text(two)).toContain(`2 ${noun}s`);
 	expect(page(2, 'plan')).toContain(title);
 	expect(page(2, 'check')).toContain('Checking the command…');
-	expect(text(page(2, null, 'normal'))).toContain(`Build 2 ${noun}s`);
+	const build = page(2, null, 'normal');
+	expect(text(build)).toContain(`Build 2 ${noun}s`);
+	expect(text(build.replace(/<wbr\s*\/?>/g, '|'))).toContain('reports/|fulfillment.|orders_|by_|shipping_|region_|and_|delivery_|month_|for_|north');
 	const blocked = page(2, null, 'one');
 	expect(text(blocked)).toContain(`Can’t run 1 ${noun}`);
 	const headers = Array.from(blocked.matchAll(/<th\b[^>]*>(.*?)<\/th>/gs), (match) => text(match[1]).trim());

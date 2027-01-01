@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import Loading from '@sqlstack/ui-kit/loading.svelte';
@@ -67,10 +68,10 @@
 
 {#snippet chip(key: TokenKey, value: string, label: string, title: string)}
 	<!-- raw-button: a value chip in a run row; clicking it filters the list by that value -->
-	<button type="button" class="chip" onclick={() => onfilter(key, value)} {title}>{label}</button>
+	<button type="button" class="chip" onclick={() => onfilter(key, value)} {title}><BreakableName text={label} /></button>
 {/snippet}
 
-<DataTable class="runs" columns={runColumns} rows={rows} key={(d) => d.key} windowAbove={0} onwindow={(r) => (last = r.last)} empty={emptyText}>
+<DataTable class="runs" rowHeight={52} wrapRows columns={runColumns} rows={rows} key={(d) => d.key} windowAbove={0} onwindow={(r) => (last = r.last)} empty={emptyText}>
 	{#snippet head(c)}
 		{#if c.id === 'sel'}
 			<input type="checkbox" class="sb-check" checked={list.allVisibleSelected} indeterminate={list.selected.size > 0 && !list.allVisibleSelected} onchange={() => list.toggleAll()} aria-label="Select all loaded runs" />
@@ -102,7 +103,7 @@
 								{@render chip('job', r.jobKey, r.jobKey, `Show only runs of ${r.jobKey}`)}
 								{#if r.narrowing}{@const tag = host.narrowingTag(r.narrowing, r.jobKey)}<span class="part" title={tag.title}>{tag.text}</span>{/if}{#if r.window}<span class="part" title="Processed the cursor range {r.window.start} → {r.window.end}">window</span>{/if}
 							{:else}
-								{#if r.adhocJobs.length}<span class="adhoc" title="Runs {r.adhocJobs.join(', ')} as one job group{r.command ? `: ${host.cli} ${r.command.join(' ')}` : ''}">ad hoc · {r.adhocJobs.join(' + ')}</span>{:else}<span class="adhoc" title={r.command ? `${host.cli} ${r.command.join(' ')}` : undefined}>ad hoc{#if r.command}: <code>{adhocWhat(r.command)}</code>{/if}</span>{/if}
+								{#if r.adhocJobs.length}<span class="adhoc" title="Runs {r.adhocJobs.join(', ')} as one job group{r.command ? `: ${host.cli} ${r.command.join(' ')}` : ''}">ad hoc · <BreakableName text={r.adhocJobs.join(' + ')} /></span>{:else}<span class="adhoc" title={r.command ? `${host.cli} ${r.command.join(' ')}` : undefined}>ad hoc{#if r.command}: <code><BreakableName text={adhocWhat(r.command)} /></code>{/if}</span>{/if}
 							{/if}
 							{#if r.snapshotName && r.snapshotName !== 'default'}
 								{@render chip('snapshot', r.snapshotName, r.snapshotName, `Show only runs on ${r.snapshotName}`)}
@@ -254,6 +255,7 @@
 		font-size: 11.5px;
 	}
 	.adhoc {
+		min-width: 0;
 		color: var(--muted-foreground);
 	}
 	.go {

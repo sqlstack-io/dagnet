@@ -1,4 +1,5 @@
 <script lang="ts" generics="N extends CatalogNode">
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import type { Snippet } from 'svelte';
 	import { managedLoaders, folderOf } from '../lineage/catalog-graph';
 	import { countBy } from '@sqlstack/ui-kit/list/count-by';
@@ -158,7 +159,7 @@
 {#if byFolder && showBuildState}
 	<FolderTree nodes={filtered} {linksNodes} onopen={openFolder} {vocabulary} to={host.to} nodeHref={(key) => host.to(host.nodeHref(key) ?? '')} readOnly={host.readOnly} />
 {:else}
-<DataTable class="catalog" columns={tableColumns} rows={filtered} key={(n) => n.key} resource={catalog} empty={all.length ? 'No nodes match the filter.' : 'Nothing deployed yet.'}>
+<DataTable class="catalog" rowHeight={52} wrapRows columns={tableColumns} rows={filtered} key={(n) => n.key} resource={catalog} empty={all.length ? 'No nodes match the filter.' : 'Nothing deployed yet.'}>
 	{#snippet row(n)}
 				{@const Glyph = iconOf(vocabulary, n.icon)}
 				{@const href = host.nodeHref(n.key)}
@@ -167,12 +168,12 @@
 						<div class="cell-name">
 							<Glyph size={15} strokeWidth={1.75} />
 							<div class="min-w-0">
-								{#if href}<a href={host.to(href)} title={n.key}>{shortName(n.key)}</a>{:else}<span class="mono" title={n.key}>{shortName(n.key)}</span>{/if}
+								{#if href}<a href={host.to(href)} title={n.key}><BreakableName text={shortName(n.key)} /></a>{:else}<span class="mono" title={n.key}><BreakableName text={shortName(n.key)} /></span>{/if}
 								<div class="cell-desc">{n.description}</div>
 							</div>
 						</div>
 					</td>
-					<td class="muted">{n.kindLine}{#if n.group}<div class="cell-desc group-name">{n.group}</div>{/if}</td>
+					<td class="muted">{n.kindLine}{#if n.group}<div class="cell-desc group-name"><BreakableName text={n.group} /></div>{/if}</td>
 					{#if showBuildState}
 					<td>
 						{#if n.kind === 'source'}

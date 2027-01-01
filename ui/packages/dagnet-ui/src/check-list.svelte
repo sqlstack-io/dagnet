@@ -1,4 +1,5 @@
 <script lang="ts" generics="C extends CheckRow">
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import ShieldCheckIcon from '@lucide/svelte/icons/shield-check';
@@ -47,7 +48,7 @@
 	]);
 </script>
 
-<DataTable class="checks" columns={tableColumns} rows={filtered} key={(c) => c.id} resource={checks} empty={all.length ? 'No checks match the filter.' : 'No checks yet.'}>
+<DataTable class="checks" rowHeight={52} wrapRows columns={tableColumns} rows={filtered} key={(c) => c.id} resource={checks} empty={all.length ? 'No checks match the filter.' : 'No checks yet.'}>
 	{#snippet row(c)}
 		{@const o = outcomeOf(c)}
 		<tr onclick={(e) => opensCheck(c.id) && openRow(e, `/checks/${c.id}`)}>
@@ -55,7 +56,7 @@
 				<div class="cell-name">
 					<ShieldCheckIcon size={15} strokeWidth={1.75} />
 					<div class="min-w-0">
-						<a href={opensCheck(c.id) ? to(`/checks/${c.id}`) : undefined} class="check-name" title={c.name}>{c.name}</a>
+						<a href={opensCheck(c.id) ? to(`/checks/${c.id}`) : undefined} class="check-name" title={c.name}><BreakableName text={c.name} /></a>
 						<div class="cell-desc">{kindLabel(c)}</div>
 					</div>
 				</div>
