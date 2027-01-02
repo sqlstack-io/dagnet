@@ -49,6 +49,16 @@ const labels = (rows: VisibleRow[]) =>
 	rows.map((r) => `${'  '.repeat(r.depth)}${r.kind === 'fold' ? `[${r.id}: ${r.jobs} jobs · ${r.nodes}]` : r.kind === 'row' ? r.row.label : r.kind === 'prep' ? 'Preparing' : `step ${r.index}`}`);
 
 describe('runTree', () => {
+	it('keeps both the region and the number when opposite neighbours differ at opposite ends', () => {
+		const names = ['east_shipment_details_02', 'east_shipment_details_01', 'west_shipment_details_01', 'west_shipment_details_02'].map((s) => `inventory_daily_customer_fulfillment_warehouse_orders_${s}`);
+		const rows = visibleRows(jobTree('r', names.map((name, i) => node('r', name, 'success', i, i + 1)), new Map()), view());
+		for (const i of [1, 2]) {
+			const parts = shared.labelParts(names[i], [rows[i - 1], rows[i + 1]]);
+			expect(parts.join('')).toBe(names[i]);
+			expect(parts.filter((_, j) => j % 2).join('')).toMatch(i === 1 ? /east.*01/ : /west.*01/);
+		}
+	});
+
 	it.each([[5, 2, 0], [15, 2, 0], [16, 2, 2], [46, 1, 0], [46, 5, 5]])('groups %i nodes in %i folders into %i branches', (count, folders, expected) => {
 		const nodes = staging.slice(0, count);
 		const files = new Map(nodes.map((n, i) => [n.nodeKey, file(n.nodeKey, `${ROOT}/sources/orders.yml`, `sources/group${i % folders}`)]));

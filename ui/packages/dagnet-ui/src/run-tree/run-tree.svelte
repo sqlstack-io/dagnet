@@ -35,7 +35,7 @@
 	import { attemptFailure } from '../run-failure';
 	import SuggestMenu, { menuItems, type MenuGroup, type MenuItem } from '../suggest-menu.svelte';
 	import { suggestTerms, type RunTerm, type TermKind } from './run-terms';
-	import { stateNamed, countsText, HELD_FOLD, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './run-tree';
+	import { stateNamed, countsText, HELD_FOLD, labelParts, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './run-tree';
 	import type { Run, RunNode } from '../runs';
 	import { preparingSpan, type Preparation, type PreparingSpan } from './preparing';
 	import { memberVersionTag, type QueuedJob } from './members';
@@ -43,7 +43,6 @@
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import { clock, groupTiming, timingLines } from './run-timing';
 	import { groupedCount, plural } from '@sqlstack/ui-kit/counts';
-	import { splitMiddle } from '@sqlstack/ui-kit/list/choice';
 	import type { RunTreeViewHost } from './run-tree-view';
 
 	let {
@@ -373,19 +372,6 @@
 	const first = $derived(Math.max(0, Math.floor((scrollTop - prepTop) / ROW) - OVERSCAN));
 	const last = $derived(Math.min(lines.length, Math.ceil((scrollTop - prepTop + viewHeight) / ROW) + OVERSCAN));
 	const inView = $derived(lines.slice(first, last));
-	// Keep the first difference from the closest matching neighbour visible, even across a window edge.
-	function labelParts(label: string, index: number) {
-		let common = 0;
-		for (const other of [lines[index - 1], lines[index + 1]]) {
-			if (other?.kind !== 'row' || other.row.label === label) continue;
-			let i = 0;
-			while (i < label.length && label[i] === other.row.label[i]) i++;
-			common = Math.max(common, i);
-		}
-		if (!common || label.length < 12) return { ...splitMiddle(label), rest: '' };
-		const start = Math.max(0, Math.min(common - 2, label.length - 10));
-		return { head: label.slice(0, start), tail: label.slice(start, start + 10), rest: label.slice(start + 10) };
-	}
 	let frame = 0;
 	function onscroll() {
 		if (frame) return;
@@ -686,9 +672,9 @@
 						</div>
 					{:else}
 						{@const r = line.row}
-						{@const parts = labelParts(r.label, first + i)}
+						{@const parts = labelParts(r.label, [lines[first + i - 1], lines[first + i + 1]])}
 						{#snippet name()}
-							<span class="lhead">{parts.head}</span>{#if parts.tail}<span class="ltail">{parts.tail}</span>{/if}{#if parts.rest}<span class="lhead">{parts.rest}</span>{/if}
+							{#each parts as part, j}{#if part}<span class={j % 2 ? 'ltail' : 'lhead'}>{part}</span>{/if}{/each}
 						{/snippet}
 						{@const q = r.kind === 'job' ? queued?.get(r.runId) : undefined}
 						{@const bar = mode === 'timeline' && !q?.retry ? barOf(r) : null}
