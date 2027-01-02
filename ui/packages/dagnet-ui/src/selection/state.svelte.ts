@@ -123,6 +123,8 @@ export function createSelection(options: { url?: boolean; follow?: boolean; init
 			if (ticket !== asked) return;
 			evaluation = first;
 			failed = null;
+			// Incomplete selectors can be refused while their suggestions are still needed.
+			if (!vocabulary || (first.snapshotId && vocabulary.snapshotId !== first.snapshotId)) loadVocabulary(scope, first.snapshotId);
 			if (first.error) {
 				keys = new Set();
 				return;
@@ -136,8 +138,6 @@ export function createSelection(options: { url?: boolean; follow?: boolean; init
 				next = more.nextOffset;
 			}
 			keys = next === null ? new Set(all) : null;
-			// A newer snapshot than the vocabulary's: read the values again.
-			if (first.snapshotId && vocabulary && vocabulary.snapshotId !== first.snapshotId) loadVocabulary(scope, first.snapshotId);
 		} catch (error) {
 			if (ticket !== asked) return;
 			failed = error instanceof Error ? error.message : String(error);
@@ -148,16 +148,23 @@ export function createSelection(options: { url?: boolean; follow?: boolean; init
 		}
 	}
 
+	let pending: Promise<SelectionVocabulary> | null = null;
 	function loadVocabulary(scope: Scope, snapshotId: string | null) {
-		vocabularyFor(host, scope, snapshotId).then(
-			(v) => (vocabulary = v),
+		if (!host.supports('selectionVocabulary')) return;
+		const request = vocabularyFor(host, scope, snapshotId);
+		if (pending === request) return;
+		pending = request;
+		request.then(
+			(v) => { if (pending === request) vocabulary = v; },
 			() => undefined
 		);
 	}
 
 	$effect(() => {
 		const scope = host.scope;
-		if (scope && host.supports('selectionVocabulary')) loadVocabulary(scope, null);
+		pending = null;
+		vocabulary = null;
+		if (scope) loadVocabulary(scope, null);
 	});
 
 	$effect(() => {
@@ -263,6 +270,10 @@ export function createSelection(options: { url?: boolean; follow?: boolean; init
 		},
 		get vocabulary() {
 			return vocabulary;
+		},
+		ensureVocabulary() {
+			const scope = host.scope;
+			if (scope && !vocabulary) loadVocabulary(scope, evaluation?.snapshotId ?? null);
 		},
 		get recent() {
 			return recent;
