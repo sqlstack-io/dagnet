@@ -205,7 +205,7 @@
 							<RelativeTime value={formatAgo(built.at, host.now)} exact={built.title} />
 						{:else if n.statusAt}
 							<RelativeTime value={formatAgo(n.statusAt, host.now)} exact={host.builtTitle?.(n) ?? formatStamp(n.statusAt)} />
-						{:else}<span class="muted">Never</span>{/if}
+						{:else}<span class="muted">{host.emptyTimeLabel ?? 'Never'}</span>{/if}
 					</td>
 				</tr>
 	{/snippet}

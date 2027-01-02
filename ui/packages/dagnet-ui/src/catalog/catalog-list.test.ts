@@ -57,6 +57,14 @@ function countingHost(nodes: CatalogNode[], keep: (node: CatalogNode) => boolean
 const topbar = createRawSnippet((args: () => { shown: readonly CatalogNode[] }) => ({ render: () => `<div>${args().shown.length}</div>` }));
 
 describe('the catalog list', () => {
+	it('uses the empty time label only for missing timestamps', () => {
+		const { host } = countingHost([{ ...node(0), statusAt: null }, node(1), { ...node(2), kind: 'source', statusAt: null }]);
+		const before = render(CatalogList, { props: { host, topbar } }).body;
+		expect(before.match(/Never/g)).toHaveLength(1);
+		host.emptyTimeLabel = 'No rows';
+		expect(render(CatalogList, { props: { host, topbar } }).body).toBe(before.replace('Never', 'No rows'));
+	});
+
 	it('uses product statuses for links and counts even without a build status', () => {
 		const original = selectionHost();
 		const { host } = countingHost([0, 1, 2].map((i) => ({ ...node(i), status: null, stale: null })));
