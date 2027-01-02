@@ -89,7 +89,7 @@
 	const room = $derived(wrapWidth ? wrapWidth - tableMinWidth(columns.filter((c) => !c.resize), 0) : Infinity);
 	/** The columns with each resizable one's width in pixels. */
 	const sized = $derived.by(() => {
-		if (!columns.some((c) => c.resize)) return columns;
+		if (!columns.some((c) => c.resize || c.fit)) return columns;
 		const w = columns.map((c) => (c.resize ? resizedWidth(c.resize, savedWidth(c.resize), fitted[c.id] ?? null) : 0));
 		let over = w.reduce((a, b) => a + b, 0) - room;
 		// Fitted columns give way first, then ones the reader dragged before, and the one being resized last, so it
@@ -103,7 +103,10 @@
 			for (const i of give) w[i] -= (w[i] - columns[i].resize!.min) * share;
 			over -= Math.min(over, spare);
 		}
-		return columns.map((c, i) => (c.resize ? { ...c, width: `${Math.floor(w[i])}px` } : c));
+		return columns.map((c, i) => {
+			if (c.fit) return { ...c, width: `${Math.max(c.minWidth ?? 0, fitted[c.id] ?? 0)}px` };
+			return c.resize ? { ...c, width: `${Math.floor(w[i])}px` } : c;
+		});
 	});
 	/** The widest a resizable column can be with the list still fitting: the others give way down to their least. */
 	const widest = (r: ColumnResize) => Math.min(r.max, room - columns.reduce((sum, c) => sum + (c.resize && c.resize.key !== r.key ? c.resize.min : 0), 0));
@@ -138,7 +141,10 @@
 	// Measured in the font of a drawn cell, with its padding.
 	$effect(() => {
 		const el = tableEl;
-		const want = columns.flatMap((c, i) => (c.resize ? [{ c, i, fit: c.resize.fit }] : []));
+		const want = columns.flatMap((c, i) => {
+			const fit = c.resize?.fit ?? c.fit;
+			return fit ? [{ c, i, fit }] : [];
+		});
 		if (!el || !want.length || !hasRows) return;
 		void fontsLoaded;
 		const ctx = (canvas ??= document.createElement('canvas')).getContext('2d');
@@ -178,6 +184,11 @@
 	const first = $derived(isWindowed ? win.first : 0);
 	const last = $derived(isWindowed ? win.last : rows.length);
 	const shown = $derived(rows.slice(first, last));
+	/** Bring an off-screen row into the rendered window before its control takes focus. */
+	export function reveal(index: number) {
+		const box = tableEl?.parentElement;
+		if (box && isWindowed) box.scrollTop = (heights?.offset(index) ?? index * (fixed ?? average)) - box.clientHeight / 2;
+	}
 	$effect(() => onwindow?.({ first, last }));
 	const minWidth = $derived(tableMinWidth(sized, embedded ? 0 : undefined));
 	// A box that scrolls sideways is the one a sticky header sticks to, so a pinned header needs a list that

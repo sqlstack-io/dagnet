@@ -20,6 +20,8 @@ export type TableColumn = {
 	class?: string;
 	/** A column the reader can widen or narrow by its header's edge; see ColumnResize. */
 	resize?: ColumnResize;
+	/** Fit these values above minWidth without adding a resize handle. */
+	fit?: readonly string[];
 };
 
 /**
