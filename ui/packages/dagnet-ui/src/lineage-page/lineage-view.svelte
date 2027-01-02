@@ -415,9 +415,10 @@
 	// immediate neighbours of the hovered node when nothing is selected.
 	const lit = $derived.by(() => {
 		const l = litSet();
+		if (!l) return null;
 		// A lit set that names nothing drawn would only dim everything.
 		const shown = new Set(flow.nodes.filter((n) => !n.hidden).map((n) => n.id));
-		return l && [...l.nodes].some((id) => shown.has(id)) ? l : null;
+		return [...l.nodes].some((id) => shown.has(id)) ? l : null;
 	});
 	function litSet(): { nodes: Set<string>; edges: Set<string> } | null {
 		if (selectedIds.size > 0) return tracePath(selectedIds, flow.edges);
@@ -440,20 +441,23 @@
 			const out = n.type !== 'folderBox' && filtering && !matchesFilter(n);
 			if (out) filteredOut.add(n.id);
 			const dimmed = n.type !== 'folderBox' && ((!!l && !l.nodes.has(n.id)) || out);
-			if (n.data.dimmed !== dimmed) nodesChanged = true;
-			return dimmed === n.data.dimmed ? n : { ...n, data: { ...n.data, dimmed } };
+			if (!!n.data.dimmed === dimmed) return n;
+			nodesChanged = true;
+			return { ...n, data: { ...n.data, dimmed } };
 		});
 		if (nodesChanged) flow.nodes = nextNodes;
 
 		let edgesChanged = false;
 		const nextEdges = flow.edges.map((e) => {
 			// Thickness keeps saying how many node links an edge stands for, lit or dimmed.
-			const count = (e.data as { count?: number } | undefined)?.count ?? 1;
+			const data = e.data;
+			const count = (data?.count as number | undefined) ?? 1;
 			const on = !!l && l.edges.has(e.id);
 			const dim = (!!l && !on) || (filteredOut.has(e.source) && filteredOut.has(e.target));
-			const style = edgeStyle(count, on ? 'on' : dim ? 'dim' : 'neutral', e.data?.readsOnly ? 'dotted' : !!e.data?.loop);
-			const animated = !host.edgeKind && on && selectedIds.size > 0;
-			if (e.style !== style || e.animated !== animated) edgesChanged = true;
+			const style = edgeStyle(count, on ? 'on' : dim ? 'dim' : 'neutral', data?.readsOnly ? 'dotted' : !!data?.loop);
+			const animated = on && !host.edgeKind && selectedIds.size > 0;
+			if (e.style === style && !!e.animated === animated) return e;
+			edgesChanged = true;
 			return { ...e, style, animated };
 		});
 		if (edgesChanged) flow.edges = nextEdges;

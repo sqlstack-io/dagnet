@@ -19,6 +19,11 @@ it('keeps the host base on check links and only opens allowed checks in a panel'
 	const inline = render(CheckList, { props: { ...props, panel } }).body;
 	expect(inline).not.toContain('/checks/');
 	expect(inline.match(/aria-expanded="false"/g)).toHaveLength(1);
+	const outcomeLabel = (c: CheckRow) => c.id === 'orders' ? { label: 'Warming up', tone: 'orange', changed: true } : null;
+	const custom = render(CheckList, { props: { ...props, outcomeLabel } }).body;
+	expect(custom).toContain('Warming up');
+	expect(custom).toContain('changed');
+	expect(custom.match(/Skipped/g)).toHaveLength(1);
 });
 
 describe('parseOutcomeFilter', () => {

@@ -39,6 +39,17 @@ pub trait NodeStateHost: Sized + Send + Sync + 'static {
         scope: (Uuid, &str),
         previous: Option<Arc<TargetView<Self>>>,
     ) -> impl Future<Output = Result<TargetRead<Self>, ControlError>> + Send;
+
+    /// Return whole-target listing rows once per refresh even when aggregates compare equal; establish a cursor without rows when `changed` is absent.
+    fn changed_checks(
+        _store: &ControlStore,
+        _scope: (Uuid, &str),
+        _previous_cursor: Option<&serde_json::Value>,
+        _changed: Option<&BTreeMap<String, Self::State>>,
+    ) -> impl Future<Output = Result<crate::node_states::models::CheckDelta, ControlError>> + Send
+    {
+        std::future::ready(Ok(crate::node_states::models::CheckDelta::default()))
+    }
 }
 
 /// The host reads its checks' results and the rows a result kept; the cache holds the list of newest results.

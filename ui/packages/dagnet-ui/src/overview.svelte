@@ -22,7 +22,7 @@
 	let {
 		error, partial, pending, to, now, name, loaded, issues, handled, healthTone, latestText, latestHref, facts,
 		canAck, ackHelp, lapsedOf, acknowledgedLine, acknowledging, acknowledgeError, onacknowledge, actions,
-		metrics, metricColumns, folders, deployRows, changeLine, timeline
+		metrics, metricColumns, folders, deployRows, changeLine, afterFolders, timeline
 	}: {
 		error: string | null;
 		/** Set when the person may view only part of the place: the page then offers the pages they can use instead. */
@@ -70,6 +70,8 @@
 		deployRows?: RecentDeployRow[];
 		/** What a deploy changed, as one line. */
 		changeLine?: (change: Extract<RecentDeployRow, { kind: 'deploy' }>['change']) => string;
+		/** Host content after folders and recent deploys, before Activity. */
+		afterFolders?: Snippet;
 		/** The timeline's read of a window of time; null hides Activity. */
 		timeline: ((window: () => { since: string; until: string }) => Resource<Timeline>) | null;
 	} = $props();
@@ -271,6 +273,8 @@
 				{/if}
 			</div>
 			{/if}
+
+			{@render afterFolders?.()}
 
 			{#if timeline}
 				<section class="surface-panel flex min-w-0 flex-col">

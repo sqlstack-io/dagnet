@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::node_states::_helpers::bodies::{nodes_json, states_json};
 use crate::node_states::_helpers::views::{current_view, refresh_view, target_cache};
 use crate::node_states::main::start_node_states::start_node_states;
-use crate::node_states::models::{NoExtra, SnapshotCatalog, TargetView};
+use crate::node_states::models::{CheckDelta, NoExtra, SnapshotCatalog, TargetView};
 use crate::node_states::testing::take_bodies;
 use crate::node_states::tests::test_types::SetStates;
 use crate::node_states::types::{NodeStateHost, TargetRead};
@@ -56,6 +56,25 @@ impl NodeStateHost for SetStates {
                 ))
             });
         Ok((catalog, states, NoExtra {}))
+    }
+
+    async fn changed_checks(
+        _: &ControlStore,
+        (_, target): (Uuid, &str),
+        previous: Option<&serde_json::Value>,
+        changed: Option<&BTreeMap<String, u32>>,
+    ) -> Result<CheckDelta, ControlError> {
+        if target != "checks" {
+            return Ok(CheckDelta::default());
+        }
+        let event = previous
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or_default()
+            + 1;
+        Ok(CheckDelta {
+            cursor: Some(event.into()),
+            rows: changed.map(|_| vec![serde_json::json!({"event_id": event})]),
+        })
     }
 }
 

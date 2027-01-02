@@ -48,11 +48,12 @@ function outcomes(result?: Wire['DecidedNode']) {
 
 /** Default-target state updates never describe named snapshots. */
 export function mergeChecks(held: AssetCheck[], change: Change): AssetCheck[] | undefined {
-	if (change.full || !change.states || place.snapshot) return undefined;
-	const states = change.states;
+	if (change.full || !change.checks || place.snapshot) return undefined;
+	if (!change.checks.length) return held;
+	const results = new Map(change.checks.map((row) => [row.node_key, row]));
 	return held.map((check) => {
-		const state = states[check.id];
-		return state ? { ...check, ...outcomes({ node_key: check.id, ...state }) } : check;
+		const result = results.get(check.id);
+		return result ? { ...check, ...outcomes(result) } : check;
 	});
 }
 

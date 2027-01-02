@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 // These tests publish and launch jobs on the same live target. Each needs its own change stream interval.
@@ -151,7 +152,7 @@ async function injectFaults(page: import('@playwright/test').Page, list: 'runs' 
 					handler.call(this, event);
 					return;
 				}
-				if (list === 'runs' ? data?.delta : data?.states?.['check:counted']) {
+				if (list === 'runs' ? data?.delta : data?.checks?.some((row: { node_key: string }) => row.node_key === 'check:counted')) {
 					delete document.documentElement.dataset.fault;
 					if (mode === 'late') late = event;
 					return;
@@ -306,5 +307,75 @@ test('the Checks list follows real results and recovers a lost or late update', 
 		}
 		await expect(page.locator('tr').filter({ hasText: 'counted' }).locator('.mini-strip i')).toHaveCount(result.recent_outcomes.length, { timeout: 20_000 });
 		expect(reads).toHaveLength(fault ? 1 : 0);
+	}
+});
+
+test('one and ten live Checks tabs share the incremental read and match the listing', async ({ browser, request }) => {
+	test.setTimeout(120_000);
+	const statements = () => readFileSync(process.env.STATEMENTS!, 'utf8').split('\n').slice(0, -1)
+		.map(line => JSON.parse(line)).filter(row => row.pid === Number(process.env.SERVER_PID));
+	const tabs: import('@playwright/test').Page[] = [];
+	const listingRequests: string[] = [];
+	const totals = new Map([[1, { reads: 0, work: 0 }], [10, { reads: 0, work: 0 }]]);
+	try {
+		for (const count of [1, 1, 10, 10]) {
+			while (tabs.length < count) {
+				// Independent browser contexts avoid the HTTP/1 connection limit on EventSource.
+				const tab = await browser.newPage({ extraHTTPHeaders: { 'X-Dagnet-User': 'orders' } });
+				tabs.push(tab);
+				await tab.addInitScript(() => {
+					const listen = EventSource.prototype.addEventListener;
+					EventSource.prototype.addEventListener = function (type, handler, options) {
+						if (type === 'changed') listen.call(this, type, (event: Event) => {
+							for (const row of JSON.parse((event as MessageEvent).data).checks ?? []) {
+								if (row.node_key === 'check:counted') document.documentElement.dataset.result = JSON.stringify(row);
+							}
+						}, options);
+						listen.call(this, type, handler, options);
+					};
+				});
+				let listings = 0;
+				tab.on('response', response => {
+					if (response.url().endsWith('/checks') && response.request().resourceType() === 'fetch') listings++;
+				});
+				await tab.goto(`${process.env.UI_URL}/checks`);
+				await expect.poll(() => listings).toBeGreaterThanOrEqual(2);
+				await expect(tab.getByTitle('counted', { exact: true })).toBeVisible();
+				tab.on('request', req => {
+					if (req.url().endsWith('/checks') && req.resourceType() === 'fetch') listingRequests.push(req.url());
+				});
+			}
+			const path = await tabs[0].evaluate(() => performance.getEntriesByType('resource').find(e => e.name.endsWith('/checks'))!.name);
+			const location_id = path.split('/locations/')[1].split('/')[0];
+			const start = statements().length;
+			const run_id = randomUUID();
+			const response = await request.post(`${process.env.UI_URL}/api/control/runs`, {
+				headers: { Origin: process.env.UI_URL! },
+				data: { run_id, location_id, target: 'local', job_key: 'orders_job', select: ['asset:orders', 'check:counted'], exclude: [], reason: 'Check orders', priority: 0 }
+			});
+			expect(await response.json()).toMatchObject({ applied: true });
+			const results = await Promise.all(tabs.map(async tab => {
+				await tab.waitForFunction(id => JSON.parse(document.documentElement.dataset.result ?? 'null')?.run_id === id, run_id);
+				const result = await tab.evaluate(() => JSON.parse(document.documentElement.dataset.result!));
+				await expect(tab.locator('tr').filter({ hasText: 'counted' }).locator('.mini-strip i')).toHaveCount(result.recent_outcomes.length);
+				return result;
+			}));
+			expect(listingRequests).toEqual([]);
+			const reads = statements().slice(start).filter(row => row.sql.includes('n.finished_storage_id AS storage_id'));
+			expect(reads.length).toBeGreaterThan(0);
+			expect(reads.filter(row => row.sql.includes("n.kind='check'"))).toEqual([]);
+			const latest = (await (await request.get(path)).json()).find((r: { node_key: string }) => r.node_key === 'check:counted');
+			expect(results).toEqual(Array(count).fill(latest));
+			const total = totals.get(count)!;
+			total.reads += reads.length;
+			total.work += reads.reduce((sum, r) => sum + (r.steps ?? r.rows), 0);
+		}
+		console.log(Object.fromEntries(totals));
+		for (const metric of ['reads', 'work'] as const) {
+			expect(totals.get(1)![metric]).toBeGreaterThan(0);
+			expect(totals.get(10)![metric]).toBeLessThanOrEqual(1.5 * totals.get(1)![metric]);
+		}
+	} finally {
+		await Promise.all(tabs.map(tab => tab.close()));
 	}
 });

@@ -248,7 +248,10 @@ class BoardBinder(LeaseBinder):
             config.write_text(configured)
         previous = group_case == "historical_limits"
         publication_cli = Path(os.environ["PREVIOUS_DGN"]) if previous else executable
+        if group_case == "browser":
+            env["DAGNET_TEST_STATEMENTS"] = str(root / "statements.jsonl")
         server, _ = start("server", "--config", str(config), program=publication_cli)
+        env.pop("DAGNET_TEST_STATEMENTS", None)
         wait_for(lambda: serving(origin), server)
         if postgres:
             import psycopg
@@ -1087,6 +1090,7 @@ def invoices(ctx):
                     ["npx", "playwright", "test", "--project=real", "--trace=retain-on-failure", "real/dagnet-installed.spec.ts"],
                     check=True,
                     env={**os.environ, "UI_URL": origin, "FAILED_RUN": manual["run_id"],
+                         "STATEMENTS": str(root / "statements.jsonl"), "SERVER_PID": str(server.pid),
                          "PUBLISH": json.dumps([str(executable), "publish", "--snapshot", "review", *scope]),
                          "PROJECT": str(project), "DGN_HOME": directory},
                 )
