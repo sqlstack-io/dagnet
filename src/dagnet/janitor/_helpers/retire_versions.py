@@ -21,12 +21,13 @@ from dagnet.janitor.types import Action
 
 def retire_versions(request: tuple[str, str, str]) -> int:
     """Return the number skipped. Never open a worker index or trust a recorded URI."""
-    uri, snapshot, records = request
-    if (
-        snapshot == DEFAULT_SNAPSHOT
-        or not uri.startswith(("file:///", "s3://"))
-        or uri != unquote(uri)
-    ):
+    location, snapshot, records = request
+    uri: str = location
+    if snapshot == DEFAULT_SNAPSHOT:
+        raise ArtifactError("Invalid retirement scope")
+    if uri.startswith("file:///"):
+        uri = Path(uri.removeprefix("file://")).resolve(strict=True).as_uri()
+    elif not uri.startswith("s3://") or uri != unquote(uri):
         raise ArtifactError("Invalid retirement scope")
     skipped: int = 0
     with TemporaryDirectory() as temp:
@@ -59,7 +60,7 @@ def _remove(*, store: BlobStore, snapshot: str, row: dict[str, str]) -> None:
     digest: str = row["digest"]
     folder: Path | None = None
     if store.uri.startswith("file://"):
-        folder = Path(store.uri.removeprefix("file://")).resolve() / prefix
+        folder = Path(unquote(store.uri.removeprefix("file://"))) / prefix
         if folder.resolve() != folder:
             raise ArtifactError("Linked retirement path")
     with store.protect(prefix):
