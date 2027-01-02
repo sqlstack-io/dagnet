@@ -329,6 +329,12 @@ server. Give the host access to the target's artifact store and a writable
 working directory. The worker fetches published code and prepares its locked
 Python environment. You don't need a project checkout or database credentials.
 
+Each remote worker keeps its own code copies under `.dagnet/worker-snapshots/`.
+At startup and hourly while idle, it removes copies unused for seven days.
+This leaves outputs and Python environments alone. If the worker reports a
+shared `.dagnet/snapshots/` folder, check that no server or other worker uses
+it before deleting it. Remote workers never clean that folder automatically.
+
 Save `worker.toml` on the host. Set `slots` to the number of runs the host
 can execute at once. Use HTTPS unless the network protects plain HTTP traffic.
 

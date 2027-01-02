@@ -54,6 +54,11 @@ async fn serve(config: WorkerFile, executable: PathBuf) -> Result<(), ControlErr
         .map_err(std::io::Error::other)?;
     log("Enrolling sandbox worker...");
     let (host, probes) = inventory::load(config.hardware, worker.host_id).await?;
+    let scope = format!("{}\0{}\0{}", worker.server, worker.location, worker.target);
+    let snapshots = std::env::current_dir()?
+        .join(".dagnet/worker-snapshots")
+        .join(uuid::Uuid::new_v5(&host, scope.as_bytes()).to_string());
+    super::remote_cache::start(&snapshots)?;
     let (mut probes, mut units) = inventory::read(probes).await?;
     let python = Python::attach(|py| {
         let version = py.version_info();
@@ -79,8 +84,15 @@ async fn serve(config: WorkerFile, executable: PathBuf) -> Result<(), ControlErr
         worker.location, worker.target
     ));
     let mut refreshed = Instant::now();
-    let mut processes = super::remote_process::Processes::new(executable, &probes);
+    let mut processes =
+        super::remote_process::Processes::new(executable, &probes, snapshots.clone());
+    super::remote_cache::sweep(snapshots.clone());
+    let mut swept = Instant::now();
     loop {
+        if processes.is_idle() && swept.elapsed() >= Duration::from_secs(3600) {
+            super::remote_cache::sweep(snapshots.clone());
+            swept = Instant::now();
+        }
         let renewal = async {
             if refreshed.elapsed() >= Duration::from_secs(5) {
                 (probes, units) = inventory::read(probes).await?;

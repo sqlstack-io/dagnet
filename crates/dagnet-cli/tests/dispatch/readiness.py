@@ -19,7 +19,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 API_KEY_ENV = "DAGNET_API_KEY"
 
@@ -907,12 +907,20 @@ def pending(ctx):
                 env[API_KEY_ENV] = account("orders-execute", "admin")
                 worker_dir = root / "worker"
                 worker_dir.mkdir()
+                shared = worker_dir / ".dagnet/snapshots"
+                shared.mkdir(parents=True)
+                (shared / "shared.py").write_bytes(b"pass")
                 supervisor, log = start("sandbox-worker", "serve", "--config", str(worker_file), cwd=worker_dir)
                 del env[API_KEY_ENV]
                 wait_for(lambda: "enrolled" in log.read_text(), supervisor)
+                assert str(shared) in log.read_text() and "4 logical bytes" in log.read_text()
+                assert (shared / "shared.py").read_bytes() == b"pass"
                 row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", run_id).fetchone(), supervisor, 60)
                 events = read(f"/runs/{run_id}/events")
                 assert row == ("success",) and (root / "remote-result").exists(), (row, events, log.read_text())
+                (manifest,) = (worker_dir / ".dagnet/worker-snapshots").glob("*/*/*.blobs")
+                old = time.time() - 8 * 86400
+                os.utime(manifest, (old, old))
                 assert "counted remote items" not in invoke("logs", run_id, *scope)
                 detail = invoke("runs", "show", run_id, *scope)
                 assert "Run output incomplete" in detail and "remote worker" in detail, detail
@@ -936,6 +944,7 @@ def pending(ctx):
                     assert len(results[-1]["inputs"]) == 701
                     assert all(item["source_run_id"] == run_id for item in results[-1]["inputs"].values())
                 print("PASS remote reuse and outside input identify the original run without another lease")
+                assert manifest.stat().st_mtime > old + 86400
                 assert launch(nightly)[1]["applied"]
                 group = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", nightly["run_id"]).fetchone(), supervisor, 60)
                 assert group == ("success",), (group, log.read_text())
@@ -1030,6 +1039,7 @@ class Binder(LeaseBinder):
                 (hardware / "board.py").chmod(0o600)
                 hosts = {"stock": str(uuid4()), "pictures": str(uuid4())}
                 workers = {}
+                copies = {}
                 for name, host_id in hosts.items():
                     directory = root / name
                     directory.mkdir()
@@ -1042,11 +1052,26 @@ class Binder(LeaseBinder):
                     (directory / "worker.toml").write_text(config_text)
                     env[API_KEY_ENV] = account(f"orders-{name}", "admin")
                     env["PATH"] = str(directory) + os.pathsep + os.environ["PATH"]
-                    worker, log = start("sandbox-worker", "serve", "--config", "worker.toml", cwd=directory)
+                    owner = uuid5(UUID(host_id), f"{origin}\0orders\0local")
+                    cache = worker_dir / ".dagnet/worker-snapshots" / str(owner)
+                    (cache / "blobs").mkdir(parents=True)
+                    stale = cache / str(location) / str(uuid4())
+                    stale.mkdir(parents=True)
+                    stale.with_suffix(".blobs").touch()
+                    os.utime(stale.with_suffix(".blobs"), (old, old))
+                    fresh = stale.with_name(str(uuid4()))
+                    fresh.mkdir()
+                    fresh.with_suffix(".blobs").touch()
+                    worker, log = start("sandbox-worker", "serve", "--config", str(directory / "worker.toml"), cwd=worker_dir)
                     workers[name] = worker
                     del env[API_KEY_ENV]
                     env["PATH"] = os.environ["PATH"]
                     wait_for(lambda: "enrolled" in log.read_text(), worker)
+                    wait_for(lambda: not stale.exists(), worker)
+                    assert fresh.is_dir() and all(copy.is_dir() for copy in copies.values())
+                    copies[name] = fresh
+                    os.utime(fresh.with_suffix(".blobs"), (old, old))
+                assert (root / "remote-result").exists() and (shared / "shared.py").exists()
                 packed = {**manual, "run_id": str(uuid4()), "job_key": "packed", "exclude": []}
                 code, plan = launch(packed, "/api/control/runs/plan")
                 assert code == 200 and plan.get("unplaceable") == ["job:packed"], plan
@@ -1092,9 +1117,11 @@ class Binder(LeaseBinder):
                     switch.touch()
                     if stall == "bind":
                         env[API_KEY_ENV] = account("orders-restart", "admin")
-                        workers["stock"], log = start("sandbox-worker", "serve", "--config", "worker.toml", cwd=root / "stock")
+                        workers["stock"], log = start("sandbox-worker", "serve", "--config", str(root / "stock/worker.toml"), cwd=worker_dir)
                         del env[API_KEY_ENV]
                         wait_for(lambda: "enrolled" in log.read_text(), workers["stock"])
+                        wait_for(lambda: not copies["stock"].exists(), workers["stock"])
+                        assert copies["pictures"].is_dir()
                     run_id = str(uuid4())
                     assert launch({**packed, "job_key": "stock", "run_id": run_id})[1]["applied"]
                     wait_for((root / signal).exists, workers["stock"])

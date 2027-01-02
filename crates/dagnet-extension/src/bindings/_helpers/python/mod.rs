@@ -7,6 +7,7 @@ pub(crate) mod node_job;
 pub(crate) mod project;
 pub(crate) mod publication;
 pub(crate) mod remote;
+pub(crate) mod remote_cache;
 pub(crate) mod remote_process;
 pub(crate) mod results;
 pub(crate) mod retirement;

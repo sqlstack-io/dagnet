@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 pub(super) struct Processes {
     executable: PathBuf,
+    snapshots: PathBuf,
     binder: Arc<LocalDevices>,
     active: BTreeMap<Uuid, Process>,
 }
@@ -53,9 +54,10 @@ impl Drop for Process {
 }
 
 impl Processes {
-    pub(super) fn new(executable: PathBuf, probes: &Py<PyAny>) -> Self {
+    pub(super) fn new(executable: PathBuf, probes: &Py<PyAny>, snapshots: PathBuf) -> Self {
         Self {
             executable,
+            snapshots,
             binder: Arc::new(LocalDevices(Python::attach(|py| probes.clone_ref(py)))),
             active: Default::default(),
         }
@@ -126,7 +128,7 @@ impl Processes {
             claim_id: id(&reply["claim_id"])?,
             names: AssetRunProcess::RUN_PROCESS_NAMES,
         };
-        let command = AssetClaim::build_command(
+        let mut command = AssetClaim::build_command(
             (&self.executable, &directory),
             (
                 run["target"].as_str().ok_or_else(invalid)?,
@@ -134,6 +136,7 @@ impl Processes {
             ),
             payload,
         );
+        command.env("DAGNET_WORKER_SNAPSHOTS", &self.snapshots);
         let token = reply["run_token"].as_str().ok_or_else(invalid)?.to_owned();
         let report = tempfile::Builder::new()
             .append(true)
