@@ -361,6 +361,9 @@ impl AssetClaim {
                 )
                 .await?;
                 let owner = owner.ok_or_else(invalid)?;
+                if node.resources.is_some() {
+                    return Ok((tx, json!({"claim":owner.claim_id})));
+                }
                 let now = tx.now;
                 let (tx,_)=query(tx,"UPDATE {prefix}run_nodes SET status='running',started_at=$3 WHERE run_id=$1 AND node_key=$2",vec![P::Id(run.run_id),P::Text(expanded),P::Time(now)]).await?;
                 return Ok((tx, json!({"claim":owner.claim_id})));
@@ -464,6 +467,13 @@ impl AssetClaim {
                 return Err(invalid());
             }
             if let Some(current) = claim {
+                if node.resources.is_some()
+                    && matches!(receipt.outcome, ResultOrigin::Built { .. })
+                    && progress.seen.released.get(&current.node_key)
+                        != Some(&crate::runs::models::RunOutcome::Success)
+                {
+                    return Err(invalid());
+                }
                 let tx = finish_item(tx, current, true).await?;
                 let now = tx.now;
                 query(tx,"UPDATE {prefix}run_nodes SET status='success',ended_at=$3 WHERE run_id=$1 AND node_key=$2",vec![P::Id(run.run_id),P::Text(current.node_key.clone()),P::Time(now)]).await?.0

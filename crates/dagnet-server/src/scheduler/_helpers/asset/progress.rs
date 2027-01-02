@@ -92,6 +92,12 @@ impl AssetClaim {
                     let cursor = ids[0];
                     if let Some(result) = outcome {
                         let now = tx.now;
+                        (tx, _) = query(tx,"INSERT INTO {prefix}node_attempts \
+                            (run_id,node_key,attempt,claim_id,worker_session_id,event_kind,recorded_at,expires_at,outcome) \
+                            SELECT a.run_id,a.node_key,a.attempt,a.claim_id,a.worker_session_id,'finish',$2,a.expires_at,$3 \
+                            FROM {prefix}node_attempts a WHERE a.run_id=$1 AND a.event_kind='claim' \
+                            AND NOT EXISTS (SELECT 1 FROM {prefix}node_attempts f WHERE f.claim_id=a.claim_id AND f.event_kind='finish')",
+                            vec![Parameter::Id(run),Parameter::Time(now),Parameter::Text(if result==RunOutcome::Cancelled {"cancelled"}else{"failed"}.into())]).await?;
                         (tx, _) = query(
                             tx,
                             "UPDATE {prefix}run_nodes SET status=$2, ended_at=$3, changed_storage_id=$4 WHERE run_id=$1 AND kind='check' AND status='running'",

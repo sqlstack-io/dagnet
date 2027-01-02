@@ -16,10 +16,15 @@ pub(crate) async fn ordered(
     node: &NodeAttempt<'_>,
 ) -> Result<(ControlTransaction, Vec<Waiter>), ControlError> {
     let body = tx.hex_column("d.body");
+    let template = if tx.is_postgres() {
+        "split_part(w.node_key,'[',1)"
+    } else {
+        "substr(w.node_key,1,instr(w.node_key || '[','[')-1)"
+    };
     let (tx, mut waiters) = query_records::<Waiter>(tx, &format!(
         "SELECT w.run_id,w.node_key,w.requested_at,r.request_json,{body} AS body FROM {{prefix}}node_resource_waits w \
          JOIN {{prefix}}runs r ON r.run_id=w.run_id \
-         JOIN {{prefix}}snapshot_nodes n ON n.snapshot_id=r.snapshot_id AND n.node_key=w.node_key \
+         JOIN {{prefix}}snapshot_nodes n ON n.snapshot_id=r.snapshot_id AND n.node_key={template} \
          JOIN {{prefix}}node_definitions d ON d.node_hash=n.node_hash \
          JOIN {{prefix}}runs owner ON owner.run_id=$2 \
          LEFT JOIN {{prefix}}sandbox_worker_sessions s ON s.session_id=$1 \
@@ -38,7 +43,8 @@ pub(crate) async fn ordered(
 }
 
 pub(crate) fn resources(waiter: &Waiter) -> Result<Value, ControlError> {
-    if let Some(request) = waiter.request_json["resolved_resources"].get(&waiter.node_key) {
+    let template = waiter.node_key.split('[').next().unwrap_or_default();
+    if let Some(request) = waiter.request_json["resolved_resources"].get(template) {
         return Ok(request.clone());
     }
     let mut node: Value = serde_json::from_slice(&decompress(&waiter.body)?)

@@ -440,6 +440,7 @@ pub struct ReportProgress {
 /// The nodes a run process's report started and finished, and its preparation steps started and done.
 #[derive(Clone, Debug, Default)]
 pub struct ToldSoFar {
+    pub(crate) claimed_items: std::collections::BTreeSet<String>,
     pub(crate) evidence: std::collections::BTreeSet<(String, String)>,
     pub(crate) requested: std::collections::BTreeSet<String>,
     pub(crate) released: std::collections::BTreeMap<String, crate::runs::models::RunOutcome>,

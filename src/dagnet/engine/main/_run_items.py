@@ -47,7 +47,7 @@ def _accept_index(
 
 def run_items(
     *, history: ResultHistory, source: ArtifactVersion, version: ArtifactVersion,
-    task: tuple[partial, Callable[..., object]], identity: dict, reads: InputReads,
+    task: tuple[partial, Callable[..., object] | None], identity: dict, reads: InputReads,
     lookup: tuple[str | None, str | None, Mapping[str, ArtifactVersion], bool],
 ) -> ArtifactVersion:
     operation, function = task
@@ -78,7 +78,11 @@ def run_items(
                 continue
         observed: InputReads = InputReads()
         observed.requests[source.asset] = {**reads.requests[source.asset]}
-        result: object = operation(version=current, reads=observed, invocation=(function, dict(item.args)))
+        result: object = (
+            operation(version=current, reads=observed)
+            if function is None else
+            operation(version=current, reads=observed, invocation=(function, dict(item.args)))
+        )
         if result != current:
             raise ArtifactError(f"Missing result for {version.asset}[{item.id}]")
         path: str = version_prefix(current)

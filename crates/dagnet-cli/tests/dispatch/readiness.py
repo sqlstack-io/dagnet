@@ -204,7 +204,7 @@ scheduler_event_days = 30
 ''')
         launched = config.read_text()
         without_worker = launched.split("[[sandbox_workers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1]
-        if group_case and group_case not in {"between", "retry", "inventory", "placement", "browser", "job_concurrency_limits", "sweep", "named_grants"}:
+        if group_case and group_case not in {"between", "retry", "inventory", "placement", "items", "browser", "job_concurrency_limits", "sweep", "named_grants"}:
             config.write_text(without_worker)
         if group_case == "inventory":
             hardware = root / "hardware"
@@ -1094,6 +1094,41 @@ def invoices(ctx):
                          "PUBLISH": json.dumps([str(executable), "publish", "--snapshot", "review", *scope]),
                          "PROJECT": str(project), "DGN_HOME": directory},
                 )
+                return
+            if group_case == "items":
+                (nodes / "items.py").write_text('''from dagnet.assets import Resources, asset
+from dagnet.python_nodes.models import Discovered, Item
+
+@asset(tags=["daily"], cache=True)
+def batches(ctx):
+    return Discovered(items=(Item("z", args={"n": 7}), Item("a", args={"n": 2})), max_parallel=1)
+
+@asset(tags=["daily"], for_each=batches, cache=True, resources=Resources(cpu=1))
+def total(ctx, n):
+    assert ctx.resources.cpu == 1
+    return n + 1
+
+@asset(tags=["daily"], depends_on=total)
+def summary(ctx):
+    assert ctx.result_of(total).payload == [8, 3]
+    return 11
+''')
+                publish_default()
+                for first in (True, False):
+                    key = str(uuid4())
+                    selection = ["asset:total", "asset:summary"]
+                    if first:
+                        selection.append("asset:batches")
+                    response = launch({**manual, "run_id": key, "select": selection, "exclude": [], "reuse": True})
+                    assert response[0] == 200, response
+                    row = wait_for(lambda: query("SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", key).fetchone(), server, 60)
+                    events = read("/runs/" + key + "/events")
+                    assert row == ("success",), events
+                    leases = [(e["event_type"], e["node_key"]) for e in events if e["event_type"].startswith("node_resource_")]
+                    assert leases == ([(event, f"asset:total[{item}]") for item in "za" for event in ("node_resource_leased", "node_resource_released")] if first else []), leases
+                    assert query("SELECT status FROM dgn_node_results WHERE run_id=? AND node_name='total' AND item_key IS NULL", key).fetchall() == [("built" if first else "reused",)]
+                    assert not query("SELECT 1 FROM dgn_node_resource_leases WHERE run_id=?", key).fetchone()
+                print("PASS mapped item leases, producer order and aggregate reuse")
                 return
             if group_case == "placement":
                 (nodes / "items.py").write_text(f'''import os
@@ -2479,6 +2514,7 @@ if __name__ == "__main__":
     if suite != "install":
         main("remote")
         main("placement")
+        main("items")
     if suite != "remote":
         for case in ("cold", "warm", "asset", "intact", "between", "selection", "retry", "rebuild", "failed_rebuild", "changed_plan", "concurrent_writer", "missing_rebuild", "resources", "retry_resources"):
             main(case)

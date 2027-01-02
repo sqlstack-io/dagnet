@@ -98,7 +98,11 @@ pub(super) fn told_line(
         value
             .get(field)
             .and_then(serde_json::Value::as_str)
-            .filter(|key| selection.contains(*key))
+            .filter(|key| {
+                selection.contains(*key)
+                    || (matches!(field, "requested" | "started" | "release" | "release_skip")
+                        && seen.claimed_items.contains(*key))
+            })
             .map(str::to_owned)
             .ok_or("Run process report names a node outside the selection")
     };
@@ -152,7 +156,8 @@ pub(super) fn told_line(
             return Err("Invalid result evidence request");
         }
         Told::Evidence(key, operation.to_owned(), value["body"].clone())
-    } else if line.len() > longest_line(selection) {
+    } else if line.len() > longest_line(selection) && line.len() > longest_line(&seen.claimed_items)
+    {
         return Err("Run process report line too long");
     } else if only(&["started"]) {
         Told::Started(key("started")?)
@@ -280,6 +285,28 @@ impl AssetRunProcess {
             match told_line(message, selection, &seen) {
                 Ok(line_told) => {
                     partial.clear();
+                    if let Told::Started(key) = &line_told
+                        && seen.claimed_items.contains(key)
+                        && !seen.requested.contains(key)
+                    {
+                        self.told.broken = Some("Item start requires a lease");
+                        break;
+                    }
+                    if let Told::Evidence(key, operation, body) = &line_told
+                        && operation == RECORD_ITEM
+                    {
+                        let item =
+                            format!("{key}[{}]", body["item_key"].as_str().unwrap_or_default());
+                        if seen.requested.contains(&item)
+                            && (self.told.seen.released.get(&item) != Some(&RunOutcome::Success)
+                                || self.cleanup_failed.contains(&item)
+                                || self.binding_failed.contains(&item))
+                        {
+                            self.told.broken = Some("Item requires a successful lease release");
+                            break;
+                        }
+                        seen.claimed_items.remove(&item);
+                    }
                     if let Told::Evidence(key, operation, _) = &line_told
                         && operation == RECORD_RESULT
                         && seen.requested.contains(key)
@@ -418,6 +445,12 @@ impl AssetRunProcess {
                 let _ = sender.send(format!("{reply}\n").into_bytes());
             }
             match operation.as_str() {
+                CLAIM_ITEM => {
+                    self.told.seen.claimed_items.insert(format!(
+                        "{key}[{}]",
+                        body["item_key"].as_str().unwrap_or_default()
+                    ));
+                }
                 ITEM_CANDIDATES => {
                     self.told.offered.insert(
                         format!("{key}[{}]", body["item_key"].as_str().unwrap_or_default()),
@@ -425,10 +458,12 @@ impl AssetRunProcess {
                     );
                 }
                 RECORD_ITEM => {
-                    self.told.offered.remove(&format!(
-                        "{key}[{}]",
-                        body["item_key"].as_str().unwrap_or_default()
-                    ));
+                    let item = format!("{key}[{}]", body["item_key"].as_str().unwrap_or_default());
+                    self.told.offered.remove(&item);
+                    self.told.seen.claimed_items.remove(&item);
+                    self.told.seen.requested.remove(&item);
+                    self.told.seen.started.remove(&item);
+                    self.told.seen.released.remove(&item);
                 }
                 RESULT_CANDIDATES => {
                     self.told.offered.insert(key.clone(), answer);

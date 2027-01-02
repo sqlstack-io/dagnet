@@ -108,6 +108,8 @@ class NodeReporter:
         config_fingerprint: str,
     ) -> ArtifactVersion | PythonNodeSkipResult:
         key: str = f"asset:{version.asset}"
+        if version.item is not None:
+            key += f"[{version.item}]"
         lease: dict = self._exchange(key=key, action="requested")
         if reason := lease.get("reason"):
             raise ArtifactError(reason)

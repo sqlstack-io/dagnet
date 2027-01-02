@@ -111,7 +111,7 @@ def prepare_asset(
                 raise ArtifactError("Runtime expansion requires the owning scheduler")
             result = run_items(
                 history=history, source=inputs[producer], version=version,
-                task=(operation, function), identity=identity, reads=observations,
+                task=(operation, function if isolated is None else None), identity=identity, reads=observations,
                 lookup=(key, expected, inputs, pinned),
             )
             if history.exchange is not None:
