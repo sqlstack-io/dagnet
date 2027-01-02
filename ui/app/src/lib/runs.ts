@@ -92,7 +92,14 @@ export const runsClient = {
 	}
 };
 
-export type Change = { topic: string; states?: Record<string, import('@sqlstack/dagnet-ui/schema').components['schemas']['AssetNodeState']>; full?: boolean; delta?: RunPageWire & { order: string[]; members?: Record<string, string[]> } };
+export type Change = {
+	topic: string;
+	checks?: import('@sqlstack/dagnet-ui/schema').components['schemas']['DecidedNode'][];
+	version?: number;
+	previous_version?: number;
+	full?: boolean;
+	delta?: RunPageWire & { order: string[]; members?: Record<string, string[]> };
+};
 type Handler = (channel: string, change?: Change) => void;
 
 /** Each scope's one change feed and who listens to it: a browser opens six connections to a server at most, so reads share it. */
@@ -110,13 +117,21 @@ export function watchChanges(scope: Scope, handler: Handler, view?: string): () 
 			const feed = new EventSource(`/api/control/locations/${scope.locationId}/targets/${encodeURIComponent(scope.target)}/changes${search}`, { withCredentials: true });
 			let waiting = true;
 			let sequence = changeSequence();
+			let version: number | undefined;
 			const receive = (event: Event) => {
 				const message = event as MessageEvent<string>;
 				const action = sequence(message.lastEventId);
 				if (action === 'ignore') return;
 				if (action === 'accept' && event.type === 'keepalive') return;
 				const change: Change = action === 'reload' ? { topic: 'all' } : JSON.parse(message.data);
-				if (change.topic === 'all') waiting = false;
+				if (change.topic === 'all') {
+					waiting = false;
+					version = undefined;
+				} else if (change.topic?.startsWith('node_status:')) {
+					if (change.version == null || change.previous_version == null ||
+						(version !== undefined && change.previous_version !== version)) change.full = true;
+					version = change.version;
+				}
 				if (change.topic) for (const h of [...handlers]) h(change.topic, change);
 			};
 			feed.addEventListener('changed', receive);

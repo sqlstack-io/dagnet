@@ -2,6 +2,13 @@
 #[derive(Debug)]
 pub(crate) struct SetStates;
 
+pub(crate) struct CheckUpdateTestCase {
+    pub(crate) description: &'static str,
+    pub(crate) target: &'static str,
+    pub(crate) expected_version: u64,
+    pub(crate) expected_checks: serde_json::Value,
+}
+
 pub(crate) struct PushedStatesTestCase {
     pub(crate) description: &'static str,
     pub(crate) changed: usize,

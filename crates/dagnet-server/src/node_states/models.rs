@@ -112,10 +112,18 @@ impl<H: NodeStateHost> Drop for NodeStatesWatch<H> {
     }
 }
 
+/// The host's in-memory position and changed check rows. Absent rows request a fresh listing; an empty array means no change.
+#[derive(Debug, Default)]
+pub struct CheckDelta {
+    pub cursor: Option<serde_json::Value>,
+    pub rows: Option<Vec<serde_json::Value>>,
+}
+
 /// One version of a target's states; its states body is serialized at most once.
 #[derive(Debug)]
 pub struct TargetView<H: NodeStateHost> {
     pub version: u64,
+    pub(crate) check_cursor: Option<serde_json::Value>,
     pub catalog: Arc<SnapshotCatalog<H>>,
     pub states: Arc<BTreeMap<String, H::State>>,
     pub extra: Arc<H::Extra>,

@@ -122,7 +122,11 @@ async fn next_event<W: ChangeWatch>(
                         if !still_authorized(&state).await? {
                             return Ok(None);
                         }
-                        let event = Event::default().event("changed").data(&*update.data);
+                        let data = match state.subscriber {
+                            ChangeSubscriber::Person { .. } => update.person_data.unwrap_or(update.data),
+                            _ => update.data,
+                        };
+                        let event = Event::default().event("changed").data(&*data);
                         return emit(state, event);
                     }
                     Ok(_) => continue,
