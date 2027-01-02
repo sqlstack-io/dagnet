@@ -11,7 +11,7 @@
 		groups: [['build', 'Build']],
 		sections: [{ section: 'build', group: 'build', counts: 'run' }],
 		parts: [{ key: 'build', group: 'build', label: 'Build', sections: ['build'] }],
-		planSections: () => [{ section: 'build', title: 'Build', changed: false,
+		planSections: () => !page.core.picked.length ? [] : [{ section: 'build', title: 'Build', changed: false,
 			entries: ['orders', 'reports/fulfillment.orders_by_shipping_region_and_delivery_month_for_north'].map((name) => ({ name, value: 'table', detail: [] })) }]
 	});
 	const host: PlanBrowserHost<'build', 'build', BrowsedPlan<'build'>, PlanEntry, never, never> = {
