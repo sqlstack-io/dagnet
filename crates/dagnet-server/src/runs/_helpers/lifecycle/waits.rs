@@ -30,6 +30,9 @@ pub(crate) async fn queue_states<H: RunHost, R: RunRecordFields>(
     (location_id, target): (Uuid, &str),
     runs: &mut [R],
 ) -> Result<ControlTransaction, ControlError> {
+    if runs.is_empty() {
+        return Ok(transaction);
+    }
     let scope = vec![Parameter::Id(location_id), Parameter::Text(target.into())];
     let (transaction, waiters) = limit_waiters::<H>(transaction, None).await?;
     let (transaction, rows) = query(transaction,
@@ -50,6 +53,7 @@ pub(crate) async fn queue_states<H: RunHost, R: RunRecordFields>(
     let slots: Vec<QueueHolder> = decoded(rows)?;
     let (mut transaction, rows) = query(transaction,
         "SELECT r.run_id, r.job_key FROM {prefix}runs r WHERE r.location_id=$1 AND r.target=$2 AND r.job_key IS NOT NULL \
+         AND r.status IN ('queued', 'launched', 'running', 'unresponsive') \
          AND (r.worker_instance IS NOT NULL OR (r.kind='group' AND r.status='running'))",
         scope).await?;
     let running: Vec<RunningJob> = decoded(rows)?;
