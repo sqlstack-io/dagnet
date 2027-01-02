@@ -5,7 +5,7 @@
 import { nodeLabel } from '../run-labels';
 import type { RunNode } from '../runs';
 import { rankMatches } from '../selector-suggest';
-import { FOLDERLESS_BELOW, STATE_WORD, stateOfNode, type RowState, type TreeRow } from './run-tree';
+import { showsFolders, STATE_WORD, stateOfNode, type RowState, type TreeRow } from './run-tree';
 
 export type TermKind = 'job' | 'folder' | 'node' | 'tag' | 'state' | 'run';
 
@@ -28,8 +28,8 @@ const STATE_ORDER: RowState[] = ['failed', 'running', 'not_run', 'skipped', 'wai
 
 /**
  * The run's terms, each counted over its nodes, read from the nodes and the catalog so no job's rows are built
- * for them: its jobs (`jobs`, a group run's top rows), the folders the tree shows (only a job of at least
- * `FOLDERLESS_BELOW` nodes has them, a folder's name in several jobs once), its nodes, their tags, the states
+ * for them: its jobs (`jobs`, a group run's top rows), the folders the tree shows (a folder's name in
+ * several jobs once), its nodes, their tags, the states
  * they are in (waiting only while it is live), and `failed:`, `skipped:` and `run:` of `runId` while they select
  * anything, as the server reads them: failed takes what failed, was cancelled or was never reached. Folders read
  * each job's rows in `nodes`; the rest read `counted`, one row per node as the header counts it. `folderOf` is the
@@ -57,7 +57,7 @@ export function runTerms<C extends { tags?: readonly string[] }>(nodes: readonly
 		else byJob.set(job, [n]);
 	}
 	for (const own of byJob.values()) {
-		if (own.length < FOLDERLESS_BELOW) continue;
+		if (!showsFolders(own, catalogOf, folderOf)) continue;
 		for (const n of own) {
 			const c = catalogOf(n.nodeKey);
 			for (const name of new Set(c ? folderOf(c).split('/').filter(Boolean) : [])) add(folders, name);

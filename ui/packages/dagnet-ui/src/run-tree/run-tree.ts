@@ -127,7 +127,23 @@ function nodesUnder(row: TreeRow): RunNode[] {
 	return row.node ? [row.node] : row.children.flatMap(nodesUnder);
 }
 
-export const FOLDERLESS_BELOW = 50;
+export const FOLDERLESS_BELOW = 16;
+
+/** Keep small jobs flat. Below 50 nodes, only split a job across distinct host folders. */
+export function showsFolders<C>(nodes: readonly RunNode[], catalogOf: (key: string) => C | undefined, folderOf: (file: C) => string): boolean {
+	if (nodes.length >= 50) return true;
+	if (nodes.length < FOLDERLESS_BELOW) return false;
+	let first = '';
+	for (const n of nodes) {
+		const file = catalogOf(n.nodeKey);
+		if (!file) continue;
+		const folder = folderOf(file).split('/').filter(Boolean).join('/');
+		if (!folder) continue;
+		if (first && first !== folder) return true;
+		first = folder;
+	}
+	return false;
+}
 
 const emptyCounts = (): RowCounts => ({ failed: 0, running: 0, not_run: 0, skipped: 0, waiting: 0, built: 0, total: 0 });
 
@@ -291,7 +307,7 @@ function underJob(top: TreeRow, c: TreeRow): TreeRow {
  * nodes' keys, so a new or departed node builds the job's rows afresh.
  */
 function memberRows<C extends CatalogFile>(runId: string, nodes: readonly RunNode[], catalog: ReadonlyMap<string, C>, host: RunTreeHost<C>, inProject: () => ReadonlyMap<string, number>, held: JobRows | undefined): JobRows {
-	if (nodes.length < FOLDERLESS_BELOW) return { nodes, holder: null, root: null, rows: [...nodes].sort(byStart).map((n) => leafRow(runId, n)) };
+	if (!showsFolders(nodes, (key) => catalog.get(key), host.folderOf)) return { nodes, holder: null, root: null, rows: [...nodes].sort(byStart).map((n) => leafRow(runId, n)) };
 	if (held?.root && held.holder && sameKeys(held.nodes, nodes)) {
 		for (let i = 0; i < nodes.length; i++) {
 			const n = nodes[i];

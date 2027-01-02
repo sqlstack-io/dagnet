@@ -49,6 +49,14 @@ const labels = (rows: VisibleRow[]) =>
 	rows.map((r) => `${'  '.repeat(r.depth)}${r.kind === 'fold' ? `[${r.id}: ${r.jobs} jobs · ${r.nodes}]` : r.kind === 'row' ? r.row.label : r.kind === 'prep' ? 'Preparing' : `step ${r.index}`}`);
 
 describe('runTree', () => {
+	it.each([[5, 2, 0], [15, 2, 0], [16, 2, 2], [46, 1, 0], [46, 5, 5]])('groups %i nodes in %i folders into %i branches', (count, folders, expected) => {
+		const nodes = staging.slice(0, count);
+		const files = new Map(nodes.map((n, i) => [n.nodeKey, file(n.nodeKey, `${ROOT}/sources/orders.yml`, `sources/group${i % folders}`)]));
+		const rows = jobTree('big', nodes, files);
+		expect(rows.filter((row) => row.kind === 'folder')).toHaveLength(expected);
+		if (expected) expect(rows[0].selector).toEqual(nodes.filter((_, i) => i % folders === 0).map((n) => n.nodeKey.slice(6)).sort());
+	});
+
 	it('brings a live tree up to date as building it afresh would, rebuilding only the jobs and folders that moved', () => {
 		let seed = 3;
 		const rnd = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
