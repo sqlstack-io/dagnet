@@ -1,5 +1,7 @@
 #[path = "store/answer_deadline/test_contracts.rs"]
 mod answer_deadline;
+#[path = "results/claim_item/test_contracts.rs"]
+mod item_claims;
 #[path = "migrations/components/helpers.rs"]
 mod migration_helpers;
 #[path = "store/pool_size/test_contracts.rs"]

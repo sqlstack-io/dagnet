@@ -193,6 +193,26 @@ const RESULTS: Component<'static> = Component {
     leading_statements: |_| Vec::new(),
 };
 
+/// Only managed runs have worker claims. Local artifact indexes keep the original result schema.
+const MANAGED_RESULTS: Component<'static> = Component {
+    schema: concat!(
+        include_str!("results.sql"),
+        "\n",
+        include_str!("node_attempts.sql")
+    ),
+    migrations: &[
+        RESULTS.migrations[0],
+        Migration {
+            name: "node_attempts",
+            sqlite: include_str!("node_attempts.sql"),
+            postgres: include_str!("node_attempts.sql"),
+            step: None,
+            rebuilds_views: false,
+        },
+    ],
+    ..RESULTS
+};
+
 /// DagNet has no stores predating component versioning.
 pub const DAGNET_SCHEMA: Schema<'static> = Schema {
     prefix: "dgn_",
@@ -200,7 +220,7 @@ pub const DAGNET_SCHEMA: Schema<'static> = Schema {
     sqlite_baseline_checksums: &[],
     postgres_baseline_checksums: &[],
     migrations: &[],
-    components: &[CORE, STANDALONE_PUBLICATIONS, EVENTS, RESULTS],
+    components: &[CORE, STANDALONE_PUBLICATIONS, EVENTS, MANAGED_RESULTS],
     recreate_views: |transaction| Box::pin(async move { Ok(transaction) }),
     postgres_open_statements: &[],
 };

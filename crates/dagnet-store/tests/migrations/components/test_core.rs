@@ -187,7 +187,7 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
                     ),
                     ("publications", MigrationPlan::Create { version: 37 }),
                     ("events", MigrationPlan::Create { version: 36 }),
-                    ("results", MigrationPlan::Create { version: 35 })
+                    ("results", MigrationPlan::Create { version: 36 })
                 ]
             );
             migrate_store(store).await.expect("create");
@@ -203,7 +203,7 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
                     ),
                     ("publications", MigrationPlan::Current { version: 37 }),
                     ("events", MigrationPlan::Current { version: 36 }),
-                    ("results", MigrationPlan::Current { version: 35 })
+                    ("results", MigrationPlan::Current { version: 36 })
                 ]
             );
             let tx = begin(store, TransactionMode::Read).await.expect("read");
@@ -220,8 +220,8 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
             commit(tx).await.expect("finish");
             assert_eq!(
                 rows.len(),
-                65,
-                "{}: 56 core tables, three publication tables, three result tables, one event log and two version tables",
+                66,
+                "{}: 56 core tables, three publication tables, four result tables, one event log and two version tables",
                 test_case.description
             );
             assert!(rows.iter().all(|row| {

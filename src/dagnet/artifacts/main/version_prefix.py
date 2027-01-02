@@ -32,4 +32,8 @@ def version_prefix(version: ArtifactVersion) -> str:
     parts.append(f"v={version.run_id}")
     if version.item is not None:
         parts.append(f"item={component(version.item)}")
+    if version.claim is not None:
+        if version.item is None or version.claim.version != UUID_VERSION:
+            raise ArtifactError("A claim requires an item and a UUIDv7 claim ID")
+        parts.append(f"claim={version.claim}")
     return "/".join(parts)

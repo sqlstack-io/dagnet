@@ -5,6 +5,15 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
+/// The server binds the worker's authenticated session to one expanded node in the pinned run.
+#[derive(Clone, Debug)]
+pub struct ItemClaim {
+    pub run_id: Uuid,
+    pub node_key: String,
+    pub claim_id: Uuid,
+    pub worker_session_id: Uuid,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResultReceipt {

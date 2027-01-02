@@ -16,6 +16,7 @@ class ArtifactVersion:
     partition: tuple[tuple[str, str], ...] = ()
     item: str | None = None
     snapshot: str = "default"
+    claim: UUID | None = None
 
 
 @dataclass(frozen=True)

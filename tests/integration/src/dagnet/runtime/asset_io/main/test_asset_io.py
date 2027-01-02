@@ -150,6 +150,22 @@ def test_given_structured_data_when_published_then_run_processes_share_one_immut
 
 
 @pytest.mark.parametrize(
+    "test_case", [PayloadCase("reclaimed item", 37)], ids=lambda case: case.description
+)
+def test_given_a_reclaimed_item_when_the_old_worker_writes_late_then_the_winner_is_unchanged(
+    tmp_path: Path, uri: str, test_case: PayloadCase
+) -> None:
+    store = BlobStore(database=tmp_path / "control.db", uri=uri, cache=tmp_path / "a")
+    winner = replace(_VERSION, claim=UUID("01932793-24bf-7ce5-98a7-f19e90c63819"))
+    stale = replace(_VERSION, claim=UUID("01932793-24bf-7ce5-98a7-f19e90c63818"))
+    path = save_output(store=store, version=winner, value=test_case.expected_size)
+    assert path.endswith(f"/item=blue/claim={winner.claim}")
+    save_output(store=store, version=stale, value=-1)
+    reader = BlobStore(database=tmp_path / "reader.db", uri=uri, cache=tmp_path / "b")
+    assert load_input(store=reader, version=winner) == test_case.expected_size
+
+
+@pytest.mark.parametrize(
     "test_case",
     [PayloadCase("multipart", 17_000_000), PayloadCase("empty", 0)],
     ids=lambda case: case.description,
