@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.50.0](https://github.com/sqlstack-io/dagnet/compare/v0.49.0...v0.50.0) (2027-01-02)
+
+
+### Features
+
+* **ui:** let hosts add a section after Overview folders ([#241](https://github.com/sqlstack-io/dagnet/issues/241)) ([3158ea0](https://github.com/sqlstack-io/dagnet/commit/3158ea0ffbf9844f4b2fc82594ceedacbfc6b393))
+* **ui:** support check labels and linked panels and fit measured results ([#243](https://github.com/sqlstack-io/dagnet/issues/243)) ([89e486a](https://github.com/sqlstack-io/dagnet/commit/89e486ae5989a49d5ae6acf7e7e13f2748d5e9ef))
+
+
+### Bug Fixes
+
+* **ui:** keep Status rows compact and timestamps readable ([#240](https://github.com/sqlstack-io/dagnet/issues/240)) ([893e377](https://github.com/sqlstack-io/dagnet/commit/893e377de0ef1164e0021e191ecb033fda3435a8))
+* **ui:** reduce shared rendering work and enforce browser budgets ([#239](https://github.com/sqlstack-io/dagnet/issues/239)) ([cfc8e9f](https://github.com/sqlstack-io/dagnet/commit/cfc8e9fee559cd8d84d622f711e0d3eebcfe9390))
+
 ## [0.49.0](https://github.com/sqlstack-io/dagnet/compare/v0.48.0...v0.49.0) (2027-01-02)
 
 

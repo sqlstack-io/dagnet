@@ -96,8 +96,21 @@ pub(crate) async fn refresh_view<H: NodeStateHost>(
         }
         _ => None,
     };
+    let changed = changed.filter(|rows| rows.len() <= MAX_PUSHED_NODE_STATES);
+    let cursor = previous
+        .as_ref()
+        .and_then(|view| view.check_cursor.as_ref());
+    let checks = H::changed_checks(
+        &cache.store,
+        (location_id, target),
+        cursor,
+        changed.as_ref(),
+    )
+    .await?;
+    let same_checks =
+        cursor == checks.cursor.as_ref() && checks.rows.as_ref().is_none_or(Vec::is_empty);
     let (view, notice) = match (previous, changed) {
-        (Some(previous), Some(changed)) if changed.is_empty() => {
+        (Some(previous), Some(changed)) if changed.is_empty() && same_checks => {
             let notice = announced.then(|| ChangeNotice {
                 version: Some(previous.version),
                 ..state_notice(target, previous.version, Some(changed))
@@ -105,11 +118,11 @@ pub(crate) async fn refresh_view<H: NodeStateHost>(
             (previous, notice)
         }
         (previous, changed) => {
-            let pushed = changed.filter(|changed| changed.len() <= MAX_PUSHED_NODE_STATES);
             let notice = (announced || previous.is_some())
-                .then(|| state_notice(target, previous_version, pushed));
+                .then(|| state_notice(target, previous_version, changed));
             let view = Arc::new(TargetView {
                 version: previous_version + 1,
+                check_cursor: checks.cursor,
                 catalog,
                 states: Arc::new(states),
                 extra: Arc::new(extra),
@@ -119,13 +132,27 @@ pub(crate) async fn refresh_view<H: NodeStateHost>(
             (view, notice)
         }
     };
-    if let Some(notice) = notice {
+    if let Some(mut notice) = notice {
         let data = serde_json::to_string(&notice)
             .map_err(|error| ControlError::Invalid(error.to_string()))?;
+        let mut person_data = None;
+        if notice.full.is_none()
+            && let Some(rows) = checks
+                .rows
+                .filter(|rows| rows.len() <= MAX_PUSHED_NODE_STATES)
+        {
+            notice.checks = Some(rows);
+            person_data = Some(
+                serde_json::to_string(&notice)
+                    .map_err(|error| ControlError::Invalid(error.to_string()))?
+                    .into(),
+            );
+        }
         let _ = cache.updates.send(NodeStatusUpdate {
             location_id,
             target_hash: entry.target_hash.clone(),
             data: data.into(),
+            person_data,
         });
     }
     Ok(view)
@@ -142,6 +169,7 @@ fn state_notice<S>(
         version: Some(previous_version + 1),
         previous_version: Some(previous_version),
         full: states.is_none().then_some(true),
+        checks: None,
         states,
     }
 }
