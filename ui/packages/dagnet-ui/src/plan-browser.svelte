@@ -67,7 +67,6 @@
 	const blocked = $derived(cantRunKeys(cantRun));
 	/** How many nodes can't run: all of them when a sink's provider is missing a secret. */
 	const cantCount = $derived(sinkBlocks(cantRun) ? 'all' : blocked.length.toLocaleString());
-	const cantRunShown = $derived(cantRun.length > 0 && (section === null || section === CANT_RUN));
 
 	/** Rows a group shows at first, and each "Show more" adds. */
 	const PAGE = 50;
@@ -89,6 +88,7 @@
 	}
 
 	const groups = $derived(host.index.planGroups(plan, refresh, diffs));
+	const cantRunShown = $derived(cantRun.length > 0 && (section === null || section === CANT_RUN || !groups.length));
 	const group = $derived(selectedGroup(groups, section));
 	/** A pane the app draws itself, which loads its own sections. */
 	const ownPane = $derived(group ? panes[group.key] : undefined);
@@ -310,6 +310,9 @@
 	</button>
 {/snippet}
 
+{#if !groups.length && !cantRun.length}
+	<p class="hint" role="status">Nothing to run for this selection.</p>
+{:else}
 <div class="plan-browser">
 	<nav class="index" aria-label="Plan sections">
 		{#if runGroups.length}
@@ -424,6 +427,7 @@
 		</section>
 	{/if}
 </div>
+{/if}
 
 <style>
 	.plan-browser {

@@ -5,6 +5,7 @@
 // is open into the rows a virtualised list draws. Pure.
 
 import { groupedCount, plural } from '@sqlstack/ui-kit/counts';
+import { splitMiddle } from '@sqlstack/ui-kit/list/choice';
 import { describeWait, type WaitPart } from '@sqlstack/dagnet-ui/queue';
 import { formatClock, formatIn } from '@sqlstack/ui-kit/time';
 import { nodeLabel } from '../run-labels';
@@ -127,7 +128,47 @@ function nodesUnder(row: TreeRow): RunNode[] {
 	return row.node ? [row.node] : row.children.flatMap(nodesUnder);
 }
 
-export const FOLDERLESS_BELOW = 50;
+export const FOLDERLESS_BELOW = 16;
+
+/** Alternate shrinkable text with fixed text around each neighbour's first difference. */
+export function labelParts(label: string, neighbours: readonly VisibleRow[]): string[] {
+	let left = label.length;
+	let right = -1;
+	for (const other of neighbours) {
+		if (other?.kind !== 'row' || other.row.label === label) continue;
+		let i = 0;
+		while (i < label.length && label[i] === other.row.label[i]) i++;
+		left = Math.min(left, i);
+		right = Math.max(right, i);
+	}
+	if (right < 0 || label.length <= 12) {
+		const { head, tail } = splitMiddle(label);
+		return tail ? [head, tail] : [head];
+	}
+	if (right - left < 10) {
+		const start = Math.max(0, Math.min(left - 2, label.length - 12));
+		return [label.slice(0, start), label.slice(start, start + 12), label.slice(start + 12)];
+	}
+	const a = Math.max(0, left - 1);
+	const b = Math.max(a + 6, Math.min(right - 1, label.length - 6));
+	return [label.slice(0, a), label.slice(a, a + 6), label.slice(a + 6, b), label.slice(b, b + 6), label.slice(b + 6)];
+}
+
+/** Keep small jobs flat. Below 50 nodes, only split a job across distinct host folders. */
+export function showsFolders<C>(nodes: readonly RunNode[], catalogOf: (key: string) => C | undefined, folderOf: (file: C) => string): boolean {
+	if (nodes.length >= 50) return true;
+	if (nodes.length < FOLDERLESS_BELOW) return false;
+	let first = '';
+	for (const n of nodes) {
+		const file = catalogOf(n.nodeKey);
+		if (!file) continue;
+		const folder = folderOf(file).split('/').filter(Boolean).join('/');
+		if (!folder) continue;
+		if (first && first !== folder) return true;
+		first = folder;
+	}
+	return false;
+}
 
 const emptyCounts = (): RowCounts => ({ failed: 0, running: 0, not_run: 0, skipped: 0, waiting: 0, built: 0, total: 0 });
 
@@ -291,7 +332,7 @@ function underJob(top: TreeRow, c: TreeRow): TreeRow {
  * nodes' keys, so a new or departed node builds the job's rows afresh.
  */
 function memberRows<C extends CatalogFile>(runId: string, nodes: readonly RunNode[], catalog: ReadonlyMap<string, C>, host: RunTreeHost<C>, inProject: () => ReadonlyMap<string, number>, held: JobRows | undefined): JobRows {
-	if (nodes.length < FOLDERLESS_BELOW) return { nodes, holder: null, root: null, rows: [...nodes].sort(byStart).map((n) => leafRow(runId, n)) };
+	if (!showsFolders(nodes, (key) => catalog.get(key), host.folderOf)) return { nodes, holder: null, root: null, rows: [...nodes].sort(byStart).map((n) => leafRow(runId, n)) };
 	if (held?.root && held.holder && sameKeys(held.nodes, nodes)) {
 		for (let i = 0; i < nodes.length; i++) {
 			const n = nodes[i];

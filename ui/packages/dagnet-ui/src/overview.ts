@@ -22,7 +22,11 @@ export type AttentionView = {
 export type AttentionRow<I, V extends AttentionView = AttentionView> = { item: I; view: V };
 
 /** Build status of a folder; `href` opens it, and a folder without one is not a link. */
-export type FolderRow = { group: string; total: number; current: number; changed: number; behind: number; failed: number; href?: string };
+export type FolderRow = {
+	group: string; total: number; current: number; changed: number; behind: number; failed: number; href?: string;
+	/** Outside the status counts and total, for example six models that are not monitored. */
+	excluded?: { count: number; label: string };
+};
 
 /** The folders shown, how many there are in all and how many of those need attention, and where the whole list is. */
 export type FolderRows = {
@@ -31,6 +35,8 @@ export type FolderRows = {
 	attention: number;
 	allHref: string;
 	by?: string;
+	headingLink?: { href: string; label: string };
+	rowTitle?: (row: FolderRow) => string;
 	/** Optional names and colours for the four counts, in display order. */
 	statuses?: Record<'current' | 'changed' | 'behind' | 'failed', { label: string; tone: string }>;
 };
