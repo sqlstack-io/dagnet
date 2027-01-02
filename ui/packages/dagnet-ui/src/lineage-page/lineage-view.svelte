@@ -832,6 +832,9 @@
 		flex: 1;
 		overflow: hidden;
 	}
+	@media (max-width: 767px) {
+		.lineage-stage:has(:global(.inspector-panel)) .graph-panel { height: 45%; }
+	}
 	.status-summary {
 		display: flex;
 		align-items: center;

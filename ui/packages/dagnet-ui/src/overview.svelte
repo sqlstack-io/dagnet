@@ -8,6 +8,9 @@
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import { quietDeployLine, summarizeChange, type RecentDeployRow } from '@sqlstack/dagnet-ui/changes';
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	const smallScreen = new MediaQuery('(max-width: 767px)');
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
@@ -70,8 +73,8 @@
 		deployRows?: RecentDeployRow[];
 		/** What a deploy changed, as one line. */
 		changeLine?: (change: Extract<RecentDeployRow, { kind: 'deploy' }>['change']) => string;
-		/** Host content after folders and recent deploys, before Activity. */
-		afterFolders?: Snippet;
+		/** Host content before Activity. Render panel(title, body) for a matching section. */
+		afterFolders?: Snippet<[Snippet<[string, Snippet]>]>;
 		/** The timeline's read of a window of time; null hides Activity. */
 		timeline: ((window: () => { since: string; until: string }) => Resource<Timeline>) | null;
 	} = $props();
@@ -86,6 +89,13 @@
 	const fields = ['current', 'changed', 'behind', 'failed'] as const;
 	const labels = $derived(folders?.statuses);
 </script>
+
+{#snippet panel(title: string, body: Snippet)}
+	<section class="surface-panel">
+		<div class="panel-heading"><div><h2>{title}</h2></div></div>
+		{@render body()}
+	</section>
+{/snippet}
 
 {#snippet handledRows()}
 	<div class="handled-rows">
@@ -204,18 +214,18 @@
 				{#if folders}<section class="surface-panel">
 					<div class="panel-heading">
 						<div><h2>{labels ? 'Status' : 'Build status'}{folders.total === 1 ? '' : ` by ${(folders.by ?? 'Folder').toLowerCase()}`}</h2></div>
-						<a href={to(`/catalog`)}>Open catalog →</a>
+						<a href={to(folders.headingLink?.href ?? '/catalog')}>{folders.headingLink?.label ?? 'Open catalog'} →</a>
 					</div>
 					{#if folders.total === 1}
 						{@const row = folders.rows[0]}
-						<p class="summary"><b>{row.current} of {row.total} {labels?.current.label.toLowerCase() ?? 'current'}</b>{#each fields.slice(1) as field (field)} · {row[field]} {labels?.[field].label.toLowerCase() ?? field}{/each}</p>
+						<p class="summary"><b>{row.current} of {row.total} {labels?.current.label.toLowerCase() ?? 'current'}</b>{#each fields.slice(1) as field (field)} · {row[field]} {labels?.[field].label.toLowerCase() ?? field}{/each}{#if row.excluded?.count} · {row.excluded.count} {row.excluded.label}{/if}</p>
 					{:else}
 					<div class="groups">
 						<div class="group-row head"><span>{folders.by ?? 'Folder'}</span><span></span>{#each fields as field (field)}<span>{labels?.[field].label ?? field[0].toUpperCase() + field.slice(1)}</span>{/each}</div>
 						{#each folders.rows as g (g.group)}
 							<!-- A folder the host gives no link, as in a demo that selects nothing, opens no catalog of it. -->
-							<a class="group-row" href={g.href === undefined ? undefined : to(g.href)} title={g.href === undefined ? undefined : `Open ${g.group} in the catalog`}>
-								<span>{g.group}</span>
+							<a class="group-row" href={g.href === undefined ? undefined : to(g.href)} title={g.href === undefined ? undefined : folders.rowTitle?.(g) ?? `Open ${g.group} in the catalog`}>
+								<span>{#if smallScreen.current}<BreakableName text={g.group} />{:else}{g.group}{/if}{#if g.excluded?.count}<small>{g.excluded.count} {g.excluded.label}</small>{/if}</span>
 								{#if labels}
 									<span class="group-bar" title={fields.map((field) => `${labels[field].label}: ${g[field]}`).join(' · ')}>
 										{#each fields as field (field)}<i style:background={labels[field].tone} style:width="{g.total ? g[field] / g.total * 100 : 0}%"></i>{/each}
@@ -274,7 +284,7 @@
 			</div>
 			{/if}
 
-			{@render afterFolders?.()}
+			{@render afterFolders?.(panel)}
 
 			{#if timeline}
 				<section class="surface-panel flex min-w-0 flex-col">
@@ -388,6 +398,7 @@
 	.group-row.head { color: var(--sb-text-faint); font-size: 11.5px; }
 	.summary { padding: 12px 16px; font-size: 13px; }
 	.group-row > span:first-child { color: var(--muted-foreground); overflow-wrap: anywhere; }
+	.group-row small { display: block; white-space: normal; }
 	.group-row b { color: var(--foreground); font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
 	.group-row.head span:not(:first-child) { text-align: right; }
 	.group-bar { display: flex; height: 7px; overflow: hidden; border-radius: var(--radius); background: var(--sb-hover); }
@@ -436,7 +447,7 @@
 		.change small { grid-column: 2; }
 		/* The bar goes under the folder's name, so the counts fit beside it. */
 		.group-row { grid-template-columns: minmax(0, 1fr) 60px 52px 46px 40px; gap: 5px 6px; padding: 7px 14px; }
-		.group-row > span:first-child { grid-row: 1; grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.group-row > span:first-child { grid-row: 1; grid-column: 1; }
 		.group-bar { grid-row: 2; grid-column: 1; }
 		.group-row > b { grid-row: 1 / span 2; }
 		.group-row.head > span:nth-child(2) { display: none; }

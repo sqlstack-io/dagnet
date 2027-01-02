@@ -1,3 +1,8 @@
+<script module lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
+	const smallScreen = new MediaQuery('(max-width: 640px)');
+</script>
+
 <script lang="ts" generics="T">
 	import { untrack, type Snippet } from 'svelte';
 	import type { Resource } from './resource';
@@ -23,6 +28,7 @@
 		empty,
 		rowHeight,
 		wrapRows = false,
+		phone,
 		embedded = false,
 		class: className = '',
 		label,
@@ -49,6 +55,8 @@
 		rowHeight?: number;
 		/** Use rowHeight as a minimum and measure each wrapped row (one tr per item). */
 		wrapRows?: boolean;
+		/** Opt into phone rows. Map column IDs to their role; other cells become labelled facts. */
+		phone?: Record<string, 'select' | 'title' | 'status' | 'wide' | 'hide'>;
 		embedded?: boolean;
 		class?: string;
 		label?: string;
@@ -179,7 +187,8 @@
 	let average = $state(44);
 	const measured = { rows: 0, height: 0 };
 	const fixed = untrack(() => rowHeight);
-	const heights = untrack(() => wrapRows ? new RowHeights(fixed ?? 44) : null);
+	const compact = $derived(!!phone && smallScreen.current);
+	const heights = $derived(compact ? new RowHeights(116) : wrapRows ? new RowHeights(fixed ?? 44) : null);
 	const win = createVirtualRows(() => heights ?? fixed ?? average, () => rows.length, untrack(() => overscan));
 	const first = $derived(isWindowed ? win.first : 0);
 	const last = $derived(isWindowed ? win.last : rows.length);
@@ -202,6 +211,7 @@
 
 	/** Gives each body cell its column's classes, as rows are drawn and redrawn, and measures the rows. */
 	function cells(tbody: HTMLTableSectionElement) {
+		const layout = compact ? phone : undefined;
 		const measure = () => {
 			if (heights) {
 				if (!isWindowed) return;
@@ -232,6 +242,11 @@
 		// Adding a class a cell already has still writes the attribute, so skip it.
 		const styleCell = (td: HTMLTableCellElement, i: number) => {
 			for (const c of columnClasses[i] ?? []) if (!td.classList.contains(c)) td.classList.add(c);
+			const column = layout && columns[i];
+			if (layout && column) {
+				td.dataset.phone = layout[column.id] ?? 'fact';
+				td.dataset.label = column.label;
+			}
 		};
 		const style = (rows: Iterable<HTMLTableRowElement>) => {
 			for (const tr of rows) if (own(tr)) [...tr.cells].forEach(styleCell);
@@ -315,8 +330,8 @@
 	const scroller = (el: HTMLElement) => (embedded ? win.attachWithin(el) : win.attach(el));
 </script>
 
-<div class="sb-table-scroll" class:embedded class:pins style:--pin-top={pins ? `${pinned}px` : undefined} {@attach panelWidth} {@attach scroller} {@attach edges}>
-	<table bind:this={tableEl} class="sb-list sb-table {className}" class:windowed={isWindowed} class:fixed-rows={isWindowed && fixed !== undefined} style:min-width="{minWidth}px" style:--row-h={fixed ? `${fixed}px` : undefined} aria-label={label} {@attach hoverText}>
+<div class="sb-table-scroll" class:phone-rows={compact} class:embedded class:pins style:--pin-top={pins ? `${pinned}px` : undefined} {@attach panelWidth} {@attach scroller} {@attach edges}>
+	<table bind:this={tableEl} class="sb-list sb-table {className}" class:windowed={isWindowed} class:fixed-rows={!compact && isWindowed && fixed !== undefined} style:min-width="{minWidth}px" style:--row-h={fixed ? `${fixed}px` : undefined} aria-label={label} {@attach hoverText}>
 		<colgroup>
 			{#each sized as c (c.id)}<col style:width={c.width} />{/each}
 		</colgroup>
@@ -451,5 +466,40 @@
 	}
 	.sb-table :global(tbody tr.spacer:hover) {
 		background: transparent;
+	}
+	.phone-rows .sb-table { display: block; min-width: 0 !important; }
+	.phone-rows colgroup, .phone-rows thead:not(:has(:global(input))), .phone-rows th:not(:has(:global(input))) { display: none; }
+	.phone-rows thead, .phone-rows thead tr, .phone-rows tbody { display: block; }
+	.phone-rows th:has(:global(input))::after { content: 'Select all'; margin-inline-start: var(--space-4); }
+	.phone-rows .sb-table :global(tbody tr:not(.spacer, .load-row)) {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		gap: var(--space-2) var(--space-6);
+		height: auto;
+		padding: var(--space-6) var(--space-7);
+		border-bottom: 1px solid var(--border);
+	}
+	.phone-rows .sb-table :global(tbody td[data-phone]) {
+		min-width: 0;
+		max-width: 100%;
+		padding: 0 !important;
+		border: none;
+		text-align: left;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.phone-rows :global(td[data-phone='hide']) { display: none; }
+	.phone-rows :global(td[data-phone='select']) { order: -4; }
+	.phone-rows :global(td[data-phone='title']) { order: -3; flex: 1 1 40%; }
+	.phone-rows .sb-table :global(tbody td[data-phone='status']) { order: -2; max-width: 42%; }
+	.phone-rows :global(tbody tr:has(td[data-phone]))::after { content: ''; order: -1; flex-basis: 100%; }
+	.phone-rows :global(td[data-phone='title'] a) { white-space: normal; overflow-wrap: anywhere; }
+	.phone-rows :global(td[data-phone='wide']) { flex-basis: 100%; }
+	.phone-rows :global(td:is([data-phone='fact'], [data-phone='wide']))::before {
+		content: attr(data-label);
+		display: block;
+		color: var(--muted-foreground);
+		font-size: var(--type-label);
 	}
 </style>

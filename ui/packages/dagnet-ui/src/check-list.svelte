@@ -125,7 +125,7 @@
 
 <svg class="absolute size-0" aria-hidden="true"><defs><ShieldCheckIcon id={shield} size={15} strokeWidth={1.75} /></defs></svg>
 {#snippet table()}
-<DataTable bind:this={list} class="checks" rowHeight={52} wrapRows overscan={4} columns={tableColumns} rows={filtered} key={(c) => c.id} resource={checks} empty={all.length ? 'No checks match the filter.' : 'No checks yet.'}>
+<DataTable phone={{ check: 'title', outcome: 'status', recent: 'hide', phase: 'hide', mode: 'hide' }} bind:this={list} class="checks" rowHeight={52} wrapRows overscan={4} columns={tableColumns} rows={filtered} key={(c) => c.id} resource={checks} empty={all.length ? 'No checks match the filter.' : 'No checks yet.'}>
 	{#snippet row(c)}
 		{@const o = outcomeOf(c)}
 		{@const custom = outcomeLabel?.(c)}
@@ -158,7 +158,7 @@
 				{#if ignoredFailure(c)}<span class="ignored" title="Its build let this failure through instead of stopping: audit failures don't stop that job">ignored</span>{/if}
 			</td>
 			{@render details(c)}
-			{#if results}<td class="num" style:color={o === 'pass' ? 'var(--muted-foreground)' : checkOutcomeTone[o]}>{checkValue(c.latest, c.evaluationMode)}</td>{/if}
+			{#if results}<td class="num" class:count={c.evaluationMode === 'violations'} style:color={o === 'pass' ? 'var(--muted-foreground)' : checkOutcomeTone[o]}>{checkValue(c.latest, c.evaluationMode)}</td>{/if}
 			{#if hasRecent}<td><span class="mini-strip">{#each (c.recentOutcomes ?? []).slice(-RECENT_SHOWN) as r, i (i)}<i style:background={checkOutcomeTone[r]}></i>{/each}</span></td>{/if}
 			<td><RelativeTime value={formatAgo(c.latest?.evaluatedAt, now)} exact={formatStamp(c.latest?.evaluatedAt)} /></td>
 		</tr>
@@ -181,6 +181,7 @@
 {/if}
 
 <style>
+	.count { white-space: nowrap !important; }
 	.check-name {
 		display: block;
 		color: var(--foreground);

@@ -71,7 +71,7 @@
 	<button type="button" class="chip" onclick={() => onfilter(key, value)} {title}><BreakableName text={label} /></button>
 {/snippet}
 
-<DataTable class="runs" rowHeight={52} wrapRows columns={runColumns} rows={rows} key={(d) => d.key} windowAbove={0} onwindow={(r) => (last = r.last)} empty={emptyText}>
+<DataTable phone={{ sel: 'select', run: 'title', status: 'status', what: 'wide' }} class="runs" rowHeight={52} wrapRows columns={runColumns} rows={rows} key={(d) => d.key} windowAbove={0} onwindow={(r) => (last = r.last)} empty={emptyText}>
 	{#snippet head(c)}
 		{#if c.id === 'sel'}
 			<input type="checkbox" class="sb-check" checked={list.allVisibleSelected} indeterminate={list.selected.size > 0 && !list.allVisibleSelected} onchange={() => list.toggleAll()} aria-label="Select all loaded runs" />
@@ -195,6 +195,10 @@
 		left: 0;
 		width: 3px;
 		border-radius: var(--radius);
+	}
+	@media (max-width: 640px) {
+		.stripe { left: -12px; top: 0; bottom: 0; }
+		td .status-line { white-space: normal; overflow-wrap: anywhere; }
 	}
 	.run-id {
 		display: flex;

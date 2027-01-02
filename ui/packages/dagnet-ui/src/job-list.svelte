@@ -98,7 +98,7 @@
 	{/snippet}
 </ListToolbar>
 
-<DataTable columns={jobColumns} rows={filtered} key={(j) => j.key} resource={jobs} empty={all.length ? 'No jobs match the filter.' : 'No jobs yet.'}>
+<DataTable phone={{ job: 'title', last: 'status', policy: 'hide', selection: 'hide' }} columns={jobColumns} rows={filtered} key={(j) => j.key} resource={jobs} empty={all.length ? 'No jobs match the filter.' : 'No jobs yet.'}>
 	{#snippet row(j)}
 				{@const jobTriggers = j.triggerIds.map((id) => triggerById.get(id)).filter((t) => t !== undefined)}
 				<tr onclick={(e) => openRow(e, `/jobs/${j.key}`)}>
@@ -236,6 +236,9 @@
 	}
 	.nowrap {
 		white-space: nowrap;
+	}
+	@media (max-width: 640px) {
+		.trigger .one-line { white-space: normal; overflow-wrap: anywhere; }
 	}
 	.last-run {
 		display: inline-flex;

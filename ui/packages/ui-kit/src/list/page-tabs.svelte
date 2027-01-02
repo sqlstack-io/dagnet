@@ -35,7 +35,7 @@
 </div>
 
 <style>
-	/* One line that scrolls sideways when the tabs don't fit, as on a phone. The line under the row is a shadow
+	/* One line that scrolls sideways above phone widths. The line under the row is a shadow
 	   so a tab's underline is drawn over it inside the scroller. */
 	.page-tabs {
 		display: flex;
@@ -49,6 +49,10 @@
 	}
 	.page-tabs.more {
 		mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+	}
+	@media (max-width: 640px) {
+		.page-tabs { flex-wrap: wrap; row-gap: 0; }
+		button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 	}
 	/* Its line lands on the header's own border. */
 	.page-tabs.flush {
