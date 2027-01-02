@@ -130,7 +130,7 @@ where
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/node-changes", operation_id = "listPersonRunNodeChanges",
     params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), RunNodeChangesQuery),
-    responses((status = 200, body = RunNodeChanges<AssetRunNodes>, description = "The nodes of the run and of each of its member runs changed since `since`, by run, oldest run first; every node, marked full, without `since` or when the server can't answer from it"),
+    responses((status = 200, body = RunNodeChanges<AssetRunNodes>, description = "Changed nodes by run, oldest run first. Initial pages are partial: accumulate them while version and family_size match. An unpaged initial read or an invalid change cursor returns every node, marked full."),
         (status = 401, description = "Session rejected"), (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
     security(("session" = []), ("cliSession" = [])))]

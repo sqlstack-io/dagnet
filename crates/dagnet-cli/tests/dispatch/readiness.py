@@ -1601,7 +1601,10 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
                 expected = keys(read(endpoint))
                 assert len(expected) >= 2
                 for i in range(len(expected) + 1):
-                    assert keys(read(f"{endpoint}?limit=1&offset={i}")) == expected[i:i+1]
+                    page = read(f"{endpoint}?limit=1&offset={i}")
+                    assert page["family_size"] == 1 + len(children)
+                    assert not page["full"] and not any(run["full"] for run in page["runs"])
+                    assert keys(page) == expected[i:i+1]
                 for page in (read("/runs?limit=5"), read(f"/runs/{nightly['run_id']}/family")):
                     parent = next(r for r in page["runs"] if r["run_id"] == nightly["run_id"])
                     assert parent["name_generation"] == 1 and not parent.get("queued_generation"), parent

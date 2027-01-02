@@ -9,8 +9,8 @@ use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
 
+use crate::runs::_helpers::lifecycle::node_page::node_page_in;
 use crate::runs::_helpers::lifecycle::person_run_read::person_run_read;
-use crate::runs::main::lifecycle::node_changes_in::node_changes_in;
 use crate::runs::models::RunNodeChanges;
 
 /// Apply the requested window to the authorized node read.
@@ -27,18 +27,7 @@ where
         store,
         (person, run),
         default_role,
-        |transaction, run_id| async move {
-            let (transaction, (version, full, runs)) =
-                node_changes_in::<H>(transaction, (run_id, options)).await?;
-            Ok((
-                transaction,
-                RunNodeChanges {
-                    version,
-                    full,
-                    runs,
-                },
-            ))
-        },
+        |transaction, run_id| node_page_in::<H>(transaction, (run_id, options.into())),
     )
     .await
 }

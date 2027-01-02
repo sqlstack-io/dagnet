@@ -363,16 +363,6 @@ rule = "FPRSS002"
 path = "crates/dagnet-server/src/runs/main/groups/advance_group.rs"
 reason = "Moved unchanged from SQLBuild's run core, which both products run; splitting it is a behaviour change for both hosts, not part of the move."
 
-[[targets.rust.rule_exceptions]]
-rule = "FPRSS002"
-path = "crates/dagnet-server/src/runs/main/lifecycle/node_changes_in.rs"
-reason = "Moved unchanged from SQLBuild's run core, which both products run; splitting it is a behaviour change for both hosts, not part of the move."
-
-[[targets.rust.rule_exceptions]]
-rule = "FPRSS003"
-path = "crates/dagnet-server/src/runs/main/lifecycle/node_changes_in.rs"
-reason = "Moved unchanged from SQLBuild's run core, which both products run; splitting it is a behaviour change for both hosts, not part of the move."
-
 [targets.rust.rule_options.FPRSR311]
 allowed_entries = [
     "Cargo.toml",

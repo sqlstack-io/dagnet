@@ -781,7 +781,7 @@ impl RunNodesQuery {
 pub struct RunNodeChangesQuery {
     /// The `version` of the last answer; without it, every node.
     pub since: Option<i64>,
-    /// Only without `since`: maximum nodes across the family, oldest run first. Restart paging if the version changes.
+    /// Only without `since`: maximum nodes across the family, oldest run first. Restart paging if `version` or `family_size` changes.
     pub limit: Option<u32>,
     /// Only without `since`: nodes already read across the family.
     pub offset: Option<u32>,

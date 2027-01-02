@@ -1049,6 +1049,9 @@ pub struct RunNodeChanges<N> {
     pub version: i64,
     /// Whether this is every node of every run, which replaces all the page holds.
     pub full: bool,
+    /// Parent and member count on paged reads. Restart if this or `version` changes: retention can remove a member without a new event.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub family_size: Option<usize>,
     /// Every run in a full answer; otherwise only the runs with changes.
     pub runs: Vec<N>,
 }
