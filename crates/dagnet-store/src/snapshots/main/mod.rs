@@ -1,3 +1,4 @@
+pub mod bundle_guard;
 pub mod complete_publication;
 pub mod default_source;
 pub mod pending_publication;

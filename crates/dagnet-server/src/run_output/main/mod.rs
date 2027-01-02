@@ -7,6 +7,7 @@ pub mod publish_output_batch;
 pub mod read_person_output_index;
 pub mod read_person_output_page;
 pub mod receive_bundle;
+pub mod retire_bundle;
 pub mod search_person_output;
 
 pub mod bounded_log_message;

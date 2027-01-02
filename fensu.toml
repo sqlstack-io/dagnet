@@ -18,6 +18,11 @@ symbols = ["HostInventory"]
 reason = "The native worker calls HostInventory through PyO3 at startup and on each heartbeat."
 
 [[targets.python.dead_code.roots]]
+modules = ["dagnet.janitor._helpers.retire_versions"]
+symbols = ["retire_versions"]
+reason = "Server maintenance calls retire_versions through PyO3 for retired publications."
+
+[[targets.python.dead_code.roots]]
 modules = ["scripts.fensu_policy.rules.liveness"]
 symbols = ["control_writer_free_liveness"]
 reason = "Fensu loads the Rust liveness rule through rule_modules."

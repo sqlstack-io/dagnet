@@ -71,6 +71,19 @@ pub(crate) async fn freeze_rerun(
     let invalid = |error: serde_json::Error| ControlError::Invalid(error.to_string());
     let mut frozen: AssetRun =
         serde_json::from_value(source["request_json"].clone()).map_err(invalid)?;
+    if frozen.snapshot.is_some() {
+        let (tx, retired) = dagnet_store::store::main::query::query(
+            transaction,
+            "SELECT snapshot_id FROM {prefix}publications WHERE snapshot_id=$1 AND retired_at IS NOT NULL",
+            vec![dagnet_store::store::models::Parameter::Id(frozen.snapshot_id)],
+        ).await?;
+        if !retired.is_empty() {
+            return Err(ControlError::Invalid(
+                "Cannot rerun a retired snapshot".into(),
+            ));
+        }
+        transaction = tx;
+    }
     let status: RunStatus = serde_json::from_value(source["status"].clone()).map_err(invalid)?;
     let narrowed;
     (transaction, narrowed) = narrow_rerun::<AssetRunHost, Action>(

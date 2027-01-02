@@ -99,10 +99,9 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
         .or(config.retention.run_log_days)
         .unwrap_or(14);
     let control_retention = control_retention(&config.retention)?;
+    let targets = publication_targets(config.targets.unwrap_or_default())?;
     let api = if let Some(standby) = standby {
         let address = standby.listener.local_addr()?;
-        let targets: dagnet_server::api::types::PublicationTargets =
-            publication_targets(config.targets.unwrap_or_default())?;
         let people = crate::bindings::_helpers::python::sign_in::routes(
             &store,
             authentication,
@@ -126,7 +125,7 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
             ),
         )
         .await?;
-        Some((standby, address, targets, people))
+        Some((standby, address, targets.clone(), people))
     } else {
         None
     };
@@ -183,7 +182,12 @@ pub(super) async fn run(args: &Namespace, standalone: bool) -> Result<(), Contro
             (&store, &output),
             (stopped.clone(), run_output_days),
         );
-        maintain(&mut roles, &store, (stopped.clone(), control_retention));
+        maintain(
+            &mut roles,
+            &store,
+            (stopped.clone(), control_retention),
+            (targets, config.retention.named_snapshot_days.unwrap_or(30)),
+        );
         job_concurrency_caps
     } else {
         dagnet_server::declarations::models::ServerJobConcurrencyCaps::default()
@@ -267,6 +271,11 @@ fn control_retention(
     retention: &dagnet_cli::server_config::models::RetentionSection,
 ) -> Result<ControlRetention, ControlError> {
     let default = dagnet_server::platform::constants::DEFAULT_CONTROL_RETENTION_DAYS;
+    if retention.named_snapshot_days == Some(0) {
+        return Err(ControlError::Invalid(
+            "retention.named_snapshot_days must be at least one day".into(),
+        ));
+    }
     let run_log_days = retention.run_log_days.unwrap_or(14);
     let run_summary_days = retention
         .run_summary_days
@@ -370,6 +379,7 @@ fn maintain(
     roles: &mut JoinSet<Result<(), ControlError>>,
     store: &dagnet_store::store::models::ControlStore,
     (signal, control_retention): (watch::Receiver<bool>, ControlRetention),
+    (targets, days): (dagnet_server::api::types::PublicationTargets, u16),
 ) {
     let control = store.clone();
     roles.spawn(async move {
@@ -377,6 +387,7 @@ fn maintain(
             &control,
             || async { Ok(()) },
             || async {
+                super::retirement::retire(&control, &targets, days).await?;
                 retain_control(&control, control_retention, &[])
                     .await
                     .map(|_| 0)

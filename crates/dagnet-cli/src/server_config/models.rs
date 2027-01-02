@@ -74,6 +74,8 @@ pub struct RetentionSection {
     pub run_output_days: Option<u16>,
     /// Days a location's copy of an older snapshot's files stays after its last publish or run.
     pub snapshot_files_days: Option<u16>,
+    /// Idle days before a named snapshot and its owned outputs retire. Defaults to 30.
+    pub named_snapshot_days: Option<u16>,
     /// Hours a run process environment, one per `uv.lock`, stays after a run last started from it.
     pub unused_environment_hours: Option<u16>,
     /// Days the control database keeps the requests the server recorded in diagnostics.

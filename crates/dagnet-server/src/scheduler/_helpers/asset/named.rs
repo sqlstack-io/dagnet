@@ -300,7 +300,7 @@ async fn pinning_publications(
     let (transaction, rows) = query(
         transaction,
         "SELECT generation, completed_at, source FROM {prefix}publications \
-         WHERE location_id=$1 AND target=$2 AND name=$3 AND generation IS NOT NULL",
+         WHERE location_id=$1 AND target=$2 AND name=$3 AND retired_at IS NULL AND generation IS NOT NULL",
         vec![
             Parameter::Id(location_id),
             Parameter::Text(target.to_owned()),
@@ -340,7 +340,7 @@ async fn newer_publications(
             "SELECT p.snapshot_id, p.generation, {body} AS body FROM {{prefix}}publications p \
              JOIN {{prefix}}snapshot_documents d ON d.snapshot_id=p.snapshot_id AND d.kind='{MANIFEST_DOCUMENT}' \
              JOIN {{prefix}}documents b ON b.document_hash=d.document_hash \
-             WHERE p.location_id=$1 AND p.target=$2 AND p.name=$3 AND p.generation>$4 \
+             WHERE p.location_id=$1 AND p.target=$2 AND p.name=$3 AND p.retired_at IS NULL AND p.generation>$4 \
              ORDER BY p.generation DESC LIMIT $5"
         ),
         vec![

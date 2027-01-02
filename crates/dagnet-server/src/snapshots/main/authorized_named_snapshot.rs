@@ -31,7 +31,7 @@ pub(crate) async fn authorized_named_snapshot(
         ));
     }
     let (tx, rows) = query(tx,
-        "SELECT snapshot_id FROM {prefix}publications WHERE location_id=$1 AND target=$2 AND name=$3 AND generation IS NOT NULL ORDER BY generation DESC LIMIT 1",
+        "SELECT snapshot_id FROM {prefix}publications WHERE location_id=$1 AND target=$2 AND name=$3 AND retired_at IS NULL AND generation IS NOT NULL ORDER BY generation DESC LIMIT 1",
         target.key(name)?).await?;
     let id = rows
         .first()

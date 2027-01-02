@@ -28,7 +28,7 @@ pub async fn list_snapshot_names(
         "WITH attempts AS (SELECT name, error, snapshot_id, \
             MAX(generation) OVER (PARTITION BY name) AS active, \
             ROW_NUMBER() OVER (PARTITION BY name ORDER BY completed_at DESC, snapshot_id DESC) AS recency \
-         FROM {prefix}publications WHERE location_id=$1 AND target=$2 AND completed_at IS NOT NULL AND ($3 OR name='default')) \
+         FROM {prefix}publications WHERE location_id=$1 AND target=$2 AND retired_at IS NULL AND completed_at IS NOT NULL AND ($3 OR name='default')) \
          SELECT a.name, live.snapshot_id, live.generation, p.source, p.completed_at AS published_at, \
                 u.name AS published_by, a.error AS last_error \
          FROM attempts a LEFT JOIN {prefix}publications live ON live.location_id=$1 AND live.target=$2 \

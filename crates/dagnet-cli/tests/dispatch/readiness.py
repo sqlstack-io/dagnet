@@ -93,9 +93,12 @@ def main(group_case=None, *, postgres=None) -> None:
             "DAGNET_CONTROL_DATABASE_URL": postgres or str(database),
         }
 
-        def run(*args):
+        previous = group_case == "historical_limits"
+        publication_cli = Path(os.environ["PREVIOUS_DGN"]) if previous else executable
+
+        def run(*args, program=executable):
             return subprocess.run(
-                [executable, *args],
+                [program, *args],
                 check=False,
                 cwd=project,
                 env=env,
@@ -105,7 +108,8 @@ def main(group_case=None, *, postgres=None) -> None:
             )
 
         def invoke(*args):
-            result = run(*args)
+            # Admin commands open and migrate the store. Only the old release may do that before upgrade.
+            result = run(*args, program=publication_cli if args[0] == "admin" else executable)
             assert result.returncode == 0, (args, result.stderr)
             return result.stdout
 
@@ -168,6 +172,7 @@ def main(group_case=None, *, postgres=None) -> None:
             "location_id"
         ]
         config = root / "server.toml"
+        objects = root / ("my objects" if group_case == "named_grants" else "objects")
         for settings, unknown in (
             ("[[launchers.local]]", "unknown field `launchers`"),
             ("[[launchers.docker]]", "unknown field `launchers`"),
@@ -186,7 +191,7 @@ port = {port}
 allow_http_login = true
 stale_claim_timeout = "45m"
 [targets.local]
-artifact_store = "{(root / "objects").as_uri()}"
+artifact_store = "file://{objects.as_posix()}"
 allow_named_snapshots = true
 [[sandbox_workers.local]]
 location = "orders"
@@ -246,8 +251,6 @@ class BoardBinder(LeaseBinder):
             invalid = run("server", "--config", str(config))
             assert invalid.returncode and "max_cancel_grace" in invalid.stderr, invalid
             config.write_text(configured)
-        previous = group_case == "historical_limits"
-        publication_cli = Path(os.environ["PREVIOUS_DGN"]) if previous else executable
         server, _ = start("server", "--config", str(config), program=publication_cli)
         wait_for(lambda: serving(origin), server)
         if postgres:
@@ -468,7 +471,13 @@ class BoardBinder(LeaseBinder):
             "exclude": ["check:counted"],
         }
         nightly = {**manual, "run_id": str(uuid4()), "job_key": "nightly_job_group", "exclude": []}
+        if group_case:
+            jobs = project / "orchestration/jobs"
+            scheduled = jobs / "orders_job.toml"
+            scheduled.write_text(scheduled.read_text().split("schedule =")[0])
         if group_case == "named_grants":
+            settings = project / "dagnet_project.toml"
+            settings.write_text(settings.read_text().replace("file://.dagnet/orders", objects.as_uri()))
             roles = project / "roles.toml"
             roles.write_text(
                 '[roles.daily]\ndescription="Run daily"\n[[roles.daily.grants]]\n'
@@ -476,7 +485,6 @@ class BoardBinder(LeaseBinder):
             )
             publish_default()
             roles.write_text(roles.read_text().replace("tag:daily", "tag:weekly"))
-            jobs = project / "orchestration/jobs"
             (jobs / "branch_job.toml").write_text(
                 (jobs / "orders_only_job.toml").read_text().replace("orders_only_job", "branch_job")
             )
@@ -491,6 +499,7 @@ class BoardBinder(LeaseBinder):
             ).fetchone(), location_process, 60) == ("success",)
             orders.write_text(cached)
             invoke("publish", "--snapshot", "history", *scope)
+            invoke("publish", "--snapshot", "recent", *scope)
             for tag in ("daily", "weekly"):
                 (project / f"python/nodes/{tag}_items.py").write_text(
                     f'from dagnet.assets import asset\n@asset(tags=["{tag}"])\n'
@@ -549,12 +558,70 @@ class BoardBinder(LeaseBinder):
                          "from_failure": False, "reason": "Retry job", "priority": 0}
                 assert launch(rerun, "/api/control/runs/rerun", as_user="guest")[0] == expected
             print("PASS default grants on named snapshot jobs and assets")
+            stop(server)
+            prefix, = query("SELECT requested_version FROM dgn_node_results WHERE run_id=? AND node_name='orders'", history["run_id"]).fetchone()
+            version = objects / prefix
+            manifest = version / "_manifest.json"
+            assert json.loads(manifest.read_text())["version"].get("retention", "keep") == "keep"
+            unrelated = version / "untracked.txt"
+            unrelated.write_text("preserve")
+            bundles = objects / "bundles"
+            def bundle(name, generation):
+                digest, = query("SELECT source->>'code_hash' FROM dgn_publications WHERE name=? AND generation=?", name, generation).fetchone()
+                return bundles / f"{digest}.tar.zst"
+            exclusive = bundle("history", 1)
+            shared = bundle("history", 2)
+            assert shared == bundle("recent", 1) and shared != exclusive and exclusive.is_file()
+            old = (datetime.now(UTC) - timedelta(days=40)).isoformat()
+            (root / "other").mkdir()
+            with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
+                # A live publication recorded before a restart used another spelling of the same store.
+                writer.execute(
+                    "UPDATE dgn_publications SET source=jsonb_set(source,'{uri}',to_jsonb(replace(source->>'uri','/my objects/','/other/../my objects/'))) WHERE name='recent'"
+                    if postgres else
+                    "UPDATE dgn_publications SET source=json_set(source,'$.uri',replace(source->>'uri','/my objects/','/other/../my objects/')) WHERE name='recent'"
+                )
+                sql = "UPDATE dgn_publications SET requested_at=?, completed_at=?, last_run_at=NULL WHERE completed_at IS NOT NULL AND name<>'recent'"
+                writer.execute(sql.replace("?", "%s") if postgres else sql, (old, old))
+                sql = "UPDATE dgn_runs SET queued_at=?, ended_at=? WHERE run_id=?"
+                writer.execute(sql.replace("?", "%s") if postgres else sql, (old, old, history["run_id"]))
+                writer.commit()
+            server, _ = start("server", "--config", str(config))
+            wait_for(lambda: serving(origin), server)
+            wait_for(lambda: query("SELECT 1 FROM dgn_publications WHERE retired_at IS NOT NULL").fetchone(), server)
+            assert query("SELECT name FROM dgn_publications WHERE retired_at IS NOT NULL").fetchall() == [("history",)] * 2
+            wait_for(lambda: query("SELECT COUNT(*) FROM dgn_publications WHERE cleaned_at IS NOT NULL").fetchone() == (2,), server)
+            assert not exclusive.exists()
+            removed = not manifest.exists() and list(version.iterdir()) == [unrelated]
+            retained = shared.is_file()
+            assert launch({**history, "run_id": str(uuid4())})[0] != 200
+            retry = {**rerun, "run_id": str(uuid4()), "source_run_id": history["run_id"]}
+            assert launch(retry, "/api/control/runs/rerun")[0] != 200
+            env[LOCATION_TOKEN_ENV] = location_token
+            location_process, _ = start(location_command, "serve", *scope, program=publication_cli)
+            del env[LOCATION_TOKEN_ENV]
+            # Simulate interruption after object removal but before recording cleanup completion.
+            with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
+                writer.execute("UPDATE dgn_publications SET cleaned_at=NULL WHERE name='history' AND generation=1")
+                writer.commit()
+            blocked = run("publish", "--snapshot", "history", *scope)
+            assert removed and retained and blocked.returncode != 0, (removed, retained, blocked.returncode)
+            assert "cleanup" in blocked.stderr, blocked.stderr
+            stop(location_process)
+            stop(server)
+            server, _ = start("server", "--config", str(config))
+            wait_for(lambda: serving(origin), server)
+            wait_for(lambda: query("SELECT COUNT(*) FROM dgn_publications WHERE cleaned_at IS NOT NULL").fetchone() == (2,), server)
+            env[LOCATION_TOKEN_ENV] = location_token
+            location_process, _ = start(location_command, "serve", *scope, program=publication_cli)
+            del env[LOCATION_TOKEN_ENV]
+            invoke("publish", "--snapshot", "history", *scope)
+            assert query("SELECT generation FROM dgn_publications WHERE name='history' AND retired_at IS NULL").fetchall() == [(3,)]
+            assert launch({**history, "run_id": str(uuid4())})[0] == 200
+            print("PASS idle retirement, active and recent runs, frozen rerun refusal and republish")
             return
         if group_case:
             (project / "orchestration/watch.py").unlink()
-            jobs = project / "orchestration/jobs"
-            scheduled = jobs / "orders_job.toml"
-            scheduled.write_text(scheduled.read_text().split("schedule =")[0])
             nodes = project / "python/nodes"
             if previous:
                 # The previous worker passes the slot record through to the server.
