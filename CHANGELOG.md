@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.51.0](https://github.com/sqlstack-io/dagnet/compare/v0.50.0...v0.51.0) (2027-01-02)
+
+
+### Features
+
+* share live check results across tabs and measure store reads ([#244](https://github.com/sqlstack-io/dagnet/issues/244)) ([809510d](https://github.com/sqlstack-io/dagnet/commit/809510da75a20042bfa66735ca2b9bd1c7669efa))
+
+
+### Bug Fixes
+
+* limit queue holder reads to active runs ([#246](https://github.com/sqlstack-io/dagnet/issues/246)) ([fa9f7c0](https://github.com/sqlstack-io/dagnet/commit/fa9f7c035d3789c93c09e0b726490e213dabc278))
+
+## [0.50.0](https://github.com/sqlstack-io/dagnet/compare/v0.49.0...v0.50.0) (2027-01-02)
+
+
+### Features
+
+* **ui:** let hosts add a section after Overview folders ([#241](https://github.com/sqlstack-io/dagnet/issues/241)) ([3158ea0](https://github.com/sqlstack-io/dagnet/commit/3158ea0ffbf9844f4b2fc82594ceedacbfc6b393))
+* **ui:** support check labels and linked panels and fit measured results ([#243](https://github.com/sqlstack-io/dagnet/issues/243)) ([89e486a](https://github.com/sqlstack-io/dagnet/commit/89e486ae5989a49d5ae6acf7e7e13f2748d5e9ef))
+
+
+### Bug Fixes
+
+* **ui:** keep Status rows compact and timestamps readable ([#240](https://github.com/sqlstack-io/dagnet/issues/240)) ([893e377](https://github.com/sqlstack-io/dagnet/commit/893e377de0ef1164e0021e191ecb033fda3435a8))
+* **ui:** reduce shared rendering work and enforce browser budgets ([#239](https://github.com/sqlstack-io/dagnet/issues/239)) ([cfc8e9f](https://github.com/sqlstack-io/dagnet/commit/cfc8e9fee559cd8d84d622f711e0d3eebcfe9390))
+
+## [0.49.0](https://github.com/sqlstack-io/dagnet/compare/v0.48.0...v0.49.0) (2027-01-02)
+
+
+### Features
+
+* **ui:** distinguish read-only lineage and host-defined statuses ([#234](https://github.com/sqlstack-io/dagnet/issues/234)) ([0b077c5](https://github.com/sqlstack-io/dagnet/commit/0b077c5c8fe042a1e306191916cdf050a028e806))
+* **ui:** let checks open host links or an evidence panel ([#233](https://github.com/sqlstack-io/dagnet/issues/233)) ([945bd7c](https://github.com/sqlstack-io/dagnet/commit/945bd7c1f4bf21aa37c1b262a1599a54f7897c84))
+* **ui:** support host catalog statuses and selection commands ([#232](https://github.com/sqlstack-io/dagnet/issues/232)) ([bf5af6c](https://github.com/sqlstack-io/dagnet/commit/bf5af6c5c7dbe31c5c3d2863c2b1e70975470038))
+
+
+### Bug Fixes
+
+* **auth:** enforce tag grants on each named snapshot generation ([#231](https://github.com/sqlstack-io/dagnet/issues/231)) ([4473401](https://github.com/sqlstack-io/dagnet/commit/44734017bb480799541da3ee517ce98d481dd975))
+
 ## [0.48.0](https://github.com/sqlstack-io/dagnet/compare/v0.47.1...v0.48.0) (2027-01-02)
 
 

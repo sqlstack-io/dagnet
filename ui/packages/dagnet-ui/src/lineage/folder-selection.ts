@@ -4,6 +4,9 @@
 
 import type { Edge, Node } from '@xyflow/svelte';
 import type { CatalogNode } from '../catalog/types';
+import type { LineageHost } from '../lineage-page/host';
+import { statusLabel } from '../catalog/build-status';
+import { statusCounts } from './view-summary';
 import { shortName } from '../discovered-labels';
 import { folderTree, scopeGraph, type FolderFit, type FolderTree } from './folder-graph';
 import { groupedCount } from '@sqlstack/ui-kit/counts';
@@ -113,6 +116,8 @@ export const stubLabel = (stub: Pick<Stub, 'count' | 'direction' | 'folder'>) =>
 export type StubData = { folder: string; label: string; direction?: Stub['direction']; title?: string; onadd?: (folder: string) => void; dimmed?: boolean };
 
 export type LineageGraphOptions = {
+	edgeKind?: LineageHost['edgeKind'];
+	statuses?: LineageHost['vocabulary']['statuses'];
 	grouped: boolean;
 	/** Folders drawn open as boxes, when drawing by folder. */
 	open: ReadonlySet<string>;
@@ -144,7 +149,7 @@ export function shownNodes(data: CatalogNode[], { selected, staleOnly = false }:
  * lineage outside them; by folder or node by node. `staleOnly` narrows to nodes that are out of
  * date, without stubs.
  */
-export function lineageGraph(data: CatalogNode[], { grouped, open, scope = [], selected, staleOnly = false, tree = folderTree(data), explicit, onclose, onadd, onmore }: LineageGraphOptions): { nodes: Node[]; edges: Edge[]; fit?: FolderFit } {
+export function lineageGraph(data: CatalogNode[], { grouped, open, scope = [], selected, staleOnly = false, tree = folderTree(data), explicit, onclose, onadd, onmore, statuses, edgeKind }: LineageGraphOptions): { nodes: Node[]; edges: Edge[]; fit?: FolderFit } {
 	const shown = shownNodes(data, { selected, staleOnly });
 	const narrowed = shown.length !== data.length;
 	const stubs = selected?.size && !staleOnly ? selectionStubs(data, tree, selected) : [];
@@ -152,7 +157,21 @@ export function lineageGraph(data: CatalogNode[], { grouped, open, scope = [], s
 	const scoped = scopeGraph(shown, { open, scope, tree: narrowed ? folderTree(shown) : tree, grouped, onclose, onmore, explicit, reserve: stubs.length });
 	const graph = { nodes: scoped.nodes, edges: scoped.edges, fit: scoped.fit };
 	const standIn = scoped.standIn;
-	if (!stubs.length) return graph;
+	if (statuses) {
+		const members = Map.groupBy(shown, (n) => standIn(n.key));
+		for (const card of graph.nodes) {
+			const items = members.get(card.id);
+			if (!items) continue;
+			if (card.type === 'folder') {
+				card.data.statuses = statusCounts(items.map((n) => n.key), statuses);
+				card.data.empty = 'Unknown';
+			} else if (card.type === 'asset') {
+				card.data.displayStatus = statusLabel(items[0], statuses) ?? { label: 'Unknown', tone: 'var(--sb-text-faint)' };
+				card.data.stale = undefined;
+			}
+		}
+	}
+	if (!stubs.length && !edgeKind) return graph;
 	const stubNodes: Node[] = stubs.map((s) => ({
 		id: s.id,
 		type: 'stub',
@@ -171,5 +190,29 @@ export function lineageGraph(data: CatalogNode[], { grouped, open, scope = [], s
 			return [{ id, source, target, type: 'bezier' }];
 		})
 	);
-	return { nodes: [...graph.nodes, ...stubNodes], edges: [...graph.edges, ...stubEdges], fit: graph.fit };
+	const edges = [...graph.edges, ...stubEdges];
+	if (edgeKind) {
+		// Fold the original links onto the visible endpoints, including selection stubs and two-way folders.
+		const pairs = new Map<string, { feeds: number; reads: number }>();
+		const keys = new Set(shown.map((n) => n.key));
+		for (const n of data) for (const up of n.upstream) {
+			if (!tree.chains.has(up) || (!keys.has(up) && !keys.has(n.key))) continue;
+			const source = keys.has(up) ? standIn(up) : stubId('upstream', tree.chains.get(up)?.[0] ?? '');
+			const target = keys.has(n.key) ? standIn(n.key) : stubId('downstream', tree.chains.get(n.key)?.[0] ?? '');
+			if (source === target) continue;
+			const pair = `${source}\0${target}`;
+			const counts = pairs.get(pair) ?? { feeds: 0, reads: 0 };
+			counts[edgeKind(up, n.key)]++;
+			pairs.set(pair, counts);
+		}
+		for (const edge of edges) {
+			const forward = pairs.get(`${edge.source}\0${edge.target}`);
+			const back = edge.data?.back ? pairs.get(`${edge.target}\0${edge.source}`) : undefined;
+			const feeds = (forward?.feeds ?? 0) + (back?.feeds ?? 0);
+			const reads = (forward?.reads ?? 0) + (back?.reads ?? 0);
+			const label = [feeds && `Feeds: ${feeds}`, reads && `Only reads: ${reads}`].filter(Boolean).join(', ');
+			edge.data = { ...edge.data, readsOnly: reads > 0 && !feeds, title: [edge.data?.title, label].filter(Boolean).join(' · ') };
+		}
+	}
+	return { nodes: [...graph.nodes, ...stubNodes], edges, fit: graph.fit };
 }

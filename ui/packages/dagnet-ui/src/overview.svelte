@@ -22,7 +22,7 @@
 	let {
 		error, partial, pending, to, now, name, loaded, issues, handled, healthTone, latestText, latestHref, facts,
 		canAck, ackHelp, lapsedOf, acknowledgedLine, acknowledging, acknowledgeError, onacknowledge, actions,
-		metrics, metricColumns, folders, deployRows, changeLine, timeline
+		metrics, metricColumns, folders, deployRows, changeLine, afterFolders, timeline
 	}: {
 		error: string | null;
 		/** Set when the person may view only part of the place: the page then offers the pages they can use instead. */
@@ -66,9 +66,12 @@
 		metricColumns: number;
 		/** Null when there is no build status by folder to show. */
 		folders: FolderRows | null;
-		deployRows: RecentDeployRow[];
+		/** Omit to hide Recent deploys and its links. An empty list shows the empty panel. */
+		deployRows?: RecentDeployRow[];
 		/** What a deploy changed, as one line. */
-		changeLine: (change: Extract<RecentDeployRow, { kind: 'deploy' }>['change']) => string;
+		changeLine?: (change: Extract<RecentDeployRow, { kind: 'deploy' }>['change']) => string;
+		/** Host content after folders and recent deploys, before Activity. */
+		afterFolders?: Snippet;
 		/** The timeline's read of a window of time; null hides Activity. */
 		timeline: ((window: () => { since: string; until: string }) => Resource<Timeline>) | null;
 	} = $props();
@@ -80,6 +83,8 @@
 		info: InfoIcon
 	};
 	let showHandled = $state(false);
+	const fields = ['current', 'changed', 'behind', 'failed'] as const;
+	const labels = $derived(folders?.statuses);
 </script>
 
 {#snippet handledRows()}
@@ -194,22 +199,29 @@
 				{@render metrics()}
 			</section>
 
-			<div class="lower-grid" class:single={!folders}>
+			{#if folders || deployRows}
+			<div class="lower-grid" class:single={!folders || !deployRows}>
 				{#if folders}<section class="surface-panel">
 					<div class="panel-heading">
-						<div><h2>Build status{folders.total === 1 ? '' : ` by ${(folders.by ?? 'Folder').toLowerCase()}`}</h2></div>
+						<div><h2>{labels ? 'Status' : 'Build status'}{folders.total === 1 ? '' : ` by ${(folders.by ?? 'Folder').toLowerCase()}`}</h2></div>
 						<a href={to(`/catalog`)}>Open catalog →</a>
 					</div>
 					{#if folders.total === 1}
 						{@const row = folders.rows[0]}
-						<p class="summary"><b>{row.current} of {row.total} current</b> · {row.changed} changed · {row.behind} behind · {row.failed} failed</p>
+						<p class="summary"><b>{row.current} of {row.total} {labels?.current.label.toLowerCase() ?? 'current'}</b>{#each fields.slice(1) as field (field)} · {row[field]} {labels?.[field].label.toLowerCase() ?? field}{/each}</p>
 					{:else}
 					<div class="groups">
-						<div class="group-row head"><span>{folders.by ?? 'Folder'}</span><span></span><span>Current</span><span>Changed</span><span>Behind</span><span>Failed</span></div>
+						<div class="group-row head"><span>{folders.by ?? 'Folder'}</span><span></span>{#each fields as field (field)}<span>{labels?.[field].label ?? field[0].toUpperCase() + field.slice(1)}</span>{/each}</div>
 						{#each folders.rows as g (g.group)}
 							<!-- A folder the host gives no link, as in a demo that selects nothing, opens no catalog of it. -->
 							<a class="group-row" href={g.href === undefined ? undefined : to(g.href)} title={g.href === undefined ? undefined : `Open ${g.group} in the catalog`}>
 								<span>{g.group}</span>
+								{#if labels}
+									<span class="group-bar" title={fields.map((field) => `${labels[field].label}: ${g[field]}`).join(' · ')}>
+										{#each fields as field (field)}<i style:background={labels[field].tone} style:width="{g.total ? g[field] / g.total * 100 : 0}%"></i>{/each}
+									</span>
+									{#each fields as field (field)}<b style:color={g[field] ? labels[field].tone : undefined}>{field === 'current' ? `${g.current}/${g.total}` : g[field] || '—'}</b>{/each}
+								{:else}
 								<span class="group-bar" title="{g.current} of {g.total} current">
 									<i class="fresh" style:width="{(g.current / g.total) * 100}%"></i>
 									<i class="stale-segment" style:width="{(g.changed / g.total) * 100}%"></i>
@@ -219,17 +231,19 @@
 								<b class:stale-text={g.changed}>{g.changed || '—'}</b>
 								<b class:behind-text={g.behind}>{g.behind || '—'}</b>
 								<b class:error-text={g.failed}>{g.failed || '—'}</b>
+								{/if}
 							</a>
 						{:else}
 							<div class="empty">{#if pending}<Loading />{:else}Nothing deployed yet.{/if}</div>
 						{/each}
 						{#if folders.total > folders.rows.length}
 							{@const remaining = folders.total - folders.rows.length}
-							<a class="all-folders" href={to(folders.allHref)} data-testid="all-folders">{remaining} more {remaining === 1 ? 'folder' : 'folders'} · View all {folders.total} →</a>
+							<a class="all-folders" href={to(folders.allHref)} data-testid="all-folders">{remaining} more {labels ? (folders.by ?? 'Folder').toLowerCase() : 'folder'}{remaining === 1 ? '' : 's'} · View all {folders.total} →</a>
 						{/if}
 					</div>
 					{/if}
 				</section>{/if}
+				{#if deployRows}
 				<section class="surface-panel">
 					<div class="panel-heading">
 						<div><h2>Recent deploys</h2></div>
@@ -241,7 +255,7 @@
 								<div class="change quiet">{quietDeployLine(row, now)}</div>
 							{:else}
 							{@const c = row.change}
-							{@const line = changeLine(c)}
+							{@const line = changeLine?.(c) ?? ''}
 							<a class="change" href={to(`/changes#gen-${c.generation}`)}>
 								<span class="change-rev" title={c.gitRevision ? `Commit ${c.gitRevision}` : 'Published outside a git checkout'}><code>{c.gitRevision?.slice(0, 7) ?? '—'}</code><small>version {c.generation}</small></span>
 								<span class="change-copy">
@@ -256,7 +270,11 @@
 						{/each}
 					</div>
 				</section>
+				{/if}
 			</div>
+			{/if}
+
+			{@render afterFolders?.()}
 
 			{#if timeline}
 				<section class="surface-panel flex min-w-0 flex-col">

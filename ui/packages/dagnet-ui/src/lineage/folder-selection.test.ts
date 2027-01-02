@@ -23,6 +23,22 @@ const tree = folderTree(nodes);
 
 const keysIn = (...folders: string[]) => new Set(nodes.filter((n) => inSelection(tree, n.key, folders)).map((n) => n.key));
 
+it('keeps host statuses and read-only links through grouping and selection', () => {
+	const options = {
+		open: new Set<string>(),
+		statuses: { choices: [{ value: 'late', label: 'Lagging', tone: 'orange' }], of: (key: string) => key === 'model:orders' ? 'late' : null },
+		edgeKind: (up: string) => up === 'model:stg_orders' ? 'reads' as const : 'feeds' as const
+	};
+	const flat = lineageGraph(nodes, { ...options, grouped: false });
+	expect(flat.nodes.find((n) => n.id === 'model:orders')?.data.displayStatus).toMatchObject({ label: 'Lagging', tone: 'orange' });
+	expect(flat.edges.filter((e) => e.data?.readsOnly).map((e) => e.source)).toEqual(['model:stg_orders']);
+	const grouped = lineageGraph(nodes, { ...options, grouped: true });
+	expect(grouped.nodes.find((n) => n.data.group === 'marts')?.data.statuses).toMatchObject([{ count: 1 }]);
+	expect(grouped.edges.some((e) => String(e.data?.title).includes('Feeds: 1, Only reads: 1'))).toBe(true);
+	const partial = lineageGraph(nodes, { ...options, grouped: false, selected: new Set(['model:stg_orders']) });
+	expect(partial.edges.find((e) => e.source === 'model:stg_orders')?.data?.readsOnly).toBe(true);
+});
+
 describe('folders and the selection', () => {
 	it('finds the outermost folders a selection holds whole, and none when it holds them all', () => {
 		expect(coveredFolders(tree, keysIn('marts'))).toEqual(['marts']);

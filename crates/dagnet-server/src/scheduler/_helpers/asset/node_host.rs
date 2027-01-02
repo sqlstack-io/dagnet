@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
-use crate::node_states::models::{NoExtra, SnapshotCatalog, TargetView};
+use crate::node_states::models::{CheckDelta, NoExtra, SnapshotCatalog, TargetView};
 use crate::node_states::types::{CheckHost, NodeStateHost, TargetRead};
 use crate::scheduler::_helpers::asset::manual::{asset_node_rows, decode_asset_nodes};
 use crate::scheduler::models::{AssetNode, AssetNodeState, AssetRunHost, DecidedNode};
@@ -121,6 +121,36 @@ impl NodeStateHost for AssetRunHost {
             }
         }
         Ok((catalog, states, NoExtra {}))
+    }
+
+    async fn changed_checks(
+        _: &ControlStore,
+        _: (Uuid, &str),
+        _: Option<&serde_json::Value>,
+        changed: Option<&BTreeMap<String, AssetNodeState>>,
+    ) -> Result<CheckDelta, ControlError> {
+        let Some(states) = changed else {
+            return Ok(CheckDelta::default());
+        };
+        let mut rows: Vec<serde_json::Value> = Vec::new();
+        for (key, state) in states {
+            if !state.recent_outcomes.is_empty() {
+                rows.push(
+                    serde_json::to_value(DecidedNode {
+                        node_key: key.clone(),
+                        state: AssetNodeState {
+                            definition_hash: None,
+                            ..state.clone()
+                        },
+                    })
+                    .map_err(|error| ControlError::Invalid(error.to_string()))?,
+                );
+            }
+        }
+        Ok(CheckDelta {
+            cursor: None,
+            rows: Some(rows),
+        })
     }
 }
 

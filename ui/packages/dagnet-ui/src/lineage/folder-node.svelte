@@ -12,12 +12,12 @@
 	import { FOLDER_STATUS_ROOM, STATUS_ROOM } from '@sqlstack/ui-kit/graph/geometry';
 
 	let { id, data }: NodeProps = $props();
-	const d = $derived(data as GroupCard & { loop?: string[] });
+	const d = $derived(data as GroupCard & { loop?: string[]; statuses?: import('./view-summary').StatusCount[] });
 	// Zoomed out, the folder's colour: anything running, as the run tree's rows do, then any failure, then any stale node, then ok.
 	// The status line's counts, most pressing first. When they don't fit in words, each keeps its dot and
 	// number; the card's title still names them all.
 	const counts = $derived(
-		[
+		d.statuses?.filter((s) => s.count).map((s) => ({ n: s.count, word: s.label, color: s.tone, mark: undefined })) ?? [
 			{ n: d.running, word: 'running', mark: 'running' },
 			{ n: d.ok, word: 'ok', color: 'var(--sb-success)' },
 			{ n: d.stale, word: 'stale', color: 'var(--sb-stale)' },
@@ -32,7 +32,7 @@
 	const width = $derived((void fonts.ready, void fonts.version, counts.reduce((w, c) => w + 11 + measureSans(`${c.n} ${c.word}`, CARD_TITLE_PX, 400), 10 * (counts.length - 1))));
 	// Use the space under the folder icon before dropping the words.
 	const words = $derived(width <= STATUS_ROOM);
-	const tone = $derived(d.running ? 'var(--sb-running)' : d.failed ? 'var(--sb-error)' : d.stale ? 'var(--sb-stale)' : d.ok ? 'var(--sb-success)' : 'var(--sb-text-faint)');
+	const tone = $derived(d.statuses ? counts[0]?.color ?? 'var(--sb-text-faint)' : d.running ? 'var(--sb-running)' : d.failed ? 'var(--sb-error)' : d.stale ? 'var(--sb-stale)' : d.ok ? 'var(--sb-success)' : 'var(--sb-text-faint)');
 </script>
 
 <!-- A closed folder; clicking it opens the folder into a box around its folders and nodes. -->

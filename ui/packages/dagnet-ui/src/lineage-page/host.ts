@@ -13,6 +13,8 @@ export type LineageHost = {
 	 */
 	readonly catalog: Resource<CatalogNode[]> & { readonly listing: readonly CatalogNode[] | undefined };
 	vocabulary: CatalogVocabulary;
+	/** Classify existing upstream links without changing selection or layout. */
+	edgeKind?: (upstream: string, downstream: string) => 'feeds' | 'reads';
 	/** Nothing can be selected, as in a demo: the folder tree only opens and closes. */
 	readonly readOnly: boolean;
 	/** A node's own page, for the details panel's link; null while it has none. */

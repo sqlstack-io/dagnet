@@ -2,7 +2,7 @@ import { createRawSnippet } from 'svelte';
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import { withServerStatus } from '../lineage/fixtures/nodes';
-import { useSelectionHost } from '../selection/host';
+import { selectionHost, useSelectionHost } from '../selection/host';
 import { selectorSuggestions } from '../selector-suggest';
 import CatalogList from './catalog-list.svelte';
 import type { CatalogListHost } from './list-host';
@@ -57,6 +57,31 @@ function countingHost(nodes: CatalogNode[], keep: (node: CatalogNode) => boolean
 const topbar = createRawSnippet((args: () => { shown: readonly CatalogNode[] }) => ({ render: () => `<div>${args().shown.length}</div>` }));
 
 describe('the catalog list', () => {
+	it('uses product statuses for links and counts even without a build status', () => {
+		const original = selectionHost();
+		const { host } = countingHost([0, 1, 2].map((i) => ({ ...node(i), status: null, stale: null })));
+		host.url.search = '?status=lagging&view=folders';
+		host.builtLabel = 'Last refreshed';
+		host.vocabulary.statuses = {
+			choices: [
+				{ value: 'fresh', label: 'Fresh', tone: 'var(--sb-success)' },
+				{ value: 'lagging', label: 'Lagging', tone: 'var(--sb-warning)' }
+			],
+			of: (key) => key === 'asset:n1' ? 'lagging' : 'fresh'
+		};
+		try {
+			useSelectionHost({ ...original, nodeNoun: 'model', copyCommand: { label: 'sqt build --select …', format: ({ select }) => `sqt build --select ${select}` } });
+			const { body } = render(CatalogList, { props: { host, topbar } });
+			expect(body).toContain('1 of 3 models');
+			expect(body).toContain('Last refreshed');
+			expect(body).toContain('sqt build --select …');
+			expect(body).toContain('Lagging');
+			expect(body).not.toContain('By folder');
+		} finally {
+			useSelectionHost(original);
+		}
+	});
+
 	it("reads the host's filter once for the list, not once for each node", () => {
 		const readsFor = (count: number) => {
 			const { host, reads } = countingHost(Array.from({ length: count }, (_, i) => node(i)));

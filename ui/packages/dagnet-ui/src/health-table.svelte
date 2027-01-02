@@ -1,11 +1,15 @@
 <script lang="ts">
-	import type { HealthComponentDetails, HealthStatus, ServerHealth } from './types';
+	import type { HealthComponent, HealthComponentDetails, HealthStatus, ServerHealth } from './types';
 	import { formatAgo, formatClock, formatStamp } from '@sqlstack/ui-kit/time';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 
+	// The table accepts product-specific parts without widening the server's wire format.
+	type Part = Pick<HealthComponent, 'name' | 'locationId' | 'status' | 'since' | 'reason' | 'lastSuccess'> & { component: string };
+	type Report = { server: Pick<ServerHealth['server'], 'version' | 'startedAt'>; components: Part[] };
+	type Detail = Omit<HealthComponentDetails, 'component'> & { component: string };
 	/** `details` are administrators' only: where the database is, each cause, and the requests that failed. */
-	let { now, report, details = null }: { now: number; report: ServerHealth; details?: HealthComponentDetails[] | null } = $props();
+	let { now, report, details = null }: { now: number; report: Report; details?: Detail[] | null } = $props();
 
 	const tone: Record<HealthStatus, string> = { healthy: 'var(--sb-success)', degraded: 'var(--sb-warning)', unavailable: 'var(--sb-error)' };
 	const label: Record<HealthStatus, string> = { healthy: 'Healthy', degraded: 'Degraded', unavailable: 'Unavailable' };
@@ -13,7 +17,7 @@
 	const columns: TableColumn[] = [
 		{ id: 'part', label: 'Part', width: '20%' },
 		{ id: 'state', label: 'State', width: '120px' },
-		{ id: 'since', label: 'Since', width: '210px' },
+		{ id: 'since', label: 'Since', width: '210px', truncate: false },
 		{ id: 'reason', label: 'Reason', truncate: false },
 		{ id: 'worked', label: 'Last worked', width: '120px' }
 	];
@@ -30,9 +34,9 @@
 					{#if part.component === 'server'}<span class="faint">v{report.server.version}</span>{/if}
 				</td>
 				<td><span class="state"><i style:background={tone[part.status]}></i>{label[part.status]}</span></td>
-				<td class="since" title={formatStamp(part.since)}>{#if part.since}{formatClock(part.since, now)}<span class="age">{formatAgo(part.since, now)}</span>{:else}—{/if}</td>
-				<td class="reason" class:empty={!part.reason && !showDetail}>
-					{part.reason ?? '—'}
+				<td class="since" title={formatStamp(part.since)}>{#if part.since}{formatClock(part.since, now)}&nbsp;· <span class="age">{formatAgo(part.since, now)}</span>{:else}—{/if}</td>
+				<td class="reason" class:no-reason={!part.reason && !showDetail}>
+					{part.reason ?? (showDetail ? '' : '—')}
 					{#if detail && showDetail}
 						<div class="detail" data-testid="health-detail">
 							{#if detail.host}<div>Host <code>{detail.host}</code></div>{/if}
@@ -53,7 +57,7 @@
 		container-type: inline-size;
 		font-size: 13px;
 	}
-	.age::before { content: ' · '; }
+	.age { white-space: nowrap; }
 	/* A sidebar can leave less than the five columns need even on a tablet. */
 	@container (max-width: 720px) {
 		.health :global(table) { display: block; min-width: 0 !important; }
@@ -63,7 +67,7 @@
 		.health tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 		.health tr td { padding: 0; border: none; white-space: normal; overflow-wrap: anywhere; }
 		.health td:first-child { font-weight: 500; }
-		.empty { display: none; }
+		.no-reason { display: none; }
 		.health .reason { grid-column: 1 / -1; grid-row: 2; max-width: none; }
 		.health .since, .health .worked { grid-column: 1 / -1; color: var(--muted-foreground); font-size: 12px; }
 		.since::before { content: 'Since '; }

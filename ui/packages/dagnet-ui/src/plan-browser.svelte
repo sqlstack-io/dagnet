@@ -231,6 +231,9 @@
 	});
 	const rowCount = $derived(shownGroup ? (filtering && !serverFilter ? shownGroup.rows.length : shownGroup.count) : 0);
 	const visible = $derived(shownGroup?.rows.slice(0, shown) ?? []);
+	let paneBox = $state<DOMRectReadOnly>();
+	// The desktop name column gets 2.2 of 5.6 shares after the two gaps. Phones give it more.
+	const fits = $derived(((paneBox?.width ?? 0) - 48) * 2.2 / 5.6 / 8);
 	/** The next server page the group needs to show `shown` rows: its first section with rows still to load. */
 	const nextPage = $derived(shownGroup?.pages.find((p) => p.loaded < p.total) ?? null);
 
@@ -337,7 +340,7 @@
 			<PlanCantRun entries={cantRun} binary={host.binary} to={host.to} {kindOf} {upstreamOf} {nodeNoun} />
 		</section>
 	{:else if group}
-		<section class="pane" data-section={group.key}>
+		<section class="pane" data-section={group.key} bind:contentRect={paneBox}>
 			{#if ownPane}
 				{@render ownPane(counts)}
 			{:else}
@@ -387,23 +390,23 @@
 						{@const link = host.rowLink(r)}
 						{@const summary = rowSummary?.(r) ?? r.detail}
 						{@const open = openDiff[diffKey(r)]}
-						<div class="plan-row">
-							<div class="row">
-								{#if link}<a class="name" href={link} title={r.name}><BreakableName text={r.name} /></a>{:else}<span class="name" title={r.name}><BreakableName text={r.name} /></span>{/if}
-								<span class="action" title={r.action}>{r.action}</span>
-								<span class="detail">{summary}{#if r.diff || r.fetch || rowDetails}{summary ? ' · ' : ''}<Button variant="link" size="inline" class="text-[11.5px]" aria-expanded={!!open} onclick={() => toggleDiff(r)}>{open ? 'hide ' : ''}{rowDetails ? 'details' : 'diff'}</Button>{/if}</span>
-							</div>
-							{#if open && rowDetails}{@render rowDetails(r)}{/if}
-							{#each r.notes as note, i (i)}<div class="note">{note}</div>{/each}
-							{#each r.warnings as w, i (i)}<p class="row-warning" class:err={w.severity === 'error'} class:note={w.severity === 'info'}>{warningText(w)}</p>{/each}
-							{#if open && r.diff}
-								{@const preview = open === 'full' ? { lines: r.diff, cut: false, more: 0 } : diffPreview(r.diff)}
-								<pre class="diff">{#each preview.lines as l, i (i)}<span class={l.cls}>{l.text}</span>{'\n'}{/each}</pre>
-								{#if preview.cut}<Button variant="link" size="inline" class="diff-more text-[11.5px]" onclick={() => (openDiff[diffKey(r)] = 'full')}>open the full diff ({preview.more.toLocaleString()} more lines)</Button>{/if}
-							{:else if open && r.fetch === 'diff'}
-								<p class="diff-note">Reading the diff…</p>
-							{:else if open && r.fetch === 'unavailable'}
-								<p class="diff-note">diff not available</p>
+						<div class="plan-row row">
+							<a class="name" href={link ?? undefined} title={r.name}><BreakableName text={r.name} {fits} /></a>
+							<span class="action" title={r.action}>{r.action}</span>
+							<span class="detail">{summary}{#if r.diff || r.fetch || rowDetails}{summary ? ' · ' : ''}<Button variant="link" size="inline" class="text-[11.5px]" aria-expanded={!!open} onclick={() => toggleDiff(r)}>{open ? 'hide ' : ''}{rowDetails ? 'details' : 'diff'}</Button>{/if}</span>
+							{#if r.notes.length || r.warnings.length || open}
+								{#if open && rowDetails}{@render rowDetails(r)}{/if}
+								{#each r.notes as note, i (i)}<div class="note">{note}</div>{/each}
+								{#each r.warnings as w, i (i)}<p class="row-warning" class:err={w.severity === 'error'} class:note={w.severity === 'info'}>{warningText(w)}</p>{/each}
+								{#if open && r.diff}
+									{@const preview = open === 'full' ? { lines: r.diff, cut: false, more: 0 } : diffPreview(r.diff)}
+									<pre class="diff">{#each preview.lines as l, i (i)}<span class={l.cls}>{l.text}</span>{'\n'}{/each}</pre>
+									{#if preview.cut}<Button variant="link" size="inline" class="diff-more text-[11.5px]" onclick={() => (openDiff[diffKey(r)] = 'full')}>open the full diff ({preview.more.toLocaleString()} more lines)</Button>{/if}
+								{:else if open && r.fetch === 'diff'}
+									<p class="diff-note">Reading the diff…</p>
+								{:else if open && r.fetch === 'unavailable'}
+									<p class="diff-note">diff not available</p>
+								{/if}
 							{/if}
 						</div>
 					{/each}
@@ -564,9 +567,29 @@
 	}
 	.row {
 		display: grid;
-		grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 2.4fr);
 		gap: 12px;
 		align-items: baseline;
+	}
+	@media (min-width: 768px) {
+		/* Align all rows on the longest name, capped at its old share. Details get the spare width. */
+		.rows {
+			display: grid;
+			column-gap: var(--space-6);
+			--share: calc((100% - 2 * var(--space-6)) / 5.6);
+			grid-template-columns: fit-content(calc(2.2 * var(--share))) var(--share) minmax(0, 1fr);
+		}
+		.plan-row {
+			display: grid;
+			grid-template-columns: subgrid;
+			row-gap: 0;
+		}
+		.rows > *,
+		.plan-row > :global(:nth-child(n+4)) {
+			grid-column: 1 / -1;
+		}
+		.name {
+			min-width: 0;
+		}
 	}
 	.warning-group .row {
 		grid-template-columns: minmax(0, 1fr) auto auto;
@@ -577,7 +600,7 @@
 		font-family: var(--font-mono);
 		font-size: 11.5px;
 	}
-	a.name:hover {
+	a.name[href]:hover {
 		color: var(--primary);
 	}
 	.action {
@@ -594,7 +617,7 @@
 			grid-template-columns: minmax(0, 1fr) fit-content(40%);
 			gap: 2px 12px;
 		}
-		.row .detail {
+		.row .detail, .plan-row > :global(:nth-child(n+4)) {
 			grid-column: 1 / -1;
 		}
 		.row .detail:empty {

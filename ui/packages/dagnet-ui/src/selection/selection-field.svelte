@@ -55,6 +55,7 @@
 		onenter?: () => boolean;
 	} = $props();
 	const host = selectionHost();
+	const nodeNoun = host.nodeNoun?.trim() || 'node';
 	const { nothingMatches, suggest, VALUES_OF } = host.suggestions;
 
 	let field = $state<FieldState>(fieldOf(value));
@@ -272,11 +273,11 @@
 		</div>
 	{:else if focused && groups.length}
 		<div class="sel-suggest" role="listbox" aria-label="{label} suggestions" tabindex="-1" onmousedown={(e) => e.preventDefault()} bind:this={menu} {@attach withinWindow}>
-			{#if searching}<div class="sg-count sg-search">Names containing <code class="syntax">{field.text.trim()}</code> · {plural(containing, 'node')} · <kbd>Enter</kbd></div>
+			{#if searching}<div class="sg-count sg-search">Names containing <code class="syntax">{field.text.trim()}</code> · {plural(containing, nodeNoun)} · <kbd>Enter</kbd></div>
 			{:else if ambiguous}<div class="sg-count">{items.length} matches · ↑↓</div>{/if}
 			{#each groups as g (g.name)}
 				<div class="sg-group">
-					<div class="sg-head"><span>{g.name}</span>{#if g.counts}<span>nodes</span>{/if}</div>
+					<div class="sg-head"><span>{g.name === 'Nodes' ? `${nodeNoun.charAt(0).toUpperCase()}${nodeNoun.slice(1)}s` : g.name}</span>{#if g.counts}<span>{nodeNoun}s</span>{/if}</div>
 					{#each g.items as item (item.insert)}
 						{@const i = items.indexOf(item)}
 						<div class="sg-row" class:active={item === chosen} role="option" aria-selected={item === chosen} tabindex="-1" onclick={() => apply(item, g.name)} onpointermove={() => ((active = i), (keyed = false))}>
