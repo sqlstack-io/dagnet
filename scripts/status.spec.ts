@@ -8,6 +8,7 @@ test('Status keeps details and last success in view on phones and beside the sid
 	await expect(reason).toHaveText('—');
 	const detail = row.getByTestId('health-detail');
 	await expect(detail).toContainText('Host');
+	await expect(row.locator('td').nth(3)).not.toContainText('—');
 	// The mock started two days ago. Exercise a long uptime in the same dated cell.
 	const since = row.locator('td').nth(2);
 	await since.locator('.age').evaluate((age) => { age.textContent = '101d ago'; });
