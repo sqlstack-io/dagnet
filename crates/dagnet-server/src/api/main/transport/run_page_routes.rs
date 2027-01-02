@@ -5,6 +5,8 @@ use crate::api::_helpers::transport::asset_runs::{
 };
 use crate::api::models::DefaultRole;
 use crate::api::types::{PersonAction, RunPageHost};
+use crate::changes::models::TargetReads;
+use crate::lost_runs::models::{LostRunBlock, LostRunBlocks, StaleClaimTimeout};
 use axum::{
     Router,
     routing::{get, post},
@@ -23,11 +25,16 @@ where
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/lost-run-blocks",
-            get(run_lost_run_blocks::<A, H>),
+            get(run_lost_run_blocks::<A, H>).layer(axum::Extension(std::sync::Arc::new(
+                TargetReads::<(uuid::Uuid, StaleClaimTimeout), LostRunBlocks>::with_shared_writers(
+                ),
+            ))),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/lost-run-blocks",
-            get(target_lost_run_blocks::<A, H>),
+            get(target_lost_run_blocks::<A, H>).layer(axum::Extension(std::sync::Arc::new(
+                TargetReads::<StaleClaimTimeout, Vec<LostRunBlock>>::with_shared_writers(),
+            ))),
         )
         .route(
             "/api/control/runs/{run_id}/confirm-stopped",

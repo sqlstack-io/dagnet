@@ -4,8 +4,6 @@ use uuid::Uuid;
 
 use crate::api::models::DefaultRole;
 use crate::lost_runs::models::{LostRunBlocks, StaleClaimTimeout};
-use crate::runs::_helpers::lifecycle::person_run_read::person_run_read;
-use crate::runs::main::lifecycle::lost_run_blocks::lost_run_blocks;
 use crate::runs::types::RunHost;
 use dagnet_auth::access::types::{AccessAction, AmbientGrant};
 use dagnet_auth::credentials::models::AuditContext;
@@ -22,14 +20,11 @@ pub async fn read_person_lost_run_blocks<A: AccessAction + Send + Sync, H: RunHo
 where
     DefaultRole: AmbientGrant<A>,
 {
-    let (_, target, _) = run;
-    person_run_read::<A, _, _, _>(
-        store,
-        (person, run),
-        default_role,
-        async |transaction, run_id| {
-            lost_run_blocks::<H::Change>(transaction, (run_id, target, limit)).await
-        },
+    super::shared_read_person_lost_run_blocks::shared_read_person_lost_run_blocks::<A, H>(
+        (store, Default::default()),
+        person,
+        run,
+        (default_role, limit),
     )
     .await
 }

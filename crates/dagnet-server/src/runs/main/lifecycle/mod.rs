@@ -15,5 +15,6 @@ pub mod read_person_lost_run_blocks;
 pub mod replace_queued_retries;
 pub mod run_family_in;
 pub mod run_nodes_in;
+pub(crate) mod shared_read_person_lost_run_blocks;
 pub mod stored_request;
 pub mod target_lost_run_blocks;

@@ -2,6 +2,11 @@
 
 use openidconnect::{EndpointMaybeSet, EndpointNotSet, EndpointSet};
 
+pub(crate) type ReadCache<K, V> = (
+    axum::Extension<std::sync::Arc<crate::changes::models::TargetReads<K, V>>>,
+    Option<axum::Extension<crate::api::models::ChangeFeed<crate::changes::models::ChangeTopic>>>,
+);
+
 pub type WorkerDispatch = (
     tokio::sync::watch::Receiver<Option<dagnet_control::scheduler::models::SchedulerLease>>,
     crate::declarations::models::ServerJobConcurrencyCaps,

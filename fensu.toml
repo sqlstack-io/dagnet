@@ -165,6 +165,31 @@ reason = "A writer that held the control database's writer lock long has already
 
 [[targets.rust.rule_exceptions]]
 rule = "FPRSL105"
+path = "crates/dagnet-server/src/node_states/main/read_person_check_list.rs"
+reason = "SQLBuild reads the authorized failing count for its sidebar outside this workspace."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/runs/main/person/list_person_runs.rs"
+reason = "SQLBuild uses the direct listing without an HTTP change feed in its authorization and statement tests."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/problems/main/read_person_location_health.rs"
+reason = "SQLBuild's platform tests read location health without an HTTP change feed."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/lost_runs/main/read_person_target_lost_run_blocks.rs"
+reason = "SQLBuild's takeover tests read target blocks directly without an HTTP change feed."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
+path = "crates/dagnet-server/src/runs/main/lifecycle/read_person_lost_run_blocks.rs"
+reason = "SQLBuild's takeover tests read run blocks directly without an HTTP change feed."
+
+[[targets.rust.rule_exceptions]]
+rule = "FPRSL105"
 path = "crates/dagnet-server/src/calendars/main/poll_calendar_request.rs"
 reason = "SQLBuild polls for the typed renewal request outside this workspace and resolves its own checkout."
 
@@ -336,16 +361,6 @@ reason = "Build scripts call it: dagnet-extension's build.rs here, and host serv
 [[targets.rust.rule_exceptions]]
 rule = "FPRSS002"
 path = "crates/dagnet-server/src/runs/main/groups/advance_group.rs"
-reason = "Moved unchanged from SQLBuild's run core, which both products run; splitting it is a behaviour change for both hosts, not part of the move."
-
-[[targets.rust.rule_exceptions]]
-rule = "FPRSS002"
-path = "crates/dagnet-server/src/runs/main/lifecycle/node_changes_in.rs"
-reason = "Moved unchanged from SQLBuild's run core, which both products run; splitting it is a behaviour change for both hosts, not part of the move."
-
-[[targets.rust.rule_exceptions]]
-rule = "FPRSS003"
-path = "crates/dagnet-server/src/runs/main/lifecycle/node_changes_in.rs"
 reason = "Moved unchanged from SQLBuild's run core, which both products run; splitting it is a behaviour change for both hosts, not part of the move."
 
 [targets.rust.rule_options.FPRSR311]

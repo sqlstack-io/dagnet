@@ -1,12 +1,11 @@
 //! The runs list. A shared read never contains a person's masking decision.
 
 use crate::access::main::listing_read::listing_read;
-use crate::api::models::{ChangeFeed, DefaultRole};
-use crate::api::types::PersonAction;
-use crate::changes::models::ChangeTopic;
-use crate::changes::types::ChangeMessage;
+use crate::api::models::DefaultRole;
+use crate::api::types::{PersonAction, ReadCache};
+use crate::changes::main::target_read_slot::target_read_slot;
 use crate::runs::main::history::list_run_page::list_run_page;
-use crate::runs::models::{HeldRunPage, RunPage, RunRowQuery};
+use crate::runs::models::{RunPage, RunRowQuery};
 use crate::runs::types::RunReadHost;
 use crate::scheduler::models::AssetRunRecord;
 use axum::{
@@ -16,65 +15,12 @@ use axum::{
 use dagnet_api::api::errors::ApiError;
 use dagnet_auth::access::types::AmbientGrant;
 use dagnet_auth::credentials::models::{AuditContext, AuthenticatedPerson};
-use dagnet_core::digest::main::sha256_hex::sha256_hex;
+
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlStore;
-use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Mutex, PoisonError};
-use tokio::sync::broadcast::error::TryRecvError;
+use std::collections::HashMap;
 use uuid::Uuid;
-
-type Pages<R> = Arc<Mutex<VecDeque<HeldRunPage<R>>>>;
-type Slot<R> = Arc<tokio::sync::Mutex<Option<RunPage<R>>>>;
 type PageRequest = (Path<(Uuid, String)>, Query<HashMap<String, String>>);
-type PageCache<R> = (
-    Extension<Pages<R>>,
-    Option<Extension<ChangeFeed<ChangeTopic>>>,
-);
-
-/// Subscribe before opening the transaction. A change during a read invalidates that slot too.
-fn slot<R>(
-    pages: &Pages<R>,
-    feed: Option<Extension<ChangeFeed<ChangeTopic>>>,
-    (location_id, target): (Uuid, &str),
-    query: &RunRowQuery,
-) -> Slot<R> {
-    let Some(Extension(feed)) = feed else {
-        return Slot::default();
-    };
-    let mut pages = pages.lock().unwrap_or_else(PoisonError::into_inner);
-    let hash = sha256_hex(target.as_bytes());
-    if let Some(entry) = pages.iter_mut().find(|entry| {
-        entry.location_id == location_id && entry.target == target && entry.query == *query
-    }) {
-        loop {
-            match entry.changes.try_recv() {
-                Err(TryRecvError::Empty) => return entry.page.clone(),
-                Ok(ChangeMessage::Changed {
-                    location_id: id,
-                    target_hash,
-                    ..
-                }) if id != location_id || target_hash != hash => continue,
-                _ => {
-                    entry.changes = feed.sender.subscribe();
-                    entry.page = Slot::default();
-                    return entry.page.clone();
-                }
-            }
-        }
-    }
-    let page = Slot::default();
-    pages.push_front(HeldRunPage {
-        location_id,
-        target: target.into(),
-        query: query.clone(),
-        changes: feed.sender.subscribe(),
-        page: page.clone(),
-    });
-    pages.truncate(16);
-    page
-}
-
 fn copy_page<H: RunReadHost>(page: &RunPage<H::Record>) -> Option<RunPage<H::Record>> {
     Some(RunPage {
         stamps: page.stamps.clone(),
@@ -100,7 +46,7 @@ pub(crate) async fn run_rows<A: PersonAction, H: RunReadHost>(
         Extension<AuthenticatedPerson>,
     ),
     (Path((location_id, target)), Query(options)): PageRequest,
-    (Extension(pages), feed): PageCache<H::Record>,
+    (Extension(pages), feed): ReadCache<RunRowQuery, RunPage<H::Record>>,
 ) -> Result<Json<RunPage<H::Record>>, ApiError>
 where
     DefaultRole: AmbientGrant<A>,
@@ -113,7 +59,7 @@ where
         return Err(ControlError::Invalid("Filter runs by one node at a time".into()).into());
     }
     let scope = (location_id, target.as_str());
-    let slot = slot(&pages, feed, scope, &query);
+    let slot = target_read_slot(&pages, feed.as_ref().map(|f| &f.sender), scope, &query);
     let mut held = slot.lock().await;
     Ok(Json(
         listing_read::<A, _, _>(

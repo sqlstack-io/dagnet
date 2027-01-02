@@ -4,6 +4,11 @@ use dagnet_store::store::models::ControlTransaction;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
+pub(crate) type HeldHistory<R> = (
+    crate::runs::models::RunListing<R>,
+    Vec<crate::runs::models::RunPageStamp>,
+);
+
 /// Verdicts for scheduling and the exact successful attempts visible at claim time.
 pub(crate) type MemberInputs = (
     Vec<crate::group_outcomes::models::UpstreamOutcome>,
@@ -28,7 +33,7 @@ pub type QueuedPage<R> = (
 );
 
 /// Which runs of one location and target to list.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RunsListing {
     /// Newest first: at most this many, after the queue time and ID of a previous page's last run.
     Newest(u32, Option<(chrono::DateTime<chrono::Utc>, uuid::Uuid)>),
@@ -40,6 +45,19 @@ pub enum RunsListing {
     ),
     /// Queued runs in claim order, at most this many, each with its queue state.
     Queue(u32),
+    Filtered(
+        HistoryFilter,
+        u32,
+        Option<(chrono::DateTime<chrono::Utc>, Uuid)>,
+    ),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HistoryFilter {
+    Job(String),
+    Children(Uuid),
+    LatestJob,
+    LatestTrigger,
 }
 
 pub trait FamilyMember: serde::de::DeserializeOwned {

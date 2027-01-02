@@ -8,14 +8,14 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
-/// One router's recent queries. A page is shared only before the host applies the reader's permissions.
+/// A bare run ID requests all its nodes, as before paging.
 #[derive(Debug)]
-pub(crate) struct HeldRunPage<R> {
-    pub location_id: Uuid,
-    pub target: String,
-    pub query: RunRowQuery,
-    pub changes: tokio::sync::broadcast::Receiver<crate::changes::types::ChangeMessage>,
-    pub page: std::sync::Arc<tokio::sync::Mutex<Option<RunPage<R>>>>,
+pub struct RunNodesRead(pub Uuid, pub crate::api::models::RunNodesQuery);
+
+impl From<Uuid> for RunNodesRead {
+    fn from(id: Uuid) -> Self {
+        Self(id, Default::default())
+    }
 }
 
 /// A run's cancel request: the stored actor, the person's display name when a person asked, and the reason given.
@@ -1049,6 +1049,9 @@ pub struct RunNodeChanges<N> {
     pub version: i64,
     /// Whether this is every node of every run, which replaces all the page holds.
     pub full: bool,
+    /// Parent and member count on paged reads. Restart if this or `version` changes: retention can remove a member without a new event.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub family_size: Option<usize>,
     /// Every run in a full answer; otherwise only the runs with changes.
     pub runs: Vec<N>,
 }

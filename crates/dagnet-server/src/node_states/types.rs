@@ -58,6 +58,10 @@ pub trait CheckHost: NodeStateHost {
     type CheckResult: Serialize + Send + 'static;
     /// The rows a result kept.
     type Evidence: Serialize + Send + 'static;
+    /// Hosts with a sidebar count classify their own outcomes before serialization.
+    fn failing_check_count(_checks: &[Self::CheckResult]) -> Option<u64> {
+        None
+    }
     /// The newest result of every check of the target.
     fn latest_checks(
         transaction: dagnet_store::store::models::ControlTransaction,

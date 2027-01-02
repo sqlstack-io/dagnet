@@ -3995,6 +3995,8 @@ export interface components {
         };
         /** @description A run's and its member runs' nodes changed since a version, by run, oldest run first. */
         RunNodeChanges_AssetRunNodes: {
+            /** @description Parent and member count on paged reads. Restart if this or `version` changes: retention can remove a member without a new event. */
+            family_size?: number | null;
             /** @description Whether this is every node of every run, which replaces all the page holds. */
             full: boolean;
             /** @description Every run in a full answer; otherwise only the runs with changes. */
@@ -6861,6 +6863,12 @@ export interface operations {
                 /** @description With before_run_id: continue after this run of the previous page */
                 before_queued_at?: string;
                 before_run_id?: string;
+                /** @description Only runs of this job */
+                job_key?: string;
+                /** @description Only direct children of this run */
+                parent_run_id?: string;
+                /** @description Newest run per job or trigger, before paging. Choose job or trigger. */
+                latest_by?: string;
                 /** @description List queued runs in claim order, each with its position and what it waits on */
                 queued?: boolean;
                 /** @description List only the runs that select this node key, newest first; pages with the before_* pair */
@@ -7262,6 +7270,10 @@ export interface operations {
             query?: {
                 /** @description The `version` of the last answer; without it, every node. */
                 since?: number;
+                /** @description Only without `since`: maximum nodes across the family, oldest run first. Restart paging if `version` or `family_size` changes. */
+                limit?: number;
+                /** @description Only without `since`: nodes already read across the family. */
+                offset?: number;
             };
             header?: never;
             path: {
@@ -7273,7 +7285,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The nodes of the run and of each of its member runs changed since `since`, by run, oldest run first; every node, marked full, without `since` or when the server can't answer from it */
+            /** @description Changed nodes by run, oldest run first. Initial pages are partial: accumulate them while version and family_size match. An unpaged initial read or an invalid change cursor returns every node, marked full. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7308,7 +7320,10 @@ export interface operations {
     };
     listPersonRunNodes: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
             header?: never;
             path: {
                 location_id: string;

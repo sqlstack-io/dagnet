@@ -9,7 +9,7 @@ use dagnet_store::store::main::{query::query, write::write};
 use dagnet_store::store::models::{ControlStore, ControlTransaction, LeaseStep, Parameter};
 
 /// Finished runs past the cutoff that are leaves of their family, oldest first. A group's root is the top of its members' `parent_run_id` chain, so it stays while any member does, and a member stays while its group runs. A run that holds a node's newest success or failure on its target stays, because node states and check results are read from it.
-const EXPIRED_RUNS: &str = "SELECT r.run_id FROM {prefix}runs r WHERE r.ended_at<$1 \
+const EXPIRED_RUNS: &str = "SELECT r.run_id, r.location_id, r.target FROM {prefix}runs r WHERE r.ended_at<$1 \
     AND NOT EXISTS (SELECT 1 FROM {prefix}runs k WHERE k.parent_run_id=r.run_id) \
     AND NOT EXISTS (SELECT 1 FROM {prefix}runs k WHERE k.rerun_of_run_id=r.run_id) \
     AND NOT EXISTS (SELECT 1 FROM {prefix}run_output o WHERE o.run_id=r.run_id) \
@@ -56,6 +56,16 @@ pub(crate) async fn delete_expired_runs(
         .map_err(|error| ControlError::Invalid(error.to_string()))?;
     if runs.is_empty() {
         return Ok((transaction, 0));
+    }
+    for row in rows {
+        let scope: crate::changes::models::ChangedScope =
+            dagnet_store::store::main::decode_row::decode_row(row)?;
+        transaction
+            .changes
+            .insert(crate::changes::models::Change::Attention(
+                scope.location_id,
+                scope.target,
+            ));
     }
     let listed = Parameter::placeholders(1..=runs.len());
     let ids = || runs.iter().copied().map(Parameter::Id).collect::<Vec<_>>();

@@ -13,6 +13,8 @@ use crate::api::main::transport::discovered_route::discovered_route;
 use crate::api::main::transport::run_listing_routes::run_listing_routes;
 use crate::api::models::DefaultRole;
 use crate::api::types::{PersonAction, ProjectReadHost};
+use crate::changes::models::{ChangeTopic, TargetReads};
+use crate::problems::types::RecentReports;
 use crate::runs::types::{RunHost, SelectionHost};
 use axum::{Router, routing::get};
 use dagnet_auth::access::types::AmbientGrant;
@@ -57,7 +59,14 @@ where
         .route("/api/control/platform/problems", get(problems::<A, H>))
         .route(
             "/api/control/locations/{location_id}/targets/{target}/health",
-            get(health::<A, H>),
+            get(health::<A, H>).layer(axum::Extension(std::sync::Arc::new(TargetReads::<
+                (),
+                RecentReports<H::Report>,
+            >::new(&[
+                ChangeTopic::LocationHealth,
+                ChangeTopic::WarehouseSync,
+                ChangeTopic::Snapshot,
+            ])))),
         )
         .route(
             "/api/control/locations/{location_id}/targets/{target}/selection",

@@ -6,8 +6,8 @@ use crate::health::main::failing_forwarding::failing_forwarding;
 use crate::health::models::ServerHealth;
 use crate::location_health::models::ProblemFact;
 use crate::node_states::models::NoExtra;
-use crate::problems::main::read_person_location_health::read_person_location_health;
 use crate::problems::main::read_person_problems::read_person_problems;
+use crate::problems::main::shared_read_person_location_health;
 use crate::problems::models::{PersonLocationHealth, PlatformProblems};
 use crate::problems::types::{ProblemHost, TargetHealth};
 use crate::scheduler::models::{AssetLocationState, AssetReport};
@@ -56,14 +56,25 @@ pub(crate) async fn health<A: AcknowledgementHost, H: ProblemHost>(
         Extension<ServerJobConcurrencyCaps>,
     ),
     Path((location_id, target)): Path<(Uuid, String)>,
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    (Extension(AuthenticatedPerson(principal, _)), (Extension(cache), feed)): (
+        Extension<AuthenticatedPerson>,
+        crate::api::types::ReadCache<(), crate::problems::types::RecentReports<H::Report>>,
+    ),
 ) -> Result<Json<TargetHealth<H>>, ApiError>
 where
     DefaultRole: AmbientGrant<A>,
 {
     Ok(Json(
-        read_person_location_health::<A, H>(
-            &store,
+        shared_read_person_location_health::shared_read_person_location_health::<A, H>(
+            (
+                &store,
+                crate::changes::main::target_read_slot::target_read_slot(
+                    &cache,
+                    feed.as_ref().map(|f| &f.sender),
+                    (location_id, &target),
+                    &(),
+                ),
+            ),
             (host.as_ref(), (&context, principal)),
             (location_id, &target),
             (default_role, &caps),

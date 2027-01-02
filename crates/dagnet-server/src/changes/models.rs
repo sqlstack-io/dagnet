@@ -5,6 +5,42 @@ use uuid::Uuid;
 
 use dagnet_store::store::models::ChangeKey;
 
+/// One server's bounded set of reads, before applying any person's permissions.
+#[derive(Debug)]
+pub struct TargetReads<K, V> {
+    pub(crate) entries: std::sync::Mutex<std::collections::VecDeque<HeldRead<K, V>>>,
+    pub(crate) shared_writers: bool,
+    pub(crate) topics: &'static [ChangeTopic],
+}
+
+impl<K, V> TargetReads<K, V> {
+    /// An empty slice invalidates on every topic for the target.
+    pub fn new(topics: &'static [ChangeTopic]) -> Self {
+        Self {
+            entries: Default::default(),
+            topics,
+            shared_writers: false,
+        }
+    }
+
+    /// Claims on a target can change when a different location starts writing it.
+    pub(crate) fn with_shared_writers() -> Self {
+        Self {
+            shared_writers: true,
+            ..Self::new(&[])
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct HeldRead<K, V> {
+    pub(crate) location_id: Uuid,
+    pub(crate) target: String,
+    pub(crate) query: K,
+    pub(crate) changes: tokio::sync::broadcast::Receiver<crate::changes::types::ChangeMessage>,
+    pub(crate) value: crate::changes::types::ReadSlot<V>,
+}
+
 /// Transaction-local invalidations, not another durable lifecycle or event log.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Change {
@@ -15,7 +51,7 @@ pub enum Change {
     Trigger(Uuid),
     Snapshot(Uuid, String),
     NodeStatus(Uuid, String),
-    /// A condition was acknowledged or withdrawn; the Overview reloads on the runs topic.
+    /// A condition was acknowledged or withdrawn, or retention removed runs. The runs topic reloads without a live run ID.
     Attention(Uuid, String),
     /// A location target checked in or reported health other than a warehouse sync, such as a load or connection check.
     LocationHealth(Uuid, String),
