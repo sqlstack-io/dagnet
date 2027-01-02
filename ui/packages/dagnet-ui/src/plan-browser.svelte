@@ -564,9 +564,29 @@
 	}
 	.row {
 		display: grid;
-		grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 2.4fr);
 		gap: 12px;
 		align-items: baseline;
+	}
+	@media (min-width: 768px) {
+		/* Align all rows on the longest name, capped at its old share. Details get the spare width. */
+		.rows {
+			display: grid;
+			column-gap: 12px;
+			--share: calc((100% - 24px) / 5.6);
+			grid-template-columns: fit-content(calc(2.2 * var(--share))) var(--share) minmax(0, 1fr);
+		}
+		.plan-row,
+		.plan-row .row {
+			display: grid;
+			grid-template-columns: subgrid;
+		}
+		.rows > *,
+		.plan-row > :global(*) {
+			grid-column: 1 / -1;
+		}
+		.name {
+			min-width: 0;
+		}
 	}
 	.warning-group .row {
 		grid-template-columns: minmax(0, 1fr) auto auto;
