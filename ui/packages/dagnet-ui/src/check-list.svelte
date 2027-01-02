@@ -89,6 +89,7 @@
 					<ShieldCheckIcon size={15} strokeWidth={1.75} />
 					<div class="min-w-0">
 						{#if panel && enabled}
+							<!-- raw-button: the check name opens the panel and must wrap like the row link, unlike a single-line action -->
 							<button type="button" class="check-name text-left" title={c.name} aria-expanded={selected === c.id} onclick={(e) => show(c, e.currentTarget)}><BreakableName text={c.name} /></button>
 						{:else}
 							<a href={path ? to(path) : undefined} class="check-name" title={c.name}><BreakableName text={c.name} /></a>
