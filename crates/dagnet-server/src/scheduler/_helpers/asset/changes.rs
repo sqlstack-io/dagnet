@@ -2,7 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use dagnet_auth::access::main::decisions::authorize_person::authorize_person;
+use crate::scheduler::_helpers::asset::manual::{asset_nodes, grant_nodes, job_nodes};
+use dagnet_auth::access::main::decisions::authorize_with_resolver::authorize_with_resolver;
 use dagnet_auth::access::models::PermissionScope;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::store::errors::ControlError;
@@ -23,13 +24,32 @@ pub(crate) async fn authorize_asset_run(
     credentials: (&AuditContext, Uuid),
     (run, action): (&AssetRun, Action),
 ) -> Result<(ControlTransaction, AuditContext), ControlError> {
-    authorize_person(
+    let (transaction, graph) = if run.snapshot.is_some() {
+        let (transaction, nodes) = asset_nodes(transaction, run.snapshot_id).await?;
+        let (transaction, jobs) = job_nodes(transaction, run.snapshot_id).await?;
+        (transaction, Some((nodes, jobs)))
+    } else {
+        (transaction, None)
+    };
+    let resolve = |selector: &str| {
+        graph.as_ref().map_or_else(Vec::new, |(nodes, jobs)| {
+            grant_nodes((nodes, jobs), selector)
+        })
+    };
+    authorize_with_resolver(
         transaction,
         credentials,
-        &PermissionScope {
-            nodes: run.selection.union(&run.write_set).cloned().collect(),
-            ..PermissionScope::action(action, Some((run.location_id, run.target.as_str())))
-        },
+        (
+            &PermissionScope {
+                nodes: run.selection.union(&run.write_set).cloned().collect(),
+                ..PermissionScope::action(action, Some((run.location_id, run.target.as_str())))
+            },
+            if graph.is_some() {
+                Some(&resolve)
+            } else {
+                None
+            },
+        ),
         DefaultRole::None,
     )
     .await
