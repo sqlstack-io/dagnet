@@ -26,6 +26,10 @@ export type SelectionHost = {
 	icons: SelectorIcons;
 	/** The CLI the bar names and copies, such as `sqb` or `dgn`. */
 	cli: string;
+	/** Singular name of a selected item. */
+	nodeNoun?: string;
+	/** Command to show on Copy and the shell text for this selection. */
+	copyCommand?: { label: string; format(selection: { select: string; exclude: string }): string };
 	/** Whether the server launches runs from a selection, and the person may: Build these. */
 	readonly canLaunch: boolean;
 	/** Why Build these is off for this person, such as `Requires run.adhoc`; null when it is on. */

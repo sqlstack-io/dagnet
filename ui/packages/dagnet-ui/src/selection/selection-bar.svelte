@@ -57,6 +57,7 @@
 	} = $props();
 	const host = selectionHost();
 	const DEMO = host.readOnly;
+	const nodeNoun = host.nodeNoun?.trim() || 'node';
 	const values = $derived(vocabulary === undefined ? selection.vocabulary : vocabulary);
 
 	let exceptOpen = $state(false);
@@ -73,7 +74,8 @@
 	};
 	const selectProblem = $derived(shape('select'));
 	const exceptProblem = $derived(shape('exclude'));
-	const command = $derived(copyCommand({ select: selection.select, exclude: selection.exclude }, host.cli));
+	const terms = $derived({ select: selection.select, exclude: selection.exclude });
+	const command = $derived(host.copyCommand?.format(terms) ?? copyCommand(terms, host.cli));
 	const canBuild = $derived(host.canLaunch);
 	const refusal = $derived(host.launchRefusal());
 	const blocked = $derived(!!problem || !selection.select.trim());
@@ -128,13 +130,13 @@
 	<div class="sb-row">
 		{@render leading?.()}
 		{#if DEMO}
-			<span class="sb-off" title="Selecting nodes needs a server: run {host.cli} dev on your own project.">Selection off in this demo</span>
+			<span class="sb-off" title="Selecting {nodeNoun}s needs a server: run {host.cli} dev on your own project.">Selection off in this demo</span>
 		{:else}
 		<SelectionField
 			bind:value={selection.select}
 			bind:preview={selection.preview}
 			label="Selection"
-			placeholder="Select nodes ({host.cli} syntax)"
+			placeholder="Select {nodeNoun}s ({host.cli} syntax)"
 			vocabulary={values}
 			{names}
 			{runs}
@@ -149,11 +151,11 @@
 		/>
 		<!-- The placeholder stays short enough to show whole; the longer help opens on hover or a tap. -->
 		<Popover.Root>
-			<Popover.Trigger openOnHover openDelay={150} closeDelay={200} class={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'sb-help')} aria-label="How to select nodes">
+			<Popover.Trigger openOnHover openDelay={150} closeDelay={200} class={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'sb-help')} aria-label="How to select {nodeNoun}s">
 				<CircleHelpIcon />
 			</Popover.Trigger>
 			<Popover.Content class="sb-help-pop" side="bottom" align="start" sideOffset={4}>
-				Type a node's name, paste a selection in {host.cli} syntax, such as <code>tag:finance</code>, or pick nodes below.
+				Type a {nodeNoun}'s name, paste a selection in {host.cli} syntax, such as <code>tag:finance</code>, or pick {nodeNoun}s below.
 			</Popover.Content>
 		</Popover.Root>
 		{#if selection.draft.length}
@@ -164,18 +166,18 @@
 				<Button variant="ghost" size="icon-sm" onclick={() => selection.discardDraft()} aria-label="Discard the picks" title="Discard the picks"><XIcon /></Button>
 			</div>
 		{/if}
-		{#if !showExcept}<Button variant="ghost" size="sm" onclick={() => (exceptOpen = true)} title="Leave nodes out (--exclude)"><MinusIcon />Exclude</Button>{/if}
+		{#if !showExcept}<Button variant="ghost" size="sm" onclick={() => (exceptOpen = true)} title="Leave {nodeNoun}s out (--exclude)"><MinusIcon />Exclude</Button>{/if}
 		{/if}
 		<span class="sb-count" class:pending={selection.evaluating} aria-live="polite">
-			{#if !selection.active}All <b>{groupedCount(total)}</b> nodes
-			{:else if problem}0 nodes
-			{:else if selection.countWithin !== null}<b>{groupedCount(selection.countWithin)}</b> {noun(selection.countWithin, 'node')}
-			{:else if selection.evaluation}{@const { audits } = selection.evaluation}{@const count = selection.evaluation.count + (selection.evaluating ? 0 : selection.loadersHeld)}{#if count - audits || !audits}<b>{groupedCount(count - audits)}</b> {noun(count - audits, 'node')}{/if}{#if count - audits && audits} · {/if}{#if audits}<b>{groupedCount(audits)}</b> {noun(audits, 'audit')}{/if}
+			{#if !selection.active}All <b>{groupedCount(total)}</b> {nodeNoun}s
+			{:else if problem}0 {nodeNoun}s
+			{:else if selection.countWithin !== null}<b>{groupedCount(selection.countWithin)}</b> {noun(selection.countWithin, nodeNoun)}
+			{:else if selection.evaluation}{@const { audits } = selection.evaluation}{@const count = selection.evaluation.count + (selection.evaluating ? 0 : selection.loadersHeld)}{#if count - audits || !audits}<b>{groupedCount(count - audits)}</b> {noun(count - audits, nodeNoun)}{/if}{#if count - audits && audits} · {/if}{#if audits}<b>{groupedCount(audits)}</b> {noun(audits, 'audit')}{/if}
 			{:else}—{/if}
 		</span>
-		{#if offerCopy && !DEMO}<Button variant="outline" size="bar" disabled={blocked} onclick={copy} title={command}>{#if copied}<CheckIcon />Copied{:else}<CopyIcon />Copy as <code>{host.cli} build -s …</code>{/if}</Button>{/if}
+		{#if offerCopy && !DEMO}<Button variant="outline" size="bar" disabled={blocked} onclick={copy} title={command}>{#if copied}<CheckIcon />Copied{:else}<CopyIcon />Copy as <code>{host.copyCommand?.label ?? `${host.cli} build -s …`}</code>{/if}</Button>{/if}
 		{#if build && canBuild && !DEMO}
-			<span class="gated" title={refusal ?? (blocked ? (problem ? 'Fix the selection first' : 'Select nodes first') : `Open the plan for ${command}`)}>
+			<span class="gated" title={refusal ?? (blocked ? (problem ? 'Fix the selection first' : `Select ${nodeNoun}s first`) : `Open the plan for ${command}`)}>
 				<Button variant="default" size="bar" disabled={refusal !== null || blocked} onclick={buildThese}><HammerIcon />Build these</Button>
 			</span>
 		{/if}

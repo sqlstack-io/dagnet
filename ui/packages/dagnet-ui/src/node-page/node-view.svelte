@@ -48,7 +48,7 @@
 	} = $props();
 
 	const Glyph = $derived(iconOf(vocabulary, node?.icon ?? 'default'));
-	const status = $derived(node ? statusLabel(node) : null);
+	const status = $derived(node ? statusLabel(node, vocabulary.statuses) : null);
 </script>
 
 <div class="asset-page">
@@ -60,7 +60,7 @@
 			<Glyph size={18} strokeWidth={1.75} />
 			<h2 title={name}><BreakableName text={shortName(node?.key ?? name)} /></h2>
 			{#if node}
-				{#if node.kind === 'source'}
+				{#if node.kind === 'source' && !vocabulary.statuses}
 					<StatusLabel tone="var(--sb-text-faint)" label="External source" muted />
 				{:else if status}
 					<StatusLabel tone={status.tone} label={status.label} muted={node.status === 'not_built'} />
