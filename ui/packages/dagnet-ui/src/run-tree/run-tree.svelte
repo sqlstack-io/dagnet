@@ -697,7 +697,7 @@
 									<span class="label" title={r.label}>{@render name()}</span>
 								{:else}
 									<!-- raw-button: a node's or a job's detail, in the panel beside the page; a job also opens -->
-									<button class="label link" title={r.kind === 'job' ? `${r.label}: show its detail` : r.label} onclick={(e) => {
+									<button class="label link" aria-label={r.label} title={r.kind === 'job' ? `${r.label}: show its detail` : r.label} onclick={(e) => {
 											if (ontick && (e.ctrlKey || e.metaKey || e.shiftKey)) return pick(e, r);
 											if (r.kind === 'node') return onopennode(r.node!.nodeKey);
 											const showing = focus === r.id;
