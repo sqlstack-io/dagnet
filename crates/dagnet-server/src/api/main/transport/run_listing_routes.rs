@@ -4,7 +4,7 @@ use crate::api::_helpers::transport::run_rows::run_rows;
 use crate::api::models::DefaultRole;
 use crate::api::types::PersonAction;
 use crate::changes::models::TargetReads;
-use crate::runs::models::{RunListing, RunPage, RunRowQuery};
+use crate::runs::models::{RunPage, RunRowQuery};
 use crate::runs::types::RunReadHost;
 use crate::runs::types::RunsListing;
 use axum::{Router, routing::get};
@@ -30,7 +30,7 @@ where
             "/api/control/locations/{location_id}/targets/{target}/runs",
             get(runs::<A, H>).layer(axum::Extension(std::sync::Arc::new(TargetReads::<
                 RunsListing,
-                RunListing<H::Record>,
+                crate::runs::types::HeldHistory<H::Record>,
             >::with_shared_writers(
             )))),
         )

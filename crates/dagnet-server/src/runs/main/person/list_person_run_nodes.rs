@@ -3,6 +3,7 @@
 use uuid::Uuid;
 
 use crate::api::models::DefaultRole;
+use crate::runs::models::RunNodesRead;
 use crate::runs::types::RunReadHost;
 use dagnet_auth::access::types::{AccessAction, AmbientGrant};
 use dagnet_auth::credentials::models::AuditContext;
@@ -12,15 +13,22 @@ use dagnet_store::store::models::ControlStore;
 use crate::runs::_helpers::lifecycle::person_run_read::person_run_read;
 use crate::runs::main::lifecycle::run_nodes_in::run_nodes_in;
 
-/// `None` when the run is not in this location and target; authorization runs first either way.
+/// Apply the requested window to the authorized node read.
 pub async fn list_person_run_nodes<A: AccessAction + Send + Sync, H: RunReadHost>(
     store: &ControlStore,
     person: (&AuditContext, Uuid),
-    run: (Uuid, &str, Uuid),
+    (location, target, request): (Uuid, &str, impl Into<RunNodesRead>),
     default_role: DefaultRole,
 ) -> Result<Option<Vec<H::NodeRecord>>, ControlError>
 where
     DefaultRole: AmbientGrant<A>,
 {
-    person_run_read::<A, _, _, _>(store, (person, run), default_role, run_nodes_in::<H>).await
+    let RunNodesRead(run_id, page) = request.into();
+    person_run_read::<A, _, _, _>(
+        store,
+        (person, (location, target, run_id)),
+        default_role,
+        |tx, id| run_nodes_in::<H>(tx, RunNodesRead(id, page)),
+    )
+    .await
 }

@@ -8,6 +8,16 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
+/// A bare run ID requests all its nodes, as before paging.
+#[derive(Debug)]
+pub struct RunNodesRead(pub Uuid, pub crate::api::models::RunNodesQuery);
+
+impl From<Uuid> for RunNodesRead {
+    fn from(id: Uuid) -> Self {
+        Self(id, Default::default())
+    }
+}
+
 /// A run's cancel request: the stored actor, the person's display name when a person asked, and the reason given.
 #[derive(Debug)]
 pub struct Cancellation {

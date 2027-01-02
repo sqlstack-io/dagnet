@@ -4,7 +4,7 @@ use crate::api::main::transport::not_found::not_found;
 use crate::api::main::transport::runs_listing::runs_listing;
 use crate::api::models::{
     DefaultRole, ReadQuery, RequestId, RunEventsQuery, RunFamilyQuery, RunNodeChangesQuery,
-    RunNodePath, RunsQuery, StandaloneRunFollowQuery, WorkerCapacity,
+    RunNodePath, RunNodesQuery, RunsQuery, StandaloneRunFollowQuery, WorkerCapacity,
 };
 use crate::api::types::{PersonAction, PersonApiHost, RunPageHost};
 use crate::group_outcomes::models::JobGroupRootFailure;
@@ -54,6 +54,9 @@ type RunQuery<Q> = (Path<(Uuid, String, Uuid)>, Query<Q>);
         ("limit" = Option<u32>, Query, description = "Page size; defaults to 100, capped at 1000"),
         ("before_queued_at" = Option<chrono::DateTime<chrono::Utc>>, Query, description = "With before_run_id: continue after this run of the previous page"),
         ("before_run_id" = Option<Uuid>, Query),
+        ("job_key" = Option<String>, Query, description = "Only runs of this job"),
+        ("parent_run_id" = Option<Uuid>, Query, description = "Only direct children of this run"),
+        ("latest_by" = Option<String>, Query, description = "Newest run per job or trigger, before paging. Choose job or trigger."),
         ("queued" = Option<bool>, Query, description = "List queued runs in claim order, each with its position and what it waits on"),
         ("node" = Option<String>, Query, description = "List only the runs that select this node key, newest first; pages with the before_* pair")),
     responses((status = 200, body = RunListing<AssetRunRecord>, description = "Runs newest first, or the queue in claim order, and a marker for each row of the same window that can't be read"),
@@ -66,7 +69,10 @@ pub(crate) async fn runs<A: PersonAction, H: RunReadHost>(
     (Path((location_id, target)), Query(options)): (Path<(Uuid, String)>, Query<RunsQuery>),
     (Extension(AuthenticatedPerson(principal, _)), (Extension(cache), feed)): (
         Extension<AuthenticatedPerson>,
-        crate::api::types::ReadCache<crate::runs::types::RunsListing, RunListing<H::Record>>,
+        crate::api::types::ReadCache<
+            crate::runs::types::RunsListing,
+            crate::runs::types::HeldHistory<H::Record>,
+        >,
     ),
 ) -> Result<Json<RunListing<H::Record>>, ApiError>
 where
@@ -93,7 +99,7 @@ where
 }
 
 #[utoipa::path(get, path = "/api/control/locations/{location_id}/targets/{target}/runs/{run_id}/nodes", operation_id = "listPersonRunNodes",
-    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path)),
+    params(("location_id" = Uuid, Path), ("target" = String, Path), ("run_id" = Uuid, Path), RunNodesQuery),
     responses((status = 200, body = Vec<AssetNodeRecord>), (status = 401, description = "Session rejected"),
         (status = 403, body = dagnet_api::api::models::ApiErrorBody),
         (status = 404, description = "Run not found for a person who may view the whole target")),
@@ -101,7 +107,7 @@ where
 pub(crate) async fn run_nodes<A: PersonAction, H: PersonApiHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
-    Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
+    (Path((location_id, target, run_id)), Query(options)): RunQuery<RunNodesQuery>,
     Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
 ) -> Result<Json<Vec<H::NodeRecord>>, ApiError>
 where
@@ -111,7 +117,11 @@ where
         list_person_run_nodes::<A, H>(
             &store,
             (&context, principal),
-            (location_id, &target, run_id),
+            (
+                location_id,
+                &target,
+                crate::runs::models::RunNodesRead(run_id, options),
+            ),
             default_role,
         )
         .await,
@@ -137,7 +147,7 @@ where
         list_person_node_changes::<A, H>(
             &store,
             (&context, principal),
-            ((location_id, &target, run_id), options.since),
+            ((location_id, &target, run_id), options),
             default_role,
         )
         .await,

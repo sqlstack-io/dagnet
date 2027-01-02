@@ -707,6 +707,9 @@ pub struct RunsQuery {
     pub before_queued_at: Option<chrono::DateTime<chrono::Utc>>,
     pub before_run_id: Option<Uuid>,
     pub node: Option<String>,
+    pub job_key: Option<String>,
+    pub parent_run_id: Option<Uuid>,
+    pub latest_by: Option<String>,
 }
 
 /// A page of a run's events: after the storage cursor `after`, at most `limit`, of the comma-separated `types` or of every type.
@@ -749,6 +752,28 @@ pub struct StandaloneRunFollowQuery {
     pub output_limit: Option<u32>,
 }
 
+/// Optional page of a run's nodes in node key order.
+#[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(deny_unknown_fields)]
+pub struct RunNodesQuery {
+    pub limit: Option<u32>,
+    pub offset: Option<u32>,
+}
+
+impl RunNodesQuery {
+    pub(crate) fn window(&self) -> String {
+        match (self.limit, self.offset) {
+            (None, None) => String::new(),
+            (limit, offset) => format!(
+                " LIMIT {} OFFSET {}",
+                limit.unwrap_or(u32::MAX),
+                offset.unwrap_or(0)
+            ),
+        }
+    }
+}
+
 /// The version of a run's nodes a page holds, from the last answer it applied.
 #[derive(Debug, Default, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -756,6 +781,19 @@ pub struct StandaloneRunFollowQuery {
 pub struct RunNodeChangesQuery {
     /// The `version` of the last answer; without it, every node.
     pub since: Option<i64>,
+    /// Only without `since`: maximum nodes across the family, oldest run first. Restart paging if the version changes.
+    pub limit: Option<u32>,
+    /// Only without `since`: nodes already read across the family.
+    pub offset: Option<u32>,
+}
+
+impl From<Option<i64>> for RunNodeChangesQuery {
+    fn from(since: Option<i64>) -> Self {
+        Self {
+            since,
+            ..Self::default()
+        }
+    }
 }
 
 /// The version of a run's family a page holds, from the last answer it applied.

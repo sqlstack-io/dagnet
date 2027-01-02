@@ -51,7 +51,7 @@ pub enum Change {
     Trigger(Uuid),
     Snapshot(Uuid, String),
     NodeStatus(Uuid, String),
-    /// A condition was acknowledged or withdrawn; the Overview reloads on the runs topic.
+    /// A condition was acknowledged or withdrawn, or retention removed runs. The runs topic reloads without a live run ID.
     Attention(Uuid, String),
     /// A location target checked in or reported health other than a warehouse sync, such as a load or connection check.
     LocationHealth(Uuid, String),

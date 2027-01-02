@@ -1593,6 +1593,15 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
             assert rows == [("counted_job", status, generation), ("orders_only_job", "success", generation)], (group_case, rows)
             assert seen.read_text().strip() == ("99" if group_case == "intact" else "17")
             if group_case == "intact":
+                children = read(f"/runs?parent_run_id={nightly['run_id']}")["runs"]
+                assert sorted(child["job_key"] for child in children) == ["counted_job", "orders_only_job"]
+                endpoint = f"/runs/{nightly['run_id']}/node-changes"
+                def keys(page):
+                    return [(r["run_id"], n["node_key"]) for r in page["runs"] for n in r["nodes"]]
+                expected = keys(read(endpoint))
+                assert len(expected) >= 2
+                for i in range(len(expected) + 1):
+                    assert keys(read(f"{endpoint}?limit=1&offset={i}")) == expected[i:i+1]
                 for page in (read("/runs?limit=5"), read(f"/runs/{nightly['run_id']}/family")):
                     parent = next(r for r in page["runs"] if r["run_id"] == nightly["run_id"])
                     assert parent["name_generation"] == 1 and not parent.get("queued_generation"), parent
@@ -1720,12 +1729,17 @@ if Path({str(gate)!r}).exists() and not Path({str(paused)!r}).exists():
         assert row["job_key"] == "orders_job" and row["status"] == "success"
         assert {"asset:orders", "check:counted"} <= set(row["selection"]), row
         assert listed["unreadable"] == []
+        for selection in ("job_key=orders_job", "latest_by=job", "latest_by=trigger"):
+            assert read(f"/runs?{selection}&limit=1")["runs"][0]["run_id"] == run_id
+        assert not read("/runs?job_key=missing_job")["runs"]
         assert read("/runs?node=asset:orders&limit=5")["runs"][0]["run_id"] == run_id
         family = read(f"/runs/{run_id}/family")
         assert family["full"] and run_id in family["run_ids"], family
         nodes = {node["node_key"]: node["status"] for node in read(f"/runs/{run_id}/nodes")}
         assert nodes["asset:orders"] == "success", nodes
         assert nodes["check:counted"] == "success", nodes
+        second = read(f"/runs/{run_id}/nodes?limit=1&offset=1")
+        assert [n["node_key"] for n in second] == sorted(nodes)[1:2]
         changes = read(f"/runs/{run_id}/node-changes")
         assert changes["full"] and changes["runs"][0]["run_id"] == run_id, changes
         assert {"asset:orders", "check:counted"} <= {

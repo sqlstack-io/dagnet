@@ -1,5 +1,6 @@
 //! `node_changes_in`: the nodes of the run and of each of its member runs changed since version `since`, by run, oldest run first, in at most four statements however many members it has.
 
+use crate::api::models::{RunNodeChangesQuery, RunNodesQuery};
 use crate::runs::_helpers::lifecycle::missing_secrets::with_missing_secrets;
 use crate::runs::types::{ListedRunNodesFields, NodeChanges, RunHost};
 use dagnet_store::store::errors::ControlError;
@@ -12,8 +13,19 @@ use uuid::Uuid;
 /// The nodes of the run and of each of its member runs changed since version `since`, by run, oldest run first, in at most four statements however many members it has. Every node row records the storage ID of the event that last changed it, and every run the one that last set its node rows; writes take storage IDs in commit order, so a page that applies each answer to the last holds what a full read would. A `since` older than the run's own node set or newer than its version gets every node, marked full, rather than a delta the page can't apply.
 pub async fn node_changes_in<H: RunHost>(
     transaction: ControlTransaction,
-    (run_id, since): (Uuid, Option<i64>),
+    (run_id, options): (Uuid, impl Into<RunNodeChangesQuery>),
 ) -> Result<(ControlTransaction, NodeChanges<H::RunNodes>), ControlError> {
+    let RunNodeChangesQuery {
+        since,
+        limit,
+        offset,
+    } = options.into();
+    let window = RunNodesQuery { limit, offset }.window();
+    if since.is_some() && !window.is_empty() {
+        return Err(ControlError::Invalid(
+            "Page nodes only on the initial read without since".into(),
+        ));
+    }
     let (transaction, rows) = query(
         transaction,
         "SELECT run_id, last_event_storage_id, node_set_storage_id FROM {prefix}runs \
@@ -37,18 +49,7 @@ pub async fn node_changes_in<H: RunHost>(
         .find(|(member, _)| *member == run_id)
         .and_then(|(_, set)| *set);
     let since = since.filter(|since| own_set.is_some_and(|set| set <= *since) && *since <= version);
-    let (whole, changed): (Vec<Uuid>, Vec<Uuid>) = match since {
-        None => (runs.iter().map(|(member, _)| *member).collect(), Vec::new()),
-        Some(since) => {
-            let (whole, changed): (Vec<&(Uuid, Option<i64>)>, Vec<_>) = runs
-                .iter()
-                .partition(|(_, set)| set.is_none_or(|set| set > since));
-            (
-                whole.into_iter().map(|run| run.0).collect(),
-                changed.into_iter().map(|run| run.0).collect(),
-            )
-        }
-    };
+    let (whole, changed) = members_by_version(&runs, since);
     let mut by_run: BTreeMap<Uuid, Vec<H::NodeRecord>> = BTreeMap::new();
     let mut transaction = transaction;
     for (members, since) in [(&whole, None), (&changed, since)] {
@@ -62,11 +63,19 @@ pub async fn node_changes_in<H: RunHost>(
             format!(" AND {{prefix}}run_nodes.changed_storage_id>${}", count + 1)
         });
         let order = transaction.byte_order("node_key");
+        let (join, oldest) = if window.is_empty() {
+            ("", "")
+        } else {
+            (
+                "JOIN (SELECT run_id, queued_at AS member_time FROM {prefix}runs) members USING (run_id)",
+                "member_time, ",
+            )
+        };
         let rows;
         (transaction, rows) = query(transaction,
             &format!("SELECT run_id, node_key, status, started_at, ended_at, rows_affected, table_rows, rows_so_far, \
              no_change_reason, materialization, action, error_code, warning_count, skipped_because_of FROM {{prefix}}run_nodes \
-             WHERE run_id IN ({}) AND kind IN ({}){changed_since} ORDER BY run_id, {order}",
+             {join} WHERE run_id IN ({}) AND kind IN ({}){changed_since} ORDER BY {oldest}run_id, {order}{window}",
              Parameter::placeholders(1..=count), H::LISTED_NODE_KINDS),
             parameters).await?;
         for row in rows {
@@ -79,10 +88,23 @@ pub async fn node_changes_in<H: RunHost>(
     for (member, _) in &runs {
         let is_whole = whole.contains(member);
         let nodes = by_run.remove(member).unwrap_or_default();
-        if is_whole || !nodes.is_empty() {
+        if (is_whole && window.is_empty()) || !nodes.is_empty() {
             records.push(H::RunNodes::listed(*member, is_whole, nodes));
         }
     }
     let (transaction, runs) = with_missing_secrets::<H::Change, _>(transaction, records).await?;
     Ok((transaction, (version, since.is_none(), runs)))
+}
+
+fn members_by_version(runs: &[(Uuid, Option<i64>)], since: Option<i64>) -> (Vec<Uuid>, Vec<Uuid>) {
+    let mut whole: Vec<Uuid> = Vec::new();
+    let mut changed: Vec<Uuid> = Vec::new();
+    for &(id, set) in runs {
+        if matches!((since, set), (Some(cursor), Some(version)) if version <= cursor) {
+            changed.push(id);
+        } else {
+            whole.push(id);
+        }
+    }
+    (whole, changed)
 }
