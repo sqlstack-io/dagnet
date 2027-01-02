@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -36,6 +37,53 @@ def test_given_a_project_when_dev_starts_then_it_publishes_and_stops(
         "crates/dagnet-cli/tests/dispatch/orders", tmp_path / "orders"
     )
     assert dev_trigger_state(project, test_case.options) == test_case.expected_status
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [DevelopmentCase("pending reply", ("--triggers",), ("running",))],
+    ids=lambda case: case.description,
+)
+def test_given_a_waiting_worker_when_dev_stops_then_the_reply_pipe_closes(
+    tmp_path: Path, test_case: DevelopmentCase
+) -> None:
+    project: Path = shutil.copytree(
+        "crates/dagnet-cli/tests/dispatch/orders", tmp_path / "orders"
+    )
+    job: Path = project / "orchestration/jobs/orders_job.toml"
+    start: str = (datetime.now(UTC) - timedelta(minutes=2)).isoformat()
+    job.write_text(job.read_text().replace("cron =", f'starts_at = "{start}", cron ='))
+    # Hold the same blocking read as a reporter awaiting a supervisor reply.
+    module: Path = project / "python/nodes/orders.py"
+    module.write_text(module.read_text().replace("    return ctx.result", f'''
+    import os
+    from pathlib import Path
+    Path({str(tmp_path / "waiting")!r}).touch()
+    if not os.read(0, 1):
+        Path({str(tmp_path / "closed")!r}).touch()
+    return ctx.result'''))
+    log: Path = tmp_path / "dev.log"
+    with log.open("w") as output:
+        dev: subprocess.Popen = subprocess.Popen(
+            [Path(sys.executable).with_name("dgn"), "dev", "--port", "0", *test_case.options],
+            cwd=project,
+            env={**os.environ, "ORDER_COUNT": "17"},
+            stdout=output,
+            stderr=subprocess.STDOUT,
+        )
+        try:
+            deadline: float = time.monotonic() + 25
+            while not (tmp_path / "waiting").exists():
+                assert dev.poll() is None and time.monotonic() < deadline, log.read_text()
+                time.sleep(0.05)
+            with closing(sqlite3.connect(project / ".dagnet/control.sqlite3")) as db:
+                assert db.execute("SELECT status FROM dgn_runs").fetchone() == test_case.expected_status
+            assert not (tmp_path / "closed").exists()
+        finally:
+            dev.terminate()
+            dev.wait(timeout=15)
+    assert (tmp_path / "closed").exists(), log.read_text()
+    assert "Stopped scheduler" in log.read_text()
 
 
 @pytest.mark.parametrize(

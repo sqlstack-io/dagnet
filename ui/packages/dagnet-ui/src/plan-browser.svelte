@@ -426,10 +426,8 @@
 </div>
 
 <style>
-	/* The pane stops at 1,100 px, as wide lines read badly; the page's toolbar ends with it. */
 	.plan-browser {
 		display: grid;
-		max-width: calc(230px + 24px + 1100px);
 		grid-template-columns: 230px minmax(0, 1fr);
 		gap: 24px;
 		align-items: start;

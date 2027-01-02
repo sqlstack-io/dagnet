@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.51.0](https://github.com/sqlstack-io/dagnet/compare/v0.50.0...v0.51.0) (2027-01-02)
+
+
+### Features
+
+* share live check results across tabs and measure store reads ([#244](https://github.com/sqlstack-io/dagnet/issues/244)) ([809510d](https://github.com/sqlstack-io/dagnet/commit/809510da75a20042bfa66735ca2b9bd1c7669efa))
+
+
+### Bug Fixes
+
+* limit queue holder reads to active runs ([#246](https://github.com/sqlstack-io/dagnet/issues/246)) ([fa9f7c0](https://github.com/sqlstack-io/dagnet/commit/fa9f7c035d3789c93c09e0b726490e213dabc278))
+
 ## [0.50.0](https://github.com/sqlstack-io/dagnet/compare/v0.49.0...v0.50.0) (2027-01-02)
 
 

@@ -557,10 +557,6 @@
 		color: var(--muted-foreground);
 		font-size: 12.5px;
 	}
-	/* A build's toolbar ends where its plan does: the index, the gap and the capped pane (plan-browser). */
-	.summary.capped {
-		max-width: calc(230px + 24px + 1100px);
-	}
 	.summary b {
 		color: var(--foreground);
 		font-weight: 600;

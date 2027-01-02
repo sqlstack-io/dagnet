@@ -230,6 +230,9 @@ impl SupervisedRunProcess for AssetRunProcess {
             relaunch: None,
         }
     }
+    fn close_replies(&mut self) {
+        self.replies = None;
+    }
     fn record_exit(&mut self, exit: Option<RunProcessExit>) {
         self.exit = self.exit.or(exit)
     }
