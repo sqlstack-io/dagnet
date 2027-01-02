@@ -23,11 +23,8 @@ pub async fn list_person_node_changes<A: AccessAction + Send + Sync, H: RunReadH
 where
     DefaultRole: AmbientGrant<A>,
 {
-    person_run_read::<A, _, _, _>(
-        store,
-        (person, run),
-        default_role,
-        |transaction, run_id| node_page_in::<H>(transaction, (run_id, options.into())),
-    )
+    person_run_read::<A, _, _, _>(store, (person, run), default_role, |transaction, run_id| {
+        node_page_in::<H>(transaction, (run_id, options.into()))
+    })
     .await
 }
