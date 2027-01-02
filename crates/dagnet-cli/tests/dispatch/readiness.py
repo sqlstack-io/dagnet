@@ -469,6 +469,8 @@ class BoardBinder(LeaseBinder):
         }
         nightly = {**manual, "run_id": str(uuid4()), "job_key": "nightly_job_group", "exclude": []}
         if group_case == "named_grants":
+            settings = project / "dagnet_project.toml"
+            settings.write_text(settings.read_text().replace("file://.dagnet/orders", (root / "objects").as_uri()))
             roles = project / "roles.toml"
             roles.write_text(
                 '[roles.daily]\ndescription="Run daily"\n[[roles.daily.grants]]\n'
@@ -549,6 +551,36 @@ class BoardBinder(LeaseBinder):
                          "from_failure": False, "reason": "Retry job", "priority": 0}
                 assert launch(rerun, "/api/control/runs/rerun", as_user="guest")[0] == expected
             print("PASS default grants on named snapshot jobs and assets")
+            stop(server)
+            prefix, = query("SELECT requested_version FROM dgn_node_results WHERE run_id=? AND node_name='orders'", history["run_id"]).fetchone()
+            version = root / "objects" / prefix
+            manifest = version / "_manifest.json"
+            assert json.loads(manifest.read_text())["version"].get("retention", "keep") == "keep"
+            unrelated = version / "untracked.txt"
+            unrelated.write_text("preserve")
+            old = (datetime.now(UTC) - timedelta(days=40)).isoformat()
+            with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
+                sql = "UPDATE dgn_publications SET requested_at=?, completed_at=? WHERE completed_at IS NOT NULL"
+                writer.execute(sql.replace("?", "%s") if postgres else sql, (old, old))
+                sql = "UPDATE dgn_runs SET queued_at=?, ended_at=? WHERE run_id=?"
+                writer.execute(sql.replace("?", "%s") if postgres else sql, (old, old, history["run_id"]))
+                writer.commit()
+            server, _ = start("server", "--config", str(config))
+            wait_for(lambda: serving(origin), server)
+            wait_for(lambda: query("SELECT 1 FROM dgn_publications WHERE retired_at IS NOT NULL").fetchone(), server)
+            assert query("SELECT name FROM dgn_publications WHERE retired_at IS NOT NULL").fetchall() == [("history",)] * 2
+            wait_for(lambda: not manifest.exists(), server)
+            assert list(version.iterdir()) == [unrelated]
+            assert launch({**history, "run_id": str(uuid4())})[0] != 200
+            retry = {**rerun, "run_id": str(uuid4()), "source_run_id": history["run_id"]}
+            assert launch(retry, "/api/control/runs/rerun")[0] != 200
+            env[LOCATION_TOKEN_ENV] = location_token
+            location_process, _ = start(location_command, "serve", *scope, program=publication_cli)
+            del env[LOCATION_TOKEN_ENV]
+            invoke("publish", "--snapshot", "history", *scope)
+            assert query("SELECT generation FROM dgn_publications WHERE name='history' AND retired_at IS NULL").fetchall() == [(3,)]
+            assert launch({**history, "run_id": str(uuid4())})[0] == 200
+            print("PASS idle retirement, active and recent runs, frozen rerun refusal and republish")
             return
         if group_case:
             (project / "orchestration/watch.py").unlink()

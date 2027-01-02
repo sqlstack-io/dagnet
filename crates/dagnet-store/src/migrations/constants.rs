@@ -138,7 +138,8 @@ const STANDALONE_PUBLICATIONS: Component<'static> = Component {
         include_str!("development_locations.sql"),
         "\n",
         include_str!("publication_approvals.sql"),
-        include_str!("publication_publisher.sql")
+        include_str!("publication_publisher.sql"),
+        include_str!("publication_retirement.sql")
     ),
     migrations: &[
         Migration {
@@ -148,6 +149,13 @@ const STANDALONE_PUBLICATIONS: Component<'static> = Component {
         },
         PUBLICATIONS.migrations[1],
         PUBLICATIONS.migrations[2],
+        Migration {
+            name: "publication_retirement",
+            sqlite: include_str!("publication_retirement.sql"),
+            postgres: include_str!("publication_retirement.sql"),
+            step: None,
+            rebuilds_views: false,
+        },
     ],
     ..PUBLICATIONS
 };

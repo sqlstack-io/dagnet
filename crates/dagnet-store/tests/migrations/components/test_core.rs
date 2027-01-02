@@ -90,11 +90,12 @@ fn given_a_run_before_component_migrations_when_upgraded_then_its_request_surviv
                         "publications",
                         MigrationPlan::Upgrade {
                             from: 34,
-                            to: 37,
+                            to: 38,
                             names: vec![
                                 "0035_publications".into(),
                                 "0036_publication_approvals".into(),
-                                "0037_publication_publisher".into()
+                                "0037_publication_publisher".into(),
+                                "0038_publication_retirement".into()
                             ]
                         }
                     ),
@@ -185,7 +186,7 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
                             version: test_case.expected_version
                         }
                     ),
-                    ("publications", MigrationPlan::Create { version: 37 }),
+                    ("publications", MigrationPlan::Create { version: 38 }),
                     ("events", MigrationPlan::Create { version: 36 }),
                     ("results", MigrationPlan::Create { version: 35 })
                 ]
@@ -201,7 +202,7 @@ fn given_a_fresh_store_when_opened_twice_then_core_publications_and_events_are_i
                             version: test_case.expected_version
                         }
                     ),
-                    ("publications", MigrationPlan::Current { version: 37 }),
+                    ("publications", MigrationPlan::Current { version: 38 }),
                     ("events", MigrationPlan::Current { version: 36 }),
                     ("results", MigrationPlan::Current { version: 35 })
                 ]
