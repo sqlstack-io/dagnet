@@ -46,11 +46,12 @@
 	let heading = $state<HTMLElement>();
 	let listWidth = $state<number>();
 	async function show(check: C, button: HTMLElement) {
-		RunDrawer ??= (await import('./run-drawers/run-drawer.svelte')).default;
 		opener = button;
 		selected = check.id;
+		const focused = document.activeElement;
+		RunDrawer ??= (await import('./run-drawers/run-drawer.svelte')).default;
 		await tick();
-		heading?.focus();
+		if (selected === check.id && document.activeElement === focused) heading?.focus();
 	}
 	async function close() {
 		selected = null;
@@ -59,6 +60,15 @@
 	}
 	$effect(() => {
 		if (selected !== null && (!active || !panel)) selected = null;
+	});
+	// Escape also cancels the selection before the drawer can install its own listener.
+	$effect(() => {
+		if (!active || RunDrawer) return;
+		const cancel = (event: KeyboardEvent) => {
+			if (event.key === 'Escape' && !event.defaultPrevented) selected = null;
+		};
+		window.addEventListener('keydown', cancel);
+		return () => window.removeEventListener('keydown', cancel);
 	});
 
 	/** The latest outcomes the Recent column holds, newest on the right: 4 px each with 1 px between, in 68 px inside its padding. */
