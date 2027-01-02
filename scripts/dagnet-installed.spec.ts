@@ -315,6 +315,7 @@ test('one and ten live Checks tabs share the incremental read and match the list
 	const statements = () => readFileSync(process.env.STATEMENTS!, 'utf8').split('\n').slice(0, -1)
 		.map(line => JSON.parse(line)).filter(row => row.pid === Number(process.env.SERVER_PID));
 	const tabs: import('@playwright/test').Page[] = [];
+	const listingRequests: string[] = [];
 	const totals = new Map([[1, { reads: 0, work: 0 }], [10, { reads: 0, work: 0 }]]);
 	try {
 		for (const count of [1, 1, 10, 10]) {
@@ -340,6 +341,9 @@ test('one and ten live Checks tabs share the incremental read and match the list
 				await tab.goto(`${process.env.UI_URL}/checks`);
 				await expect.poll(() => listings).toBeGreaterThanOrEqual(2);
 				await expect(tab.getByTitle('counted', { exact: true })).toBeVisible();
+				tab.on('request', req => {
+					if (req.url().endsWith('/checks') && req.resourceType() === 'fetch') listingRequests.push(req.url());
+				});
 			}
 			const path = await tabs[0].evaluate(() => performance.getEntriesByType('resource').find(e => e.name.endsWith('/checks'))!.name);
 			const location_id = path.split('/locations/')[1].split('/')[0];
@@ -352,14 +356,16 @@ test('one and ten live Checks tabs share the incremental read and match the list
 			expect(await response.json()).toMatchObject({ applied: true });
 			const results = await Promise.all(tabs.map(async tab => {
 				await tab.waitForFunction(id => JSON.parse(document.documentElement.dataset.result ?? 'null')?.run_id === id, run_id);
-				return tab.evaluate(() => JSON.parse(document.documentElement.dataset.result!));
+				const result = await tab.evaluate(() => JSON.parse(document.documentElement.dataset.result!));
+				await expect(tab.locator('tr').filter({ hasText: 'counted' }).locator('.mini-strip i')).toHaveCount(result.recent_outcomes.length);
+				return result;
 			}));
+			expect(listingRequests).toEqual([]);
 			const reads = statements().slice(start).filter(row => row.sql.includes('n.finished_storage_id AS storage_id'));
 			expect(reads.length).toBeGreaterThan(0);
 			expect(reads.filter(row => row.sql.includes("n.kind='check'"))).toEqual([]);
 			const latest = (await (await request.get(path)).json()).find((r: { node_key: string }) => r.node_key === 'check:counted');
 			expect(results).toEqual(Array(count).fill(latest));
-			for (const tab of tabs) await expect(tab.locator('tr').filter({ hasText: 'counted' }).locator('.mini-strip i')).toHaveCount(latest.recent_outcomes.length);
 			const total = totals.get(count)!;
 			total.reads += reads.length;
 			total.work += reads.reduce((sum, r) => sum + (r.steps ?? r.rows), 0);
