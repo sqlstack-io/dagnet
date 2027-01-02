@@ -35,7 +35,7 @@
 				</td>
 				<td><span class="state"><i style:background={tone[part.status]}></i>{label[part.status]}</span></td>
 				<td class="since" title={formatStamp(part.since)}>{#if part.since}{formatClock(part.since, now)}<span class="age">{formatAgo(part.since, now)}</span>{:else}—{/if}</td>
-				<td class="reason" class:empty={!part.reason && !showDetail}>
+				<td class="reason" class:no-reason={!part.reason && !showDetail}>
 					{part.reason ?? '—'}
 					{#if detail && showDetail}
 						<div class="detail" data-testid="health-detail">
@@ -67,7 +67,7 @@
 		.health tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 		.health tr td { padding: 0; border: none; white-space: normal; overflow-wrap: anywhere; }
 		.health td:first-child { font-weight: 500; }
-		.empty { display: none; }
+		.no-reason { display: none; }
 		.health .reason { grid-column: 1 / -1; grid-row: 2; max-width: none; }
 		.health .since, .health .worked { grid-column: 1 / -1; color: var(--muted-foreground); font-size: 12px; }
 		.since::before { content: 'Since '; }
