@@ -1,5 +1,7 @@
 """Bind a result to the input versions, fields and history windows it observed."""
 
+from __future__ import annotations
+
 import hashlib
 import json
 from collections.abc import Mapping
@@ -15,7 +17,9 @@ from dagnet.artifacts.models import ArtifactVersion, Manifest
 from dagnet.engine.constants import HISTORY_READ, PAYLOAD_READ, VERSION_READ
 from dagnet.engine.main._available import available
 from dagnet.engine.main._result_history import result_history
+from dagnet.python_nodes.models import Discovered
 from dagnet.runtime.asset_io.constants import HANDLE
+from dagnet.runtime.asset_io.main.load_input import load_input
 
 
 class InputReads:
@@ -26,6 +30,19 @@ class InputReads:
     def attempt(self, number: int) -> None:
         if number > 1:
             self.reusable = False
+
+    def items(self, *, store: BlobStore, source: ArtifactVersion) -> Discovered:
+        self.observe(store.manifest(version_prefix(source)))
+        batch: object = load_input(store=store, version=source)
+        if not isinstance(batch, Discovered):
+            raise ArtifactError(f"Expected Discovered from {source.asset}")
+        return batch
+
+    def include(self, observed: InputReads) -> None:
+        for request, row in observed.requests.items():
+            if self.requests.setdefault(request, row) != row:
+                self.reusable = False
+        self.reusable &= observed.reusable
 
     def accept(self, *, requests: dict[str, dict], reusable: bool, inputs: Mapping[str, ArtifactVersion]) -> None:
         for row in requests.values():

@@ -7,7 +7,8 @@ from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.resolve import resolve
 from dagnet.artifacts.models import ArtifactVersion
-from dagnet.runtime.asset_io.constants import ARROW, HANDLE, JSON, PANDAS, POLARS
+from dagnet.python_nodes.models import Discovered, Item
+from dagnet.runtime.asset_io.constants import ARROW, HANDLE, ITEMS, JSON, PANDAS, POLARS
 
 
 def load_input(*, store: BlobStore, version: ArtifactVersion) -> object:
@@ -16,9 +17,16 @@ def load_input(*, store: BlobStore, version: ArtifactVersion) -> object:
         return handle
     if not isinstance(handle, ArtifactFile):
         raise ArtifactError(f"Expected one file for codec {codec}")
-    if codec == JSON:
+    if codec in (JSON, ITEMS):
         with handle.open() as stream:
-            return json.load(stream)
+            data: dict = json.load(stream)
+        if codec == JSON:
+            return data
+        return Discovered(
+            items=tuple(Item(id=key, args=args) for key, args in data["items"].items()),
+            tags=data["tags"],
+            max_parallel=data["max_parallel"],
+        )
     if codec == POLARS:
         import polars
 

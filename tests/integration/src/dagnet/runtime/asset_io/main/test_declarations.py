@@ -1,12 +1,13 @@
-"""Reject unsupported declarations before the first asset writes an output."""
+"""Distinguish static declarations from assets mapped over runtime results."""
 
+import json
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from tests.integration.src.dagnet.runtime.asset_io.main._test_types import InvalidCase
+from tests.integration.src.dagnet.runtime.asset_io.main._test_types import InvalidCase, RuntimeItemsCase
 
 
 @pytest.mark.parametrize(
@@ -92,3 +93,52 @@ def summary(ctx):
     assert result.returncode == 1, result.stderr
     assert test_case.expected_error in result.stderr
     assert not result.stdout and not (tmp_path / "ran").exists()
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [RuntimeItemsCase("producer order", ("z", "a"), [9, 3]), RuntimeItemsCase("empty", (), [])],
+    ids=lambda case: case.description,
+)
+def test_given_runtime_items_when_reusing_then_fan_in_reads_only_the_original_winners(
+    tmp_path: Path, test_case: RuntimeItemsCase
+) -> None:
+    (tmp_path / "pyproject.toml").touch()
+    (tmp_path / "uv.lock").write_text("version = 1\n")
+    (tmp_path / "dagnet_project.toml").write_text('[targets.dev]\nartifact_store = "file://outputs"\n')
+    (tmp_path / "python/nodes").mkdir(parents=True)
+    (tmp_path / "python/nodes/orders.py").write_text(f"""
+from dagnet.assets import asset
+from dagnet.python_nodes.models import Discovered, Item
+from pathlib import Path
+
+@asset(cache=True)
+def orders(ctx):
+    return Discovered(items=tuple(Item(key, args={{'key': key}}) for key in {test_case.keys!r}), max_parallel=2)
+
+@asset(for_each=orders, cache=True)
+def counts(ctx, key):
+    with Path('calls').open('a') as stream:
+        stream.write(key)
+    return {{'a': 3, 'z': 9}}[key]
+
+@asset(depends_on=counts)
+def summary(ctx):
+    return ctx.result_of(counts).payload
+""")
+    (tmp_path / "calls").touch()
+    builds: list[dict] = []
+    for flags in ([], ["--reuse"], ["--select", "summary"]):
+        result: subprocess.CompletedProcess[str] = subprocess.run(
+            [str(Path(sys.executable).with_name("dgn")), "build", "--target", "dev", "--json", *flags],
+            cwd=tmp_path, capture_output=True, text=True, timeout=20,
+        )
+        assert result.returncode == 0, result.stderr
+        assets: dict = json.loads(result.stdout)["assets"]
+        builds.append(assets)
+        output: Path = Path(assets["summary"]["uri"].removeprefix("file://"))
+        assert json.loads((output / "value.json").read_text()) == test_case.expected_values
+    assert builds[1]["counts"]["cached"]
+    assert builds[0]["counts"]["uri"] == builds[1]["counts"]["uri"]
+    assert set(builds[2]) == {"summary"}
+    assert sorted((tmp_path / "calls").read_text()) == sorted(test_case.keys)

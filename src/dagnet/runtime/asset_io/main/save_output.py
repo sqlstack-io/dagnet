@@ -8,9 +8,12 @@ from typing import Any
 from dagnet.artifacts.classes.artifact_dir import ArtifactDir
 from dagnet.artifacts.classes.artifact_file import ArtifactFile
 from dagnet.artifacts.classes.blob_store import BlobStore
+from dagnet.artifacts.exceptions import ArtifactError
+from dagnet.artifacts.main.component import component
 from dagnet.artifacts.main.publish import publish
 from dagnet.artifacts.models import ArtifactVersion
-from dagnet.runtime.asset_io.constants import ARROW, HANDLE, JSON, PANDAS, POLARS
+from dagnet.python_nodes.models import Discovered, Item
+from dagnet.runtime.asset_io.constants import ARROW, HANDLE, ITEMS, JSON, PANDAS, POLARS
 
 
 def save_output(
@@ -45,6 +48,9 @@ def save_output(
             pq.write_table(value, path)
         else:
             codec = JSON
+            if isinstance(value, Discovered):
+                codec = ITEMS
+                value = _manifest(value)
             path = Path(scratch) / "value.json"
             path.write_text(json.dumps(value, allow_nan=False), encoding="utf-8")
         return publish(
@@ -55,3 +61,20 @@ def save_output(
             metadata=metadata,
             materialized=materialized,
         )
+
+
+def _manifest(value: Discovered) -> dict:
+    limit: int | None = value.max_parallel
+    if limit is not None and (type(limit) is not int or limit < 1):
+        raise ArtifactError("max_parallel must be a positive integer")
+    items: dict[str, dict] = {}
+    for item in value.items:
+        if not isinstance(item, Item) or not isinstance(item.id, str):
+            raise ArtifactError("Expected Item with a string ID")
+        key: str = component(item.id)
+        if key in items:
+            raise ArtifactError(f"Duplicate runtime item: {key}")
+        if item.depends_on:
+            raise ArtifactError("Runtime items cannot declare item dependencies")
+        items[key] = dict(item.args)
+    return {"items": items, "tags": value.tags, "max_parallel": limit}

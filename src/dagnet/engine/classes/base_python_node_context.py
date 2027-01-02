@@ -16,6 +16,8 @@ from dagnet.engine.models import NodeResultEnvelope
 from dagnet.provider.classes.session import ProviderSession, shared_session
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition
+from dagnet.runtime.asset_io.constants import WINNERS
+from dagnet.runtime.asset_io.main.item_versions import item_versions
 from dagnet.runtime.asset_io.main.load_input import load_input
 
 
@@ -86,7 +88,10 @@ class BasePythonNodeContext:
         source: ArtifactVersion = manifest.version
         key: str = version_prefix(source)
         if key not in self._loaded:
-            value: object = load_input(store=self._store, version=source)
+            value: object = (
+                [self._read(item).payload for item in item_versions(store=self._store, version=source)]
+                if manifest.codec == WINNERS else load_input(store=self._store, version=source)
+            )
             if isinstance(value, ArtifactDir):
                 self._downloads.callback(value.close)
             self._loaded[key] = NodeResultEnvelope(

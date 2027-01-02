@@ -1,6 +1,7 @@
 """Apply retry limits only to user code, never replay a store write."""
 
 from collections.abc import Callable
+from copy import deepcopy
 from threading import Event
 from time import monotonic
 
@@ -26,6 +27,7 @@ def invoke_asset(
     new_context: Callable[[int], AssetContext | CheckContext],
     retry: RetryPolicy | tuple[int, int] | None,
     scope: CancelScope,
+    item_args: dict[str, object] | None = None,
 ) -> object:
     if isinstance(retry, tuple):
         retry = RetryPolicy(
@@ -47,7 +49,8 @@ def invoke_asset(
         ) as operation:
             try:
                 return invoke_with_providers(
-                    function=function, context=context, providers=context.providers
+                    function=function, context=context, providers=context.providers,
+                    supplied_kwargs=deepcopy(item_args) if item_args else None,
                 )
             except Exception as error:
                 if (

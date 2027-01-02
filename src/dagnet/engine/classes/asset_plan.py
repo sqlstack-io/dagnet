@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 
 from dagnet._native import asset_order, named_jobs, resource_overrides
 from dagnet.artifacts.exceptions import ArtifactError
@@ -58,7 +59,8 @@ class AssetPlan:
             if isinstance(definition, CheckDefinition):
                 self.checks[name] = definition
             else:
-                self.assets[name] = definition
+                producer: str | None = getattr(function, "__dagnet_runtime_producer__", None)
+                self.assets[name] = replace(definition, for_each=producer) if producer else definition
                 request: Resources | str | None = definition.resources
                 if isinstance(request, str):
                     if request not in profiles:

@@ -9,6 +9,8 @@ from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import Manifest
+from dagnet.runtime.asset_io.constants import WINNERS
+from dagnet.runtime.asset_io.main.item_versions import item_versions
 
 
 def available(*, store: BlobStore, manifest: Manifest) -> bool:
@@ -25,4 +27,6 @@ def available(*, store: BlobStore, manifest: Manifest) -> bool:
             size += len(chunk)
         if size != file.size or digest.hexdigest() != file.sha256:
             raise ArtifactError(f"Corrupt upstream asset '{manifest.version.asset}'")
+    if manifest.codec == WINNERS:
+        return all(available(store=store, manifest=item) for item in item_versions(store=store, version=manifest.version))
     return True

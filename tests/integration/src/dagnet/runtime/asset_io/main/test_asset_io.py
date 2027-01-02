@@ -20,6 +20,7 @@ from dagnet.artifacts.models import ArtifactVersion
 from dagnet.assets import asset
 from dagnet.engine.classes.asset_context import AssetContext
 from dagnet.engine.main._run_asset import run_asset
+from dagnet.python_nodes.models import Discovered, Item
 from dagnet.runtime.asset_io.main.load_input import load_input
 from dagnet.runtime.asset_io.main.save_output import save_output
 from tests.integration.src.dagnet.runtime.asset_io.main._test_types import (
@@ -155,14 +156,41 @@ def test_given_structured_data_when_published_then_run_processes_share_one_immut
 def test_given_a_reclaimed_item_when_the_old_worker_writes_late_then_the_winner_is_unchanged(
     tmp_path: Path, uri: str, test_case: PayloadCase
 ) -> None:
-    store = BlobStore(database=tmp_path / "control.db", uri=uri, cache=tmp_path / "a")
-    winner = replace(_VERSION, claim=UUID("01932793-24bf-7ce5-98a7-f19e90c63819"))
-    stale = replace(_VERSION, claim=UUID("01932793-24bf-7ce5-98a7-f19e90c63818"))
-    path = save_output(store=store, version=winner, value=test_case.expected_size)
+    store: BlobStore = BlobStore(database=tmp_path / "control.db", uri=uri, cache=tmp_path / "a")
+    winner: ArtifactVersion = replace(_VERSION, claim=UUID("01932793-24bf-7ce5-98a7-f19e90c63819"))
+    stale: ArtifactVersion = replace(_VERSION, claim=UUID("01932793-24bf-7ce5-98a7-f19e90c63818"))
+    path: str = save_output(store=store, version=winner, value=test_case.expected_size)
     assert path.endswith(f"/item=blue/claim={winner.claim}")
     save_output(store=store, version=stale, value=-1)
-    reader = BlobStore(database=tmp_path / "reader.db", uri=uri, cache=tmp_path / "b")
+    reader: BlobStore = BlobStore(database=tmp_path / "reader.db", uri=uri, cache=tmp_path / "b")
     assert load_input(store=reader, version=winner) == test_case.expected_size
+
+
+@pytest.mark.parametrize(
+    "test_case", [PayloadCase("second item", 37)], ids=lambda case: case.description
+)
+def test_given_a_runtime_producer_when_reading_a_bound_item_then_its_arguments_reach_the_asset(
+    tmp_path: Path, uri: str, test_case: PayloadCase
+) -> None:
+    @asset()
+    def orders(ctx: AssetContext) -> Discovered:
+        return Discovered(items=(Item("z", args={"count": 5}), Item("a", args={"count": 36})), max_parallel=2)
+
+    @asset(for_each=orders)
+    def summary(ctx: AssetContext, count: int) -> int:
+        return count + 1
+
+    store: BlobStore = BlobStore(database=tmp_path / "control.db", uri=uri, cache=tmp_path / "a")
+    source: object = run_asset(store=store, function=orders, run_id=_VERSION.run_id, inputs={})
+    assert isinstance(source, ArtifactVersion)
+    batch: object = load_input(store=store, version=source)
+    assert isinstance(batch, Discovered) and batch.max_parallel == 2
+    assert [item.id for item in batch.items] == ["z", "a"]
+    output: object = run_asset(store=store, function=summary, run_id=_VERSION.run_id, inputs={"orders": source}, item="a")
+    assert isinstance(output, ArtifactVersion)
+    assert load_input(store=store, version=output) == test_case.expected_size
+    with pytest.raises(ArtifactError, match="Duplicate runtime item"):
+        save_output(store=store, version=_VERSION, value=Discovered(items=(Item("z"), Item("z"))))
 
 
 @pytest.mark.parametrize(

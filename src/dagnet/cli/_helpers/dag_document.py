@@ -47,6 +47,8 @@ def dag_document(*, args: SimpleNamespace, plan: AssetPlan) -> dict:
             )
         else:
             node.update(_asset_fields(definition))
+            if definition.for_each is not None:
+                node["runtime_producer"] = f"asset:{definition.for_each}"
             if name in plan.resources and name not in plan.off_target:
                 node["resources"] = plan.resources[name]
         node["asset_key"] = [kind, name]

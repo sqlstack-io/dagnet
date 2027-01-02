@@ -14,6 +14,7 @@ from dagnet.python_nodes._helpers.lineage_normalization import normalize_column_
 from dagnet.python_nodes.exceptions import PythonNodeDiscoveryError
 from dagnet.python_nodes.main.cancel_grace_seconds import cancel_grace_seconds
 from dagnet.python_nodes.main.normalize_columns import normalize_columns
+from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.main.read_discover_definition import read_discover_definition
 from dagnet.python_nodes.models import (
     AssetDefinition,
@@ -62,16 +63,21 @@ def apply_asset(  # noqa: PLR0913
             "resources must be a Resources request or profile name"
         )
     grace_seconds: int | None = cancel_grace_seconds(cancel_grace=cancel_grace)
-    discovered_by: str | None = _discover_name(for_each)
+    producer: AssetDefinition | None = read_asset_definition(for_each) if for_each is not None else None
+    discovered_by: str | None = None if producer else _discover_name(for_each)
     declared: tuple[str, ...] = _declared_targets(
         for_each=for_each, targets=tuple(targets)
     )
     normalized_deps: tuple[Callable[..., object] | ResourceRef | NodeSetRef, ...] = (
         normalize_python_node_dependencies(depends_on)
     )
+    if producer is not None and for_each is not None and for_each not in normalized_deps:
+        normalized_deps = (for_each, *normalized_deps)
 
     def decorate(inner: Callable[..., object]) -> Callable[..., object]:
         inner_function: Any = cast(Any, inner)
+        if producer is not None:
+            inner_function.__dagnet_runtime_producer__ = producer.name
         definition: AssetDefinition = AssetDefinition(
             name=name or inner_function.__name__,
             depends_on=normalized_deps,
@@ -107,7 +113,7 @@ def _discover_name(for_each: Callable[..., object] | None) -> str | None:
     definition: DiscoverDefinition | None = read_discover_definition(for_each)
     if definition is None:
         raise PythonNodeDiscoveryError(
-            "for_each takes a function decorated with @discover"
+            "for_each takes a function decorated with @discover or @asset"
         )
     return definition.name
 
@@ -117,9 +123,9 @@ def _declared_targets(
 ) -> tuple[str, ...]:
     """The asset's targets: a `for_each` asset that names none exists only where its set does."""
 
-    definition: DiscoverDefinition | None = (
-        read_discover_definition(for_each) if for_each is not None else None
-    )
+    if for_each is None:
+        return targets
+    definition: AssetDefinition | DiscoverDefinition | None = read_asset_definition(for_each) or read_discover_definition(for_each)
     if definition is None or not definition.targets:
         return targets
     outside: list[str] = [name for name in targets if name not in definition.targets]

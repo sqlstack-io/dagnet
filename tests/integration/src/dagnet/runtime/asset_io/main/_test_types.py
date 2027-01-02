@@ -18,6 +18,13 @@ class PayloadCase:
 
 
 @dataclass(frozen=True)
+class RuntimeItemsCase:
+    description: str
+    keys: tuple[str, ...]
+    expected_values: list[int]
+
+
+@dataclass(frozen=True)
 class RunReadCase:
     description: str
     arguments: tuple[str, ...]
