@@ -17,7 +17,7 @@
 	const columns: TableColumn[] = [
 		{ id: 'part', label: 'Part', width: '20%' },
 		{ id: 'state', label: 'State', width: '120px' },
-		{ id: 'since', label: 'Since', width: '210px' },
+		{ id: 'since', label: 'Since', width: '210px', truncate: false },
 		{ id: 'reason', label: 'Reason', truncate: false },
 		{ id: 'worked', label: 'Last worked', width: '120px' }
 	];
@@ -57,6 +57,7 @@
 		container-type: inline-size;
 		font-size: 13px;
 	}
+	.age { display: inline-block; white-space: pre; }
 	.age::before { content: ' · '; }
 	/* A sidebar can leave less than the five columns need even on a tablet. */
 	@container (max-width: 720px) {
