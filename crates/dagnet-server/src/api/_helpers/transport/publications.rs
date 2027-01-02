@@ -202,6 +202,12 @@ pub(crate) async fn submit(
     } else {
         None
     };
+    let _guard =
+        dagnet_store::snapshots::main::bundle_guard::bundle_guard(&store, &source.code_hash, false)
+            .await?
+            .ok_or_else(|| {
+                ControlError::Invalid("Bundle cleanup in progress. Retry publication.".into())
+            })?;
     (source.uri, source.etag) = receive_bundle(
         &targets[&target.target].objects,
         (&source.code_hash, source.size),

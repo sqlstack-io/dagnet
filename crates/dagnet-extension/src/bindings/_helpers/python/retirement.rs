@@ -16,6 +16,13 @@ pub(super) async fn retire(
     write(store, |tx| async move {
         let now = tx.now;
         let cutoff = now - chrono::Duration::days(i64::from(days));
+        let (tx, _) = query(tx,
+            "WITH activity AS (SELECT r.snapshot_id, MAX(r.ended_at) AS last_end FROM {prefix}runs r \
+             JOIN {prefix}publications p ON r.snapshot_id=p.snapshot_id WHERE p.name<>'default' \
+             AND p.retired_at IS NULL AND r.ended_at>$1 GROUP BY r.snapshot_id) \
+             UPDATE {prefix}publications AS p SET last_run_at=a.last_end FROM activity a \
+             WHERE p.snapshot_id=a.snapshot_id AND (p.last_run_at IS NULL OR p.last_run_at<a.last_end)",
+            vec![Parameter::Time(cutoff)]).await?;
         let (tx, _) = query(
             tx,
             "WITH idle AS (SELECT p.location_id,p.target,p.name FROM {prefix}publications p \
@@ -25,7 +32,7 @@ pub(super) async fn retire(
              HAVING COUNT(*)=COUNT(p.completed_at) AND MAX(p.completed_at)<=$1 \
              AND MAX(p.requested_at)<=$1 AND COUNT(r.run_id)=COUNT(r.ended_at) \
              AND MAX(CASE WHEN r.status IN ('queued','launched','running','unresponsive') \
-                 OR r.queued_at>$1 OR r.ended_at>$1 THEN 1 ELSE 0 END)=0) \
+                 OR r.queued_at>$1 OR p.last_run_at>$1 THEN 1 ELSE 0 END)=0) \
              UPDATE {prefix}publications SET retired_at=$2 WHERE retired_at IS NULL \
              AND (location_id,target,name) IN (SELECT location_id,target,name FROM idle)",
             vec![Parameter::Time(cutoff), Parameter::Time(now)],
@@ -77,6 +84,28 @@ pub(super) async fn retire(
                     continue;
                 }
             }
+        }
+        let source = serde_json::from_value(row["source"].clone())
+            .map_err(|e| ControlError::Schema(e.to_string()))?;
+        match dagnet_server::run_output::main::retire_bundle::retire_bundle(
+            store,
+            &target.objects,
+            &source,
+        )
+        .await
+        {
+            Ok(false) => continue,
+            Ok(true) => (),
+            Err(ControlError::Invalid(_)) => log(&format!(
+                "Retired snapshot {id}: skipped unverifiable bundle"
+            )),
+            Err(ControlError::OutputStore(_)) => {
+                log(&format!(
+                    "Retired snapshot {id}: bundle cleanup failed, will retry"
+                ));
+                continue;
+            }
+            Err(error) => return Err(error),
         }
         write(store, |tx| async move {
             let now = tx.now;

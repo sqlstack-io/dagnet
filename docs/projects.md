@@ -409,11 +409,20 @@ Give it the server URL separately from the project and never pass the key as a f
 ## Try a job without changing the schedule
 
 If the target allows named snapshots, publish your checkout under a name such
-as `review`. Schedules and sensors continue to use `default`.
+as `review`. Schedules and sensors continue to use `default`, which never retires.
 
 ```bash
 dgn publish --location-id "$DAGNET_LOCATION_ID" --target local --snapshot review
 ```
+
+The server retires `review` after 30 days without a publish or run. Queued and
+running jobs keep it active. To change the period, set `named_snapshot_days`
+under `[retention]` in `server.toml` to a positive number of days.
+
+Retirement removes unshared code bundles and verified outputs in the target's
+configured store, **including outputs marked `keep`**. The server reports
+outputs it cannot verify and leaves them in place. To use the name again,
+publish a new generation. You cannot rerun a retired generation.
 
 Open **Locations**, choose the location and check **Last compile** under
 **Snapshots**. Select `review` in the snapshot menu and check the name and

@@ -57,6 +57,11 @@ def _remove(*, store: BlobStore, snapshot: str, row: dict[str, str]) -> None:
     ):
         raise ArtifactError("Unexpected retirement path")
     digest: str = row["digest"]
+    folder: Path | None = None
+    if store.uri.startswith("file://"):
+        folder = Path(store.uri.removeprefix("file://")).resolve() / prefix
+        if folder.resolve() != folder:
+            raise ArtifactError("Linked retirement path")
     with store.protect(prefix):
         claim: Reservation | None = store.reservation(prefix)
         if claim is None:
@@ -74,6 +79,11 @@ def _remove(*, store: BlobStore, snapshot: str, row: dict[str, str]) -> None:
         else:
             if manifest.version != claim.version or manifest.digest != digest:
                 raise ArtifactError("Version evidence changed")
+            if folder is not None:
+                for payload in manifest.files:
+                    path: Path = folder / payload.name
+                    if path.resolve() != path or not path.is_relative_to(folder):
+                        raise ArtifactError("Linked payload path")
             action = (
                 Action.DELETE_ARCHIVED
                 if store.archive_marker(manifest)

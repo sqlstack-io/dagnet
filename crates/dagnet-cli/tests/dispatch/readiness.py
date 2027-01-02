@@ -468,6 +468,10 @@ class BoardBinder(LeaseBinder):
             "exclude": ["check:counted"],
         }
         nightly = {**manual, "run_id": str(uuid4()), "job_key": "nightly_job_group", "exclude": []}
+        if group_case:
+            jobs = project / "orchestration/jobs"
+            scheduled = jobs / "orders_job.toml"
+            scheduled.write_text(scheduled.read_text().split("schedule =")[0])
         if group_case == "named_grants":
             settings = project / "dagnet_project.toml"
             settings.write_text(settings.read_text().replace("file://.dagnet/orders", (root / "objects").as_uri()))
@@ -478,7 +482,6 @@ class BoardBinder(LeaseBinder):
             )
             publish_default()
             roles.write_text(roles.read_text().replace("tag:daily", "tag:weekly"))
-            jobs = project / "orchestration/jobs"
             (jobs / "branch_job.toml").write_text(
                 (jobs / "orders_only_job.toml").read_text().replace("orders_only_job", "branch_job")
             )
@@ -493,6 +496,7 @@ class BoardBinder(LeaseBinder):
             ).fetchone(), location_process, 60) == ("success",)
             orders.write_text(cached)
             invoke("publish", "--snapshot", "history", *scope)
+            invoke("publish", "--snapshot", "recent", *scope)
             for tag in ("daily", "weekly"):
                 (project / f"python/nodes/{tag}_items.py").write_text(
                     f'from dagnet.assets import asset\n@asset(tags=["{tag}"])\n'
@@ -558,9 +562,16 @@ class BoardBinder(LeaseBinder):
             assert json.loads(manifest.read_text())["version"].get("retention", "keep") == "keep"
             unrelated = version / "untracked.txt"
             unrelated.write_text("preserve")
+            bundles = root / "objects" / "bundles"
+            def bundle(name, generation):
+                digest, = query("SELECT source->>'code_hash' FROM dgn_publications WHERE name=? AND generation=?", name, generation).fetchone()
+                return bundles / f"{digest}.tar.zst"
+            exclusive = bundle("history", 1)
+            shared = bundle("history", 2)
+            assert shared == bundle("recent", 1) and shared != exclusive and exclusive.is_file()
             old = (datetime.now(UTC) - timedelta(days=40)).isoformat()
             with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
-                sql = "UPDATE dgn_publications SET requested_at=?, completed_at=? WHERE completed_at IS NOT NULL"
+                sql = "UPDATE dgn_publications SET requested_at=?, completed_at=?, last_run_at=NULL WHERE completed_at IS NOT NULL AND name<>'recent'"
                 writer.execute(sql.replace("?", "%s") if postgres else sql, (old, old))
                 sql = "UPDATE dgn_runs SET queued_at=?, ended_at=? WHERE run_id=?"
                 writer.execute(sql.replace("?", "%s") if postgres else sql, (old, old, history["run_id"]))
@@ -569,7 +580,8 @@ class BoardBinder(LeaseBinder):
             wait_for(lambda: serving(origin), server)
             wait_for(lambda: query("SELECT 1 FROM dgn_publications WHERE retired_at IS NOT NULL").fetchone(), server)
             assert query("SELECT name FROM dgn_publications WHERE retired_at IS NOT NULL").fetchall() == [("history",)] * 2
-            wait_for(lambda: not manifest.exists(), server)
+            wait_for(lambda: query("SELECT COUNT(*) FROM dgn_publications WHERE cleaned_at IS NOT NULL").fetchone() == (2,), server)
+            assert not exclusive.exists() and shared.is_file() and not manifest.exists()
             assert list(version.iterdir()) == [unrelated]
             assert launch({**history, "run_id": str(uuid4())})[0] != 200
             retry = {**rerun, "run_id": str(uuid4()), "source_run_id": history["run_id"]}
@@ -584,9 +596,6 @@ class BoardBinder(LeaseBinder):
             return
         if group_case:
             (project / "orchestration/watch.py").unlink()
-            jobs = project / "orchestration/jobs"
-            scheduled = jobs / "orders_job.toml"
-            scheduled.write_text(scheduled.read_text().split("schedule =")[0])
             nodes = project / "python/nodes"
             if previous:
                 # The previous worker passes the slot record through to the server.

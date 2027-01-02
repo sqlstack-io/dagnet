@@ -1,5 +1,6 @@
 """Exercise opt-in cleanup using the packaged command and real manifests."""
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -23,11 +24,50 @@ from dagnet.artifacts.models import (
     Manifest,
     Reservation,
 )
+from dagnet.janitor._helpers.retire_versions import retire_versions
 from dagnet.janitor.main.run_janitor import run_janitor
 from dagnet.janitor.models import Policy
 from dagnet.runtime.asset_io.main.load_input import load_input
 from dagnet.runtime.asset_io.main.save_output import save_output
 from tests.integration.src.dagnet.runtime.asset_io.main._test_types import PayloadCase
+
+
+@pytest.mark.parametrize(
+    "test_case", [PayloadCase("keep", 3), PayloadCase("transient", 3)], ids=lambda case: case.description
+)
+def test_given_mismatched_receipts_when_retiring_then_only_owned_versions_are_removed(
+    tmp_path: Path, test_case: PayloadCase
+) -> None:
+    uri: str = (tmp_path / "objects").as_uri()
+    store: BlobStore = BlobStore(
+        uri=uri, cache=tmp_path, database=tmp_path / "index.db"
+    )
+    version: ArtifactVersion = ArtifactVersion(
+        asset="orders",
+        run_id=UUID("01932793-24bf-7ce5-98a7-f19e90c63817"),
+        snapshot="review",
+        retention=test_case.description,
+    )
+    borrowed: ArtifactVersion = replace(version, snapshot="default")
+    save_output(store=store, version=version, value=7)
+    save_output(store=store, version=borrowed, value=7)
+    prefix: str = version_prefix(version)
+    record: dict = {
+        "node_name": "orders",
+        "requested_version": prefix,
+        "store_hash": hashlib.sha256(uri.encode()).hexdigest(),
+        "digest": store.manifest(prefix).digest,
+    }
+    rejected: list[dict] = [
+        {**record, "store_hash": "0" * 64},
+        {**record, "digest": "1" * 64},
+        {**record, "requested_version": version_prefix(borrowed)},
+    ]
+    assert retire_versions((uri, "review", json.dumps(rejected))) == test_case.expected_size
+    assert load_input(store=store, version=version) == 7
+    assert retire_versions((uri, "review", json.dumps([record]))) == 0
+    assert store.reservation(prefix) is None
+    assert load_input(store=store, version=borrowed) == 7
 
 
 @pytest.mark.parametrize(
