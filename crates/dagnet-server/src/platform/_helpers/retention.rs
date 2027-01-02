@@ -10,6 +10,7 @@ use dagnet_store::store::models::{ControlStore, ControlTransaction, LeaseStep, P
 
 /// Finished runs past the cutoff that are leaves of their family, oldest first. A group's root is the top of its members' `parent_run_id` chain, so it stays while any member does, and a member stays while its group runs. A run that holds a node's newest success or failure on its target stays, because node states and check results are read from it.
 const EXPIRED_RUNS: &str = "SELECT r.run_id FROM {prefix}runs r WHERE r.ended_at<$1 \
+    {keep_activity} \
     AND NOT EXISTS (SELECT 1 FROM {prefix}runs k WHERE k.parent_run_id=r.run_id) \
     AND NOT EXISTS (SELECT 1 FROM {prefix}runs k WHERE k.rerun_of_run_id=r.run_id) \
     AND NOT EXISTS (SELECT 1 FROM {prefix}run_output o WHERE o.run_id=r.run_id) \
@@ -32,16 +33,26 @@ const RUN_ROWS: [&str; 7] = [
     "{prefix}access_tokens",
 ];
 
-/// Deletes one page of expired runs, with the rows in `host_tables` that name them, and returns how many went.
+/// Deletes a page of expired runs and their host rows, preserving the latest finish for each live named snapshot in standalone DagNet.
 pub(crate) async fn delete_expired_runs(
     transaction: ControlTransaction,
     (days, host_tables): (u16, &[&str]),
 ) -> Result<(ControlTransaction, usize), ControlError> {
     name_retention_step(&transaction, "pruning expired runs");
     let cutoff = transaction.now - TimeDelta::days(i64::from(days));
+    let keep_activity = if transaction.store.host().prefix
+        == dagnet_store::migrations::constants::DAGNET_SCHEMA.prefix
+    {
+        "AND r.run_id NOT IN (SELECT latest.run_id FROM (SELECT k.run_id, \
+         ROW_NUMBER() OVER (PARTITION BY k.snapshot_id ORDER BY k.ended_at DESC, k.run_id DESC) AS position \
+         FROM {prefix}publications p JOIN {prefix}runs k ON k.snapshot_id=p.snapshot_id \
+         WHERE p.name<>'default' AND p.retired_at IS NULL AND k.ended_at IS NOT NULL) latest WHERE latest.position=1)"
+    } else {
+        ""
+    };
     let (mut transaction, rows) = query(
         transaction,
-        EXPIRED_RUNS,
+        &EXPIRED_RUNS.replace("{keep_activity}", keep_activity),
         vec![
             Parameter::Time(cutoff),
             Parameter::Integer(RETAINED_RUN_PAGE),

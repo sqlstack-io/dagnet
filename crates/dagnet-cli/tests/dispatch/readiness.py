@@ -558,7 +558,13 @@ class BoardBinder(LeaseBinder):
                          "from_failure": False, "reason": "Retry job", "priority": 0}
                 assert launch(rerun, "/api/control/runs/rerun", as_user="guest")[0] == expected
             print("PASS default grants on named snapshot jobs and assets")
+            # Both summaries expire before the name does. Only the latest finish must survive pruning.
+            older, newest = str(uuid4()), str(uuid4())
+            for run_id in (older, newest):
+                assert launch({**history, "run_id": run_id, "snapshot": "recent"})[0] == 200
+                assert launch({**cancel, "event_id": str(uuid4()), "run_id": run_id}, route)[0] == 200
             stop(server)
+            config.write_text(without_worker.replace("[retention]", "[retention]\nrun_summary_days = 15"))
             prefix, = query("SELECT requested_version FROM dgn_node_results WHERE run_id=? AND node_name='orders'", history["run_id"]).fetchone()
             version = objects / prefix
             manifest = version / "_manifest.json"
@@ -581,16 +587,20 @@ class BoardBinder(LeaseBinder):
                     if postgres else
                     "UPDATE dgn_publications SET source=json_set(source,'$.uri',replace(source->>'uri','/my objects/','/other/../my objects/')) WHERE name='recent'"
                 )
-                sql = "UPDATE dgn_publications SET requested_at=?, completed_at=?, last_run_at=NULL WHERE completed_at IS NOT NULL AND name<>'recent'"
+                sql = "UPDATE dgn_publications SET requested_at=?, completed_at=? WHERE completed_at IS NOT NULL"
                 writer.execute(sql.replace("?", "%s") if postgres else sql, (old, old))
                 sql = "UPDATE dgn_runs SET queued_at=?, ended_at=? WHERE run_id=?"
-                writer.execute(sql.replace("?", "%s") if postgres else sql, (old, old, history["run_id"]))
+                for run_id, age in ((history["run_id"], 40), (older, 25), (newest, 20)):
+                    ended = (datetime.now(UTC) - timedelta(days=age)).isoformat()
+                    writer.execute(sql.replace("?", "%s") if postgres else sql, (old, ended, run_id))
                 writer.commit()
             server, _ = start("server", "--config", str(config))
             wait_for(lambda: serving(origin), server)
             wait_for(lambda: query("SELECT 1 FROM dgn_publications WHERE retired_at IS NOT NULL").fetchone(), server)
             assert query("SELECT name FROM dgn_publications WHERE retired_at IS NOT NULL").fetchall() == [("history",)] * 2
             wait_for(lambda: query("SELECT COUNT(*) FROM dgn_publications WHERE cleaned_at IS NOT NULL").fetchone() == (2,), server)
+            wait_for(lambda: not query("SELECT 1 FROM dgn_runs WHERE run_id=?", older).fetchone(), server)
+            assert query("SELECT 1 FROM dgn_runs WHERE run_id=?", newest).fetchone()
             assert not exclusive.exists()
             removed = not manifest.exists() and list(version.iterdir()) == [unrelated]
             retained = shared.is_file()
