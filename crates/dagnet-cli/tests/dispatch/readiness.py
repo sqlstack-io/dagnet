@@ -93,9 +93,12 @@ def main(group_case=None, *, postgres=None) -> None:
             "DAGNET_CONTROL_DATABASE_URL": postgres or str(database),
         }
 
-        def run(*args):
+        previous = group_case == "historical_limits"
+        publication_cli = Path(os.environ["PREVIOUS_DGN"]) if previous else executable
+
+        def run(*args, program=executable):
             return subprocess.run(
-                [executable, *args],
+                [program, *args],
                 check=False,
                 cwd=project,
                 env=env,
@@ -105,7 +108,8 @@ def main(group_case=None, *, postgres=None) -> None:
             )
 
         def invoke(*args):
-            result = run(*args)
+            # Admin commands open and migrate the store. Only the old release may do that before upgrade.
+            result = run(*args, program=publication_cli if args[0] == "admin" else executable)
             assert result.returncode == 0, (args, result.stderr)
             return result.stdout
 
@@ -247,8 +251,6 @@ class BoardBinder(LeaseBinder):
             invalid = run("server", "--config", str(config))
             assert invalid.returncode and "max_cancel_grace" in invalid.stderr, invalid
             config.write_text(configured)
-        previous = group_case == "historical_limits"
-        publication_cli = Path(os.environ["PREVIOUS_DGN"]) if previous else executable
         server, _ = start("server", "--config", str(config), program=publication_cli)
         wait_for(lambda: serving(origin), server)
         if postgres:
