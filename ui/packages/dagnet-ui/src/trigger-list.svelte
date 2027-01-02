@@ -189,7 +189,7 @@
 	{/snippet}
 </ListToolbar>
 
-<DataTable columns={tableColumns} rows={filtered} key={(t) => t.id} resource={triggers} empty={all.length ? 'Nothing matches the filter.' : 'No schedules or sensors yet.'}>
+<DataTable phone={{ sel: 'select', name: 'title', status: 'status', kind: 'hide' }} columns={tableColumns} rows={filtered} key={(t) => t.id} resource={triggers} empty={all.length ? 'Nothing matches the filter.' : 'No schedules or sensors yet.'}>
 	{#snippet head(c)}
 		{#if c.id === 'sel' && !inactive}<input type="checkbox" checked={allSelected} onchange={toggleAll} class="sb-check" aria-label="Select all" disabled={!canToggle} />{/if}
 	{/snippet}

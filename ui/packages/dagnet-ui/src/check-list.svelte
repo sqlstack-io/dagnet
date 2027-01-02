@@ -125,7 +125,7 @@
 
 <svg class="absolute size-0" aria-hidden="true"><defs><ShieldCheckIcon id={shield} size={15} strokeWidth={1.75} /></defs></svg>
 {#snippet table()}
-<DataTable bind:this={list} class="checks" rowHeight={52} wrapRows overscan={4} columns={tableColumns} rows={filtered} key={(c) => c.id} resource={checks} empty={all.length ? 'No checks match the filter.' : 'No checks yet.'}>
+<DataTable phone={{ check: 'title', outcome: 'status', recent: 'hide', phase: 'hide', mode: 'hide' }} bind:this={list} class="checks" rowHeight={52} wrapRows overscan={4} columns={tableColumns} rows={filtered} key={(c) => c.id} resource={checks} empty={all.length ? 'No checks match the filter.' : 'No checks yet.'}>
 	{#snippet row(c)}
 		{@const o = outcomeOf(c)}
 		{@const custom = outcomeLabel?.(c)}
@@ -181,7 +181,7 @@
 {/if}
 
 <style>
-	.count { white-space: nowrap; }
+	.count { white-space: nowrap !important; }
 	.check-name {
 		display: block;
 		color: var(--foreground);

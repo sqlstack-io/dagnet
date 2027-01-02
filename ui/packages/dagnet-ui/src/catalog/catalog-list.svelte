@@ -165,7 +165,7 @@
 {#if byFolder && showBuildState}
 	<FolderTree nodes={filtered} {linksNodes} onopen={openFolder} {vocabulary} to={host.to} nodeHref={(key) => host.to(host.nodeHref(key) ?? '')} readOnly={host.readOnly} />
 {:else}
-<DataTable class="catalog" rowHeight={52} wrapRows columns={tableColumns} rows={filtered} key={(n) => n.key} resource={catalog} empty={all.length ? `No ${nodeNoun}s match the filter.` : 'Nothing deployed yet.'}>
+<DataTable phone={{ name: 'title', outcome: 'status' }} class="catalog" rowHeight={52} wrapRows columns={tableColumns} rows={filtered} key={(n) => n.key} resource={catalog} empty={all.length ? `No ${nodeNoun}s match the filter.` : 'Nothing deployed yet.'}>
 	{#snippet row(n)}
 				{@const Glyph = iconOf(vocabulary, n.icon)}
 				{@const href = host.nodeHref(n.key)}

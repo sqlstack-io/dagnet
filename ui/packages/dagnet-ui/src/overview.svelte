@@ -444,7 +444,7 @@
 		.change small { grid-column: 2; }
 		/* The bar goes under the folder's name, so the counts fit beside it. */
 		.group-row { grid-template-columns: minmax(0, 1fr) 60px 52px 46px 40px; gap: 5px 6px; padding: 7px 14px; }
-		.group-row > span:first-child { grid-row: 1; grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.group-row > span:first-child { grid-row: 1; grid-column: 1; }
 		.group-bar { grid-row: 2; grid-column: 1; }
 		.group-row > b { grid-row: 1 / span 2; }
 		.group-row.head > span:nth-child(2) { display: none; }

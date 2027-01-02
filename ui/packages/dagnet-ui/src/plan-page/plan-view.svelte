@@ -157,7 +157,6 @@
 				bind:this={core.cmdEl}
 				bind:value={core.cmd}
 				rows="1"
-				wrap="off"
 				oninput={() => {
 					// A pasted or dropped line break would split the copied command in a shell; a command is one line.
 					if (/[\r\n]/.test(core.cmd)) core.cmd = core.cmd.replace(/[\r\n]+/g, ' ');
@@ -403,7 +402,7 @@
 			margin-left: auto;
 		}
 	}
-	/* The command is one line, as in a terminal: a long one scrolls sideways with the caret, so no option splits. */
+	/* Keep the shell command on one line, with visual wrapping on phones. */
 	.line textarea {
 		min-width: 0;
 		flex: 1;
@@ -436,6 +435,11 @@
 		text-decoration: underline wavy var(--sb-error);
 		text-decoration-skip-ink: none;
 		text-underline-offset: 3px;
+	}
+	@media (max-width: 640px) {
+		.line { row-gap: 0; }
+		.line textarea { field-sizing: content; height: auto; }
+		.line textarea, .squiggle { white-space: pre-wrap; overflow-wrap: anywhere; }
 	}
 	.word-note {
 		position: absolute;
