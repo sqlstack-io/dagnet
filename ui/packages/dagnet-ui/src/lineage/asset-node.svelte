@@ -17,6 +17,7 @@
 	const graph = graphHost();
 
 	type AssetData = {
+		displayStatus?: { label: string; tone: string };
 		name: string;
 		/** Shown instead of the key when set; the key stays in the tooltip. */
 		label?: string;
@@ -87,7 +88,8 @@
 		void fonts.version;
 		return nameOnlyText(label, zoom, discoveredStep(id) ? (tails?.lead(id) ?? 0) : 0, measureText);
 	});
-	const tone = $derived(statusColor[d.status] ?? statusColor.none);
+	const tone = $derived(d.displayStatus?.tone ?? statusColor[d.status] ?? statusColor.none);
+	const word = $derived(d.displayStatus?.label ?? statusLabel[d.status]);
 	const when = $derived(d.lastBuiltAt ? (d.status === 'src' ? `loaded ${formatAgo(d.lastBuiltAt, graph.now)}` : formatAgo(d.lastBuiltAt, graph.now)) : '');
 
 	// Zoomed out, the card's state is its colour: a failure or a run first, then staleness, then the outcome.
@@ -99,7 +101,7 @@
 	const fit = $derived(
 		(void fonts.ready,
 		fitStatus({
-			label: f.status ? statusLabel[d.status] : undefined,
+			label: f.status ? word : undefined,
 			when: f.lastBuilt && when ? when : undefined,
 			drift: d.stale ? staleLabel[d.stale] : undefined,
 			checks: f.checks && d.checks ? d.checks : undefined
@@ -143,8 +145,9 @@
 	{#if showStatus}
 		<div class="status" style:--tone={tone}>
 			{#if f.status}
-				<i class="sb-mark" data-state={markState[d.status]} title={statusLabel[d.status]}></i>
-				{#if fit.label}<span class="label">{statusLabel[d.status]}</span>{/if}
+				{#if d.displayStatus}<i class="size-2 rounded-full" style:background={tone} title={word}></i>
+				{:else}<i class="sb-mark" data-state={markState[d.status]} title={word}></i>{/if}
+				{#if fit.label}<span class="label">{word}</span>{/if}
 			{/if}
 			{#if f.lastBuilt && when}<span class="when" class:first={!f.status || !fit.label}>{when}</span>{/if}
 			{#if d.stale}

@@ -5,7 +5,11 @@ import type { Component } from 'svelte';
 
 export type NodeIcon = Component<{ size?: number; strokeWidth?: number; class?: string }>;
 
+export type StatusChoice = { value: string; label: string; tone: string };
+
 export type CatalogVocabulary = {
+	/** A host with its own status vocabulary supplies the same keys for filtering and display. */
+	statuses?: { choices: readonly StatusChoice[]; of(nodeKey: string): string | null };
 	/** Icons by `CatalogNode.icon`; a missing key falls back to `default`. */
 	icons: Readonly<Record<string, NodeIcon>> & { default: NodeIcon };
 	/** Node kinds in the order summaries list them. */

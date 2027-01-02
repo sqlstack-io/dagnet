@@ -2,6 +2,8 @@
 	import type { Node } from '@xyflow/svelte';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import type { CatalogNode } from '../catalog/types';
+	import { statusLabel } from '../catalog/build-status';
+	import type { CatalogVocabulary } from '../catalog/vocabulary';
 	import { cardData } from '../lineage/catalog-graph';
 	import { withFolderClosed, type FolderTree } from '../lineage/folder-graph';
 	import type { SelectionState } from '../selection/state.svelte';
@@ -21,6 +23,7 @@
 		ticked,
 		onpick,
 		onreveal,
+		statuses,
 		readOnly = false
 	}: {
 		tree: FolderTree;
@@ -40,6 +43,7 @@
 		onpick: (folder: string, event?: MouseEvent) => void;
 		onreveal: (key: string) => void;
 		/** Nothing can be selected, as in a demo: rows only open and close. */
+		statuses?: CatalogVocabulary['statuses'];
 		readOnly?: boolean;
 	} = $props();
 
@@ -129,7 +133,10 @@
 					onclick={() => onreveal(row.id)}
 					title={String(row.node.data.name)}
 				>
-					<i class="browser-status {String(row.node.data.status)}"></i>
+					{#if statuses}
+						{@const state = statusLabel({ key: row.id, status: null }, statuses)}
+						<i class="browser-status" style:background={state?.tone} title={state?.label}></i>
+					{:else}<i class="browser-status {String(row.node.data.status)}"></i>{/if}
 					<span><strong>{row.node.data.label ?? row.node.data.name}</strong></span>
 				</button>
 			{/if}
