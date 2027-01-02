@@ -30,6 +30,7 @@
 		host,
 		tab,
 		tabs,
+		wide,
 		tabReady,
 		onview,
 		notice,
@@ -50,8 +51,8 @@
 		/** The view of the plan shown, and the views there are: the plan itself is `plan`, the app draws any other. */
 		tab: 'plan' | T;
 		tabs: { value: 'plan' | T; label: string; count?: number }[];
-		/** @deprecated All views now fill the page. */
-		wide?: boolean;
+		/** The view shown takes the page's whole width, so the toolbar does too. */
+		wide: boolean;
 		/** The app has something to draw for the view shown; until it has, the plan shows. */
 		tabReady: boolean;
 		onview: (tab: 'plan' | T) => void;
@@ -241,7 +242,7 @@
 				{@render ownPlan(core.jobWork)}
 			{:else}
 			{#if core.shown?.verb}
-				<div class="summary">
+				<div class="summary" class:capped={core.shown.verb === 'build' && !wide}>
 					{#if core.shown.verb !== 'build'}
 						<b>{core.picked.length}</b> {noun(core.picked.length, nodeNoun)}{#if core.shown.writeSet.length}<span>·</span> updates <b>{core.shown.writeSet.length}</b>{/if}
 					{/if}

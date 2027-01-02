@@ -173,6 +173,7 @@
 	host={viewHost}
 	{tab}
 	tabs={core.shown?.verb ? [{ value: 'plan' as const, label: 'Plan' }, { value: 'graph' as const, label: 'Graph' }] : []}
+	wide={tab === 'graph'}
 	tabReady={tab === 'graph' && !!catalog.data && core.picked.length > 0}
 	onview={(v) => (tab = v)}
 >

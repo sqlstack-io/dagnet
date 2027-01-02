@@ -568,12 +568,13 @@
 		gap: 12px;
 		align-items: baseline;
 	}
-	@media (width > 1100px) {
-		/* Size names and actions to their content across rows. Details take the remaining width. */
+	@media (min-width: 768px) {
+		/* Align all rows on the longest name, capped at its old share. Details get the spare width. */
 		.rows {
 			display: grid;
 			column-gap: var(--space-6);
-			grid-template-columns: fit-content(42%) fit-content(25%) minmax(0, 1fr);
+			--share: calc((100% - 2 * var(--space-6)) / 5.6);
+			grid-template-columns: fit-content(calc(2.2 * var(--share))) var(--share) minmax(0, 1fr);
 		}
 		.plan-row {
 			display: grid;
@@ -607,11 +608,9 @@
 	.detail {
 		color: var(--muted-foreground);
 		font-size: 12px;
-		overflow-wrap: anywhere;
-		text-wrap: pretty;
 	}
-	/* Stack details before the index starts to squeeze them. */
-	@media (max-width: 1100px) {
+	/* At phone width a row's detail goes under its name, so its action keeps its whole text. */
+	@media (max-width: 767px) {
 		.row {
 			grid-template-columns: minmax(0, 1fr) fit-content(40%);
 			gap: 2px 12px;
