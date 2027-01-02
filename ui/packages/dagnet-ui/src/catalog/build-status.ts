@@ -4,6 +4,7 @@
 import { shortName } from '../discovered-labels';
 import type { NodeOutcome } from '../runs';
 import type { CatalogNode, GroupStatus, NodeBuildStatus, StaleReason } from './types';
+import type { CatalogVocabulary } from './vocabulary';
 
 /** Each status's name and colour. */
 export const NODE_STATUS: Record<NodeBuildStatus, { label: string; tone: string }> = {
@@ -19,7 +20,11 @@ export const NODE_STATUS: Record<NodeBuildStatus, { label: string; tone: string 
 export const statusOf = (node: Pick<CatalogNode, 'status'>): NodeBuildStatus | null => node.status ?? null;
 
 /** A node's status label and colour; null when it is not known. */
-export function statusLabel(node: Pick<CatalogNode, 'status'>): { label: string; tone: string } | null {
+export function statusLabel(node: Pick<CatalogNode, 'status'> & Partial<Pick<CatalogNode, 'key'>>, statuses?: CatalogVocabulary['statuses']): { label: string; tone: string } | null {
+	if (statuses && node.key) {
+		const value = statuses.of(node.key);
+		return statuses.choices.find((choice) => choice.value === value) ?? null;
+	}
 	const status = statusOf(node);
 	return status ? NODE_STATUS[status] : null;
 }

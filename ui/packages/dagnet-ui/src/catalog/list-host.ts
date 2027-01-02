@@ -21,6 +21,8 @@ export type CatalogListHost<N extends CatalogNode> = {
 	kindTabs: { ids: readonly string[]; of(kind: string): string; label(id: string): string; parse(value: string | null): string | null };
 	/** A node's own page; null when the server has none to open. */
 	nodeHref(key: string): string | null;
+	/** Heading for the host's timestamp column. */
+	builtLabel?: string;
 	/** The Last built cell's tooltip, such as which run built it. */
 	builtTitle?(node: N): string;
 	/** The node's last build, when the product records it apart from the node's status, as SQLBuild does: the Last built cell shows its time, and `title` as its tooltip. */

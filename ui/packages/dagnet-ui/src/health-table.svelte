@@ -1,11 +1,15 @@
 <script lang="ts">
-	import type { HealthComponentDetails, HealthStatus, ServerHealth } from './types';
+	import type { HealthComponent, HealthComponentDetails, HealthStatus, ServerHealth } from './types';
 	import { formatAgo, formatClock, formatStamp } from '@sqlstack/ui-kit/time';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 
+	// The table accepts product-specific parts without widening the server's wire format.
+	type Part = Pick<HealthComponent, 'name' | 'locationId' | 'status' | 'since' | 'reason' | 'lastSuccess'> & { component: string };
+	type Report = { server: Pick<ServerHealth['server'], 'version' | 'startedAt'>; components: Part[] };
+	type Detail = Omit<HealthComponentDetails, 'component'> & { component: string };
 	/** `details` are administrators' only: where the database is, each cause, and the requests that failed. */
-	let { now, report, details = null }: { now: number; report: ServerHealth; details?: HealthComponentDetails[] | null } = $props();
+	let { now, report, details = null }: { now: number; report: Report; details?: Detail[] | null } = $props();
 
 	const tone: Record<HealthStatus, string> = { healthy: 'var(--sb-success)', degraded: 'var(--sb-warning)', unavailable: 'var(--sb-error)' };
 	const label: Record<HealthStatus, string> = { healthy: 'Healthy', degraded: 'Degraded', unavailable: 'Unavailable' };
