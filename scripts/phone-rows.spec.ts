@@ -15,6 +15,11 @@ for (const path of ['catalog', 'checks', 'runs', 'jobs', 'triggers']) {
 			const tabs = page.locator('.page-tabs').first();
 			await tabs.locator('button').last().evaluate(el => { el.textContent = 'Cancelled requests'; });
 			expect(await tabs.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+			await row.getByRole('checkbox').check();
+			const clear = page.getByRole('button', { name: 'Clear selection' });
+			await expect(clear).toBeInViewport({ ratio: 1 });
+			await clear.click();
+			await expect(row.getByRole('checkbox')).not.toBeChecked();
 		}
 	});
 }

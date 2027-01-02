@@ -84,6 +84,9 @@
 	.bulk.has-selection {
 		background: color-mix(in srgb, var(--primary) 6%, var(--background));
 	}
+	@media (max-width: 640px) {
+		.bulk { flex-wrap: wrap; }
+	}
 	.count {
 		margin-right: 4px;
 		font-weight: 600;

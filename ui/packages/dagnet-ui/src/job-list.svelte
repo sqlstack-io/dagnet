@@ -237,6 +237,9 @@
 	.nowrap {
 		white-space: nowrap;
 	}
+	@media (max-width: 640px) {
+		.trigger .one-line { white-space: normal; overflow-wrap: anywhere; }
+	}
 	.last-run {
 		display: inline-flex;
 		align-items: center;
