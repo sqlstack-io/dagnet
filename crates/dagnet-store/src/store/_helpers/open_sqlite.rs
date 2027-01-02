@@ -52,6 +52,7 @@ pub(crate) fn open_sqlite(path: PathBuf, host: StoreHost) -> Result<ControlStore
             | rusqlite::OpenFlags::SQLITE_OPEN_CREATE
             | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
+    crate::store_notes::_helpers::statement_trace::install(&connection)?;
     connection.busy_timeout(SQLITE_BUSY_WAIT)?;
     connection.execute_batch("PRAGMA auto_vacuum=INCREMENTAL")?;
     use_wal(&connection)?;
@@ -91,6 +92,7 @@ pub(crate) fn sqlite_session(
             | OpenFlags::SQLITE_OPEN_CREATE
             | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
+    crate::store_notes::_helpers::statement_trace::install(&connection)?;
     connection.busy_timeout(SQLITE_BUSY_WAIT)?;
     connection.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
     connection.execute_batch(&prefixed(

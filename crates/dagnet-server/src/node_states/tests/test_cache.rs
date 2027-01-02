@@ -14,9 +14,65 @@ use crate::node_states::constants::MAX_PUSHED_NODE_STATES;
 use crate::node_states::main::start_node_states::start_node_states;
 use crate::node_states::tests::helpers::{runtime, set_states, states, unread_store};
 use crate::node_states::tests::test_types::{
-    HeldTargetTestCase, PendingReadTestCase, PushedStatesTestCase, SetStates,
+    CheckUpdateTestCase, HeldTargetTestCase, PendingReadTestCase, PushedStatesTestCase, SetStates,
 };
 use dagnet_core::digest::main::sha256_hex::sha256_hex;
+
+#[test]
+fn given_unchanged_states_when_a_check_finishes_then_only_people_receive_the_new_result() {
+    let test_cases = [
+        CheckUpdateTestCase {
+            description: "new result with the same aggregate",
+            target: "checks",
+            expected_version: 2,
+            expected_checks: json!([{"event_id": 2}]),
+        },
+        CheckUpdateTestCase {
+            description: "no new result",
+            target: "development",
+            expected_version: 1,
+            expected_checks: Value::Null,
+        },
+    ];
+    for test_case in test_cases {
+        runtime().block_on(async {
+            let directory = tempfile::tempdir().expect("directory");
+            let store = unread_store(&directory).await;
+            let scope = (Uuid::now_v7(), test_case.target);
+            set_states(scope.0, states(1, 1));
+            let (cache, _) =
+                start_node_states::<SetStates>(&store, &tokio::sync::broadcast::channel(1).0);
+            let mut updates = cache.updates.subscribe();
+            let (_view, _watch) = current_view(&cache, scope, None).await.expect("first view");
+            let entry = target_cache(&cache, scope);
+            refresh_view(&cache, scope, (&entry, true))
+                .await
+                .expect("refresh");
+            let update = updates.try_recv().expect("check update");
+            let location: Value = serde_json::from_str(&update.data).expect("location JSON");
+            let person: Value = serde_json::from_str(&update.person_data.unwrap_or(update.data))
+                .expect("person JSON");
+            assert_eq!(
+                (
+                    location.get("checks"),
+                    &person["states"],
+                    &person["previous_version"],
+                    &person["version"],
+                    &person["checks"]
+                ),
+                (
+                    None,
+                    &json!({}),
+                    &json!(1),
+                    &json!(test_case.expected_version),
+                    &test_case.expected_checks
+                ),
+                "{}",
+                test_case.description
+            );
+        });
+    }
+}
 
 #[test]
 fn given_many_changed_nodes_when_states_refresh_then_large_changes_ask_clients_to_refetch() {

@@ -1,8 +1,10 @@
 //! Typed binding and row decoding for the two control-store engines.
 
 use chrono::{DateTime, SecondsFormat, Utc};
+use futures_util::TryStreamExt;
 use rusqlite::types::{Value as SqliteValue, ValueRef};
 use serde_json::Value;
+use sqlx_core::{Either, executor::Executor};
 use sqlx_core::{column::Column, row::Row as _, type_info::TypeInfo, value::ValueRef as _};
 use uuid::Uuid;
 
@@ -129,8 +131,25 @@ pub(crate) async fn postgres_query(
             Parameter::OptionalTime(value) => query.bind(value),
         };
     }
+    let rows = if crate::store_notes::_helpers::statement_trace::enabled()? {
+        let mut stream = (**transaction).fetch_many(query);
+        let mut rows: Vec<sqlx_postgres::PgRow> = Vec::new();
+        let mut affected = 0;
+        while let Some(item) = stream.try_next().await? {
+            match item {
+                Either::Left(summary) => affected += summary.rows_affected(),
+                Either::Right(row) => rows.push(row),
+            }
+        }
+        crate::store_notes::_helpers::statement_trace::record(serde_json::json!({
+            "store": "postgres", "sql": sql, "rows": affected.max(rows.len() as u64),
+        }));
+        rows
+    } else {
+        query.fetch_all(&mut **transaction).await?
+    };
     let mut result: Vec<Row> = Vec::new();
-    for row in query.fetch_all(&mut **transaction).await? {
+    for row in rows {
         let mut mapped = Row::new();
         for (index, column) in row.columns().iter().enumerate() {
             let raw = row.try_get_raw(index)?;

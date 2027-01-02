@@ -634,6 +634,7 @@ pub struct NodeStatusUpdate {
     pub location_id: uuid::Uuid,
     pub target_hash: String,
     pub data: std::sync::Arc<str>,
+    pub person_data: Option<std::sync::Arc<str>>,
 }
 /// Who reads a change stream, rechecked before every event; credentials are sensitive header values.
 #[derive(Debug)]
@@ -858,6 +859,9 @@ pub struct ChangeNotice<N> {
     /// `node_status` only: the nodes whose state changed, absent when `full` is set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub states: Option<std::collections::BTreeMap<String, N>>,
+    /// Person feeds only: changed rows as returned by the checks listing. Refetch if absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks: Option<Vec<serde_json::Value>>,
     /// `node_status` only: too many nodes changed, or the snapshot or changed build is new; refetch node states.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub full: Option<bool>,
