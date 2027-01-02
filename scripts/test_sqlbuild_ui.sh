@@ -20,7 +20,7 @@ npm run build -- --sourcemap
 # Exercise shared views in Chromium using the consumer's layout fixtures and preview.
 specs=()
 trap 'rm -f "${specs[@]}"' EXIT
-for name in lineage-text status run-events folder-click; do
+for name in lineage-text status run-events folder-click plan-width; do
     spec=$(mktemp "e2e/$name-XXXXXXXX.spec.ts")
     specs+=("$spec")
     cp "$dagnet/scripts/$name.spec.ts" "$spec"

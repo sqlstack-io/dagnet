@@ -91,7 +91,6 @@
 	/* A group's plan: its stages one under another, each a header and its jobs' cards, then the plan of the job picked, as wide as a plan. */
 	.group-plan {
 		display: flex;
-		max-width: calc(230px + 24px + 1100px);
 		flex-direction: column;
 		gap: 14px;
 	}
