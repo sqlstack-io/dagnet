@@ -15,7 +15,7 @@ for package in dagnet-ui ui-kit; do
 done
 npm run check
 npm test
-npm run build
+npm run build -- --sourcemap
 
 # Exercise shared views in Chromium using the consumer's layout fixtures and preview.
 specs=()
@@ -28,3 +28,4 @@ done
 if [[ -z ${CHROME_PATH:-} ]]; then npx playwright install chromium --only-shell; fi
 # Run the consumer's mock layouts too, with its own card defaults (Kind off).
 npx playwright test --project=layout
+npx playwright test --project=budgets

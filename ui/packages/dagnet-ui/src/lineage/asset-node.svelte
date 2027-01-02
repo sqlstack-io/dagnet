@@ -145,8 +145,7 @@
 	{#if showStatus}
 		<div class="status" style:--tone={tone}>
 			{#if f.status}
-				{#if d.displayStatus}<i class="size-2 rounded-full" style:background={tone} title={word}></i>
-				{:else}<i class="sb-mark" data-state={markState[d.status]} title={word}></i>{/if}
+				<i class="sb-mark" data-state={d.displayStatus ? undefined : markState[d.status]} title={word}></i>
 				{#if fit.label}<span class="label">{word}</span>{/if}
 			{/if}
 			{#if f.lastBuilt && when}<span class="when" class:first={!f.status || !fit.label}>{when}</span>{/if}

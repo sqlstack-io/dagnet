@@ -11,7 +11,7 @@
 	import { statusLabel } from './build-status';
 	import { shortName } from '../discovered-labels';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
-	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+	import { tableMinWidth, type TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import FolderIcon from '@lucide/svelte/icons/folder';
@@ -40,6 +40,9 @@
 		onopen: (selection: string, status: string | null) => void;
 	} = $props();
 
+	// Draw each host glyph once, rather than mounting an icon component for every scrolled row.
+	const prefix = $props.id();
+	const glyphs = $derived(new Map([...new Set(Object.values(vocabulary.icons))].map((glyph, i) => [glyph, `${prefix}-${i}`])));
 	const NODE_LIMIT = 20;
 	// Leave room for the name even in a narrow column with deeply nested folders.
 	const indent = (depth: number) => Math.min(depth, 4) * 18;
@@ -59,6 +62,10 @@
 		{ id: 'behind', label: '', width: '96px', align: 'right' },
 		{ id: 'failed', label: '', width: '96px', align: 'right' }
 	];
+	let box = $state<DOMRectReadOnly>();
+	const fixedWidth = tableMinWidth(columns.slice(1), 0);
+	// Reserve the icon, padding and deepest indentation before counting monospace characters.
+	const fits = $derived((Math.max(260, (box?.width ?? 0) - fixedWidth) - 160) / 8);
 	const LABELS: Record<string, string> = { group: 'Folder', current: 'Current', changed: 'Changed', behind: 'Behind', failed: 'Failed' };
 	const COUNTS = [
 		{ id: 'changed', tone: 'var(--sb-stale)' },
@@ -97,11 +104,13 @@
 	const rowKey = (r: TreeRow) => (r.kind === 'folder' ? `f:${r.folder.path}` : r.kind === 'node' ? `n:${r.node.key}` : `m:${r.folder.path}`);
 </script>
 
-<div class="folder-tree" data-testid="folder-tree">
+<div class="folder-tree" data-testid="folder-tree" bind:contentRect={box}>
+	<svg class="hidden" aria-hidden="true"><defs>
+		{#each glyphs as [Glyph, id] (id)}<g {id}><Glyph size={13} strokeWidth={1.75} /></g>{/each}
+	</defs></svg>
 	<div class="tree-bar">
 		<span class="count">{tree.length} folders · <b class:warn={needing > 0}>{needing} need attention</b></span>
 		<label class="only"><input type="checkbox" class="sb-check" bind:checked={attentionOnly} />Needs attention only</label>
-		<span class="spacer"></span>
 		{#if sort !== 'urgency' || reverse}<Button variant="ghost" size="sm" onclick={() => ([sort, reverse] = ['urgency', false])}>Most urgent first</Button>{/if}
 		<Button variant="ghost" size="sm" onclick={() => (expanded = new Set(folderPaths(tree)))}>Expand all</Button>
 		<Button variant="ghost" size="sm" disabled={!expanded.size} onclick={() => (expanded = new Set())}>Collapse all</Button>
@@ -115,18 +124,19 @@
 		{#snippet row(r)}
 			{#if r.kind === 'folder'}
 				{@const f = r.folder}
+				{@const openFolder = r.expanded}
 				<tr class:quiet={!needsAttention(f)} class:expandable={r.expandable} data-path={f.path} aria-level={f.depth + 1} onclick={(e) => labelClick(e, r)}>
 					<td class="label" data-testid="folder-label">
 						<div class="inner" style:padding-left="{indent(f.depth)}px">
 							{#if r.expandable}
-								<Button variant="ghost" size="icon-xs" class="chev {r.expanded ? 'open' : ''}" aria-expanded={r.expanded} aria-label="{r.expanded ? 'Collapse' : 'Expand'} {f.path}" onclick={() => toggle(f.path)} data-testid="folder-toggle"><ChevronRightIcon /></Button>
+								<Button variant="ghost" size="icon-xs" class="chev {openFolder ? 'open' : ''}" aria-expanded={openFolder} aria-label="{openFolder ? 'Collapse' : 'Expand'} {f.path}" onclick={() => toggle(f.path)} data-testid="folder-toggle"><ChevronRightIcon /></Button>
 							{:else}
 								<span class="chev-space"></span>
 							{/if}
-							{#if r.expanded}<FolderOpenIcon size={14} class="ficon" />{:else}<FolderIcon size={14} class="ficon" />{/if}
+							{#if openFolder}<FolderOpenIcon size={14} class="ficon" />{:else}<FolderIcon size={14} class="ficon" />{/if}
 							<!-- The demo selects nothing, so its folder names and counts link to no catalog of them. -->
-							<a href={readOnly ? undefined : href(f.selection)} onclick={(e) => open(e, f.selection)} title={readOnly ? undefined : `Open ${f.path} in the catalog`} data-testid="folder-name"><BreakableName text={f.group} /></a>
-							{#if !r.expanded && f.children.length}<small>{f.children.length} subfolders</small>{/if}
+							<a href={readOnly ? undefined : href(f.selection)} onclick={(e) => open(e, f.selection)} title={readOnly ? undefined : `Open ${f.path} in the catalog`} data-testid="folder-name"><BreakableName text={f.group} fits={Math.max(14, fits - 10)} /></a>
+							{#if !openFolder && f.children.length}<small>{f.children.length} subfolders</small>{/if}
 						</div>
 					</td>
 					<td>
@@ -144,20 +154,16 @@
 				</tr>
 			{:else if r.kind === 'node'}
 				{@const n = r.node}
-				{@const Glyph = iconOf(vocabulary, n.icon)}
 				{@const state = nodeState(n)}
 				<tr class="leaf">
-					<td>
+					<td class="wrap">
 						<div class="inner" style:padding-left="{indent(r.depth) + 22}px">
-							<Glyph size={13} strokeWidth={1.75} class="ficon" />
-							{#if linksNodes}<a class="mono" href={nodeHref(n.key)} title={n.key}><BreakableName text={shortName(n.key)} /></a>{:else}<span class="mono" title={n.key}><BreakableName text={shortName(n.key)} /></span>{/if}
+							<svg width="13" height="13" class="ficon" aria-hidden="true"><use href="#{glyphs.get(iconOf(vocabulary, n.icon))}" /></svg>
+							<a class="mono" href={linksNodes ? nodeHref(n.key) : undefined} title={n.key}><BreakableName text={shortName(n.key)} {fits} /></a>
 						</div>
 					</td>
-					<td><span class="state" style:color={state.tone}>{state.label}</span></td>
-					<td></td>
-					<td></td>
-					<td></td>
-					<td></td>
+					<td class="wrap state" style:color={state.tone}>{state.label}</td>
+					<td colspan="4"></td>
 				</tr>
 			{:else}
 				<tr class="leaf">
@@ -183,16 +189,15 @@
 	.tree-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 6px 20px; border-bottom: 1px solid var(--border); color: var(--muted-foreground); font-size: 12.5px; }
 	.count b { font-weight: 500; }
 	.count b.warn { color: var(--sb-warning); }
-	.only { display: flex; align-items: center; gap: 6px; }
-	.spacer { flex: 1; }
+	.only { display: flex; align-items: center; gap: 6px; margin-right: auto; }
 	:global(.folders) td { height: 36px; padding-block: 0 !important; }
 	:global(.folders .sort) { color: inherit; font-size: 12px; font-weight: 500; }
 	:global(.folders .sort:hover) { color: var(--foreground); }
 	/* A folder that opens: its name underlines on the row's hover (the shared `expandable` rules do the rest). */
 	tr:global(.expandable):hover .label a { text-decoration: underline; }
 	.inner { display: flex; min-width: 0; align-items: center; gap: 6px; }
-	.inner a, .inner .mono { min-width: 0; }
-	.label a:hover, .leaf a:hover { color: var(--primary); text-decoration: underline; }
+	.inner a, .inner .mono { min-width: 0; overflow-wrap: anywhere; }
+	.label a:hover, .leaf a[href]:hover { color: var(--primary); text-decoration: underline; }
 	.inner small { flex-shrink: 0; color: var(--sb-text-faint); font-size: 11.5px; }
 	.inner :global(.chev svg) { transition: transform 0.12s; }
 	.inner :global(.chev.open svg) { transform: rotate(90deg); }

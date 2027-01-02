@@ -7,7 +7,6 @@
 	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
 	import { tick, type Snippet } from 'svelte';
-	import RunDrawer from './run-drawers/run-drawer.svelte';
 	import type { Resource } from '@sqlstack/ui-kit/list/resource';
 	import { checkOutcomeLabel, checkOutcomeTone, checkValue, ignoredFailure, kindLabel, outcomeOf, type CheckRow } from './checks';
 
@@ -36,6 +35,9 @@
 		/** Show each check's violations or measured value; off for checks that only pass or fail. */
 		results?: boolean;
 	} = $props();
+	const shield = $props.id();
+	// A host that navigates to a separate page never needs the drawer or its stylesheet.
+	let RunDrawer = $state.raw<typeof import('./run-drawers/run-drawer.svelte').default>();
 	const all = $derived(checks.data ?? []);
 	const hasRecent = $derived(all.some((c) => c.recentOutcomes !== null));
 	let selected = $state<string | null>(null);
@@ -44,6 +46,7 @@
 	let heading = $state<HTMLElement>();
 	let listWidth = $state<number>();
 	async function show(check: C, button: HTMLElement) {
+		RunDrawer ??= (await import('./run-drawers/run-drawer.svelte')).default;
 		opener = button;
 		selected = check.id;
 		await tick();
@@ -72,8 +75,9 @@
 	]);
 </script>
 
+<svg class="absolute size-0" aria-hidden="true"><defs><ShieldCheckIcon id={shield} size={15} strokeWidth={1.75} /></defs></svg>
 {#snippet table()}
-<DataTable class="checks" rowHeight={52} wrapRows columns={tableColumns} rows={filtered} key={(c) => c.id} resource={checks} empty={all.length ? 'No checks match the filter.' : 'No checks yet.'}>
+<DataTable class="checks" rowHeight={52} wrapRows overscan={4} columns={tableColumns} rows={filtered} key={(c) => c.id} resource={checks} empty={all.length ? 'No checks match the filter.' : 'No checks yet.'}>
 	{#snippet row(c)}
 		{@const o = outcomeOf(c)}
 		{@const enabled = opensCheck(c.id)}
@@ -86,13 +90,14 @@
 		}}>
 			<td>
 				<div class="cell-name">
-					<ShieldCheckIcon size={15} strokeWidth={1.75} />
+					<svg width="15" height="15" aria-hidden="true"><use href="#{shield}" /></svg>
 					<div class="min-w-0">
 						{#if panel && enabled}
 							<!-- raw-button: the check name opens the panel and must wrap like the row link, unlike a single-line action -->
 							<button type="button" class="check-name text-left" title={c.name} aria-expanded={selected === c.id} onclick={(e) => show(c, e.currentTarget)}><BreakableName text={c.name} /></button>
 						{:else}
-							<a href={path ? to(path) : undefined} class="check-name" title={c.name}><BreakableName text={c.name} /></a>
+							<!-- The 260px minimum leaves 200px for the name after the shield and padding. -->
+							<a href={path ? to(path) : undefined} class="check-name" title={c.name}><BreakableName text={c.name} fits={25} /></a>
 						{/if}
 						<div class="cell-desc">{kindLabel(c)}</div>
 					</div>
@@ -114,7 +119,7 @@
 {#if panel}
 	<div class="flex min-h-0 min-w-0 flex-1">
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col" inert={!!active && listWidth === 0} bind:clientWidth={listWidth}>{@render table()}</div>
-		{#if active}
+		{#if active && RunDrawer}
 			<RunDrawer label={active.name} onclose={close}>
 				{#snippet header()}<strong tabindex="-1" bind:this={heading}><BreakableName text={active.name} /></strong>{/snippet}
 				{#key active.id}{@render panel(active)}{/key}
