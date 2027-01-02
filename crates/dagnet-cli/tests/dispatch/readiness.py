@@ -202,9 +202,10 @@ trusted_peers = ["127.0.0.1"]
 [retention]
 scheduler_event_days = 30
 ''')
-        if group_case and group_case not in {"between", "retry", "inventory", "placement", "browser", "job_concurrency_limits", "sweep"}:
-            launched = config.read_text()
-            config.write_text(launched.split("[[sandbox_workers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1])
+        launched = config.read_text()
+        without_worker = launched.split("[[sandbox_workers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1]
+        if group_case and group_case not in {"between", "retry", "inventory", "placement", "browser", "job_concurrency_limits", "sweep", "named_grants"}:
+            config.write_text(without_worker)
         if group_case == "inventory":
             hardware = root / "hardware"
             hardware.mkdir(mode=0o700)
@@ -467,6 +468,88 @@ class BoardBinder(LeaseBinder):
             "exclude": ["check:counted"],
         }
         nightly = {**manual, "run_id": str(uuid4()), "job_key": "nightly_job_group", "exclude": []}
+        if group_case == "named_grants":
+            roles = project / "roles.toml"
+            roles.write_text(
+                '[roles.daily]\ndescription="Run daily"\n[[roles.daily.grants]]\n'
+                'nodes=["tag:daily"]\npermissions=["view","job.run","run.cancel","run.rerun"]\n'
+            )
+            publish_default()
+            roles.write_text(roles.read_text().replace("tag:daily", "tag:weekly"))
+            jobs = project / "orchestration/jobs"
+            (jobs / "branch_job.toml").write_text(
+                (jobs / "orders_only_job.toml").read_text().replace("orders_only_job", "branch_job")
+            )
+            orders = project / "python/nodes/orders.py"
+            cached = orders.read_text().replace("@asset(", "@asset(cache=True,")
+            orders.write_text(cached.replace('"daily"', '"weekly"'))
+            invoke("publish", "--snapshot", "history", *scope)
+            history = {**manual, "job_key": "branch_job", "exclude": [], "snapshot": "history"}
+            assert launch(history)[0] == 200
+            assert wait_for(lambda: query(
+                "SELECT status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL", history["run_id"]
+            ).fetchone(), location_process, 60) == ("success",)
+            orders.write_text(cached)
+            invoke("publish", "--snapshot", "history", *scope)
+            for tag in ("daily", "weekly"):
+                (project / f"python/nodes/{tag}_items.py").write_text(
+                    f'from dagnet.assets import asset\n@asset(tags=["{tag}"])\n'
+                    f'def {tag}_items(ctx):\n    """Count items."""\n    return 9\n'
+                )
+                (jobs / f"{tag}_job.toml").write_text(
+                    f'name="{tag}_job"\ndescription="Count items"\nselect="{tag}_items"\n'
+                )
+            invoke("publish", "--snapshot", "review", *scope)
+            orders.write_text(orders.read_text().replace('"daily"', '"weekly"'))
+            invoke("publish", "--snapshot", "retagged", *scope)
+            stop(location_process)
+            # Keep launches queued while testing cancellation and rerun permissions.
+            stop(server)
+            config.write_text(without_worker)
+            server, _ = start("server", "--config", str(config))
+            wait_for(lambda: serving(origin), server)
+
+            def guest_status(job):
+                request = {**manual, "run_id": str(uuid4()), "job_key": job, "exclude": [], "snapshot": "review"}
+                return launch(request, as_user="guest")[0]
+
+            assert guest_status("branch_job") == 403
+            with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
+                # A proxy login also assigns viewer, which would permit all historical reads.
+                assert writer.execute(
+                    "DELETE FROM dgn_role_assignments WHERE role_key='viewer' AND principal_id IN "
+                    "(SELECT principal_id FROM dgn_principals WHERE name='guest')"
+                ).rowcount == 1
+                sql = (
+                    "INSERT INTO dgn_role_assignments(assignment_id,principal_id,role_key,location_id,target,active_key) "
+                    "SELECT ?,principal_id,'daily',?,'local','test_daily' FROM dgn_principals WHERE name='guest'"
+                )
+                assert writer.execute(sql.replace("?", "%s") if postgres else sql, (str(uuid4()), location)).rowcount == 1
+                writer.commit()
+            assert guest_status("branch_job") == 200
+            assert guest_status("daily_job") == 200
+            assert guest_status("weekly_job") == 403
+            plan_route = "/api/control/runs/plan"
+            preview = {**history, "run_id": str(uuid4()), "reuse": True}
+            assert launch(preview, plan_route)[1]["reuse"]["asset:orders"]["source_run_id"] == history["run_id"]
+            estimate = launch(preview, plan_route, as_user="guest")[1]["reuse"]["asset:orders"]
+            assert estimate["outcome"] == "unknown_until_run" and not estimate.get("source_run_id"), estimate
+            for name, job, allowed in (("retagged", "branch_job", False), ("review", "daily_job", True)):
+                request = {**manual, "run_id": str(uuid4()), "job_key": job, "exclude": [], "snapshot": name}
+                status, result = launch(request)
+                assert status == 200, result
+                source = result["run_id"]
+                cancel = {"event_id": str(uuid4()), "run_id": source, "reason": "Stop queued job"}
+                route = "/api/control/runs/cancel"
+                expected = 200 if allowed else 403
+                assert launch(cancel, route, as_user="guest")[0] == expected
+                if not allowed:
+                    assert launch(cancel, route)[0] == 200
+                rerun = {"run_id": str(uuid4()), "source_run_id": source, "nodes": [],
+                         "from_failure": False, "reason": "Retry job", "priority": 0}
+                assert launch(rerun, "/api/control/runs/rerun", as_user="guest")[0] == expected
+            print("PASS default grants on named snapshot jobs and assets")
+            return
         if group_case:
             (project / "orchestration/watch.py").unlink()
             jobs = project / "orchestration/jobs"

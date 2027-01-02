@@ -2,12 +2,13 @@
 use crate::access::main::holds_target_in::holds_target_in;
 use crate::access::models::Action;
 use crate::api::models::DefaultRole;
-use crate::scheduler::_helpers::asset::manual::asset_nodes;
+use crate::scheduler::_helpers::asset::manual::{asset_nodes, grant_nodes, job_nodes};
 use crate::scheduler::models::{AssetJobRunRequest, AssetNode, RequestedJob, ReuseEstimate};
 use dagnet_auth::access::main::decisions::{
-    decide_grant::decide_grant, person_role_rows::person_role_rows,
+    decide_with_resolver::decide_with_resolver, person_role_rows::person_role_rows,
 };
 use dagnet_auth::access::models::{GrantDecision, PermissionScope};
+use dagnet_planner::plan::models::JobNodes;
 use dagnet_planner::planner_identity::{
     main::expected_graph_identity_hashes::expected_graph_identity_hashes,
     models::{GraphKey, IdentityGraph, IdentityNode},
@@ -48,34 +49,52 @@ fn versions(nodes: &[AssetNode]) -> BTreeMap<String, String> {
         .collect()
 }
 
+async fn visible_nodes(
+    tx: ControlTransaction,
+    request: &AssetJobRunRequest,
+    id: Uuid,
+    (roles, role): (Option<&[dagnet_store::store::types::Row]>, DefaultRole),
+) -> Result<(ControlTransaction, Option<Vec<AssetNode>>), ControlError> {
+    let (tx, nodes) = asset_nodes(tx, id).await?;
+    let named = request.snapshot.as_deref().unwrap_or(DEFAULT) != DEFAULT;
+    let (tx, jobs) = if named {
+        job_nodes(tx, id).await?
+    } else {
+        (tx, JobNodes::default())
+    };
+    let resolve = |selector: &str| grant_nodes((&nodes, &jobs), selector);
+    let visible = roles.is_some_and(|rows| {
+        matches!(
+            decide_with_resolver(
+                rows,
+                &PermissionScope {
+                    nodes: nodes.iter().map(|n| n.key.clone()).collect(),
+                    ..PermissionScope::action(
+                        Action::View,
+                        Some((request.location_id, &request.target))
+                    )
+                },
+                role,
+                if named { Some(&resolve) } else { None }
+            ),
+            GrantDecision::Granted(_)
+        )
+    });
+    Ok((tx, visible.then_some(nodes)))
+}
+
 pub(crate) async fn preview(
     tx: ControlTransaction,
     (request, job): (&AssetJobRunRequest, &RequestedJob),
     (principal, role): (Uuid, DefaultRole),
 ) -> Result<(ControlTransaction, Preview), ControlError> {
     let (tx, roles) = person_role_rows(tx, principal, Some(request.target.clone())).await?;
-    let visible = |nodes| {
-        roles.as_ref().is_some_and(|rows| {
-            matches!(
-                decide_grant(
-                    rows,
-                    &PermissionScope {
-                        nodes,
-                        ..PermissionScope::action(
-                            Action::View,
-                            Some((request.location_id, &request.target))
-                        )
-                    },
-                    role
-                ),
-                GrantDecision::Granted(_)
-            )
-        })
-    };
-    let (tx, nodes) = asset_nodes(tx, job.snapshot_id).await?;
-    if !visible(nodes.iter().map(|n| n.key.clone()).collect()) {
+    let snapshot = request.snapshot.as_deref().unwrap_or(DEFAULT);
+    let grants = (roles.as_deref(), role);
+    let (tx, nodes) = visible_nodes(tx, request, job.snapshot_id, grants).await?;
+    let Some(nodes) = nodes else {
         return Ok((tx, Default::default()));
-    }
+    };
     let (tx, requested) = if request.reuse {
         (tx, job.selection.clone())
     } else if request.no_job_settings {
@@ -165,7 +184,6 @@ pub(crate) async fn preview(
     if !may_list {
         return Ok((tx, (inputs, reuse)));
     }
-    let snapshot = request.snapshot.as_deref().unwrap_or(DEFAULT);
     let selected = tx.json_rows("$4", &[("node_key", "TEXT")]);
     let keys: Vec<_> = eligible
         .iter()
@@ -192,12 +210,8 @@ pub(crate) async fn preview(
         };
         if let std::collections::btree_map::Entry::Vacant(entry) = previous.entry(id) {
             let prior;
-            (tx, prior) = asset_nodes(tx, id).await?;
-            entry.insert(if visible(prior.iter().map(|n| n.key.clone()).collect()) {
-                versions(&prior)
-            } else {
-                BTreeMap::new()
-            });
+            (tx, prior) = visible_nodes(tx, request, id, grants).await?;
+            entry.insert(prior.as_deref().map(versions).unwrap_or_default());
         }
         let Some(old) = previous[&id].get(key) else {
             continue;

@@ -17,9 +17,10 @@ use crate::scheduler::_helpers::asset::manual::{
 };
 use crate::scheduler::constants::{JOINED_JOB_AUDIT_TAG, PRINCIPAL_ACTOR};
 use crate::scheduler::models::{AssetJobRunRequest, AssetRun, JobRunResponse, NamedPublication};
-use dagnet_auth::access::main::decisions::decide_grant::decide_grant;
+use dagnet_auth::access::main::decisions::decide_with_resolver::decide_with_resolver;
 use dagnet_auth::access::main::decisions::person_role_rows::person_role_rows;
 use dagnet_auth::access::models::{GrantDecision, PermissionScope};
+use dagnet_auth::access::types::GrantResolver;
 use dagnet_auth::credentials::main::audit::append_audit::append_audit;
 use dagnet_auth::credentials::models::AuditContext;
 use dagnet_store::snapshots::constants::DEFAULT;
@@ -193,7 +194,10 @@ async fn refit(
             Err(("selection_removed", "selects nothing".into())),
         ));
     }
-    let (transaction, allowed) = may_run(transaction, run, &selection).await?;
+    let (transaction, allowed) = may_run(transaction, run, &selection, &|selector| {
+        super::manual::grant_nodes((&nodes, &jobs), selector)
+    })
+    .await?;
     if !allowed {
         return Ok((
             transaction,
@@ -244,6 +248,7 @@ async fn may_run(
     transaction: ControlTransaction,
     run: &AssetRun,
     selection: &BTreeSet<String>,
+    resolve: GrantResolver<'_>,
 ) -> Result<(ControlTransaction, bool), ControlError> {
     let Some(id) = run
         .requested_by
@@ -264,7 +269,7 @@ async fn may_run(
         ..PermissionScope::action(Action::JobRun, Some((run.location_id, &run.target)))
     };
     let granted = matches!(
-        decide_grant(&rows, &scope, DefaultRole::None),
+        decide_with_resolver(&rows, &scope, DefaultRole::None, Some(resolve)),
         GrantDecision::Granted(_)
     );
     Ok((transaction, granted))

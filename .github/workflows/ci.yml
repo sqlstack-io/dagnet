@@ -162,11 +162,14 @@ jobs:
           psql "$PGURL/postgres" -c 'CREATE DATABASE historical_limits'
           psql "$PGURL/postgres" -c 'CREATE DATABASE sweep'
           psql "$PGURL/postgres" -c 'CREATE DATABASE remote_workers'
+          psql "$PGURL/postgres" -c 'CREATE DATABASE named_grants'
           PREVIOUS_DGN=$(uvx --python 3.12 --from dagnet==0.41.3 which dgn)
           export PREVIOUS_DGN
           uv run --isolated --no-project --python 3.12 --with dist/test/dagnet-*.whl --with 'psycopg[binary]' python -I -c '
           import os, runpy
           main = runpy.run_path("crates/dagnet-cli/tests/dispatch/readiness.py")["main"]
+          main("named_grants")
+          main("named_grants", postgres=os.environ["PGURL"] + "/named_grants")
           main("historical_limits")
           main("historical_limits", postgres=os.environ["PGURL"] + "/historical_limits")
           main("job_concurrency_limits", postgres=os.environ["PGURL"] + "/job_concurrency_limits")
