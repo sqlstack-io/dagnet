@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.51.2](https://github.com/sqlstack-io/dagnet/compare/v0.51.1...v0.51.2) (2027-01-02)
+
+
+### Bug Fixes
+
+* protect outputs when pruning old snapshot copies ([#252](https://github.com/sqlstack-io/dagnet/issues/252)) ([d5d66fb](https://github.com/sqlstack-io/dagnet/commit/d5d66fb47eba3784b2b681b3239797d99ed84dc7))
+
 ## [0.51.1](https://github.com/sqlstack-io/dagnet/compare/v0.51.0...v0.51.1) (2027-01-02)
 
 
