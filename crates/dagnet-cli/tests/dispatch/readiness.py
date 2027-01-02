@@ -1089,7 +1089,7 @@ def invoices(ctx):
                 subprocess.run(
                     ["npx", "playwright", "test", "--project=real", "--trace=retain-on-failure", "real/dagnet-installed.spec.ts"],
                     check=True,
-                    env={**os.environ, "UI_URL": origin, "FAILED_RUN": manual["run_id"],
+                    env={**os.environ, "UI_URL": origin, "FAILED_RUN": manual["run_id"], "LOCATION_ID": location,
                          "STATEMENTS": str(root / "statements.jsonl"), "SERVER_PID": str(server.pid),
                          "PUBLISH": json.dumps([str(executable), "publish", "--snapshot", "review", *scope]),
                          "PROJECT": str(project), "DGN_HOME": directory},

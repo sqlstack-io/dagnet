@@ -12,6 +12,43 @@ const visibility = (page: import('@playwright/test').Page, hidden: boolean) => p
 	document.dispatchEvent(new Event('visibilitychange'));
 }, hidden);
 
+test('one and ten tabs share history, reasons, health and lost-run lookups', async ({ browser }) => {
+	const target = `${process.env.UI_URL}/api/control/locations/${process.env.LOCATION_ID}/targets/local`;
+	const trace = () => readFileSync(process.env.STATEMENTS!, 'utf8').split('\n').slice(0, -1)
+		.map(line => JSON.parse(line)).filter(row => row.pid === Number(process.env.SERVER_PID));
+	const queries = ['s.generation AS snapshot_generation, s.git_revision', 'SELECT event_type, run_id, payload FROM',
+		'invocation_sequence, payload FROM', 'SELECT node_key FROM', 'ended_at IS NOT NULL AND status IN'];
+	const tabs: import('@playwright/test').Page[] = [];
+	try {
+		for (const count of [1, 10]) {
+			while (tabs.length < count) tabs.push(await browser.newPage({ extraHTTPHeaders: { 'X-Dagnet-User': 'orders' } }));
+			const start = trace().length;
+			const results = await Promise.all(tabs.map(async tab => {
+				const answers = await Promise.all([`runs?limit=${count === 1 ? 100 : 1000}`, 'health',
+					`runs/${process.env.FAILED_RUN}/lost-run-blocks`, 'lost-run-blocks'].map(async path => {
+					const response = await tab.request.get(`${target}/${path}`);
+					expect(response.status()).toBe(200);
+					return response.json();
+				}));
+				return [answers[0].runs.map((run: { run_id: string }) => run.run_id), answers[1].state, ...answers.slice(2)];
+			}));
+			expect(results[0][0]).toHaveLength(100);
+			expect(results[0][0][0]).toBe(process.env.FAILED_RUN);
+			expect(results).toEqual(Array(count).fill(results[0]));
+			const reads = trace().slice(start);
+			const totals = queries.map(pattern => reads.filter(row => row.sql.includes(pattern)).length);
+			console.log({ count, totals });
+			if (count === 1) expect(totals).toEqual([1, 1, 1, 1, 1]);
+			else {
+				expect(totals.slice(0, 2)).toEqual([1, 1]);
+				for (const total of totals.slice(2)) expect(total).toBeLessThanOrEqual(2);
+			}
+		}
+	} finally {
+		await Promise.all(tabs.map(tab => tab.close()));
+	}
+});
+
 test('a hidden Runs page pauses polling and catches up once when its stream reopens', async ({ page }) => {
 	await page.clock.install();
 	const reads: string[] = [];

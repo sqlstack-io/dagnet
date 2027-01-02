@@ -12,6 +12,8 @@ use crate::problems::models::LiveTarget;
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::models::ControlTransaction;
 
+pub(crate) type RecentReports<R> = (chrono::NaiveDate, Vec<Observation<R>>);
+
 /// The host's reports, states and facts, and the problems only it can find.
 pub trait ProblemHost: PublishedReadHost + Send + Sync + 'static {
     type Report: LocationReport;

@@ -28,7 +28,7 @@ pub type QueuedPage<R> = (
 );
 
 /// Which runs of one location and target to list.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RunsListing {
     /// Newest first: at most this many, after the queue time and ID of a previous page's last run.
     Newest(u32, Option<(chrono::DateTime<chrono::Utc>, uuid::Uuid)>),

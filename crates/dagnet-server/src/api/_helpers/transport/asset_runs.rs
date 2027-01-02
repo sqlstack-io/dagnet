@@ -10,22 +10,22 @@ use crate::api::types::{PersonAction, PersonApiHost, RunPageHost};
 use crate::group_outcomes::models::JobGroupRootFailure;
 use crate::lost_runs::main::{
     confirm_statements_stopped::confirm_statements_stopped,
-    read_person_target_lost_run_blocks::read_person_target_lost_run_blocks,
+    shared_read_person_target_lost_run_blocks,
 };
 use crate::lost_runs::models::{
     ConfirmStoppedRequest, ConfirmedStopped, LostRunBlock, LostRunBlocks, StaleClaimTimeout,
 };
 use crate::run_output::main::follow_person_output::follow_person_output;
 use crate::run_output::models::OutputStore;
-use crate::runs::main::lifecycle::read_person_lost_run_blocks::read_person_lost_run_blocks;
+use crate::runs::main::lifecycle::shared_read_person_lost_run_blocks;
 use crate::runs::main::person::{
     list_person_node_changes::list_person_node_changes,
     list_person_root_failures::list_person_root_failures,
     list_person_run_edges::list_person_run_edges, list_person_run_family::list_person_run_family,
-    list_person_run_nodes::list_person_run_nodes, list_person_runs::list_person_runs,
-    read_person_node_runs::read_person_node_runs, read_person_run_events::read_person_run_events,
+    list_person_run_nodes::list_person_run_nodes, read_person_node_runs::read_person_node_runs,
+    read_person_run_events::read_person_run_events,
     read_person_run_node_errors::read_person_run_node_errors,
-    read_person_run_output::read_person_run_output,
+    read_person_run_output::read_person_run_output, shared_list_person_runs,
 };
 use crate::runs::models::{FamilyPage, NodeRunRecord, RunEdgeRecord, RunListing, RunNodeChanges};
 use crate::runs::models::{
@@ -64,15 +64,26 @@ pub(crate) async fn runs<A: PersonAction, H: RunReadHost>(
     (State(store), Extension(context)): Person,
     Extension(default_role): Extension<DefaultRole>,
     (Path((location_id, target)), Query(options)): (Path<(Uuid, String)>, Query<RunsQuery>),
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    (Extension(AuthenticatedPerson(principal, _)), (Extension(cache), feed)): (
+        Extension<AuthenticatedPerson>,
+        crate::api::types::ReadCache<crate::runs::types::RunsListing, RunListing<H::Record>>,
+    ),
 ) -> Result<Json<RunListing<H::Record>>, ApiError>
 where
     DefaultRole: AmbientGrant<A>,
 {
     let listing = runs_listing(options)?;
     Ok(Json(
-        list_person_runs::<A, H>(
-            &store,
+        shared_list_person_runs::shared_list_person_runs::<A, H>(
+            (
+                &store,
+                crate::changes::main::target_read_slot::target_read_slot(
+                    &cache,
+                    feed.as_ref().map(|f| &f.sender),
+                    (location_id, &target),
+                    &listing,
+                ),
+            ),
             (&context, principal),
             (location_id, &target, listing),
             default_role,
@@ -554,14 +565,25 @@ pub(crate) async fn run_lost_run_blocks<A: PersonAction, H: RunPageHost>(
         Extension<StaleClaimTimeout>,
     ),
     Path((location_id, target, run_id)): Path<(Uuid, String, Uuid)>,
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    (Extension(AuthenticatedPerson(principal, _)), (Extension(cache), feed)): (
+        Extension<AuthenticatedPerson>,
+        crate::api::types::ReadCache<(Uuid, StaleClaimTimeout), LostRunBlocks>,
+    ),
 ) -> Result<Json<H::Blocks>, ApiError>
 where
     DefaultRole: AmbientGrant<A>,
 {
     found(
-        read_person_lost_run_blocks::<A, H>(
-            &store,
+        shared_read_person_lost_run_blocks::shared_read_person_lost_run_blocks::<A, H>(
+            (
+                &store,
+                crate::changes::main::target_read_slot::target_read_slot(
+                    &cache,
+                    feed.as_ref().map(|f| &f.sender),
+                    (location_id, &target),
+                    &(run_id, limit),
+                ),
+            ),
             (&context, principal),
             (location_id, &target, run_id),
             (default_role, limit),
@@ -583,23 +605,39 @@ pub(crate) async fn target_lost_run_blocks<A: PersonAction, H: RunPageHost>(
         Extension<StaleClaimTimeout>,
     ),
     Path((location_id, target)): Path<(Uuid, String)>,
-    Extension(AuthenticatedPerson(principal, _)): Extension<AuthenticatedPerson>,
+    (Extension(AuthenticatedPerson(principal, _)), (Extension(cache), feed)): (
+        Extension<AuthenticatedPerson>,
+        crate::api::types::ReadCache<StaleClaimTimeout, Vec<LostRunBlock>>,
+    ),
 ) -> Result<Json<Vec<H::Block>>, ApiError>
 where
     DefaultRole: AmbientGrant<A>,
 {
-    Ok(Json(
-        read_person_target_lost_run_blocks::<A, H>(
-            &store,
-            (&context, principal),
-            (location_id, &target),
-            (default_role, limit),
-        )
-        .await?
-        .into_iter()
-        .map(H::Block::from)
-        .collect(),
-    ))
+    Ok(
+        Json(
+            shared_read_person_target_lost_run_blocks::shared_read_person_target_lost_run_blocks::<
+                A,
+                H,
+            >(
+                (
+                    &store,
+                    crate::changes::main::target_read_slot::target_read_slot(
+                        &cache,
+                        feed.as_ref().map(|f| &f.sender),
+                        (location_id, &target),
+                        &limit,
+                    ),
+                ),
+                (&context, principal),
+                (location_id, &target),
+                (default_role, limit),
+            )
+            .await?
+            .into_iter()
+            .map(H::Block::from)
+            .collect(),
+        ),
+    )
 }
 
 #[utoipa::path(post, path = "/api/control/runs/{run_id}/confirm-stopped", operation_id = "confirmStatementsStopped",

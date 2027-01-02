@@ -8,16 +8,6 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
 
-/// One router's recent queries. A page is shared only before the host applies the reader's permissions.
-#[derive(Debug)]
-pub(crate) struct HeldRunPage<R> {
-    pub location_id: Uuid,
-    pub target: String,
-    pub query: RunRowQuery,
-    pub changes: tokio::sync::broadcast::Receiver<crate::changes::types::ChangeMessage>,
-    pub page: std::sync::Arc<tokio::sync::Mutex<Option<RunPage<R>>>>,
-}
-
 /// A run's cancel request: the stored actor, the person's display name when a person asked, and the reason given.
 #[derive(Debug)]
 pub struct Cancellation {

@@ -36,6 +36,7 @@ fn given_a_check_list_read_when_signals_arrive_before_it_keeps_its_list_then_onl
             generation,
             HeldCheckList {
                 snapshot_id: None,
+                failing_checks: Some(2),
                 json: CachedJson {
                     etag: Some("\"read\"".to_owned()),
                     body: Bytes::from_static(b"[]"),

@@ -95,9 +95,10 @@ pub(crate) struct HeldChecks {
 
 /// A serialized check list, tagged by its snapshot and content, and the snapshot it was read under.
 #[derive(Clone, Debug)]
-pub(crate) struct HeldCheckList {
+pub struct HeldCheckList {
     pub(crate) snapshot_id: Option<Uuid>,
-    pub(crate) json: CachedJson,
+    pub json: CachedJson,
+    pub failing_checks: Option<u64>,
 }
 
 /// A change stream or pending read holds the target until this guard drops.
