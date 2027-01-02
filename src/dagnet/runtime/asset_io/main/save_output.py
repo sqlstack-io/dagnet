@@ -1,5 +1,6 @@
 """Serialize one task's return value without pickling user objects."""
 
+import hashlib
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -37,6 +38,7 @@ def save_output(
         )
     with TemporaryDirectory() as scratch:
         codec: str = type(value).__module__.partition(".")[0]
+        mapping_hash: str | None = None
         path: Path = Path(scratch) / "data.parquet"
         if codec == POLARS:
             value.write_parquet(path)
@@ -51,6 +53,8 @@ def save_output(
             if isinstance(value, Discovered):
                 codec = ITEMS
                 value = _manifest(value)
+                mapping: bytes = json.dumps([list(value["items"]), value["max_parallel"]], separators=(",", ":")).encode()
+                mapping_hash = hashlib.sha256(mapping).hexdigest()
             path = Path(scratch) / "value.json"
             path.write_text(json.dumps(value, allow_nan=False), encoding="utf-8")
         return publish(
@@ -60,6 +64,7 @@ def save_output(
             codec=codec,
             metadata=metadata,
             materialized=materialized,
+            mapping_hash=mapping_hash,
         )
 
 

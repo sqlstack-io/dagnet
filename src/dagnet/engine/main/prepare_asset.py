@@ -1,18 +1,13 @@
 """Run a Python asset on a worker and return only its storage identity."""
 
-import hashlib
-import json
 from collections.abc import Callable, Mapping
 from contextlib import ExitStack
-from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from dagnet.artifacts.classes.blob_store import BlobStore
 from dagnet.artifacts.exceptions import ArtifactError
-from dagnet.artifacts.main.publish import publish as publish_file
-from dagnet.artifacts.main.version_prefix import version_prefix
 from dagnet.artifacts.models import ArtifactVersion
 from dagnet.engine.classes.asset_context import AssetContext
 from dagnet.engine.classes.input_reads import InputReads
@@ -21,11 +16,11 @@ from dagnet.engine.classes.result_history import ResultHistory
 from dagnet.engine.main._invoke_asset import invoke_asset
 from dagnet.engine.main._result_key import result_key
 from dagnet.engine.main._reuse_result import reuse_result
+from dagnet.engine.main._run_items import run_items
 from dagnet.engine.models import PythonNodeResult, PythonNodeSkipResult
 from dagnet.python_nodes.main.read_asset_definition import read_asset_definition
 from dagnet.python_nodes.models import AssetDefinition, Discovered, RetryPolicy
 from dagnet.resources.models import LeasedResources
-from dagnet.runtime.asset_io.constants import WINNERS
 from dagnet.runtime.asset_io.main.save_output import save_output
 from dagnet.runtime.execution_limits.classes.cancel_scope import CancelScope
 from dagnet.runtime.execution_limits.main.enforce_execution_deadline import (
@@ -112,13 +107,15 @@ def prepare_asset(
     def publish() -> ArtifactVersion | PythonNodeSkipResult:
         result: ArtifactVersion | PythonNodeSkipResult
         if producer and version.item is None:
-            if history is None or history.exchange is not None or identity is None:
+            if history is None or identity is None:
                 raise ArtifactError("Runtime expansion requires the owning scheduler")
-            result = _local_items(
+            result = run_items(
                 history=history, source=inputs[producer], version=version,
                 task=(operation, function), identity=identity, reads=observations,
                 lookup=(key, expected, inputs, pinned),
             )
+            if history.exchange is not None:
+                return result
         else:
             result = operation()
         if isinstance(result, ArtifactVersion) and history is not None and identity is not None:
@@ -130,46 +127,6 @@ def prepare_asset(
         return result
 
     return publish
-
-
-def _local_items(
-    *, history: ResultHistory, source: ArtifactVersion, version: ArtifactVersion,
-    task: tuple[partial, Callable[..., object]], identity: dict, reads: InputReads,
-    lookup: tuple[str | None, str | None, Mapping[str, ArtifactVersion], bool],
-) -> ArtifactVersion:
-    operation, function = task
-    key, expected, inputs, pinned = lookup
-    store: BlobStore = history.store
-    batch: Discovered = reads.items(store=store, source=source)
-    winners: list[tuple[str, str]] = []
-    for item in batch.items:
-        current: ArtifactVersion = replace(version, item=item.id)
-        item_key: str | None = hashlib.sha256(f"{key}\n{item.id}".encode()).hexdigest() if key else None
-        if item_key and expected and expected == identity["version_hash"] and version.asset in history.reuse:
-            hit: tuple[ArtifactVersion, InputReads] | None = reuse_result(
-                history=history, version=current, cache_key=item_key, graph=expected,
-                inputs=inputs, pinned=pinned,
-            )
-            if hit is not None:
-                previous: str = version_prefix(hit[0])
-                winners.append((previous, store.manifest(previous).digest))
-                reads.include(hit[1])
-                continue
-        observed: InputReads = InputReads()
-        observed.requests[source.asset] = {**reads.requests[source.asset]}
-        result: object = operation(version=current, reads=observed, invocation=(function, dict(item.args)))
-        if result != current:
-            raise ArtifactError(f"Missing result for {version.asset}[{item.id}]")
-        path: str = version_prefix(current)
-        history.record(version=current, key=item_key if observed.reusable else None, inputs=observed.requests,
-                       outcome={"status": "built", **identity}, reason="build")
-        winners.append((path, store.manifest(path).digest))
-        reads.include(observed)
-    with TemporaryDirectory() as directory:
-        index: Path = Path(directory) / "items.json"
-        index.write_bytes(json.dumps(winners, separators=(",", ":")).encode())
-        _ = publish_file(store=store, version=version, path=index, codec=WINNERS)
-    return version
 
 
 def _execute(

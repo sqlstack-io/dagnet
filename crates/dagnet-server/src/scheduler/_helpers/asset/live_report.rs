@@ -2,8 +2,8 @@
 use crate::runs::models::RunOutcome;
 use crate::scheduler::_helpers::asset::events::append;
 use crate::scheduler::constants::{
-    GROUP_INPUTS, RECORD_RESULT, RESULT_CANDIDATES, RESULT_LINE_LIMIT, RESULT_MESSAGE_LIMIT,
-    RESULT_PARENTS,
+    CLAIM_ITEM, EXPAND_ITEMS, GROUP_INPUTS, ITEM_CANDIDATES, ITEM_INDEX, RECORD_ITEM,
+    RECORD_RESULT, RESULT_CANDIDATES, RESULT_LINE_LIMIT, RESULT_MESSAGE_LIMIT, RESULT_PARENTS,
 };
 use crate::scheduler::models::{AssetClaim, AssetRunProcess, LeaseUpdate, ToldSoFar};
 use dagnet_control::inventory::models::NodeAttempt;
@@ -116,14 +116,27 @@ pub(super) fn told_line(
     let told = if only(&["evidence", "operation", "body"]) {
         let key = key("evidence")?;
         let operation = value["operation"].as_str().unwrap_or_default();
+        if matches!(
+            operation,
+            CLAIM_ITEM | ITEM_CANDIDATES | RECORD_ITEM | ITEM_INDEX
+        ) {
+            if !seen.evidence.contains(&(key.clone(), EXPAND_ITEMS.into()))
+                || seen.finished.contains_key(&key)
+                || seen.evidence.contains(&(key.clone(), RECORD_RESULT.into()))
+            {
+                return Err("Item request outside runtime expansion");
+            }
+            return Ok(Told::Evidence(key, operation.into(), value["body"].clone()));
+        }
         if (operation != GROUP_INPUTS && !key.starts_with("asset:"))
             || seen.finished.contains_key(&key)
             || seen.evidence.contains(&(key.clone(), operation.to_owned()))
             || !matches!(
                 operation,
-                GROUP_INPUTS | RESULT_PARENTS | RESULT_CANDIDATES | RECORD_RESULT
+                GROUP_INPUTS | RESULT_PARENTS | RESULT_CANDIDATES | RECORD_RESULT | EXPAND_ITEMS
             )
-            || (operation != RECORD_RESULT && seen.started.contains(&key))
+            || (operation == EXPAND_ITEMS && !seen.started.contains(&key))
+            || (!matches!(operation, RECORD_RESULT | EXPAND_ITEMS) && seen.started.contains(&key))
             || (operation == RECORD_RESULT
                 && match value["body"]["outcome"]["status"].as_str() {
                     Some("built") => !seen.started.contains(&key),
@@ -343,7 +356,12 @@ impl AssetRunProcess {
                 let answer;
                 (tx, answer) = match self
                     .claim
-                    .evidence(tx, (key, operation), body, &self.told)
+                    .evidence(
+                        tx,
+                        (key, operation),
+                        body,
+                        (&self.told, self.placement.as_ref().map(|p| p.0)),
+                    )
                     .await
                 {
                     Ok(result) => result,
@@ -391,20 +409,36 @@ impl AssetRunProcess {
         }
         commit(tx).await?;
         let requests = told.iter().filter_map(|line| match line {
-            Told::Evidence(key, operation, _) => Some((key, operation)),
+            Told::Evidence(key, operation, body) => Some((key, operation, body)),
             _ => None,
         });
-        for ((key, operation), answer) in requests.zip(answers) {
+        for ((key, operation, body), answer) in requests.zip(answers) {
             if let Some(sender) = &self.replies {
                 let reply = json!({"node_key":key,"answer":answer});
                 let _ = sender.send(format!("{reply}\n").into_bytes());
             }
             match operation.as_str() {
+                ITEM_CANDIDATES => {
+                    self.told.offered.insert(
+                        format!("{key}[{}]", body["item_key"].as_str().unwrap_or_default()),
+                        answer,
+                    );
+                }
+                RECORD_ITEM => {
+                    self.told.offered.remove(&format!(
+                        "{key}[{}]",
+                        body["item_key"].as_str().unwrap_or_default()
+                    ));
+                }
                 RESULT_CANDIDATES => {
                     self.told.offered.insert(key.clone(), answer);
                 }
                 GROUP_INPUTS => self.told.bind_pins(&answer),
+                EXPAND_ITEMS => {
+                    self.told.mappings.insert(key.clone(), body.clone());
+                }
                 RECORD_RESULT => {
+                    self.told.mappings.remove(key);
                     self.told.offered.remove(key);
                     self.told
                         .pins

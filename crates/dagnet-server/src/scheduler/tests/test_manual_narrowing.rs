@@ -11,6 +11,7 @@ fn given_selectors_on_a_manual_run_when_the_server_narrows_the_job_then_it_keeps
         key: key.into(),
         check: key.starts_with("check:"),
         cache: false,
+        runtime_producer: None,
         resources: None,
         depends_on: depends_on.iter().map(|key| (*key).to_owned()).collect(),
         tags: tags.iter().map(|tag| (*tag).to_owned()).collect(),

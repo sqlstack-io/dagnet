@@ -428,6 +428,7 @@ pub struct AssetRunProcess {
 pub struct ReportProgress {
     pub(crate) partial: Vec<u8>,
     pub(crate) offered: BTreeMap<String, serde_json::Value>,
+    pub(crate) mappings: BTreeMap<String, serde_json::Value>,
     pub(crate) pins: BTreeMap<String, serde_json::Value>,
     /// The bytes read, up to the end of the last whole line.
     pub(crate) read: u64,
@@ -551,6 +552,8 @@ pub struct AssetNode {
     pub check: bool,
     #[serde(skip)]
     pub(crate) cache: bool,
+    #[serde(skip)]
+    pub(crate) runtime_producer: Option<String>,
     #[serde(skip)]
     pub(crate) resources: Option<serde_json::Value>,
     /// Its upstream node keys.

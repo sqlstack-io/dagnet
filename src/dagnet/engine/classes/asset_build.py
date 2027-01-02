@@ -281,7 +281,7 @@ class AssetBuild:
     def execute(
         self, *, key: str, slot: BlobStore
     ) -> ArtifactVersion | PythonNodeSkipResult | Exception:
-        if key not in self.plan.resources:
+        if key not in self.plan.resources or self.plan.assets[key].for_each:
             self.on_node(key=f"asset:{key}", status=None)
         try:
             with NodeOutput.scope(f"asset:{key}"):

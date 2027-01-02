@@ -23,6 +23,7 @@ def publish(
     codec: str,
     metadata: dict[str, object] | None = None,
     materialized: bool | None = None,
+    mapping_hash: str | None = None,
 ) -> str:
     """Leave ambiguous manifest writes for reconciliation: readers may already see them."""
     prefix: str = version_prefix(version)
@@ -46,6 +47,7 @@ def publish(
             files=tuple(uploaded),
             metadata=metadata or {},
             materialized=materialized,
+            mapping_hash=mapping_hash,
         )
         store.commit_manifest(manifest)
     return f"{store.uri}/{prefix}"

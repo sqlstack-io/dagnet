@@ -394,6 +394,7 @@ pub(crate) fn decode_asset_nodes(rows: Vec<Row>) -> Result<Vec<AssetNode>, Contr
         nodes.push(AssetNode {
             check: row["node_kind"] == CHECK_KIND,
             cache: definition["cache"].as_bool().unwrap_or(false),
+            runtime_producer: text("runtime_producer"),
             resources: definition.get("resources").cloned(),
             depends_on: strings("depends_on"),
             tags: strings("tags"),

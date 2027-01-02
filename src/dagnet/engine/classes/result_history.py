@@ -59,8 +59,9 @@ class ResultHistory:
 
     def candidates(self, *, version: ArtifactVersion, key: str, graph: str) -> Iterator[dict]:
         if self.exchange is not None:
-            response: object = self.exchange(name=version.asset, operation="candidates", body={
+            response: object = self.exchange(name=version.asset, operation="item_candidates" if version.claim else "candidates", body={
                 "store_hash": self.store_hash, "cache_key": key, "graph": graph,
+                **({"claim": str(version.claim), "item_key": version.item} if version.claim else {}),
             })
             if not isinstance(response, list):
                 raise ArtifactError("Invalid candidate response")
@@ -126,7 +127,9 @@ class ResultHistory:
         source: str = str(manifest.version.run_id)
         runs: dict = {k: v["source_run_id"] for k, v in inputs.items()}
         if self.exchange is not None:
-            answer: object = self.exchange(name=version.asset, operation="record", body=receipt)
+            if version.claim:
+                receipt["claim"] = str(version.claim)
+            answer: object = self.exchange(name=version.asset, operation="record_item" if version.claim else "record", body=receipt)
             if not isinstance(answer, dict) or not answer.get("source_run_id"):
                 raise ArtifactError("Result was not recorded")
             source = answer["source_run_id"]

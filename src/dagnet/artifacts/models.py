@@ -57,9 +57,16 @@ class Manifest(BaseModel, frozen=True, extra="forbid"):
     files: tuple[Payload, ...]
     metadata: dict[str, object] = {}
     materialized: bool | None = None
+    mapping_hash: str | None = None
 
     @property
     def digest(self) -> str:
+        if self.mapping_hash is None:
+            return self.content_digest
+        return hashlib.sha256(f"{self.content_digest}\n{self.mapping_hash}".encode()).hexdigest()
+
+    @property
+    def content_digest(self) -> str:
         parts: list[object] = [
             self.codec,
             self.directory,
