@@ -468,6 +468,10 @@ class BoardBinder(LeaseBinder):
             "exclude": ["check:counted"],
         }
         nightly = {**manual, "run_id": str(uuid4()), "job_key": "nightly_job_group", "exclude": []}
+        if group_case:
+            jobs = project / "orchestration/jobs"
+            scheduled = jobs / "orders_job.toml"
+            scheduled.write_text(scheduled.read_text().split("schedule =")[0])
         if group_case == "named_grants":
             roles = project / "roles.toml"
             roles.write_text(
@@ -476,7 +480,6 @@ class BoardBinder(LeaseBinder):
             )
             publish_default()
             roles.write_text(roles.read_text().replace("tag:daily", "tag:weekly"))
-            jobs = project / "orchestration/jobs"
             (jobs / "branch_job.toml").write_text(
                 (jobs / "orders_only_job.toml").read_text().replace("orders_only_job", "branch_job")
             )
@@ -552,9 +555,6 @@ class BoardBinder(LeaseBinder):
             return
         if group_case:
             (project / "orchestration/watch.py").unlink()
-            jobs = project / "orchestration/jobs"
-            scheduled = jobs / "orders_job.toml"
-            scheduled.write_text(scheduled.read_text().split("schedule =")[0])
             nodes = project / "python/nodes"
             if previous:
                 # The previous worker passes the slot record through to the server.
