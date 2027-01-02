@@ -4,7 +4,7 @@ use crate::access::_helpers::coverage::granted_nodes;
 use crate::access::_helpers::denials::denial_reason;
 use crate::access::main::decisions::decide_grant::decide_grant;
 use crate::access::models::{BuiltinRole, GrantDecision, PermissionScope};
-use crate::access::types::{AccessAction, AmbientGrant};
+use crate::access::types::{AccessAction, AmbientGrant, GrantResolver};
 use dagnet_store::store::errors::ControlError;
 use dagnet_store::store::main::query::query;
 use dagnet_store::store::models::{ControlTransaction, Parameter};
@@ -15,7 +15,7 @@ pub(super) async fn refusal<A: AccessAction>(
     transaction: ControlTransaction,
     (rows, default_role): (&[Row], impl AmbientGrant<A>),
     scope: &PermissionScope<A>,
-    missing: &[String],
+    (missing, resolve): (&[String], Option<GrantResolver<'_>>),
 ) -> Result<(ControlTransaction, (String, String)), ControlError> {
     let mut roles: Vec<String> = [
         (BuiltinRole::Viewer, "viewer"),
@@ -59,7 +59,7 @@ pub(super) async fn refusal<A: AccessAction>(
             )
             .await?;
             for row in &custom {
-                let nodes = granted_nodes(&row["resolved_grants_json"], scope.action);
+                let nodes = granted_nodes(&row["resolved_grants_json"], scope.action, resolve);
                 let covers = if missing.is_empty() {
                     !nodes.is_empty()
                 } else {

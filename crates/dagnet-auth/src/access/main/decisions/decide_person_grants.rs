@@ -35,7 +35,7 @@ pub async fn decide_person_grants<A: AccessAction, D: AmbientGrant<A> + Copy>(
             GrantDecision::Denied(missing) => {
                 let reasons;
                 (transaction, reasons) =
-                    refusal(transaction, (&rows, default_role), scope, &missing).await?;
+                    refusal(transaction, (&rows, default_role), scope, (&missing, None)).await?;
                 Err(reasons)
             }
         });

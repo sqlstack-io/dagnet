@@ -1,10 +1,12 @@
 mod _refusal;
 pub mod allowed;
 pub mod authorize_person;
+pub mod authorize_with_resolver;
 pub mod begin_authorized;
 pub mod builtin_actions;
 pub mod decide_grant;
 pub mod decide_person_grants;
+pub mod decide_with_resolver;
 pub mod decode_grants;
 pub mod deny_authorization;
 pub mod person_role_rows;

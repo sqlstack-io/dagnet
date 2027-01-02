@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::access::models::BuiltinRole;
 
+/// Resolve a live role selector on the requested generation instead of the default snapshot.
+pub type GrantResolver<'a> = &'a (dyn Fn(&str) -> Vec<String> + Sync);
+
 /// The host's closed action vocabulary and what each built-in role allows of it; the grant decision knows actions only through this.
 pub trait AccessAction: Copy + Ord + Serialize + for<'de> Deserialize<'de> + 'static {
     /// Every action, in vocabulary order.
