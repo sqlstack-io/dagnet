@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.51.1](https://github.com/sqlstack-io/dagnet/compare/v0.51.0...v0.51.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* close local worker reply pipes before reaping on shutdown ([#247](https://github.com/sqlstack-io/dagnet/issues/247)) ([27e3908](https://github.com/sqlstack-io/dagnet/commit/27e3908c9e68e2e4ddb5e088465a1ee5b1071240))
+* **ui:** let Plan use the full page width ([#236](https://github.com/sqlstack-io/dagnet/issues/236)) ([e63a7f5](https://github.com/sqlstack-io/dagnet/commit/e63a7f5d971a0c71ceb619eec0431044843e9867))
+
 ## [0.51.0](https://github.com/sqlstack-io/dagnet/compare/v0.50.0...v0.51.0) (2027-01-02)
 
 
