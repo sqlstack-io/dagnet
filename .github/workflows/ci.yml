@@ -160,6 +160,7 @@ jobs:
           psql "$PGURL/postgres" -c 'CREATE DATABASE placement'
           psql "$PGURL/postgres" -c 'CREATE DATABASE job_concurrency_limits'
           psql "$PGURL/postgres" -c 'CREATE DATABASE historical_limits'
+          psql "$PGURL/postgres" -c 'CREATE DATABASE prune'
           psql "$PGURL/postgres" -c 'CREATE DATABASE sweep'
           psql "$PGURL/postgres" -c 'CREATE DATABASE remote_workers'
           psql "$PGURL/postgres" -c 'CREATE DATABASE named_grants'
@@ -173,6 +174,7 @@ jobs:
           main("historical_limits")
           main("historical_limits", postgres=os.environ["PGURL"] + "/historical_limits")
           main("job_concurrency_limits", postgres=os.environ["PGURL"] + "/job_concurrency_limits")
+          main("prune", postgres=os.environ["PGURL"] + "/prune")
           main("sweep", postgres=os.environ["PGURL"] + "/sweep")
           main("concurrent_writer", postgres=os.environ["PGURL"] + "/retry_inputs")
           main("inventory", postgres=os.environ["PGURL"] + "/inventory")

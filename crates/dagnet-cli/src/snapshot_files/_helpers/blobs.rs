@@ -54,14 +54,14 @@ pub(crate) fn place_blob(
 
 /// A content shared only by files with one mode, since every link to it has the same mode.
 #[cfg(unix)]
-fn blob_name(digest: &str, permissions: &Permissions) -> String {
+pub(crate) fn blob_name(digest: &str, permissions: &Permissions) -> String {
     use std::os::unix::fs::PermissionsExt;
     format!("{digest}-{:o}", permissions.mode() & 0o777)
 }
 
 /// A content named by its digest; Windows keeps no mode a copy needs.
 #[cfg(not(unix))]
-fn blob_name(digest: &str, _permissions: &Permissions) -> String {
+pub(crate) fn blob_name(digest: &str, _permissions: &Permissions) -> String {
     digest.to_owned()
 }
 
