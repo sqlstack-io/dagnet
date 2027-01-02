@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.49.0](https://github.com/sqlstack-io/dagnet/compare/v0.48.0...v0.49.0) (2027-01-02)
+
+
+### Features
+
+* **ui:** distinguish read-only lineage and host-defined statuses ([#234](https://github.com/sqlstack-io/dagnet/issues/234)) ([0b077c5](https://github.com/sqlstack-io/dagnet/commit/0b077c5c8fe042a1e306191916cdf050a028e806))
+* **ui:** let checks open host links or an evidence panel ([#233](https://github.com/sqlstack-io/dagnet/issues/233)) ([945bd7c](https://github.com/sqlstack-io/dagnet/commit/945bd7c1f4bf21aa37c1b262a1599a54f7897c84))
+* **ui:** support host catalog statuses and selection commands ([#232](https://github.com/sqlstack-io/dagnet/issues/232)) ([bf5af6c](https://github.com/sqlstack-io/dagnet/commit/bf5af6c5c7dbe31c5c3d2863c2b1e70975470038))
+
+
+### Bug Fixes
+
+* **auth:** enforce tag grants on each named snapshot generation ([#231](https://github.com/sqlstack-io/dagnet/issues/231)) ([4473401](https://github.com/sqlstack-io/dagnet/commit/44734017bb480799541da3ee517ce98d481dd975))
+
 ## [0.48.0](https://github.com/sqlstack-io/dagnet/compare/v0.47.1...v0.48.0) (2027-01-02)
 
 
