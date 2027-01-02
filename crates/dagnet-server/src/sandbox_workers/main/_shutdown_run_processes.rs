@@ -31,6 +31,7 @@ pub(in crate::sandbox_workers) async fn shutdown_run_processes<C: SupervisedRunP
                 "Could not signal a run process to stop: {error}"
             ));
         }
+        claim.close_replies();
     }
     while !active.is_empty() {
         let failure;

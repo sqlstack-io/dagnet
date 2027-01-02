@@ -54,6 +54,8 @@ pub trait SupervisedRunProcess: Send + Sized {
     ) -> Self;
     type Event: crate::runs::types::StopEvent;
     fn run_process(&mut self) -> StoppingRunProcess<'_>;
+    /// Unblock requests that will no longer receive a reply once polling stops.
+    fn close_replies(&mut self) {}
     fn record_exit(&mut self, exit: Option<RunProcessExit>);
     fn record_signal(
         &self,
