@@ -158,7 +158,7 @@
 				{#if ignoredFailure(c)}<span class="ignored" title="Its build let this failure through instead of stopping: audit failures don't stop that job">ignored</span>{/if}
 			</td>
 			{@render details(c)}
-			{#if results}<td class="num" style:color={o === 'pass' ? 'var(--muted-foreground)' : checkOutcomeTone[o]}>{checkValue(c.latest, c.evaluationMode)}</td>{/if}
+			{#if results}<td class="num" class:count={c.evaluationMode === 'violations'} style:color={o === 'pass' ? 'var(--muted-foreground)' : checkOutcomeTone[o]}>{checkValue(c.latest, c.evaluationMode)}</td>{/if}
 			{#if hasRecent}<td><span class="mini-strip">{#each (c.recentOutcomes ?? []).slice(-RECENT_SHOWN) as r, i (i)}<i style:background={checkOutcomeTone[r]}></i>{/each}</span></td>{/if}
 			<td><RelativeTime value={formatAgo(c.latest?.evaluatedAt, now)} exact={formatStamp(c.latest?.evaluatedAt)} /></td>
 		</tr>
@@ -181,6 +181,7 @@
 {/if}
 
 <style>
+	.count { white-space: nowrap; }
 	.check-name {
 		display: block;
 		color: var(--foreground);

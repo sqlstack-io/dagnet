@@ -34,7 +34,7 @@
 					{#if part.component === 'server'}<span class="faint">v{report.server.version}</span>{/if}
 				</td>
 				<td><span class="state"><i style:background={tone[part.status]}></i>{label[part.status]}</span></td>
-				<td class="since" title={formatStamp(part.since)}>{#if part.since}{formatClock(part.since, now)}&nbsp;· <span class="age">{formatAgo(part.since, now)}</span>{:else}—{/if}</td>
+				<td class="since" title={formatStamp(part.since)}>{#if part.since}<span class="stamp"><span>{formatClock(part.since, now)}</span> <span class="age">{formatAgo(part.since, now)}</span></span>{:else}—{/if}</td>
 				<td class="reason" class:no-reason={!part.reason && !showDetail}>
 					{part.reason ?? (showDetail ? '' : '—')}
 					{#if detail && showDetail}
@@ -57,7 +57,10 @@
 		container-type: inline-size;
 		font-size: 13px;
 	}
-	.age { white-space: nowrap; }
+	/* The separator lives in the gap. When the age starts a line it falls outside the stamp. */
+	.stamp { display: inline-flex; flex-wrap: wrap; column-gap: 1em; overflow: clip; vertical-align: top; }
+	.age { position: relative; white-space: nowrap; }
+	.age::before { content: '·'; position: absolute; inset-inline-start: -1em; width: 1em; text-align: center; }
 	/* A sidebar can leave less than the five columns need even on a tablet. */
 	@container (max-width: 720px) {
 		.health :global(table) { display: block; min-width: 0 !important; }
