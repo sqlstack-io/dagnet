@@ -30,7 +30,8 @@ describe("a group run's terms", () => {
 		};
 		expect(terms(FOLDERLESS_BELOW - 1), 'below the limit the tree shows no folders').toEqual(['tag:daily=2']);
 		// Each folder name counts every node under it: 17 of 50 live in ops, 33 in shop, all 50 under python.
-		expect(terms(FOLDERLESS_BELOW)).toEqual(['folder:ops=17', 'folder:python=50', 'folder:shop=33', 'tag:daily=2']);
+		expect(terms(50)).toEqual(['folder:ops=17', 'folder:python=50', 'folder:shop=33', 'tag:daily=2']);
+		expect(terms(16)).toEqual(['folder:ops=6', 'folder:python=16', 'folder:shop=10', 'tag:daily=2']);
 		expect(suggestTerms(runTerms<File>(nodes(50), nodes(50), [], fileOf, 'r', false, folderOf), 'sho', ['folder']).flatMap((g) => g.items.map((i) => i.value))).toEqual(['shop']);
 	});
 });

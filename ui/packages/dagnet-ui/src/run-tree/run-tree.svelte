@@ -35,7 +35,7 @@
 	import { attemptFailure } from '../run-failure';
 	import SuggestMenu, { menuItems, type MenuGroup, type MenuItem } from '../suggest-menu.svelte';
 	import { suggestTerms, type RunTerm, type TermKind } from './run-terms';
-	import { stateNamed, countsText, HELD_FOLD, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './run-tree';
+	import { stateNamed, countsText, HELD_FOLD, labelParts, NEXT_FOLD, QUEUED_FOLD, queueNote, queueParts, timesOf, UPSTREAM_FOLD, visibleRows, type QueueFold, type RowCounts, type RowState, type TreeRow, type VisibleRow } from './run-tree';
 	import type { Run, RunNode } from '../runs';
 	import { preparingSpan, type Preparation, type PreparingSpan } from './preparing';
 	import { memberVersionTag, type QueuedJob } from './members';
@@ -43,7 +43,6 @@
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import { clock, groupTiming, timingLines } from './run-timing';
 	import { groupedCount, plural } from '@sqlstack/ui-kit/counts';
-	import { splitMiddle } from '@sqlstack/ui-kit/list/choice';
 	import type { RunTreeViewHost } from './run-tree-view';
 
 	let {
@@ -650,7 +649,7 @@
 			{/if}
 			<!-- Keep notes in the same stacking context as the live time marker. -->
 			<div style:position="relative" style:top="{first * ROW}px">
-				{#each inView as line (key(line))}
+				{#each inView as line, i (key(line))}
 					{#if line.kind === 'prep'}
 						{@render prepLine(jobPreparing(line.runId), line.open, () => toggleOpen(line.id, line.open), line.depth, jobNames.get(line.runId) ?? null)}
 					{:else if line.kind === 'step'}
@@ -673,7 +672,10 @@
 						</div>
 					{:else}
 						{@const r = line.row}
-						{@const parts = splitMiddle(r.label)}
+						{@const parts = labelParts(r.label, [lines[first + i - 1], lines[first + i + 1]])}
+						{#snippet name()}
+							{#each parts as part, j}{#if part}<span class={j % 2 ? 'ltail' : 'lhead'}>{part}</span>{/if}{/each}
+						{/snippet}
 						{@const q = r.kind === 'job' ? queued?.get(r.runId) : undefined}
 						{@const bar = mode === 'timeline' && !q?.retry ? barOf(r) : null}
 						<!-- A click anywhere on a job's or folder's line opens or closes it, and on a node's line opens its
@@ -692,7 +694,7 @@
 										><input type="checkbox" class="sb-check" checked={tick === 'all'} indeterminate={tick === 'some'} aria-label="Select {r.label}" onchange={() => ((anchor = r.id), ontick!(r, tick === 'all'))} /><span class="sb-mark" data-state={markOf(r)}></span></label>
 								{:else}<span class="sb-mark" data-state={markOf(r)}></span>{/if}
 								{#if r.kind === 'folder'}
-									<span class="label" title={r.label}><span class="lhead">{parts.head}</span>{#if parts.tail}<span class="ltail">{parts.tail}</span>{/if}</span>
+									<span class="label" title={r.label}>{@render name()}</span>
 								{:else}
 									<!-- raw-button: a node's or a job's detail, in the panel beside the page; a job also opens -->
 									<button class="label link" title={r.kind === 'job' ? `${r.label}: show its detail` : r.label} onclick={(e) => {
@@ -702,7 +704,7 @@
 											if (!showing && !line.open) toggleOpen(r.id, false);
 											onopenjob(r.runId, !showing);
 										}}
-										class:excluded={r.kind === 'node' && excluded.has(r.node!.nodeKey)}><span class="lhead">{parts.head}</span>{#if parts.tail}<span class="ltail">{parts.tail}</span>{/if}</button>
+										class:excluded={r.kind === 'node' && excluded.has(r.node!.nodeKey)}>{@render name()}</button>
 									{@const version = r.kind === 'job' && r.run ? memberVersionTag(r.run, baseVersion) : null}
 									{#if r.kind === 'job' && r.run?.staleReads.length}{@const s = r.run.staleReads}<span class="stale" data-testid="stale-mark" title="Read {s.length === 1 ? 'a node' : `${s.length} nodes`} built earlier in this run on an older version and changed since; open the job for which"><TriangleAlertIcon size={12} /></span>{/if}
 									{#if version}{@const at = publishedAt(r.run!.snapshotGeneration)}<span class="version" title="Started on {version}{at ? `, published ${formatStamp(at)}` : ''}; the run's jobs started on v{baseVersion}">{version}</span>{/if}
@@ -972,7 +974,7 @@
 	.caret :global(.open) {
 		transform: rotate(90deg);
 	}
-	/* A long name shrinks in the middle: its start goes behind an ellipsis, its end stays. */
+	/* Only the text around the distinguishing part shrinks. */
 	.label {
 		display: inline-flex;
 		min-width: 0;

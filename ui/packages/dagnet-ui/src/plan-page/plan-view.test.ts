@@ -32,7 +32,10 @@ it.each([
 	expect(text(two)).toContain(`2 ${noun}s`);
 	expect(page(2, 'plan')).toContain(title);
 	expect(page(2, 'check')).toContain('Checking the command…');
+	expect(page(0, null, 'normal')).toContain('Nothing to run for this selection.');
+	expect(text(page(0, null, 'one'))).toContain(`Can’t run 1 ${noun}`);
 	const build = page(2, null, 'normal');
+	expect(build).not.toContain('Nothing to run');
 	expect(text(build)).toContain(`Build 2 ${noun}s`);
 	expect(text(build.replace(/<wbr\s*\/?>/g, '|'))).toContain('reports/|fulfillment.|orders_|by_|shipping_|region_|and_|delivery_|month_|for_|north');
 	const blocked = page(2, null, 'one');
