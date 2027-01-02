@@ -330,7 +330,7 @@
 	const scroller = (el: HTMLElement) => (embedded ? win.attachWithin(el) : win.attach(el));
 </script>
 
-<div class="sb-table-scroll" class:compact class:embedded class:pins style:--pin-top={pins ? `${pinned}px` : undefined} {@attach panelWidth} {@attach scroller} {@attach edges}>
+<div class="sb-table-scroll" class:phone-rows={compact} class:embedded class:pins style:--pin-top={pins ? `${pinned}px` : undefined} {@attach panelWidth} {@attach scroller} {@attach edges}>
 	<table bind:this={tableEl} class="sb-list sb-table {className}" class:windowed={isWindowed} class:fixed-rows={!compact && isWindowed && fixed !== undefined} style:min-width="{minWidth}px" style:--row-h={fixed ? `${fixed}px` : undefined} aria-label={label} {@attach hoverText}>
 		<colgroup>
 			{#each sized as c (c.id)}<col style:width={c.width} />{/each}
@@ -467,11 +467,11 @@
 	.sb-table :global(tbody tr.spacer:hover) {
 		background: transparent;
 	}
-	.compact .sb-table { display: block; min-width: 0 !important; }
-	.compact colgroup, .compact thead:not(:has(:global(input))), .compact th:not(:has(:global(input))) { display: none; }
-	.compact thead, .compact thead tr, .compact tbody { display: block; }
-	.compact th:has(:global(input))::after { content: 'Select all'; margin-inline-start: var(--space-4); }
-	.compact .sb-table :global(tbody tr:not(.spacer, .load-row)) {
+	.phone-rows .sb-table { display: block; min-width: 0 !important; }
+	.phone-rows colgroup, .phone-rows thead:not(:has(:global(input))), .phone-rows th:not(:has(:global(input))) { display: none; }
+	.phone-rows thead, .phone-rows thead tr, .phone-rows tbody { display: block; }
+	.phone-rows th:has(:global(input))::after { content: 'Select all'; margin-inline-start: var(--space-4); }
+	.phone-rows .sb-table :global(tbody tr:not(.spacer, .load-row)) {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-start;
@@ -480,7 +480,7 @@
 		padding: var(--space-6) var(--space-7);
 		border-bottom: 1px solid var(--border);
 	}
-	.compact .sb-table :global(tbody td[data-phone]) {
+	.phone-rows .sb-table :global(tbody td[data-phone]) {
 		min-width: 0;
 		max-width: 100%;
 		padding: 0 !important;
@@ -489,14 +489,14 @@
 		white-space: normal;
 		overflow-wrap: anywhere;
 	}
-	.compact :global(td[data-phone='hide']) { display: none; }
-	.compact :global(td[data-phone='select']) { order: -4; }
-	.compact :global(td[data-phone='title']) { order: -3; flex: 1 1 40%; }
-	.compact .sb-table :global(tbody td[data-phone='status']) { order: -2; max-width: 42%; }
-	.compact :global(tbody tr:has(td[data-phone]))::after { content: ''; order: -1; flex-basis: 100%; }
-	.compact :global(td[data-phone='title'] a) { white-space: normal; overflow-wrap: anywhere; }
-	.compact :global(td[data-phone='wide']) { flex-basis: 100%; }
-	.compact :global(td:is([data-phone='fact'], [data-phone='wide']))::before {
+	.phone-rows :global(td[data-phone='hide']) { display: none; }
+	.phone-rows :global(td[data-phone='select']) { order: -4; }
+	.phone-rows :global(td[data-phone='title']) { order: -3; flex: 1 1 40%; }
+	.phone-rows .sb-table :global(tbody td[data-phone='status']) { order: -2; max-width: 42%; }
+	.phone-rows :global(tbody tr:has(td[data-phone]))::after { content: ''; order: -1; flex-basis: 100%; }
+	.phone-rows :global(td[data-phone='title'] a) { white-space: normal; overflow-wrap: anywhere; }
+	.phone-rows :global(td[data-phone='wide']) { flex-basis: 100%; }
+	.phone-rows :global(td:is([data-phone='fact'], [data-phone='wide']))::before {
 		content: attr(data-label);
 		display: block;
 		color: var(--muted-foreground);
