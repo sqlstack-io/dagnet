@@ -423,10 +423,8 @@
 </div>
 
 <style>
-	/* The pane stops at 1,100 px, as wide lines read badly; the page's toolbar ends with it. */
 	.plan-browser {
 		display: grid;
-		max-width: calc(230px + 24px + 1100px);
 		grid-template-columns: 230px minmax(0, 1fr);
 		gap: 24px;
 		align-items: start;
@@ -567,13 +565,12 @@
 		gap: 12px;
 		align-items: baseline;
 	}
-	@media (min-width: 768px) {
-		/* Align all rows on the longest name, capped at its old share. Details get the spare width. */
+	@media (width > 1100px) {
+		/* Size names and actions to their content across rows. Details take the remaining width. */
 		.rows {
 			display: grid;
 			column-gap: var(--space-6);
-			--share: calc((100% - 2 * var(--space-6)) / 5.6);
-			grid-template-columns: fit-content(calc(2.2 * var(--share))) var(--share) minmax(0, 1fr);
+			grid-template-columns: fit-content(42%) fit-content(25%) minmax(0, 1fr);
 		}
 		.plan-row,
 		.plan-row .row {
@@ -607,9 +604,11 @@
 	.detail {
 		color: var(--muted-foreground);
 		font-size: 12px;
+		overflow-wrap: anywhere;
+		text-wrap: pretty;
 	}
-	/* At phone width a row's detail goes under its name, so its action keeps its whole text. */
-	@media (max-width: 767px) {
+	/* Stack details before the index starts to squeeze them. */
+	@media (max-width: 1100px) {
 		.row {
 			grid-template-columns: minmax(0, 1fr) fit-content(40%);
 			gap: 2px 12px;
