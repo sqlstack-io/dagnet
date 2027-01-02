@@ -1,6 +1,10 @@
+<script module lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
+	const smallScreen = new MediaQuery('(max-width: 640px)');
+</script>
+
 <script lang="ts" generics="T">
 	import { untrack, type Snippet } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
 	import type { Resource } from './resource';
 	import LoadRow from './load-row.svelte';
 	import { createVirtualRows } from './virtual-rows.svelte';
@@ -183,8 +187,7 @@
 	let average = $state(44);
 	const measured = { rows: 0, height: 0 };
 	const fixed = untrack(() => rowHeight);
-	const narrow = new MediaQuery('(max-width: 640px)');
-	const compact = $derived(!!phone && narrow.current);
+	const compact = $derived(!!phone && smallScreen.current);
 	const heights = $derived(compact ? new RowHeights(116) : wrapRows ? new RowHeights(fixed ?? 44) : null);
 	const win = createVirtualRows(() => heights ?? fixed ?? average, () => rows.length, untrack(() => overscan));
 	const first = $derived(isWindowed ? win.first : 0);
@@ -467,14 +470,14 @@
 	.compact .sb-table { display: block; min-width: 0 !important; }
 	.compact colgroup, .compact thead:not(:has(:global(input))), .compact th:not(:has(:global(input))) { display: none; }
 	.compact thead, .compact thead tr, .compact tbody { display: block; }
-	.compact th:has(:global(input))::after { content: 'Select all'; margin-inline-start: 8px; }
+	.compact th:has(:global(input))::after { content: 'Select all'; margin-inline-start: var(--space-4); }
 	.compact .sb-table :global(tbody tr:not(.spacer, .load-row)) {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-start;
-		gap: 4px 14px;
+		gap: var(--space-2) var(--space-6);
 		height: auto;
-		padding: 12px 16px;
+		padding: var(--space-6) var(--space-7);
 		border-bottom: 1px solid var(--border);
 	}
 	.compact .sb-table :global(tbody td[data-phone]) {
@@ -497,6 +500,6 @@
 		content: attr(data-label);
 		display: block;
 		color: var(--muted-foreground);
-		font-size: 11px;
+		font-size: var(--type-label);
 	}
 </style>

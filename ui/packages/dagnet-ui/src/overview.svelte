@@ -8,6 +8,9 @@
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import { quietDeployLine, summarizeChange, type RecentDeployRow } from '@sqlstack/dagnet-ui/changes';
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	const smallScreen = new MediaQuery('(max-width: 767px)');
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import DisclosureButton from '@sqlstack/ui-kit/disclosure-button.svelte';
 	import HelpTip from '@sqlstack/ui-kit/help-tip.svelte';
@@ -222,7 +225,7 @@
 						{#each folders.rows as g (g.group)}
 							<!-- A folder the host gives no link, as in a demo that selects nothing, opens no catalog of it. -->
 							<a class="group-row" href={g.href === undefined ? undefined : to(g.href)} title={g.href === undefined ? undefined : folders.rowTitle?.(g) ?? `Open ${g.group} in the catalog`}>
-								<span>{g.group}{#if g.excluded?.count}<small>{g.excluded.count} {g.excluded.label}</small>{/if}</span>
+								<span>{#if smallScreen.current}<BreakableName text={g.group} />{:else}{g.group}{/if}{#if g.excluded?.count}<small>{g.excluded.count} {g.excluded.label}</small>{/if}</span>
 								{#if labels}
 									<span class="group-bar" title={fields.map((field) => `${labels[field].label}: ${g[field]}`).join(' · ')}>
 										{#each fields as field (field)}<i style:background={labels[field].tone} style:width="{g.total ? g[field] / g.total * 100 : 0}%"></i>{/each}
