@@ -13,7 +13,7 @@ from dagnet.engine.main._outside_input import outside_input
 def reuse_result(
     *, history: ResultHistory, version: ArtifactVersion, cache_key: str, graph: str,
     inputs: Mapping[str, ArtifactVersion], pinned: bool,
-) -> ArtifactVersion | None:
+) -> tuple[ArtifactVersion, InputReads] | None:
     for row in history.candidates(version=version, key=cache_key, graph=graph):
         reads: InputReads = InputReads()
         try:
@@ -35,5 +35,5 @@ def reuse_result(
             outcome={"status": "reused", "source_execution_id": row["execution_id"]},
             reason=history.reuse[version.asset],
         )
-        return manifest.version
+        return manifest.version, reads
     return None

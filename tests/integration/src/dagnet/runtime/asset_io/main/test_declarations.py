@@ -142,3 +142,47 @@ def summary(ctx):
     assert builds[0]["counts"]["uri"] == builds[1]["counts"]["uri"]
     assert set(builds[2]) == {"summary"}
     assert sorted((tmp_path / "calls").read_text()) == sorted(test_case.keys)
+
+
+@pytest.mark.parametrize(
+    "test_case", [RuntimeItemsCase("lost process", ("z", "a"), [9, 3])], ids=lambda case: case.description
+)
+def test_given_a_lost_build_when_rerunning_with_reuse_then_only_unfinished_items_execute(
+    tmp_path: Path, test_case: RuntimeItemsCase
+) -> None:
+    (tmp_path / "pyproject.toml").touch()
+    (tmp_path / "uv.lock").write_text("version = 1\n")
+    (tmp_path / "dagnet_project.toml").write_text('[targets.dev]\nartifact_store = "file://outputs"\n')
+    (tmp_path / "python/nodes").mkdir(parents=True)
+    (tmp_path / "python/nodes/orders.py").write_text(f"""
+import os
+from pathlib import Path
+from dagnet.assets import asset
+from dagnet.python_nodes.models import Discovered, Item
+
+@asset(cache=True)
+def orders(ctx):
+    return Discovered(items=tuple(Item(key, args={{'key': key}}) for key in {test_case.keys!r}), max_parallel=1)
+
+@asset(for_each=orders, cache=True)
+def counts(ctx, key):
+    with Path('calls').open('a') as stream:
+        stream.write(key)
+    if key == 'a' and not Path('restart').exists():
+        os._exit(77)
+    return {{'a': 3, 'z': 9}}[key]
+
+@asset(depends_on=counts)
+def summary(ctx):
+    return ctx.result_of(counts).payload
+""")
+    command: list[str] = [str(Path(sys.executable).with_name("dgn")), "build", "--target", "dev", "--json"]
+    lost: subprocess.CompletedProcess = subprocess.run(command, cwd=tmp_path, capture_output=True, timeout=20)
+    assert lost.returncode == 77, lost.stderr
+    (tmp_path / "restart").touch()
+    for _ in range(2):
+        rerun: subprocess.CompletedProcess = subprocess.run([*command, "--reuse"], cwd=tmp_path, capture_output=True, timeout=20)
+        assert rerun.returncode == 0, rerun.stderr
+        output: Path = Path(json.loads(rerun.stdout)["assets"]["summary"]["uri"].removeprefix("file://"))
+        assert json.loads((output / "value.json").read_text()) == test_case.expected_values
+    assert (tmp_path / "calls").read_text() == "zaa"

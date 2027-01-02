@@ -6,6 +6,7 @@ from uuid import UUID
 
 from dagnet.artifacts.classes.artifact_file import ArtifactFile
 from dagnet.artifacts.classes.blob_store import BlobStore
+from dagnet.artifacts.constants import DEFAULT_SNAPSHOT
 from dagnet.artifacts.exceptions import ArtifactError
 from dagnet.artifacts.main.resolve import resolve
 from dagnet.artifacts.main.version_prefix import version_prefix
@@ -21,10 +22,13 @@ def item_versions(*, store: BlobStore, version: ArtifactVersion) -> list[Manifes
         entries: list = json.load(stream)
     winners: list[Manifest] = []
     seen: set[str] = set()
-    prefix: str = version_prefix(version) + "/item="
     for path, digest in entries:
-        key, _, claim = path.removeprefix(prefix).partition("/claim=")
-        source: ArtifactVersion = replace(version, item=key, claim=UUID(claim) if claim else None)
+        snapshot: str = path.partition("/")[0].partition("=")[2]
+        if snapshot not in (version.snapshot, DEFAULT_SNAPSHOT):
+            raise ArtifactError("Item belongs to another snapshot")
+        run, _, tail = path.rpartition("/v=")[2].partition("/item=")
+        key, _, claim = tail.partition("/claim=")
+        source: ArtifactVersion = replace(version, snapshot=snapshot, run_id=UUID(run), item=key, claim=UUID(claim) if claim else None)
         if version_prefix(source) != path:
             raise ArtifactError("Item belongs to another version")
         manifest: Manifest = store.manifest(path)

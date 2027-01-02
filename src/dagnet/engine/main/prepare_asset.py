@@ -1,5 +1,6 @@
 """Run a Python asset on a worker and return only its storage identity."""
 
+import hashlib
 import json
 from collections.abc import Callable, Mapping
 from contextlib import ExitStack
@@ -66,12 +67,12 @@ def prepare_asset(
             graph=graph,
         )
     if history is not None and version.asset in history.reuse and graph is not None and graph == expected and key is not None:
-        reused: ArtifactVersion | None = reuse_result(
+        reused: tuple[ArtifactVersion, InputReads] | None = reuse_result(
             history=history, version=version, cache_key=key, graph=graph,
             inputs=inputs, pinned=pinned,
         )
         if reused is not None:
-            return reused
+            return reused[0]
     resources, observations = child or (LeasedResources(), InputReads())
     producer: str | None = getattr(function, "__dagnet_runtime_producer__", None)
     operation: partial
@@ -116,6 +117,7 @@ def prepare_asset(
             result = _local_items(
                 history=history, source=inputs[producer], version=version,
                 task=(operation, function), identity=identity, reads=observations,
+                lookup=(key, expected, inputs, pinned),
             )
         else:
             result = operation()
@@ -133,20 +135,33 @@ def prepare_asset(
 def _local_items(
     *, history: ResultHistory, source: ArtifactVersion, version: ArtifactVersion,
     task: tuple[partial, Callable[..., object]], identity: dict, reads: InputReads,
+    lookup: tuple[str | None, str | None, Mapping[str, ArtifactVersion], bool],
 ) -> ArtifactVersion:
     operation, function = task
+    key, expected, inputs, pinned = lookup
     store: BlobStore = history.store
     batch: Discovered = reads.items(store=store, source=source)
     winners: list[tuple[str, str]] = []
     for item in batch.items:
         current: ArtifactVersion = replace(version, item=item.id)
+        item_key: str | None = hashlib.sha256(f"{key}\n{item.id}".encode()).hexdigest() if key else None
+        if item_key and expected and expected == identity["version_hash"] and version.asset in history.reuse:
+            hit: tuple[ArtifactVersion, InputReads] | None = reuse_result(
+                history=history, version=current, cache_key=item_key, graph=expected,
+                inputs=inputs, pinned=pinned,
+            )
+            if hit is not None:
+                previous: str = version_prefix(hit[0])
+                winners.append((previous, store.manifest(previous).digest))
+                reads.include(hit[1])
+                continue
         observed: InputReads = InputReads()
-        observed.requests[source.asset] = reads.requests[source.asset].copy()
+        observed.requests[source.asset] = {**reads.requests[source.asset]}
         result: object = operation(version=current, reads=observed, invocation=(function, dict(item.args)))
         if result != current:
             raise ArtifactError(f"Missing result for {version.asset}[{item.id}]")
         path: str = version_prefix(current)
-        history.record(version=current, key=None, inputs=observed.requests,
+        history.record(version=current, key=item_key if observed.reusable else None, inputs=observed.requests,
                        outcome={"status": "built", **identity}, reason="build")
         winners.append((path, store.manifest(path).digest))
         reads.include(observed)
