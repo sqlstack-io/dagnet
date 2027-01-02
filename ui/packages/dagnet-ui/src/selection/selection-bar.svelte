@@ -59,6 +59,9 @@
 	const DEMO = host.readOnly;
 	const nodeNoun = host.nodeNoun?.trim() || 'node';
 	const values = $derived(vocabulary === undefined ? selection.vocabulary : vocabulary);
+	function requestSuggestions(event: Event) {
+		if (event.target instanceof HTMLInputElement) selection.ensureVocabulary();
+	}
 
 	let exceptOpen = $state(false);
 	const copier = createCopyState();
@@ -126,7 +129,7 @@
 
 <svelte:window onkeydowncapture={onwindowkey} />
 
-<div class="selection-bar">
+<div class="selection-bar" onfocusin={requestSuggestions} oninput={requestSuggestions}>
 	<div class="sb-row">
 		{@render leading?.()}
 		{#if DEMO}
