@@ -467,6 +467,46 @@ class BoardBinder(LeaseBinder):
             "exclude": ["check:counted"],
         }
         nightly = {**manual, "run_id": str(uuid4()), "job_key": "nightly_job_group", "exclude": []}
+        if group_case == "named_grants":
+            roles = project / "roles.toml"
+            roles.write_text(
+                '[roles.daily]\ndescription="Run daily"\n[[roles.daily.grants]]\n'
+                'nodes=["tag:daily"]\npermissions=["view","job.run"]\n'
+            )
+            publish_default()
+            roles.write_text(roles.read_text().replace("tag:daily", "tag:weekly"))
+            jobs = project / "orchestration/jobs"
+            (jobs / "branch_job.toml").write_text(
+                (jobs / "orders_only_job.toml").read_text().replace("orders_only_job", "branch_job")
+            )
+            for tag in ("daily", "weekly"):
+                (project / f"python/nodes/{tag}_items.py").write_text(
+                    f'from dagnet.assets import asset\n@asset(tags=["{tag}"])\n'
+                    f'def {tag}_items(ctx):\n    """Count items."""\n    return 9\n'
+                )
+                (jobs / f"{tag}_job.toml").write_text(
+                    f'name="{tag}_job"\ndescription="Count items"\nselect="{tag}_items"\n'
+                )
+            invoke("publish", "--snapshot", "review", *scope)
+            stop(location_process)
+
+            def guest_status(job):
+                request = {**manual, "run_id": str(uuid4()), "job_key": job, "exclude": [], "snapshot": "review"}
+                return launch(request, as_user="guest")[0]
+
+            assert guest_status("branch_job") == 403
+            with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
+                sql = (
+                    "INSERT INTO dgn_role_assignments(assignment_id,principal_id,role_key,location_id,target,active_key) "
+                    "SELECT ?,principal_id,'daily',?,'local','test_daily' FROM dgn_principals WHERE name='guest'"
+                )
+                assert writer.execute(sql.replace("?", "%s") if postgres else sql, (str(uuid4()), location)).rowcount == 1
+                writer.commit()
+            assert guest_status("branch_job") == 200
+            assert guest_status("daily_job") == 200
+            assert guest_status("weekly_job") == 403
+            print("PASS default grants on named snapshot jobs and assets")
+            return
         if group_case:
             (project / "orchestration/watch.py").unlink()
             jobs = project / "orchestration/jobs"
