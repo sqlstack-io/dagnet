@@ -20,6 +20,11 @@
 	<dl class="facts">
 		{#each summary.byKind as k (k.kind)}<div><dt>{kindPlural(k.kind)}</dt><dd>{groupedCount(k.count)}</dd></div>{/each}
 	</dl>
+	{#if summary.statuses}
+		<dl class="facts">
+			{#each summary.statuses as s (s.value)}<div><dt>{s.label}</dt><dd>{groupedCount(s.count)}</dd></div>{/each}
+		</dl>
+	{:else}
 	<p class="needs">
 		{#if summary.changed || summary.behind}
 			Needs building:
@@ -30,6 +35,7 @@
 		{/if}
 		{#if summary.failed}<span class="failed">· {groupedCount(summary.failed)} failed</span>{/if}
 	</p>
+	{/if}
 </InspectorSection>
 {#if filters.length}
 	<InspectorSection title="Filters">
@@ -40,7 +46,7 @@
 {/if}
 <InspectorSection title="Colour key">
 	<ul class="key">
-		{#each key as k (k.label)}<li title={k.title}><i style:background={k.tone}></i>{k.label}</li>{/each}
+		{#each summary.statuses ?? key as k (k.label)}<li title={'title' in k ? k.title : k.label}><i style:background={k.tone}></i>{k.label}</li>{/each}
 	</ul>
 </InspectorSection>
 <p class="hint">Select a node to see its details.</p>

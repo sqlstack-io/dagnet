@@ -137,7 +137,7 @@
 	// An exclude alone narrows without stubs: what it leaves out is left out on purpose, and a stub would select only its folder.
 	const graphOf = (all: CatalogNode[]) => {
 		// A selection or "out of date only" is drawn whole or not at all; the whole project draws its largest folders.
-		const options = { grouped, open: expanded, scope: scopeFolders, staleOnly, explicit: selection.active || staleOnly, onclose: closeFolder, onadd: addFolder, onmore: pickFolders };
+		const options = { edgeKind: host.edgeKind, statuses: vocabulary.statuses, grouped, open: expanded, scope: scopeFolders, staleOnly, explicit: selection.active || staleOnly, onclose: closeFolder, onadd: addFolder, onmore: pickFolders };
 		if (!selection.select.trim()) return lineageGraph(selectionNodes(all), options);
 		const graph = lineageGraph(all, { ...options, selected: selection.keys ?? undefined, tree: folderTree(all) });
 		// A folder the selection already names leads off only to nodes it excludes: no stub, as adding it again adds nothing.
@@ -172,6 +172,8 @@
 	$effect(() => {
 		const data = catalog.data;
 		if (!data) return;
+		// A host may refresh statuses independently of its catalog listing.
+		if (vocabulary.statuses) void byStatus;
 		const pending = selectionPending;
 		untrack(() => {
 			if (!initialised) {
@@ -203,6 +205,10 @@
 			// A new listing of the same shape, such as an edit to a model's SQL, is the one drawn from now on.
 			drawnListing = catalog.listing;
 			if (tooMany) return;
+			if (host.edgeKind) {
+				const links = new Map(graph.edges.map((e) => [e.id, e.data]));
+				flow.edges = flow.edges.map((e) => ({ ...e, data: links.get(e.id) }));
+			}
 			const fresh = new Map(graph.nodes.map((n) => [n.id, n.data]));
 			flow.nodes = flow.nodes.map((n) => {
 				const card = fresh.get(n.id);
@@ -445,8 +451,8 @@
 			const count = (e.data as { count?: number } | undefined)?.count ?? 1;
 			const on = !!l && l.edges.has(e.id);
 			const dim = (!!l && !on) || (filteredOut.has(e.source) && filteredOut.has(e.target));
-			const style = edgeStyle(count, on ? 'on' : dim ? 'dim' : 'neutral', !!(e.data as { loop?: string } | undefined)?.loop);
-			const animated = on && selectedIds.size > 0;
+			const style = edgeStyle(count, on ? 'on' : dim ? 'dim' : 'neutral', e.data?.readsOnly ? 'dotted' : !!e.data?.loop);
+			const animated = !host.edgeKind && on && selectedIds.size > 0;
 			if (e.style !== style || e.animated !== animated) edgesChanged = true;
 			return { ...e, style, animated };
 		});
@@ -458,7 +464,7 @@
 	const primary = $derived(selectedNodes[0]);
 
 	// ---- toolbar filters: non-matching nodes are dimmed ----
-	type StatusFilter = 'stale' | 'changed' | 'behind' | 'failed';
+	type StatusFilter = string;
 	// Kind and folder are part of the selection (`kind:`, `path:`); Status only changes the view.
 	let statusFilter = $state<StatusFilter[]>([]);
 	/** Plain text being typed in the bar, while some name holds it: the rest dims until it is finished. */
@@ -489,6 +495,7 @@
 		return !statusFilter.length || statusFilter.some((f) => matchesFilterStatus(c, f));
 	}
 	function matchesFilterStatus(c: CatalogNode, f: StatusFilter): boolean {
+		if (vocabulary.statuses) return vocabulary.statuses.of(c.key) === f;
 		if (f === 'stale') return c.status === 'changed' || c.status === 'behind';
 		if (f === 'changed') return c.status === 'changed';
 		if (f === 'behind') return c.status === 'behind';
@@ -498,22 +505,28 @@
 	const outOfDateCount = $derived(catalogNodes.filter((c) => (c.stale?.length ?? 0) > 0).length);
 	/** The toolbar chip's text for what narrows the graph besides the selection, e.g. "12 out of date". */
 	const selectionLabel = $derived(staleOnly ? `${groupedCount(outOfDateCount)} out of date` : '');
-	const statusOptions: { value: StatusFilter; label: string }[] = [
+	const statusOptions = $derived(vocabulary.statuses?.choices ?? [
 		{ value: 'stale', label: 'Stale' },
 		{ value: 'changed', label: 'Stale · changed' },
 		{ value: 'behind', label: 'Stale · behind' },
 		{ value: 'failed', label: 'Last build failed' }
-	];
-	const byStatus = $derived(countBy(catalogNodes, (c) => statusOptions.filter((o) => matchesFilterStatus(c, o.value)).map((o) => o.value)));
+	]);
+	const byStatus = $derived(countBy(catalogNodes, (c) => {
+		if (vocabulary.statuses) {
+			const key = vocabulary.statuses.of(c.key);
+			return key === null ? [] : [key];
+		}
+		return statusOptions.filter((o) => matchesFilterStatus(c, o.value)).map((o) => o.value);
+	}));
 	// The sidebar's summary with nothing selected: the nodes drawn, and what narrows or dims them.
-	const inView = $derived(viewSummary(shownNodes(selectionNodes(catalogNodes), { staleOnly }), vocabulary.kindOrder));
+	const inView = $derived(viewSummary(shownNodes(selectionNodes(catalogNodes), { staleOnly }), vocabulary.kindOrder, vocabulary.statuses));
 	/** The open box picked by a click inside it: its folder, and what the drawn graph holds in it. */
 	const pickedFolder = $derived.by(() => {
 		const box = pickedBox ? flow.nodes.find((n) => n.id === pickedBox) : undefined;
 		if (!box) return null;
 		const folder = String(box.data.folder);
 		const inside = shownNodes(selectionNodes(catalogNodes), { staleOnly }).filter((c) => `${folderOf(c)}/`.startsWith(`${folder}/`));
-		return { folder, summary: viewSummary(inside, vocabulary.kindOrder) };
+		return { folder, summary: viewSummary(inside, vocabulary.kindOrder, vocabulary.statuses) };
 	});
 	const activeFilters = $derived(
 		[
@@ -710,17 +723,27 @@
 	{/snippet}
 	{#snippet end()}
 		<div class="status-summary">
+			{#if vocabulary.statuses}
+				{#each vocabulary.statuses.choices as choice (choice.value)}
+					{@const n = byStatus.get(choice.value) ?? 0}
+					{#if n}<span title="{n} {choice.label}"><i style:background={choice.tone}></i>{n}</span>{/if}
+				{/each}
+			{:else}
 			{#each [['ok', 'var(--sb-success)', 'last build succeeded'], ['warn', 'var(--sb-warning)', 'last build warned'], ['stale', 'var(--sb-stale)', 'stale'], ['fail', 'var(--sb-error)', 'last build failed']] as [st, c, label] (st)}
 				{@const n = catalogNodes.filter((c) => (st === 'stale' ? !!c.stale?.length : cardStatus(c) === st)).length}
 				{#if n}<span title="{n} {label}"><i style:background={c}></i>{n}</span>{/if}
 			{/each}
+			{/if}
 		</div>
 	{/snippet}
 </GraphToolbar>
 
+{#if host.edgeKind}
+	<div class="edge-key"><span>Feeds</span><span>Only reads</span></div>
+{/if}
 <div class="lineage-stage relative flex min-h-0 flex-1">
 	{#if browserOpen}
-		<LineageBrowser readOnly={DEMO} {tree} bind:open={treeOpen} {catalogNodes} {catalogByKey} {selection} {scopeFolders} {selectedIds} highlight={pickHighlight} ticked={folderTicked} onpick={pickFolder} onreveal={revealNode} />
+		<LineageBrowser statuses={vocabulary.statuses} readOnly={DEMO} {tree} bind:open={treeOpen} {catalogNodes} {catalogByKey} {selection} {scopeFolders} {selectedIds} highlight={pickHighlight} ticked={folderTicked} onpick={pickFolder} onreveal={revealNode} />
 	{/if}
 	<!-- graph canvas -->
 	<div class="graph-panel sb-flow relative min-w-0 flex-1 overflow-hidden" style="background: var(--sb-inset)" bind:this={graphPanel}>
@@ -797,6 +820,9 @@
 		overflow: hidden;
 		background: var(--card);
 	}
+	.edge-key { display: flex; justify-content: center; gap: var(--space-7); padding: var(--space-2); font-size: var(--type-small); color: var(--muted-foreground); }
+	.edge-key span::before { content: ''; display: inline-block; width: 26px; margin-right: var(--space-3); vertical-align: middle; border-top: 2px solid; }
+	.edge-key span:last-child::before { border-top-style: dotted; }
 	.lineage-stage {
 		min-height: 0;
 		flex: 1;
