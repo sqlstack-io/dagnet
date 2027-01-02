@@ -6,7 +6,8 @@
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import RelativeTime from '@sqlstack/ui-kit/list/relative-time.svelte';
 	import { formatAgo, formatStamp } from '@sqlstack/ui-kit/time';
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
+	import RunDrawer from './run-drawers/run-drawer.svelte';
 	import type { Resource } from '@sqlstack/ui-kit/list/resource';
 	import { checkOutcomeLabel, checkOutcomeTone, checkValue, ignoredFailure, kindLabel, outcomeOf, type CheckRow } from './checks';
 
@@ -18,13 +19,17 @@
 		{ id: 'mode', label: 'Result type', width: '110px', truncate: false }
 	];
 
-	let { checks, filtered, now, opensCheck, openRow, to, details, detailColumns = AUDIT_COLUMNS, results = true }: {
+	let { checks, filtered, now, opensCheck, openRow, to, details, detailColumns = AUDIT_COLUMNS, results = true, checkHref, panel }: {
 		checks: Resource<C[]>;
 		filtered: C[];
 		now: number;
 		opensCheck: (id: string) => boolean;
 		openRow: (event: MouseEvent, path: string) => void;
 		to: (path: string) => string;
+		/** A product's check page, before the app base is added. */
+		checkHref?: (check: C) => string;
+		/** Open the check beside the list instead of navigating to a page. */
+		panel?: Snippet<[C]>;
 		/** One cell per detail column. */
 		details: Snippet<[C]>;
 		detailColumns?: TableColumn[];
@@ -33,6 +38,25 @@
 	} = $props();
 	const all = $derived(checks.data ?? []);
 	const hasRecent = $derived(all.some((c) => c.recentOutcomes !== null));
+	let selected = $state<string | null>(null);
+	const active = $derived(selected === null ? null : filtered.find((c) => c.id === selected && opensCheck(c.id)));
+	let opener: HTMLElement | null = null;
+	let heading = $state<HTMLElement>();
+	let listWidth = $state<number>();
+	async function show(check: C, button: HTMLElement) {
+		opener = button;
+		selected = check.id;
+		await tick();
+		heading?.focus();
+	}
+	async function close() {
+		selected = null;
+		await tick();
+		opener?.focus();
+	}
+	$effect(() => {
+		if (selected !== null && (!active || !panel)) selected = null;
+	});
 
 	/** The latest outcomes the Recent column holds, newest on the right: 4 px each with 1 px between, in 68 px inside its padding. */
 	const RECENT_SHOWN = 13;
@@ -48,15 +72,27 @@
 	]);
 </script>
 
+{#snippet table()}
 <DataTable class="checks" rowHeight={52} wrapRows columns={tableColumns} rows={filtered} key={(c) => c.id} resource={checks} empty={all.length ? 'No checks match the filter.' : 'No checks yet.'}>
 	{#snippet row(c)}
 		{@const o = outcomeOf(c)}
-		<tr onclick={(e) => opensCheck(c.id) && openRow(e, `/checks/${c.id}`)}>
+		{@const enabled = opensCheck(c.id)}
+		{@const path = enabled && !panel ? checkHref?.(c) ?? `/checks/${c.id}` : null}
+		<tr onclick={(e) => {
+			if (path) openRow(e, path);
+			else if (enabled && panel && !(e.target as Element).closest('a, button, input, label, [data-control]')) {
+				show(c, e.currentTarget.querySelector<HTMLButtonElement>('button.check-name')!);
+			}
+		}}>
 			<td>
 				<div class="cell-name">
 					<ShieldCheckIcon size={15} strokeWidth={1.75} />
 					<div class="min-w-0">
-						<a href={opensCheck(c.id) ? to(`/checks/${c.id}`) : undefined} class="check-name" title={c.name}><BreakableName text={c.name} /></a>
+						{#if panel && enabled}
+							<button type="button" class="check-name text-left" title={c.name} aria-expanded={selected === c.id} onclick={(e) => show(c, e.currentTarget)}><BreakableName text={c.name} /></button>
+						{:else}
+							<a href={path ? to(path) : undefined} class="check-name" title={c.name}><BreakableName text={c.name} /></a>
+						{/if}
 						<div class="cell-desc">{kindLabel(c)}</div>
 					</div>
 				</div>
@@ -72,6 +108,21 @@
 		</tr>
 	{/snippet}
 </DataTable>
+{/snippet}
+
+{#if panel}
+	<div class="flex min-h-0 min-w-0 flex-1">
+		<div class="flex min-h-0 min-w-0 flex-1 flex-col" inert={!!active && listWidth === 0} bind:clientWidth={listWidth}>{@render table()}</div>
+		{#if active}
+			<RunDrawer label={active.name} onclose={close}>
+				{#snippet header()}<strong tabindex="-1" bind:this={heading}><BreakableName text={active.name} /></strong>{/snippet}
+				{#key active.id}{@render panel(active)}{/key}
+			</RunDrawer>
+		{/if}
+	</div>
+{:else}
+	{@render table()}
+{/if}
 
 <style>
 	.check-name {
