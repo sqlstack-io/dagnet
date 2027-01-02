@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.48.0](https://github.com/sqlstack-io/dagnet/compare/v0.47.1...v0.48.0) (2027-01-02)
+
+
+### Features
+
+* **ui:** share clone and janitor plan views ([#229](https://github.com/sqlstack-io/dagnet/issues/229)) ([7dc2240](https://github.com/sqlstack-io/dagnet/commit/7dc224060f0e62a9c25a110a5ee646717e10cdb6))
+
 ## [0.47.1](https://github.com/sqlstack-io/dagnet/compare/v0.47.0...v0.47.1) (2027-01-01)
 
 
