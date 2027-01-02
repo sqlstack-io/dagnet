@@ -58,9 +58,9 @@
 		font-size: 13px;
 	}
 	/* The separator lives in the gap. When the age starts a line it falls outside the stamp. */
-	.stamp { display: inline-flex; flex-wrap: wrap; column-gap: 1em; overflow: clip; vertical-align: top; }
+	.stamp { --gap: 10px; display: inline-flex; flex-wrap: wrap; column-gap: var(--gap); overflow: clip; vertical-align: top; }
 	.age { position: relative; white-space: nowrap; }
-	.age::before { content: '·'; position: absolute; inset-inline-start: -1em; width: 1em; text-align: center; }
+	.age::before { content: '·'; position: absolute; inset-inline-start: calc(-1 * var(--gap)); width: var(--gap); text-align: center; }
 	/* A sidebar can leave less than the five columns need even on a tablet. */
 	@container (max-width: 720px) {
 		.health :global(table) { display: block; min-width: 0 !important; }
