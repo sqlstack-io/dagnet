@@ -820,8 +820,8 @@
 		overflow: hidden;
 		background: var(--card);
 	}
-	.edge-key { display: flex; justify-content: center; gap: 16px; padding: 4px; font-size: 12px; color: var(--muted-foreground); }
-	.edge-key span::before { content: ''; display: inline-block; width: 26px; margin-right: 6px; vertical-align: middle; border-top: 2px solid; }
+	.edge-key { display: flex; justify-content: center; gap: var(--space-7); padding: var(--space-2); font-size: var(--type-small); color: var(--muted-foreground); }
+	.edge-key span::before { content: ''; display: inline-block; width: 26px; margin-right: var(--space-3); vertical-align: middle; border-top: 2px solid; }
 	.edge-key span:last-child::before { border-top-style: dotted; }
 	.lineage-stage {
 		min-height: 0;
