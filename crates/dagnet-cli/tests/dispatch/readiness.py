@@ -204,7 +204,7 @@ scheduler_event_days = 30
 ''')
         launched = config.read_text()
         without_worker = launched.split("[[sandbox_workers.local]]")[0] + "[trusted_proxy]" + launched.split("[trusted_proxy]")[1]
-        if group_case and group_case not in {"between", "retry", "inventory", "placement", "browser", "job_concurrency_limits", "sweep", "named_grants"}:
+        if group_case and group_case not in {"between", "retry", "inventory", "placement", "browser", "job_concurrency_limits", "sweep", "prune", "named_grants"}:
             config.write_text(without_worker)
         if group_case == "inventory":
             hardware = root / "hardware"
@@ -601,6 +601,54 @@ class BoardBinder(LeaseBinder):
                 assert query(stored).fetchall() == before
                 assert read("/jobs/orders_job")["snapshot_id"] == snapshot
                 print("PASS new publication rejects old job limits without rewriting history")
+                return
+            if group_case == "prune":
+                def publish_and_build():
+                    publish_default()
+                    run_id = str(uuid4())
+                    assert launch({**manual, "run_id": run_id})[1]["applied"]
+                    snapshot, status = wait_for(lambda: query(
+                        "SELECT snapshot_id,status FROM dgn_runs WHERE run_id=? AND ended_at IS NOT NULL",
+                        run_id,
+                    ).fetchone(), server, 60)
+                    assert status == "success"
+                    return snapshot
+
+                snapshot = publish_and_build()
+                copies = project / ".dagnet/snapshots" / location
+                old = copies / str(snapshot)
+                outputs = {p: p.read_bytes() for p in (old / ".dagnet/orders").rglob("*") if p.is_file()}
+                assert {"_VERSION.json", "_manifest.json", "value.json"} <= {p.name for p in outputs}
+                settings = project / "dagnet_project.toml"
+                settings.write_text(settings.read_text().replace("file://.dagnet/orders", (root / "objects").as_uri()))
+                with (nodes / "orders.py").open("a") as source:
+                    source.write("\n# Next generation\n")
+                current = copies / str(publish_and_build())
+                assert current != old
+                stop(server)
+                age = (datetime.now(UTC) - timedelta(days=8)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+                with psycopg.connect(postgres) if postgres else closing(sqlite3.connect(database)) as writer:
+                    for table, column in (("dgn_snapshots", "published_at"), ("dgn_runs", "ended_at")):
+                        sql = f"UPDATE {table} SET {column}=? WHERE snapshot_id=?"
+                        writer.execute(sql.replace("?", "%s") if postgres else sql, (age, snapshot))
+                    writer.commit()
+                control, extra, relative = (copies / str(uuid4()) for _ in range(3))
+                for source_copy, copy in ((current, control), (current, extra), (old, relative)):
+                    # Exclude the worker's own database, upload locks and logs from the code-only control.
+                    shutil.copytree(source_copy, copy, ignore=shutil.ignore_patterns(".dagnet", "logs"))
+                    shutil.copyfile(source_copy.with_suffix(".blobs"), copy.with_suffix(".blobs"))
+                output = extra / "python/nodes/result.txt"
+                shutil.copy2(extra / "python/nodes/orders.py", output)
+                server, log = start("server", "--config", str(config))
+                wait_for(lambda: serving(origin), server)
+                # The previous scheduler's lease can last another 30 seconds.
+                wait_for(lambda: not control.exists() and not control.with_suffix(".blobs").exists(), server, 60)
+                for copy in (old, extra, relative):
+                    wait_for(lambda: f"Skipping snapshot cleanup for {copy}" in log.read_text(), server)
+                    assert copy.with_suffix(".blobs").is_file()
+                assert output.read_bytes() == (nodes / "orders.py").read_bytes()
+                assert all(p.read_bytes() == data for p, data in outputs.items())
+                print("PASS snapshot cleanup preserves outputs and deletes only verified code")
                 return
             if group_case == "sweep":
                 marker = root / "attempts"
@@ -2473,6 +2521,7 @@ if __name__ == "__main__":
     suite = parser.parse_args().suite
     if suite != "remote":
         main()
+        main("prune")
         main("sweep")
         main("job_concurrency_limits")
         main("inventory")
